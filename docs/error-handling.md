@@ -115,6 +115,20 @@ Result<int> captured = await Result.TryValueTaskAsync<int>(
 Neither helper replaces `try/catch` around code you cannot change: they exist so an asynchronous
 boundary keeps returning a `Result` instead of letting an exception escape it.
 
+Both asynchronous helpers also take a `Func<Exception, Error>` mapper, the asynchronous counterpart
+of `Try(action, map)`. The mapper receives the original exception instance, so a boundary that knows
+its own infrastructure classifies it while the exception is still in hand:
+
+```csharp
+Result<int> classified = await Result.TryAsync(
+    _ => Task.FromException<int>(new TimeoutException("slow")),
+    exception => Error.Timeout("UPSTREAM_TIMEOUT", exception.Message),
+    CancellationToken.None);
+```
+
+The mapper runs only for a non-cancellation exception; `OperationCanceledException` is still rethrown
+and never reaches it.
+
 ## Error factories via the source generator
 
 Writing `Error.NotFound("USER_NOT_FOUND", ...)` at every call site repeats the code and the
