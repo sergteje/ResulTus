@@ -276,6 +276,55 @@ public readonly record struct Result : IResultOutcome
     }
 
     /// <summary>
+    /// Runs an asynchronous value-producing delegate and translates a non-cancellation exception into
+    /// a failed result through <paramref name="map"/>.
+    /// </summary>
+    /// <typeparam name="T">The type of the value produced by <paramref name="action"/>.</typeparam>
+    /// <param name="action">The asynchronous delegate to run. It receives <paramref name="cancellationToken"/>.</param>
+    /// <param name="map">
+    /// Builds the <see cref="Error"/> for an exception thrown by <paramref name="action"/>. It receives
+    /// the original exception instance.
+    /// </param>
+    /// <param name="cancellationToken">Token checked before the delegate runs and passed to it.</param>
+    /// <returns>
+    /// A success holding the produced value, or a failure holding the error <paramref name="map"/>
+    /// returned for the thrown exception.
+    /// </returns>
+    /// <remarks>
+    /// <see cref="OperationCanceledException"/> and its derived types are rethrown instead of being
+    /// mapped, so cancellation keeps its normal control flow across the asynchronous boundary too.
+    /// </remarks>
+    /// <exception cref="ArgumentNullException">
+    /// <paramref name="action"/> or <paramref name="map"/> is <c>null</c>.
+    /// </exception>
+    /// <exception cref="OperationCanceledException">
+    /// <paramref name="cancellationToken"/> was already cancelled, or the delegate threw a cancellation
+    /// exception.
+    /// </exception>
+    public static async Task<Result<T>> TryAsync<T>(
+        Func<CancellationToken, Task<T>> action,
+        Func<Exception, Error> map,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(action);
+        ArgumentNullException.ThrowIfNull(map);
+        cancellationToken.ThrowIfCancellationRequested();
+
+        try
+        {
+            return Result<T>.Success(await action(cancellationToken).ConfigureAwait(false));
+        }
+        catch (OperationCanceledException)
+        {
+            throw;
+        }
+        catch (Exception exception)
+        {
+            return Result<T>.Failure(map(exception));
+        }
+    }
+
+    /// <summary>
     /// Runs an asynchronous unit delegate and captures a non-cancellation exception as a failed
     /// result.
     /// </summary>
@@ -314,6 +363,55 @@ public readonly record struct Result : IResultOutcome
         catch (Exception exception)
         {
             return Failure(Error.FromException(exception));
+        }
+    }
+
+    /// <summary>
+    /// Runs an asynchronous unit delegate and translates a non-cancellation exception into a failed
+    /// result through <paramref name="map"/>.
+    /// </summary>
+    /// <param name="action">The asynchronous delegate to run. It receives <paramref name="cancellationToken"/>.</param>
+    /// <param name="map">
+    /// Builds the <see cref="Error"/> for an exception thrown by <paramref name="action"/>. It receives
+    /// the original exception instance.
+    /// </param>
+    /// <param name="cancellationToken">Token checked before the delegate runs and passed to it.</param>
+    /// <returns>
+    /// A successful unit result, or a failure holding the error <paramref name="map"/> returned for the
+    /// thrown exception.
+    /// </returns>
+    /// <remarks>
+    /// <see cref="OperationCanceledException"/> and its derived types are rethrown instead of being
+    /// mapped, so cancellation keeps its normal control flow across the asynchronous boundary too.
+    /// </remarks>
+    /// <exception cref="ArgumentNullException">
+    /// <paramref name="action"/> or <paramref name="map"/> is <c>null</c>.
+    /// </exception>
+    /// <exception cref="OperationCanceledException">
+    /// <paramref name="cancellationToken"/> was already cancelled, or the delegate threw a cancellation
+    /// exception.
+    /// </exception>
+    public static async Task<Result> TryAsync(
+        Func<CancellationToken, Task> action,
+        Func<Exception, Error> map,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(action);
+        ArgumentNullException.ThrowIfNull(map);
+        cancellationToken.ThrowIfCancellationRequested();
+
+        try
+        {
+            await action(cancellationToken).ConfigureAwait(false);
+            return Success();
+        }
+        catch (OperationCanceledException)
+        {
+            throw;
+        }
+        catch (Exception exception)
+        {
+            return Failure(map(exception));
         }
     }
 
@@ -360,6 +458,56 @@ public readonly record struct Result : IResultOutcome
     }
 
     /// <summary>
+    /// Runs a <see cref="ValueTask{TResult}"/>-returning delegate and translates a non-cancellation
+    /// exception into a failed result through <paramref name="map"/>.
+    /// </summary>
+    /// <typeparam name="T">The type of the value produced by <paramref name="action"/>.</typeparam>
+    /// <param name="action">The asynchronous delegate to run. It receives <paramref name="cancellationToken"/>.</param>
+    /// <param name="map">
+    /// Builds the <see cref="Error"/> for an exception thrown by <paramref name="action"/>. It receives
+    /// the original exception instance.
+    /// </param>
+    /// <param name="cancellationToken">Token checked before the delegate runs and passed to it.</param>
+    /// <returns>
+    /// A success holding the produced value, or a failure holding the error <paramref name="map"/>
+    /// returned for the thrown exception.
+    /// </returns>
+    /// <remarks>
+    /// This is the allocation-free counterpart of
+    /// <see cref="TryAsync{T}(Func{CancellationToken, Task{T}}, Func{Exception, Error}, CancellationToken)"/>.
+    /// Cancellation is rethrown exactly as in the task tier and never reaches <paramref name="map"/>.
+    /// </remarks>
+    /// <exception cref="ArgumentNullException">
+    /// <paramref name="action"/> or <paramref name="map"/> is <c>null</c>.
+    /// </exception>
+    /// <exception cref="OperationCanceledException">
+    /// <paramref name="cancellationToken"/> was already cancelled, or the delegate threw a cancellation
+    /// exception.
+    /// </exception>
+    public static async ValueTask<Result<T>> TryValueTaskAsync<T>(
+        Func<CancellationToken, ValueTask<T>> action,
+        Func<Exception, Error> map,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(action);
+        ArgumentNullException.ThrowIfNull(map);
+        cancellationToken.ThrowIfCancellationRequested();
+
+        try
+        {
+            return Result<T>.Success(await action(cancellationToken).ConfigureAwait(false));
+        }
+        catch (OperationCanceledException)
+        {
+            throw;
+        }
+        catch (Exception exception)
+        {
+            return Result<T>.Failure(map(exception));
+        }
+    }
+
+    /// <summary>
     /// Runs a unit <see cref="ValueTask"/>-returning delegate and captures a non-cancellation
     /// exception as a failed result.
     /// </summary>
@@ -398,6 +546,56 @@ public readonly record struct Result : IResultOutcome
         catch (Exception exception)
         {
             return Failure(Error.FromException(exception));
+        }
+    }
+
+    /// <summary>
+    /// Runs a unit <see cref="ValueTask"/>-returning delegate and translates a non-cancellation
+    /// exception into a failed result through <paramref name="map"/>.
+    /// </summary>
+    /// <param name="action">The asynchronous delegate to run. It receives <paramref name="cancellationToken"/>.</param>
+    /// <param name="map">
+    /// Builds the <see cref="Error"/> for an exception thrown by <paramref name="action"/>. It receives
+    /// the original exception instance.
+    /// </param>
+    /// <param name="cancellationToken">Token checked before the delegate runs and passed to it.</param>
+    /// <returns>
+    /// A successful unit result, or a failure holding the error <paramref name="map"/> returned for the
+    /// thrown exception.
+    /// </returns>
+    /// <remarks>
+    /// This is the allocation-free counterpart of
+    /// <see cref="TryAsync(Func{CancellationToken, Task}, Func{Exception, Error}, CancellationToken)"/>.
+    /// Cancellation is rethrown exactly as in the task tier and never reaches <paramref name="map"/>.
+    /// </remarks>
+    /// <exception cref="ArgumentNullException">
+    /// <paramref name="action"/> or <paramref name="map"/> is <c>null</c>.
+    /// </exception>
+    /// <exception cref="OperationCanceledException">
+    /// <paramref name="cancellationToken"/> was already cancelled, or the delegate threw a cancellation
+    /// exception.
+    /// </exception>
+    public static async ValueTask<Result> TryValueTaskAsync(
+        Func<CancellationToken, ValueTask> action,
+        Func<Exception, Error> map,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(action);
+        ArgumentNullException.ThrowIfNull(map);
+        cancellationToken.ThrowIfCancellationRequested();
+
+        try
+        {
+            await action(cancellationToken).ConfigureAwait(false);
+            return Success();
+        }
+        catch (OperationCanceledException)
+        {
+            throw;
+        }
+        catch (Exception exception)
+        {
+            return Failure(map(exception));
         }
     }
 }
