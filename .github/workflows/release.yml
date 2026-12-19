@@ -61,7 +61,7 @@ jobs:
           [ "$mismatch" -eq 0 ] || exit 1
 
       # The notes are extracted and validated BEFORE anything leaves the runner. A missing or
-      # whitespace-only changelog section must stop the release, not publish thirteen packages and
+      # whitespace-only changelog section must stop the release, not publish fifteen packages and
       # then fail to create the release object they belong to.
       #
       # The heading carries a date (`## [1.2.0] - 2026-11-17`), so the section is matched by prefix,

@@ -1,0 +1,16 @@
+﻿T: ResulTus.Mediator.IMediator
+M: ResulTus.Mediator.IMediator.Send(IRequest<TResponse> request, System.Threading.CancellationToken cancellationToken) -> ValueTask<TResponse>
+M: ResulTus.Mediator.IMediator.Send(TRequest request, System.Threading.CancellationToken cancellationToken) -> ValueTask<TResponse>
+T: ResulTus.Mediator.IPipelineBehavior<TRequest, TResponse>
+M: ResulTus.Mediator.IPipelineBehavior<TRequest, TResponse>.Handle(TRequest request, RequestHandlerDelegate<TRequest, TResponse> next, System.Threading.CancellationToken cancellationToken) -> ValueTask<TResponse>
+T: ResulTus.Mediator.IRequest<TResponse>
+T: ResulTus.Mediator.IRequestHandler<TRequest, TResponse>
+M: ResulTus.Mediator.IRequestHandler<TRequest, TResponse>.Handle(TRequest request, System.Threading.CancellationToken cancellationToken) -> ValueTask<TResponse>
+T: ResulTus.Mediator.PipelineBehaviorAttribute
+M: ResulTus.Mediator.PipelineBehaviorAttribute.ctor(System.Int32 order)
+P: System.Int32 ResulTus.Mediator.PipelineBehaviorAttribute.Order { get; }
+T: ResulTus.Mediator.RequestHandlerDelegate<TRequest, TResponse>
+M: ResulTus.Mediator.RequestHandlerDelegate<TRequest, TResponse>.ctor(System.Object object, System.IntPtr method)
+M: ResulTus.Mediator.RequestHandlerDelegate<TRequest, TResponse>.Invoke(TRequest request, System.Threading.CancellationToken cancellationToken) -> ValueTask<TResponse>
+M: ResulTus.Mediator.RequestHandlerDelegate<TRequest, TResponse>.BeginInvoke(TRequest request, System.Threading.CancellationToken cancellationToken, System.AsyncCallback callback, System.Object object) -> System.IAsyncResult
+M: ResulTus.Mediator.RequestHandlerDelegate<TRequest, TResponse>.EndInvoke(System.IAsyncResult result) -> ValueTask<TResponse>

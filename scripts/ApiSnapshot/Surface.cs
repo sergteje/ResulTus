@@ -35,6 +35,7 @@ public static class ShippedAssemblies
         "ResulTus.Validation",
         "ResulTus.Validation.FluentValidation",
         "ResulTus.Testing",
+        "ResulTus.Mediator",
     ];
 
     /// <summary>
@@ -54,6 +55,7 @@ public static class ShippedAssemblies
         "ResulTus.Validation" => typeof(Validation.ValidationErrors).Assembly,
         "ResulTus.Validation.FluentValidation" => typeof(Validation.FluentValidation.FluentValidationExtensions).Assembly,
         "ResulTus.Testing" => typeof(Testing.ResultAssertions).Assembly,
+        "ResulTus.Mediator" => typeof(Mediator.IMediator).Assembly,
         _ => throw new InvalidOperationException($"Unknown shipped assembly '{name}'."),
     };
 }
