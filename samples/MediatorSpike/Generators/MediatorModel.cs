@@ -1,0 +1,76 @@
+// Copyright (c) ResulTus. All rights reserved.
+
+using Microsoft.CodeAnalysis;
+using Microsoft.CodeAnalysis.Text;
+
+namespace ResulTus.Mediator.SourceGenerators;
+
+/// <summary>
+/// The location of a declaration, decomposed into value-equatable pieces so the incremental
+/// pipeline can cache models without holding a <see cref="Location"/> reference.
+/// </summary>
+/// <param name="Path">The source file path, or <c>null</c> when the declaration has no file.</param>
+/// <param name="SourceSpan">The absolute span inside that file.</param>
+/// <param name="LineSpan">The same span as line and column positions.</param>
+internal sealed record DiagnosticLocation(string? Path, TextSpan SourceSpan, LinePositionSpan LineSpan)
+{
+    internal static DiagnosticLocation From(Location location)
+    {
+        return new DiagnosticLocation(
+            location.SourceTree?.FilePath,
+            location.SourceSpan,
+            location.GetLineSpan().Span);
+    }
+
+    internal Location ToLocation() =>
+        Path is null ? Location.None : Location.Create(Path, SourceSpan, LineSpan);
+}
+
+/// <summary>One request type declared in the compilation.</summary>
+/// <param name="Key">The fully qualified type name used to match handlers and behaviors.</param>
+/// <param name="DisplayName">The type name as a diagnostic shows it.</param>
+/// <param name="Location">Where the request is declared.</param>
+internal sealed record RequestModel(string Key, string DisplayName, DiagnosticLocation Location);
+
+/// <summary>One request handler declared in the compilation.</summary>
+/// <param name="RequestKey">The fully qualified request type it handles.</param>
+/// <param name="RequestDisplayName">The request type name as a diagnostic shows it.</param>
+/// <param name="ResponseKey">The fully qualified response type it produces.</param>
+/// <param name="HandlerTypeName">The fully qualified handler type.</param>
+/// <param name="HandlerDisplayName">The handler type name as a diagnostic shows it.</param>
+/// <param name="Location">Where the handler is declared.</param>
+internal sealed record HandlerModel(
+    string RequestKey,
+    string RequestDisplayName,
+    string ResponseKey,
+    string HandlerTypeName,
+    string HandlerDisplayName,
+    DiagnosticLocation Location);
+
+/// <summary>One pipeline behavior declared in the compilation.</summary>
+/// <param name="IsOpenGeneric">Whether the behavior is generic over request and response.</param>
+/// <param name="SortName">The name used to break order ties deterministically.</param>
+/// <param name="ClosedRequestKey">The request key when the behavior is closed, else <c>null</c>.</param>
+/// <param name="ClosedResponseKey">The response key when the behavior is closed, else <c>null</c>.</param>
+/// <param name="ClosedTypeName">The fully qualified type when the behavior is closed, else <c>null</c>.</param>
+/// <param name="OpenDefinitionName">The type name without generic arguments when the behavior is open, else <c>null</c>.</param>
+/// <param name="Order">The value from <c>[PipelineBehavior]</c>, or <c>0</c> without the attribute.</param>
+/// <param name="Location">Where the behavior is declared.</param>
+internal sealed record BehaviorModel(
+    bool IsOpenGeneric,
+    string SortName,
+    string? ClosedRequestKey,
+    string? ClosedResponseKey,
+    string? ClosedTypeName,
+    string? OpenDefinitionName,
+    int Order,
+    DiagnosticLocation Location);
+
+/// <summary>The roles one declared type plays, each possibly absent.</summary>
+/// <param name="Request">The request role, or <c>null</c>.</param>
+/// <param name="Handler">The handler role, or <c>null</c>.</param>
+/// <param name="Behavior">The behavior role, or <c>null</c>.</param>
+internal sealed record MediatorCandidate(
+    RequestModel? Request,
+    HandlerModel? Handler,
+    BehaviorModel? Behavior);

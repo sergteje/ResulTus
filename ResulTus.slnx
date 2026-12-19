@@ -29,5 +29,6 @@
     <Project Path="tests/ResulTus.Analyzers.Tests/ResulTus.Analyzers.Tests.csproj" />
     <Project Path="tests/ResulTus.SourceGenerators.Tests/ResulTus.SourceGenerators.Tests.csproj" />
     <Project Path="tests/ResulTus.HttpClient.Tests/ResulTus.HttpClient.Tests.csproj" />
+    <Project Path="tests/ResulTus.Mediator.Tests/ResulTus.Mediator.Tests.csproj" />
   </Folder>
 </Solution>
