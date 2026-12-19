@@ -42,11 +42,13 @@ Esos cuatro hechos son un intercambio, declarado abiertamente: el tier por defec
 | [`ResulTus.Validation.FluentValidation`](src/ResulTus.Validation.FluentValidation/README.md) | Ejecuta un `IValidator<T>` y devuelve un `Result<T, ValidationErrors>` con todos los fallos. |
 | [`ResulTus.Analyzers`](src/ResulTus.Analyzers/README.md) | Analizadores de Roslyn (`RESULT001`–`RESULT008`) que convierten el mal uso de resultados en diagnósticos de compilación. |
 | [`ResulTus.SourceGenerators`](src/ResulTus.SourceGenerators/README.md) | El generador de código `[ErrorFactory]` (`RESULTGEN001`). |
+| [`ResulTus.Mediator`](src/ResulTus.Mediator/README.md) | Un mediador sin reflexión, con dispatch `ValueTask` compatible con `Result` para `IMediator`, handlers y behaviors de pipeline. |
+| [`ResulTus.Mediator.SourceGenerators`](src/ResulTus.Mediator.SourceGenerators/README.md) | Cierra el pipeline del mediador en compilación y genera el registro de DI (`RESULTMED001`–`RESULTMED003`). |
 | [`ResulTus.Testing`](src/ResulTus.Testing/README.md) | Aserciones de resultados para tests, independientes del framework (`ShouldSucceed`, `ShouldFail`). |
 
 Licencia MIT. Código fuente: [`sergteje/ResulTus`](https://github.com/sergteje/ResulTus).
 
-Todos los paquetes de la tabla son **estables** y están publicados en 1.3.0 en [nuget.org](https://www.nuget.org/profiles/sergteje) — no hay entradas en preview ni planificadas. Cada paquete lleva su propio README enfocado (enlazado en la tabla y empaquetado en el `.nupkg`). El core más `ResulTus.Extensions` son todo lo necesario para empezar:
+Todos los paquetes de la tabla son **estables**, con versiones publicadas en [nuget.org](https://www.nuget.org/profiles/sergteje) — no hay entradas en preview en la tabla. Cada paquete lleva su propio README enfocado (enlazado en la tabla y empaquetado en el `.nupkg`). El core más `ResulTus.Extensions` son todo lo necesario para empezar:
 
 ```bash
 dotnet add package ResulTus

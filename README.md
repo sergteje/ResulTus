@@ -42,11 +42,13 @@ Those four facts are a trade, stated openly: the 32 B default tier and its array
 | [`ResulTus.Validation.FluentValidation`](src/ResulTus.Validation.FluentValidation/README.md) | Runs an `IValidator<T>` and returns a `Result<T, ValidationErrors>` carrying every failure. |
 | [`ResulTus.Analyzers`](src/ResulTus.Analyzers/README.md) | Roslyn analyzers (`RESULT001`–`RESULT008`) that turn result misuse into build-time diagnostics. |
 | [`ResulTus.SourceGenerators`](src/ResulTus.SourceGenerators/README.md) | The `[ErrorFactory]` source generator (`RESULTGEN001`). |
+| [`ResulTus.Mediator`](src/ResulTus.Mediator/README.md) | A reflection-free, compile-time mediator with `Result`-friendly `ValueTask` dispatch for `IMediator`, handlers and pipeline behaviors. |
+| [`ResulTus.Mediator.SourceGenerators`](src/ResulTus.Mediator.SourceGenerators/README.md) | Closes the mediator pipeline at compile time and emits the DI registration (`RESULTMED001`–`RESULTMED003`). |
 | [`ResulTus.Testing`](src/ResulTus.Testing/README.md) | Framework-agnostic result assertions for tests (`ShouldSucceed`, `ShouldFail`). |
 
 MIT licensed. Source: [`sergteje/ResulTus`](https://github.com/sergteje/ResulTus).
 
-Every package above is **Stable** and shipped at 1.3.0 on [nuget.org](https://www.nuget.org/profiles/sergteje) — there are no preview or planned entries in the table. Every package ships its own focused README (linked in the table and packed into the `.nupkg`). The core plus `ResulTus.Extensions` are all you need to start:
+Every package above is **Stable**, with released versions on [nuget.org](https://www.nuget.org/profiles/sergteje) — there are no preview entries in the table. Every package ships its own focused README (linked in the table and packed into the `.nupkg`). The core plus `ResulTus.Extensions` are all you need to start:
 
 ```bash
 dotnet add package ResulTus

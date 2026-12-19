@@ -54,8 +54,7 @@ public class MediatorAllocationTests
             """;
 
         var assembly = MediatorHarness.Run(Source).Emit();
-        var mediator = (IMediator)Activator.CreateInstance(
-            assembly.GetType("ResulTus.Mediator.Generated.GeneratedMediator", throwOnError: true)!)!;
+        var mediator = new DynamicMediator(assembly).Mediator;
         var request = (IRequest<Result<string>>)Activator.CreateInstance(
             assembly.GetType("Sample.Tick", throwOnError: true)!,
             "x")!;

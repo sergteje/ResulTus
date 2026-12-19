@@ -298,6 +298,56 @@ public class MediatorPipelineTests
     }
 
     /// <summary>
+    /// GIVEN an open generic behavior constrained to value-type responses
+    /// WHEN the request's response satisfies the constraint
+    /// THEN the behavior closes, compiles and runs.
+    /// </summary>
+    [Fact]
+    public async Task Send_WithConstrainedOpenBehavior_ShouldCloseAndRun()
+    {
+        const string Source = """
+            using System.Threading;
+            using System.Threading.Tasks;
+            using ResulTus;
+            using ResulTus.Mediator;
+
+            namespace Sample;
+
+            public sealed record Counted : IRequest<Result<int>>;
+
+            public sealed class CountedHandler : IRequestHandler<Counted, Result<int>>
+            {
+                public ValueTask<Result<int>> Handle(Counted request, CancellationToken cancellationToken)
+                    => new(Result<int>.Success(42));
+            }
+
+            public sealed class StructOnlyBehavior<TRequest, TResponse> : IPipelineBehavior<TRequest, TResponse>
+                where TRequest : IRequest<TResponse>
+                where TResponse : struct
+            {
+                public ValueTask<TResponse> Handle(TRequest request, RequestHandlerDelegate<TRequest, TResponse> next, CancellationToken cancellationToken)
+                {
+                    Hook.Calls++;
+                    return next(request, cancellationToken);
+                }
+            }
+
+            public static class Hook
+            {
+                public static int Calls;
+            }
+            """;
+
+        var assembly = MediatorHarness.Run(Source).Emit();
+        var mediator = new DynamicMediator(assembly);
+
+        var result = await mediator.Send(mediator.CreateRequest<Result<int>>("Sample.Counted"), TestContext.Current.CancellationToken);
+
+        result.GetValueOrDefault().Should().Be(42);
+        mediator.ReadStaticField("Sample.Hook", "Calls").Should().Be(1);
+    }
+
+    /// <summary>
     /// GIVEN a compilation with one handler and one behavior
     /// WHEN the generator emits the dispatcher
     /// THEN the generated source uses no reflection, no runtime generic construction and no

@@ -108,6 +108,8 @@ internal static class MediatorHarness
 
         references.Add(MetadataReference.CreateFromFile(typeof(IMediator).Assembly.Location));
         references.Add(MetadataReference.CreateFromFile(typeof(Result).Assembly.Location));
+        references.Add(MetadataReference.CreateFromFile(typeof(IServiceCollection).Assembly.Location));
+        references.Add(MetadataReference.CreateFromFile(typeof(ServiceCollection).Assembly.Location));
 
         return references.ToImmutable();
     }
@@ -117,7 +119,6 @@ internal static class MediatorHarness
 internal sealed class DynamicMediator
 {
     private readonly Assembly _assembly;
-    private readonly IMediator _mediator;
 
     internal DynamicMediator(Assembly assembly)
     {
@@ -125,8 +126,10 @@ internal sealed class DynamicMediator
         var mediatorType = assembly.GetType(
             "ResulTus.Mediator.Generated.GeneratedMediator",
             throwOnError: true)!;
-        _mediator = (IMediator)Activator.CreateInstance(mediatorType)!;
+        Mediator = (IMediator)Activator.CreateInstance(mediatorType, new TestServiceProvider(assembly))!;
     }
+
+    internal IMediator Mediator { get; }
 
     internal IRequest<TResponse> CreateRequest<TResponse>(string typeName, params object?[] arguments)
         => (IRequest<TResponse>)Activator.CreateInstance(
@@ -136,10 +139,42 @@ internal sealed class DynamicMediator
     internal ValueTask<TResponse> Send<TResponse>(
         IRequest<TResponse> request,
         CancellationToken cancellationToken = default)
-        => _mediator.Send(request, cancellationToken);
+        => Mediator.Send(request, cancellationToken);
 
     internal object? ReadStaticField(string typeName, string fieldName)
         => _assembly.GetType(typeName, throwOnError: true)!
             .GetField(fieldName, BindingFlags.Public | BindingFlags.Static)!
             .GetValue(null);
+}
+
+/// <summary>
+/// A ServiceProvider for the dynamically compiled types: it constructs each parameterless
+/// handler or behavior once and returns the same instance afterwards.
+/// </summary>
+internal sealed class TestServiceProvider : IServiceProvider
+{
+    private readonly Assembly _assembly;
+    private readonly Dictionary<Type, object> _instances = [];
+
+    internal TestServiceProvider(Assembly assembly)
+    {
+        _assembly = assembly;
+    }
+
+    public object? GetService(Type serviceType)
+    {
+        if (_instances.TryGetValue(serviceType, out var existing))
+        {
+            return existing;
+        }
+
+        if (!ReferenceEquals(serviceType.Assembly, _assembly))
+        {
+            return null;
+        }
+
+        var instance = Activator.CreateInstance(serviceType)!;
+        _instances.Add(serviceType, instance);
+        return instance;
+    }
 }

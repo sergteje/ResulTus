@@ -36,6 +36,7 @@ internal static class MediatorExtraction
         RequestModel? request = null;
         HandlerModel? handler = null;
         BehaviorModel? behavior = null;
+        UnsupportedModel? unsupported = null;
 
         foreach (var iface in symbol.AllInterfaces)
         {
@@ -72,6 +73,15 @@ internal static class MediatorExtraction
                         symbol.ToDisplayString(),
                         location);
                 }
+                else if (unsupported is null
+                    && symbol.Arity > 0
+                    && !symbol.IsAbstract
+                    && !symbol.IsStatic)
+                {
+                    unsupported = new UnsupportedModel(
+                        $"The handler '{symbol.ToDisplayString()}' is generic; handlers must be closed non-generic types.",
+                        location);
+                }
             }
             else if (definition.Name == "IPipelineBehavior" && definition.Arity == 2)
             {
@@ -103,13 +113,22 @@ internal static class MediatorExtraction
                             ReadOrder(symbol),
                             location);
                     }
+                    else if (unsupported is null
+                        && (symbol.Arity > 0
+                            || ContainsTypeParameter(iface.TypeArguments[0])
+                            || ContainsTypeParameter(iface.TypeArguments[1])))
+                    {
+                        unsupported = new UnsupportedModel(
+                            $"The pipeline behavior '{symbol.ToDisplayString()}' is not supported; a behavior must be a closed non-generic type or a top-level generic type whose two type parameters are used verbatim as (TRequest, TResponse).",
+                            location);
+                    }
                 }
             }
         }
 
-        return request is null && handler is null && behavior is null
+        return request is null && handler is null && behavior is null && unsupported is null
             ? null
-            : new MediatorCandidate(request, handler, behavior);
+            : new MediatorCandidate(request, handler, behavior, unsupported);
     }
 
     private static bool IsOpenBehavior(INamedTypeSymbol symbol, INamedTypeSymbol iface, out string openName)

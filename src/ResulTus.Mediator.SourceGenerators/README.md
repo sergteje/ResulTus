@@ -1,0 +1,84 @@
+# ResulTus.Mediator.SourceGenerators — compile-time mediator dispatch
+
+[![NuGet](https://img.shields.io/nuget/v/ResulTus.Mediator.SourceGenerators?label=nuget)](https://www.nuget.org/packages/ResulTus.Mediator.SourceGenerators)
+[![Downloads](https://img.shields.io/nuget/dt/ResulTus.Mediator.SourceGenerators?label=downloads)](https://www.nuget.org/packages/ResulTus.Mediator.SourceGenerators)
+
+This package is the incremental source generator behind
+[`ResulTus.Mediator`](https://github.com/sergteje/ResulTus/blob/main/src/ResulTus.Mediator/README.md).
+It reads the request handlers and pipeline behaviors declared in the consuming compilation and
+emits `ResulTus.Mediator.Generated.GeneratedMediator` plus the
+`AddResulTusMediator(this IServiceCollection, ServiceLifetime)` registration extension. The
+generated dispatcher contains no reflection, no `MakeGenericType`, no `Activator`, no `typeof`
+lookups and no assembly scanning.
+
+## Install
+
+```bash
+dotnet add package ResulTus.Mediator
+dotnet add package ResulTus.Mediator.SourceGenerators
+```
+
+## Dependencies
+
+- [`ResulTus.Mediator`](https://github.com/sergteje/ResulTus/blob/main/src/ResulTus.Mediator/README.md)
+  — required in your project: it carries the request/handler/behavior interfaces and brings
+  `Microsoft.Extensions.DependencyInjection.Abstractions` transitively for the generated code.
+
+This package declares no package dependency of its own. Its reference to the Roslyn API
+(`Microsoft.CodeAnalysis.CSharp`) is private and never enters your package graph.
+
+The generator is built against Roslyn 5.12.0, which is also its minimum: a compiler older than
+5.12 does not load the assembly, so no dispatcher is generated. Use an SDK or Visual Studio that
+ships Roslyn 5.12 or later.
+
+## What you get
+
+```csharp
+using Microsoft.Extensions.DependencyInjection;
+using ResulTus;
+using ResulTus.Mediator;
+
+public sealed record MediatorCount : IRequest<Result<int>>;
+
+public sealed class MediatorCountHandler : IRequestHandler<MediatorCount, Result<int>>
+{
+    public ValueTask<Result<int>> Handle(MediatorCount request, CancellationToken cancellationToken)
+        => new(Result<int>.Success(41));
+}
+
+public static class MediatorCountComposition
+{
+    public static IServiceCollection RegisterMediatorCount(this IServiceCollection services)
+        => services.AddResulTusMediator();
+}
+```
+
+The generator closes every handler pipeline and every open generic behavior with the concrete
+request and response types at compile time, so compiler-checked constraints on behaviors are
+honored. Closed and open behaviors run in ascending `[PipelineBehavior(order)]` (lower outermost),
+ties break by full type name ordinal, and a behavior may short-circuit by returning without calling
+`next`.
+
+## Diagnostics
+
+| Id | Severity | Meaning |
+| --- | --- | --- |
+| `RESULTMED001` | Error | A request type implements `IRequest<TResponse>` with no matching `IRequestHandler<TRequest, TResponse>` in the compilation. |
+| `RESULTMED002` | Error | More than one handler handles the same request type; the message names the request and every duplicate handler. |
+| `RESULTMED003` | Error | Unsupported component shape: a generic handler, or a behavior that is not a closed non-generic type or a top-level generic type whose two type parameters are used verbatim as `(TRequest, TResponse)`. |
+
+A broken pair produces no dispatcher. Valid handlers still emit; unsupported components are
+reported rather than silently skipped.
+
+## Related packages
+
+- [`ResulTus.Mediator`](https://github.com/sergteje/ResulTus/blob/main/src/ResulTus.Mediator/README.md)
+  — the runtime interfaces and generated-code contract.
+- [All ResulTus packages](https://github.com/sergteje/ResulTus#packages) — the full package table.
+
+## Learn more
+
+- [Full documentation on GitHub](https://github.com/sergteje/ResulTus#readme) — contract, guides,
+  benchmarks.
+
+MIT licensed. Source: [`sergteje/ResulTus`](https://github.com/sergteje/ResulTus).

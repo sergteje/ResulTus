@@ -1,0 +1,126 @@
+# ResulTus.Mediator — a reflection-free mediator for ResulTus
+
+[![NuGet](https://img.shields.io/nuget/v/ResulTus.Mediator?label=nuget)](https://www.nuget.org/packages/ResulTus.Mediator)
+[![Downloads](https://img.shields.io/nuget/dt/ResulTus.Mediator?label=downloads)](https://www.nuget.org/packages/ResulTus.Mediator)
+
+`ResulTus.Mediator` dispatches requests to handlers through a source-generated pipeline. The
+dispatcher is closed at compile time by
+[`ResulTus.Mediator.SourceGenerators`](https://github.com/sergteje/ResulTus/blob/main/src/ResulTus.Mediator.SourceGenerators/README.md):
+no reflection, no `MakeGenericType`, no `Activator` and no assembly scanning run at dispatch time.
+Handlers return `ValueTask<TResponse>`, so they compose naturally with `Result`/`Result<T>`.
+
+## Install
+
+```bash
+dotnet add package ResulTus.Mediator
+dotnet add package ResulTus.Mediator.SourceGenerators
+```
+
+## Dependencies
+
+The runtime package references `Microsoft.Extensions.DependencyInjection.Abstractions` (10.0.16)
+for the generated `AddResulTusMediator` extension and the generated mediator's constructor. It
+does not reference `ResulTus` core; a request's response type is generic, with
+`Result`/`Result<T>` as the expected convention.
+
+## Usage
+
+```csharp
+using Microsoft.Extensions.DependencyInjection;
+using ResulTus;
+using ResulTus.Mediator;
+
+public sealed record MediatorGetUser(string Id) : IRequest<Result<string>>;
+
+public sealed class MediatorGetUserHandler : IRequestHandler<MediatorGetUser, Result<string>>
+{
+    public ValueTask<Result<string>> Handle(MediatorGetUser request, CancellationToken cancellationToken)
+        => new(Result<string>.Success("user:" + request.Id));
+}
+
+public sealed class MediatorTraceBehavior<TRequest, TResponse> : IPipelineBehavior<TRequest, TResponse>
+    where TRequest : IRequest<TResponse>
+{
+    public ValueTask<TResponse> Handle(
+        TRequest request,
+        RequestHandlerDelegate<TRequest, TResponse> next,
+        CancellationToken cancellationToken)
+        => next(request, cancellationToken);
+}
+
+public static class MediatorComposition
+{
+    public static IServiceCollection AddSampleMediator(this IServiceCollection services)
+        => services.AddResulTusMediator();
+}
+```
+
+## Lifetimes
+
+`AddResulTusMediator(services, lifetime = ServiceLifetime.Scoped)` registers `IMediator` mapped to
+`GeneratedMediator`, every handler and every closed behavior with `TryAdd` using the given
+lifetime. `GeneratedMediator` resolves its handlers and behaviors once in its constructor and
+builds the pipeline delegates there, so:
+
+- the `IMediator` registration lifetime governs the whole pipeline (scoped by default; pass
+  `ServiceLifetime.Singleton` or `ServiceLifetime.Transient` for a different shared lifetime);
+- dispatching a synchronously-completing request through the same mediator instance allocates
+  nothing.
+
+Handlers and behaviors are constructed through the container, so constructor dependencies flow
+from it. Register any dependency those constructors need before resolving `IMediator`.
+
+## Behaviors
+
+A behavior is a closed `IPipelineBehavior<TRequest, TResponse>` for one request or a top-level
+open generic type with exactly two type parameters used verbatim as `(TRequest, TResponse)`.
+`[PipelineBehavior(order)]` sets its position: lower orders run outermost, ties break by full type
+name ordinal. A behavior may return without calling `next`, short-circuiting the pipeline; an
+`OperationCanceledException` propagates unchanged and `Result` values flow through untouched.
+
+## Value-type requests
+
+A `struct`/`record struct` request dispatches without boxing through the two-type-parameter
+overload, passing both type arguments explicitly:
+
+```csharp
+using ResulTus;
+using ResulTus.Mediator;
+
+public readonly record struct MediatorCount(int Value) : IRequest<Result<int>>;
+
+public sealed class MediatorCountHandler : IRequestHandler<MediatorCount, Result<int>>
+{
+    public ValueTask<Result<int>> Handle(MediatorCount request, CancellationToken cancellationToken)
+        => new(Result<int>.Success(request.Value));
+}
+
+public static class MediatorCountDispatch
+{
+    public static ValueTask<Result<int>> SendAsync(IMediator mediator)
+        => mediator.Send<MediatorCount, Result<int>>(new MediatorCount(1));
+}
+```
+
+Reference requests keep the ergonomic form `await mediator.Send(new MediatorGetUser("42"))`.
+
+## Limitations
+
+One generated mediator and one `AddResulTusMediator` extension exist per consuming assembly;
+multi-assembly aggregation, notifications, streaming, decorators and assembly scanning are out of
+scope for 1.6.0.
+
+## Related packages
+
+- [`ResulTus.Mediator.SourceGenerators`](https://github.com/sergteje/ResulTus/blob/main/src/ResulTus.Mediator.SourceGenerators/README.md)
+  — the generator that closes the dispatcher and emits the registration extension.
+- [`ResulTus`](https://github.com/sergteje/ResulTus/blob/main/src/ResulTus/README.md) — the result
+  types a handler returns.
+- [All ResulTus packages](https://github.com/sergteje/ResulTus#packages) — the full package table.
+
+## Learn more
+
+- [Full documentation on GitHub](https://github.com/sergteje/ResulTus#readme) — contract, guides,
+  benchmarks.
+
+MIT licensed. Source: [`sergteje/ResulTus`](https://github.com/sergteje/ResulTus).

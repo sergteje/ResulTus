@@ -7,3 +7,4 @@ Rule ID | Category | Severity | Notes
 --------|----------|----------|-------
 RESULTMED001 | ResulTus.Mediator | Error | Request has no handler
 RESULTMED002 | ResulTus.Mediator | Error | Request has more than one handler
+RESULTMED003 | ResulTus.Mediator | Error | Unsupported component shape

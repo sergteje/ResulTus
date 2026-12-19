@@ -6,6 +6,25 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html). A `0.x` version, as SemVer
 defines it, means the public API may still change between minor releases.
 
+## [1.6.0] - 2026-12-19
+
+### Added
+
+- **`ResulTus.Mediator` and `ResulTus.Mediator.SourceGenerators` — a reflection-free mediator.**
+  Requests implement `IRequest<TResponse>`, handlers implement `IRequestHandler<TRequest, TResponse>`
+  and return `ValueTask<TResponse>`; an incremental source generator closes every handler pipeline
+  at compile time and emits `GeneratedMediator` plus
+  `AddResulTusMediator(IServiceCollection, ServiceLifetime = Scoped)`, with no reflection,
+  `MakeGenericType`, `Activator`, `typeof` lookups or assembly scanning. Behaviors implement
+  `IPipelineBehavior<TRequest, TResponse>` (closed or open generic), run in ascending
+  `[PipelineBehavior(order)]` with short-circuit support, and a synchronously-completing dispatch
+  allocates 0 B for class and struct requests (`Send<TRequest, TResponse>` avoids boxing the
+  latter). Compile-time diagnostics `RESULTMED001` (no handler), `RESULTMED002` (duplicate handler)
+  and `RESULTMED003` (unsupported component shape) fail the build. The generator ships under
+  `analyzers/dotnet/roslyn5.12/cs`; Roslyn 5.12.0 is the minimum compiler. Handlers and behaviors
+  resolve once per mediator instance, so the `IMediator` registration lifetime governs the whole
+  pipeline.
+
 ## [1.5.0] - 2026-12-01
 
 ### Added
@@ -323,7 +342,8 @@ First versioned release. Thirteen packages, one result type shared by all of the
 - Benchmarks are reproducible through `tests/ResulTus.Benchmarks/`; every recorded number and its
   measurement stamp live in [`docs/performance.md`](docs/performance.md).
 
-[Unreleased]: https://github.com/sergteje/ResulTus/compare/v1.5.0...HEAD
+[Unreleased]: https://github.com/sergteje/ResulTus/compare/v1.6.0...HEAD
+[1.6.0]: https://github.com/sergteje/ResulTus/compare/v1.5.0...v1.6.0
 [1.5.0]: https://github.com/sergteje/ResulTus/compare/v1.4.0...v1.5.0
 [1.4.0]: https://github.com/sergteje/ResulTus/compare/v1.3.0...v1.4.0
 [1.3.0]: https://github.com/sergteje/ResulTus/compare/v1.2.0...v1.3.0

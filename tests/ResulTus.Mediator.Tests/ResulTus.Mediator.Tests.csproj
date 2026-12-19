@@ -12,13 +12,14 @@
 
   <ItemGroup>
     <ProjectReference Include="..\..\src\ResulTus\ResulTus.csproj" />
-    <ProjectReference Include="..\..\samples\MediatorSpike\Runtime\ResulTus.Mediator.Spike.csproj" />
-    <ProjectReference Include="..\..\samples\MediatorSpike\Generators\ResulTus.Mediator.Spike.Generators.csproj" />
+    <ProjectReference Include="..\..\src\ResulTus.Mediator\ResulTus.Mediator.csproj" />
+    <ProjectReference Include="..\..\src\ResulTus.Mediator.SourceGenerators\ResulTus.Mediator.SourceGenerators.csproj" />
   </ItemGroup>
 
   <ItemGroup>
     <!-- Not PrivateAssets here: the harness builds CSharpCompilation and runs the generator directly. -->
     <PackageReference Include="Microsoft.CodeAnalysis.CSharp" />
+    <PackageReference Include="Microsoft.Extensions.DependencyInjection" />
     <PackageReference Include="coverlet.msbuild">
       <IncludeAssets>runtime; build; native; contentfiles; analyzers; buildtransitive</IncludeAssets>
       <PrivateAssets>all</PrivateAssets>

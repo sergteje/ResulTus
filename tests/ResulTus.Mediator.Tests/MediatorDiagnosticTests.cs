@@ -75,4 +75,51 @@ public class MediatorDiagnosticTests
         message.Should().Contain("Sample.HandlerB");
         run.Sources.Should().BeEmpty();
     }
+
+    /// <summary>
+    /// GIVEN a generic handler and a generic behavior whose type parameters do not match the
+    /// supported (TRequest, TResponse) shape
+    /// WHEN the generator runs
+    /// THEN both are reported as <c>RESULTMED003</c> instead of being silently skipped.
+    /// </summary>
+    [Fact]
+    public void UnsupportedShapes_ShouldReportResultMed003()
+    {
+        const string Source = """
+            using System.Threading;
+            using System.Threading.Tasks;
+            using ResulTus;
+            using ResulTus.Mediator;
+
+            namespace Sample;
+
+            public sealed record GenericRequest : IRequest<Result<int>>;
+
+            public sealed class ValidHandler : IRequestHandler<GenericRequest, Result<int>>
+            {
+                public ValueTask<Result<int>> Handle(GenericRequest request, CancellationToken cancellationToken)
+                    => new(Result<int>.Success(1));
+            }
+
+            public sealed class GenericHandler<T> : IRequestHandler<GenericRequest, Result<T>>
+            {
+                public ValueTask<Result<T>> Handle(GenericRequest request, CancellationToken cancellationToken)
+                    => throw new System.NotImplementedException();
+            }
+
+            public sealed class WrongArityBehavior<TRequest> : IPipelineBehavior<TRequest, Result<int>>
+                where TRequest : IRequest<Result<int>>
+            {
+                public ValueTask<Result<int>> Handle(TRequest request, RequestHandlerDelegate<TRequest, Result<int>> next, CancellationToken cancellationToken)
+                    => next(request, cancellationToken);
+            }
+            """;
+
+        var run = MediatorHarness.Run(Source);
+
+        var diagnostics = run.Diagnostics.Where(d => d.Id == "RESULTMED003").ToArray();
+        diagnostics.Should().HaveCount(2);
+        diagnostics.Select(d => d.GetMessage()).Should().Contain(message => message.Contains("GenericHandler"));
+        diagnostics.Select(d => d.GetMessage()).Should().Contain(message => message.Contains("WrongArityBehavior"));
+    }
 }

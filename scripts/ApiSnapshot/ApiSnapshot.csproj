@@ -25,6 +25,7 @@
     <ProjectReference Include="..\..\src\ResulTus.Testing\ResulTus.Testing.csproj" />
     <ProjectReference Include="..\..\src\ResulTus.Analyzers\ResulTus.Analyzers.csproj" />
     <ProjectReference Include="..\..\src\ResulTus.SourceGenerators\ResulTus.SourceGenerators.csproj" />
+    <ProjectReference Include="..\..\src\ResulTus.Mediator\ResulTus.Mediator.csproj" />
   </ItemGroup>
 
 </Project>
