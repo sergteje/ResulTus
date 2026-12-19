@@ -26,8 +26,8 @@ alone does not bring the rules — add this package explicitly. Its reference to
 (`Microsoft.CodeAnalysis.CSharp`) is private, so nothing is added to your package graph. The pack
 includes `build/ResulTus.Analyzers.globalconfig`, which records the shipped default severities.
 
-The analyzer is built against Roslyn 5.13.0, which is also its minimum: a compiler older than 5.13
-does not load the assembly, so no rule fires. Use an SDK or Visual Studio that ships Roslyn 5.13 or
+The analyzer is built against Roslyn 5.12.0, which is also its minimum: a compiler older than 5.12
+does not load the assembly, so no rule fires. Use an SDK or Visual Studio that ships Roslyn 5.12 or
 later.
 
 ## What you get

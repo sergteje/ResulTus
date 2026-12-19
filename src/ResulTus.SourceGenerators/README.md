@@ -30,9 +30,9 @@ This package declares no package dependency of its own, and `ResulTus` does not 
 it explicitly. Its reference to the Roslyn API (`Microsoft.CodeAnalysis.CSharp`) is private and
 never enters your package graph.
 
-The generator is built against Roslyn 5.13.0, which is also its minimum: a compiler older than 5.13
+The generator is built against Roslyn 5.12.0, which is also its minimum: a compiler older than 5.12
 does not load the assembly, so no source is generated. Use an SDK or Visual Studio that ships
-Roslyn 5.13 or later.
+Roslyn 5.12 or later.
 
 ## What you get
 
