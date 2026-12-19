@@ -13,6 +13,8 @@
     <Project Path="src/ResulTus.Analyzers/ResulTus.Analyzers.csproj" />
     <Project Path="src/ResulTus.SourceGenerators/ResulTus.SourceGenerators.csproj" />
     <Project Path="src/ResulTus.HttpClient/ResulTus.HttpClient.csproj" />
+    <Project Path="src/ResulTus.Mediator/ResulTus.Mediator.csproj" />
+    <Project Path="src/ResulTus.Mediator.SourceGenerators/ResulTus.Mediator.SourceGenerators.csproj" />
   </Folder>
   <Folder Name="/tests/">
     <Project Path="tests/ResulTus.ApiCompat.Tests/ResulTus.ApiCompat.Tests.csproj" />

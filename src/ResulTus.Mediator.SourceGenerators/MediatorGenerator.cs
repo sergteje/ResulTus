@@ -33,6 +33,14 @@ public sealed class MediatorGenerator : IIncrementalGenerator
         defaultSeverity: DiagnosticSeverity.Error,
         isEnabledByDefault: true);
 
+    private static readonly DiagnosticDescriptor UnsupportedShape = new(
+        id: "RESULTMED003",
+        title: "Unsupported mediator component shape",
+        messageFormat: "{0}",
+        category: "ResulTus.Mediator",
+        defaultSeverity: DiagnosticSeverity.Error,
+        isEnabledByDefault: true);
+
     /// <inheritdoc />
     public void Initialize(IncrementalGeneratorInitializationContext context)
     {
@@ -53,9 +61,16 @@ public sealed class MediatorGenerator : IIncrementalGenerator
         var requests = new Dictionary<string, RequestModel>(StringComparer.Ordinal);
         var handlers = new Dictionary<string, HandlerModel>(StringComparer.Ordinal);
         var behaviors = new Dictionary<string, BehaviorModel>(StringComparer.Ordinal);
+        var unsupportedComponents = new Dictionary<string, UnsupportedModel>(StringComparer.Ordinal);
 
         foreach (var candidate in collected)
         {
+            if (candidate.Unsupported is { } unsupported
+                && !unsupportedComponents.ContainsKey(unsupported.Message))
+            {
+                unsupportedComponents.Add(unsupported.Message, unsupported);
+            }
+
             if (candidate.Request is { } request && !requests.ContainsKey(request.Key))
             {
                 requests.Add(request.Key, request);
@@ -114,6 +129,14 @@ public sealed class MediatorGenerator : IIncrementalGenerator
                 diagnostic.Descriptor,
                 diagnostic.Location.ToLocation(),
                 diagnostic.Arguments));
+        }
+
+        foreach (var unsupported in unsupportedComponents.Values.OrderBy(component => component.Message, StringComparer.Ordinal))
+        {
+            context.ReportDiagnostic(Diagnostic.Create(
+                UnsupportedShape,
+                unsupported.Location.ToLocation(),
+                unsupported.Message));
         }
 
         if (validHandlers.Count == 0)

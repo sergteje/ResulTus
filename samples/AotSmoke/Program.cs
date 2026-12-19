@@ -12,6 +12,7 @@ using System.IO;
 using System.Text;
 using System.Text.Json;
 using System.Text.Json.Serialization;
+using Microsoft.Extensions.DependencyInjection;
 using ResulTus;
 using ResulTus.Mediator;
 using ResulTus.Serialization;
@@ -81,9 +82,14 @@ if (carrierBack is null || carrierBack.Tag != 1 || carrierBack.Result != success
     Fail("carrier JsonSerializer.Deserialize changed the payload");
 }
 
-// Lightweight mediator prototype: one request, one open generic behavior and one handler, with
-// both the success and the failure path observed after trimming and Native AOT publish.
-var mediator = new ResulTus.Mediator.Generated.GeneratedMediator();
+// Mediator packages: one request, one open generic behavior and one handler, resolved from a
+// real ServiceCollection container, with both the success and the failure path observed after
+// trimming and Native AOT publish.
+var services = new ServiceCollection();
+services.AddResulTusMediator();
+using var provider = services.BuildServiceProvider();
+using var scope = provider.CreateScope();
+var mediator = scope.ServiceProvider.GetRequiredService<IMediator>();
 var greeting = await mediator.Send(new Greet("dev"));
 if (!greeting.TryGetValue(out var text) || text != "hello dev")
 {
@@ -151,12 +157,16 @@ internal sealed partial class SmokeJsonContext : JsonSerializerContext;
 /// <summary>A carrier payload making the closed generic result reachable for the context.</summary>
 internal sealed record ConsumerCarrier(int Tag, Result<int> Result);
 
-/// <summary>A request handled through the prototype mediator.</summary>
-internal sealed record Greet(string Name) : IRequest<Result<string>>;
+/// <summary>A request handled through the mediator.</summary>
+public sealed record Greet(string Name) : IRequest<Result<string>>;
 
 /// <summary>The single handler for <see cref="Greet"/>.</summary>
-internal sealed class GreetHandler : IRequestHandler<Greet, Result<string>>
+public sealed class GreetHandler : IRequestHandler<Greet, Result<string>>
 {
+    /// <summary>Handles one <see cref="Greet"/> request.</summary>
+    /// <param name="request">The request to handle.</param>
+    /// <param name="cancellationToken">The caller's cancellation token.</param>
+    /// <returns>The greeting result.</returns>
     public ValueTask<Result<string>> Handle(Greet request, CancellationToken cancellationToken)
         => new(request.Name.Length == 0
             ? Result<string>.Failure(Error.Failure("EMPTY", "name is empty"))
@@ -164,9 +174,14 @@ internal sealed class GreetHandler : IRequestHandler<Greet, Result<string>>
 }
 
 /// <summary>One open generic behavior closed by the generator for every request.</summary>
-internal sealed class GreetBehavior<TRequest, TResponse> : IPipelineBehavior<TRequest, TResponse>
+public sealed class GreetBehavior<TRequest, TResponse> : IPipelineBehavior<TRequest, TResponse>
     where TRequest : IRequest<TResponse>
 {
+    /// <summary>Counts the invocation and continues the pipeline.</summary>
+    /// <param name="request">The request being dispatched.</param>
+    /// <param name="next">The next pipeline step.</param>
+    /// <param name="cancellationToken">The caller's cancellation token.</param>
+    /// <returns>The response produced by the rest of the pipeline.</returns>
     public ValueTask<TResponse> Handle(
         TRequest request,
         RequestHandlerDelegate<TRequest, TResponse> next,

@@ -66,11 +66,18 @@ internal sealed record BehaviorModel(
     int Order,
     DiagnosticLocation Location);
 
+/// <summary>A component shape the generator cannot support, with the reason.</summary>
+/// <param name="Message">The complete diagnostic message naming the offending type.</param>
+/// <param name="Location">Where the component is declared.</param>
+internal sealed record UnsupportedModel(string Message, DiagnosticLocation Location);
+
 /// <summary>The roles one declared type plays, each possibly absent.</summary>
 /// <param name="Request">The request role, or <c>null</c>.</param>
 /// <param name="Handler">The handler role, or <c>null</c>.</param>
 /// <param name="Behavior">The behavior role, or <c>null</c>.</param>
+/// <param name="Unsupported">The reason the type cannot be used, or <c>null</c>.</param>
 internal sealed record MediatorCandidate(
     RequestModel? Request,
     HandlerModel? Handler,
-    BehaviorModel? Behavior);
+    BehaviorModel? Behavior,
+    UnsupportedModel? Unsupported);
