@@ -67,10 +67,10 @@ recorded as open questions for the owner's package decision.
 
 | ID | Spec | Route | Status | Commit |
 | -- | ---- | ----- | ------ | ------ |
-| T1 | S1, S2, S3, S4, S5 | inline | done | slice 1 |
-| T2 | S5, S6, S9 | inline | done | slice 1 |
-| T3 | S7 | inline | pending | |
-| T4 | S8, S9 | inline | pending | |
+| T1 | S1, S2, S3, S4, S5 | inline | done | 38e412b |
+| T2 | S5, S6, S9 | inline | done | 38e412b |
+| T3 | S7 | inline | done | this commit |
+| T4 | S8, S9 | inline | done | this commit |
 
 ## Log
 
@@ -107,3 +107,26 @@ left for the package decision (S9): handler/behavior DI lifetimes (the prototype
 parameterless instances and therefore assumes stateless components), value-type requests
 (boxing through `IRequest<TResponse>`), generic constraints on behaviors, notifications and
 streaming.
+
+**L5 - AOT and integration evidence (2026-12-19).** `samples/AotSmoke` references the prototype
+runtime plus the generator as `OutputItemType="Analyzer"` and sends one `Greet` request through an
+open generic behavior and handler on both the success and the failure path, asserting the behavior
+ran twice. The generator project ignores the global `PublishTrimmed`/`PublishAot` properties
+(`TreatAsLocalProperty`), because propagating them into a `netstandard2.0` compiler-host assembly
+fails `NETSDK1124`, and generated public members carry XML docs so the sample's
+`GenerateDocumentationFile` plus warnings-as-errors build stays clean. Evidence:
+`dotnet publish samples/AotSmoke/ResulTus.AotSmoke.csproj -c Release /p:PublishTrimmed=true`
+succeeded with 0 warnings and the bundled exe printed `aot-smoke: all assertions passed`.
+Local Native AOT publish reached the link stage with no IL warnings or errors and failed there
+with `LNK1181: cannot open input file 'advapi32.lib'` — this host lacks the Windows SDK libraries
+(the same reason the repository runs Native AOT on CI runners). The CI `aot-smoke` and
+`aot-smoke-linux` jobs exercise the Native AOT half once the branch is pushed. Full gate:
+`dotnet build ResulTus.slnx -c Release` 0 warnings/0 errors; `dotnet test ResulTus.slnx -c Release
+--no-build` green in 56 project×framework runs (Mediator 10/10 per framework);
+`dotnet run --project scripts/SnippetGate -c Release` compiled 24 documents / 140 blocks. No
+shipped `src/` project, package version, API snapshot, DocFX scope or coverage-gate entry changed.
+
+**L6 - Next step (2026-12-19).** Owner decision: promote the prototype into a shipped
+`ResulTus.Mediator` package (which reopens DI lifetimes, value-type requests, generic constraints
+and the docs/API-snapshot/packaging surface listed in S9), or keep it as a spike; push and PR of
+`feat/lightweight-mediator` remain the owner's call.

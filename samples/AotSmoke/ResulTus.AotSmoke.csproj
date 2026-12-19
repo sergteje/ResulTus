@@ -14,4 +14,12 @@
     <ProjectReference Include="..\..\src\ResulTus.Serialization\ResulTus.Serialization.csproj" />
   </ItemGroup>
 
+  <ItemGroup>
+    <!-- Prototype mediator: runtime plus its source generator, which builds the closed dispatcher. -->
+    <ProjectReference Include="..\MediatorSpike\Runtime\ResulTus.Mediator.Spike.csproj" />
+    <ProjectReference Include="..\MediatorSpike\Generators\ResulTus.Mediator.Spike.Generators.csproj"
+                      OutputItemType="Analyzer"
+                      ReferenceOutputAssembly="false" />
+  </ItemGroup>
+
 </Project>

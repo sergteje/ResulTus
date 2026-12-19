@@ -13,6 +13,7 @@ using System.Text;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using ResulTus;
+using ResulTus.Mediator;
 using ResulTus.Serialization;
 
 var successResult = Result<int>.Success(41);
@@ -80,6 +81,28 @@ if (carrierBack is null || carrierBack.Tag != 1 || carrierBack.Result != success
     Fail("carrier JsonSerializer.Deserialize changed the payload");
 }
 
+// Lightweight mediator prototype: one request, one open generic behavior and one handler, with
+// both the success and the failure path observed after trimming and Native AOT publish.
+var mediator = new ResulTus.Mediator.Generated.GeneratedMediator();
+var greeting = await mediator.Send(new Greet("dev"));
+if (!greeting.TryGetValue(out var text) || text != "hello dev")
+{
+    Fail("mediator success path");
+}
+
+var refused = await mediator.Send(new Greet(string.Empty));
+if (refused.IsSuccess
+    || !refused.TryGetError(out var refusedError)
+    || refusedError.Code != "EMPTY")
+{
+    Fail("mediator failure path");
+}
+
+if (GreetTrace.Calls != 2)
+{
+    Fail("mediator behavior pipeline did not run for both dispatches");
+}
+
 Console.WriteLine("aot-smoke: all assertions passed");
 return 0;
 
@@ -127,3 +150,35 @@ internal sealed partial class SmokeJsonContext : JsonSerializerContext;
 
 /// <summary>A carrier payload making the closed generic result reachable for the context.</summary>
 internal sealed record ConsumerCarrier(int Tag, Result<int> Result);
+
+/// <summary>A request handled through the prototype mediator.</summary>
+internal sealed record Greet(string Name) : IRequest<Result<string>>;
+
+/// <summary>The single handler for <see cref="Greet"/>.</summary>
+internal sealed class GreetHandler : IRequestHandler<Greet, Result<string>>
+{
+    public ValueTask<Result<string>> Handle(Greet request, CancellationToken cancellationToken)
+        => new(request.Name.Length == 0
+            ? Result<string>.Failure(Error.Failure("EMPTY", "name is empty"))
+            : Result<string>.Success("hello " + request.Name));
+}
+
+/// <summary>One open generic behavior closed by the generator for every request.</summary>
+internal sealed class GreetBehavior<TRequest, TResponse> : IPipelineBehavior<TRequest, TResponse>
+    where TRequest : IRequest<TResponse>
+{
+    public ValueTask<TResponse> Handle(
+        TRequest request,
+        RequestHandlerDelegate<TRequest, TResponse> next,
+        CancellationToken cancellationToken)
+    {
+        GreetTrace.Calls++;
+        return next(request, cancellationToken);
+    }
+}
+
+/// <summary>Counts behavior invocations for the smoke assertions.</summary>
+internal static class GreetTrace
+{
+    internal static int Calls;
+}
