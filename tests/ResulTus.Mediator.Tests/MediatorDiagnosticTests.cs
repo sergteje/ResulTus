@@ -1,0 +1,78 @@
+// Copyright (c) ResulTus. All rights reserved.
+
+namespace ResulTus.Mediator.Tests;
+
+/// <summary>
+/// Tests for the generator's compile-time diagnostics: a request without a handler and a request
+/// with more than one handler are errors, not runtime surprises.
+/// </summary>
+public class MediatorDiagnosticTests
+{
+    /// <summary>
+    /// GIVEN a request type with no handler
+    /// WHEN the generator runs
+    /// THEN it reports <c>RESULTMED001</c> naming the request and emits no dispatcher.
+    /// </summary>
+    [Fact]
+    public void RequestWithoutHandler_ShouldReportResultMed001()
+    {
+        const string Source = """
+            using ResulTus;
+            using ResulTus.Mediator;
+
+            namespace Sample;
+
+            public sealed record Orphan : IRequest<Result<string>>;
+            """;
+
+        var run = MediatorHarness.Run(Source);
+
+        var diagnostic = run.Diagnostics.Should().ContainSingle(d => d.Id == "RESULTMED001").Subject;
+        diagnostic.Severity.Should().Be(DiagnosticSeverity.Error);
+        diagnostic.GetMessage().Should().Contain("Sample.Orphan");
+        run.Sources.Should().BeEmpty();
+    }
+
+    /// <summary>
+    /// GIVEN two handlers for the same request
+    /// WHEN the generator runs
+    /// THEN it reports <c>RESULTMED002</c> naming the request and both handlers, and emits no
+    /// dispatcher for the broken pair.
+    /// </summary>
+    [Fact]
+    public void DuplicateHandlers_ShouldReportResultMed002()
+    {
+        const string Source = """
+            using System.Threading;
+            using System.Threading.Tasks;
+            using ResulTus;
+            using ResulTus.Mediator;
+
+            namespace Sample;
+
+            public sealed record Ambiguous : IRequest<Result<int>>;
+
+            public sealed class HandlerA : IRequestHandler<Ambiguous, Result<int>>
+            {
+                public ValueTask<Result<int>> Handle(Ambiguous request, CancellationToken cancellationToken)
+                    => new(Result<int>.Success(1));
+            }
+
+            public sealed class HandlerB : IRequestHandler<Ambiguous, Result<int>>
+            {
+                public ValueTask<Result<int>> Handle(Ambiguous request, CancellationToken cancellationToken)
+                    => new(Result<int>.Success(2));
+            }
+            """;
+
+        var run = MediatorHarness.Run(Source);
+
+        var diagnostic = run.Diagnostics.Should().ContainSingle(d => d.Id == "RESULTMED002").Subject;
+        diagnostic.Severity.Should().Be(DiagnosticSeverity.Error);
+        var message = diagnostic.GetMessage();
+        message.Should().Contain("Sample.Ambiguous");
+        message.Should().Contain("Sample.HandlerA");
+        message.Should().Contain("Sample.HandlerB");
+        run.Sources.Should().BeEmpty();
+    }
+}
