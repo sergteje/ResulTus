@@ -165,6 +165,33 @@ public sealed class MediatorAuditHandler : INotificationHandler<MediatorUserCrea
 }
 ```
 
+## Streaming
+
+Streaming requests implement `IStreamRequest<TResponse>` and are handled by
+`IStreamRequestHandler<TRequest, TResponse>` returning `IAsyncEnumerable<TResponse>`. Resolve
+`IStreamMediator` (registered by `AddResulTusMediator`) and call `CreateStream`; a stream request
+without a handler reports `RESULTMED004` at compile time.
+
+```csharp
+using System.Runtime.CompilerServices;
+
+public sealed record MediatorNumbers(int Count) : IStreamRequest<int>;
+
+public sealed class MediatorNumbersHandler : IStreamRequestHandler<MediatorNumbers, int>
+{
+    public async IAsyncEnumerable<int> Handle(
+        MediatorNumbers request,
+        [EnumeratorCancellation] CancellationToken cancellationToken)
+    {
+        for (var index = 0; index < request.Count; index++)
+        {
+            await Task.Yield();
+            yield return index;
+        }
+    }
+}
+```
+
 ## Decorators
 
 A decorator implements `IHandlerDecorator<TRequest, TResponse>` and is opted in with

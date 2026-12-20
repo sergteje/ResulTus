@@ -65,6 +65,12 @@ assembly gets one dispatcher for its own and its referenced libraries' handlers.
 types are `internal` to the emitting assembly, so a handler library and the application can coexist
 without generated type-name collisions.
 
+Notifications (`INotificationHandler<T>` with `Publish` on `INotificationPublisher`), streaming
+(`IStreamRequestHandler<TRequest, TResponse>` with `CreateStream` on `IStreamMediator`, plus
+`RESULTMED004` for an unhandled stream request) and decorated handlers
+(`IHandlerDecorator<TRequest, TResponse>` marked with `[HandlerDecorator(order)]`) are also closed
+at compile time and registered by `AddResulTusMediator`.
+
 ## Diagnostics
 
 | Id | Severity | Meaning |
