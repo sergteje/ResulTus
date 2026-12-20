@@ -164,6 +164,28 @@ public sealed class MediatorAuditHandler : INotificationHandler<MediatorUserCrea
 }
 ```
 
+## Decorators
+
+A decorator implements `IHandlerDecorator<TRequest, TResponse>` and is opted in with
+`[HandlerDecorator(order)]`. Decorators are resolved from DI and registered with
+`AddResulTusMediator`; they run innermost around the handler, after pipeline behaviors, in ascending
+order with ties broken by full type name. Without the attribute the class is not applied.
+
+```csharp
+[HandlerDecorator(0)]
+public sealed class MediatorDoublingDecorator : IHandlerDecorator<MediatorCreateUser, Result<Guid>>
+{
+    public async ValueTask<Result<Guid>> Handle(
+        MediatorCreateUser request,
+        RequestHandlerDelegate<MediatorCreateUser, Result<Guid>> next,
+        CancellationToken cancellationToken)
+    {
+        var response = await next(request, cancellationToken);
+        return response;
+    }
+}
+```
+
 ## Multiple assemblies
 
 Handlers and behaviors can live in library projects. A **composition root** (the application
@@ -178,8 +200,8 @@ handlers.
 
 ## Limitations
 
-Streaming, decorators and assembly scanning are not part of this page's current surface. The
-generated dispatcher covers requests, notifications, handlers and pipeline behaviors.
+Assembly scanning is not part of this page's current surface. The generated dispatcher covers
+requests, notifications, streaming, handlers, decorators and pipeline behaviors.
 
 ## Related
 

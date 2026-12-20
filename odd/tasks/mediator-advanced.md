@@ -47,8 +47,8 @@ API snapshot regenerated if the public runtime surface moves; full Release build
 | -- | ---- | ----- | ------ | ------ |
 | T1 | S1, S5 | inline | done | this commit |
 | T2 | S2, S5 | inline | done | this commit |
-| T3 | S3, S5 | inline | pending | |
-| T4 | S4, S5 | inline | pending | |
+| T3 | S3, S5 | inline | done | 32fa002 |
+| T4 | S4, S5 | inline | done | this commit |
 
 ## Log
 

@@ -75,14 +75,15 @@ public sealed class MediatorGenerator : IIncrementalGenerator
         var requests = new Dictionary<string, RequestModel>(StringComparer.Ordinal);
         var handlers = new Dictionary<string, HandlerModel>(StringComparer.Ordinal);
         var behaviors = new Dictionary<string, BehaviorModel>(StringComparer.Ordinal);
+        var decorators = new Dictionary<string, BehaviorModel>(StringComparer.Ordinal);
         var notifications = new Dictionary<string, NotificationModel>(StringComparer.Ordinal);
         var notificationHandlers = new Dictionary<string, NotificationHandlerModel>(StringComparer.Ordinal);
         var streamRequests = new Dictionary<string, StreamRequestModel>(StringComparer.Ordinal);
         var streamHandlers = new Dictionary<string, StreamHandlerModel>(StringComparer.Ordinal);
         var unsupportedComponents = new Dictionary<string, UnsupportedModel>(StringComparer.Ordinal);
 
-        AddCandidates(collected, requests, handlers, behaviors, notifications, notificationHandlers, streamRequests, streamHandlers, unsupportedComponents);
-        AddCandidates(referenced, requests, handlers, behaviors, notifications, notificationHandlers, streamRequests, streamHandlers, unsupportedComponents);
+        AddCandidates(collected, requests, handlers, behaviors, decorators, notifications, notificationHandlers, streamRequests, streamHandlers, unsupportedComponents);
+        AddCandidates(referenced, requests, handlers, behaviors, decorators, notifications, notificationHandlers, streamRequests, streamHandlers, unsupportedComponents);
 
         var handlersByRequest = handlers.Values
             .GroupBy(handler => handler.RequestKey, StringComparer.Ordinal)
@@ -171,6 +172,10 @@ public sealed class MediatorGenerator : IIncrementalGenerator
             .OrderBy(behavior => behavior.Order)
             .ThenBy(behavior => behavior.SortName, StringComparer.Ordinal)
             .ToList();
+        var orderedDecorators = decorators.Values
+            .OrderBy(decorator => decorator.Order)
+            .ThenBy(decorator => decorator.SortName, StringComparer.Ordinal)
+            .ToList();
 
         var entries = new List<MediatorEntry>();
         foreach (var handler in validHandlers.OrderBy(handler => handler.RequestKey, StringComparer.Ordinal))
@@ -179,6 +184,10 @@ public sealed class MediatorGenerator : IIncrementalGenerator
                 .Where(behavior => behavior.IsOpenGeneric
                     || (behavior.ClosedRequestKey == handler.RequestKey
                         && behavior.ClosedResponseKey == handler.ResponseKey))
+                .Concat(orderedDecorators
+                    .Where(decorator => decorator.IsOpenGeneric
+                        || (decorator.ClosedRequestKey == handler.RequestKey
+                            && decorator.ClosedResponseKey == handler.ResponseKey)))
                 .ToList();
             entries.Add(new MediatorEntry(entries.Count, handler, applicable));
         }
@@ -193,6 +202,7 @@ public sealed class MediatorGenerator : IIncrementalGenerator
         Dictionary<string, RequestModel> requests,
         Dictionary<string, HandlerModel> handlers,
         Dictionary<string, BehaviorModel> behaviors,
+        Dictionary<string, BehaviorModel> decorators,
         Dictionary<string, NotificationModel> notifications,
         Dictionary<string, NotificationHandlerModel> notificationHandlers,
         Dictionary<string, StreamRequestModel> streamRequests,
@@ -223,6 +233,15 @@ public sealed class MediatorGenerator : IIncrementalGenerator
                 if (!behaviors.ContainsKey(key))
                 {
                     behaviors.Add(key, behavior);
+                }
+            }
+
+            if (candidate.Decorator is { } decorator)
+            {
+                var key = decorator.IsOpenGeneric ? decorator.OpenDefinitionName! : decorator.ClosedTypeName!;
+                if (!decorators.ContainsKey(key))
+                {
+                    decorators.Add(key, decorator);
                 }
             }
 

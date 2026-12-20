@@ -59,6 +59,7 @@ internal static class MediatorExtraction
         RequestModel? request = null;
         HandlerModel? handler = null;
         BehaviorModel? behavior = null;
+        BehaviorModel? decorator = null;
         NotificationModel? notification = null;
         NotificationHandlerModel? notificationHandler = null;
         StreamRequestModel? streamRequest = null;
@@ -169,6 +170,38 @@ internal static class MediatorExtraction
                         diagnosticLocation);
                 }
             }
+            else if (definition.Name == "IHandlerDecorator" && definition.Arity == 2)
+            {
+                if (decorator is null && HasAttribute(symbol, "HandlerDecoratorAttribute") && !symbol.IsAbstract && !symbol.IsStatic && iface.TypeArguments.Length == 2)
+                {
+                    if (IsOpenBehavior(symbol, iface, out var openName))
+                    {
+                        decorator = new BehaviorModel(
+                            true,
+                            symbol.ToDisplayString(),
+                            null,
+                            null,
+                            null,
+                            openName,
+                            ReadOrder(symbol, "HandlerDecoratorAttribute"),
+                            diagnosticLocation);
+                    }
+                    else if (symbol.Arity == 0
+                        && !ContainsTypeParameter(iface.TypeArguments[0])
+                        && !ContainsTypeParameter(iface.TypeArguments[1]))
+                    {
+                        decorator = new BehaviorModel(
+                            false,
+                            RenderType(symbol),
+                            RenderType(iface.TypeArguments[0]),
+                            RenderType(iface.TypeArguments[1]),
+                            RenderType(symbol),
+                            null,
+                            ReadOrder(symbol, "HandlerDecoratorAttribute"),
+                            diagnosticLocation);
+                    }
+                }
+            }
             else if (definition.Name == "IPipelineBehavior" && definition.Arity == 2)
             {
                 if (behavior is null && !symbol.IsAbstract && !symbol.IsStatic && iface.TypeArguments.Length == 2)
@@ -213,9 +246,9 @@ internal static class MediatorExtraction
             }
         }
 
-        return request is null && handler is null && behavior is null && notification is null && notificationHandler is null && streamRequest is null && streamHandler is null && unsupported is null
+        return request is null && handler is null && behavior is null && decorator is null && notification is null && notificationHandler is null && streamRequest is null && streamHandler is null && unsupported is null
             ? null
-            : new MediatorCandidate(request, handler, behavior, notification, notificationHandler, streamRequest, streamHandler, unsupported);
+            : new MediatorCandidate(request, handler, behavior, decorator, notification, notificationHandler, streamRequest, streamHandler, unsupported);
     }
 
     /// <summary>
@@ -348,13 +381,32 @@ internal static class MediatorExtraction
         return true;
     }
 
-    private static int ReadOrder(INamedTypeSymbol symbol)
+    private static int ReadOrder(INamedTypeSymbol symbol) => ReadOrder(symbol, "PipelineBehaviorAttribute");
+
+    private static bool HasAttribute(INamedTypeSymbol symbol, string name)
+    {
+        foreach (var attribute in symbol.GetAttributes())
+        {
+            var attributeClass = attribute.AttributeClass;
+            if (attributeClass is not null
+                && attributeClass.Name == name
+                && attributeClass.Arity == 0
+                && attributeClass.ContainingNamespace?.ToDisplayString() == MediatorNamespace)
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    private static int ReadOrder(INamedTypeSymbol symbol, string attributeName)
     {
         foreach (var attribute in symbol.GetAttributes())
         {
             var attributeClass = attribute.AttributeClass;
             if (attributeClass is null
-                || attributeClass.Name != "PipelineBehaviorAttribute"
+                || attributeClass.Name != attributeName
                 || attributeClass.Arity != 0
                 || attributeClass.ContainingNamespace?.ToDisplayString() != MediatorNamespace)
             {

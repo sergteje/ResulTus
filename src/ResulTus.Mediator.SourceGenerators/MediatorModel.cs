@@ -104,6 +104,7 @@ internal sealed record UnsupportedModel(string Message, DiagnosticLocation Locat
 /// <param name="Request">The request role, or <c>null</c>.</param>
 /// <param name="Handler">The handler role, or <c>null</c>.</param>
 /// <param name="Behavior">The behavior role, or <c>null</c>.</param>
+/// <param name="Decorator">The decorator role, or <c>null</c>.</param>
 /// <param name="Notification">The notification role, or <c>null</c>.</param>
 /// <param name="NotificationHandler">The notification handler role, or <c>null</c>.</param>
 /// <param name="StreamRequest">The streaming request role, or <c>null</c>.</param>
@@ -113,6 +114,7 @@ internal sealed record MediatorCandidate(
     RequestModel? Request,
     HandlerModel? Handler,
     BehaviorModel? Behavior,
+    BehaviorModel? Decorator,
     NotificationModel? Notification,
     NotificationHandlerModel? NotificationHandler,
     StreamRequestModel? StreamRequest,
