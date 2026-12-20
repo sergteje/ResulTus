@@ -61,6 +61,8 @@ internal static class MediatorExtraction
         BehaviorModel? behavior = null;
         NotificationModel? notification = null;
         NotificationHandlerModel? notificationHandler = null;
+        StreamRequestModel? streamRequest = null;
+        StreamHandlerModel? streamHandler = null;
         UnsupportedModel? unsupported = null;
 
         foreach (var iface in symbol.AllInterfaces)
@@ -139,6 +141,34 @@ internal static class MediatorExtraction
                         diagnosticLocation);
                 }
             }
+            else if (definition.Name == "IStreamRequest" && definition.Arity == 1)
+            {
+                if (includeRequest && streamRequest is null && symbol.Arity == 0 && !ContainsTypeParameter(iface))
+                {
+                    streamRequest = new StreamRequestModel(RenderType(symbol), symbol.ToDisplayString(), diagnosticLocation);
+                }
+            }
+            else if (definition.Name == "IStreamRequestHandler" && definition.Arity == 2)
+            {
+                if (streamHandler is null
+                    && symbol.Arity == 0
+                    && !symbol.IsAbstract
+                    && !symbol.IsStatic
+                    && iface.TypeArguments.Length == 2
+                    && !ContainsTypeParameter(iface.TypeArguments[0])
+                    && !ContainsTypeParameter(iface.TypeArguments[1]))
+                {
+                    var requestType = iface.TypeArguments[0];
+                    var responseType = iface.TypeArguments[1];
+                    streamHandler = new StreamHandlerModel(
+                        RenderType(requestType),
+                        requestType.ToDisplayString(),
+                        RenderType(responseType),
+                        RenderType(symbol),
+                        symbol.ToDisplayString(),
+                        diagnosticLocation);
+                }
+            }
             else if (definition.Name == "IPipelineBehavior" && definition.Arity == 2)
             {
                 if (behavior is null && !symbol.IsAbstract && !symbol.IsStatic && iface.TypeArguments.Length == 2)
@@ -183,9 +213,9 @@ internal static class MediatorExtraction
             }
         }
 
-        return request is null && handler is null && behavior is null && notification is null && notificationHandler is null && unsupported is null
+        return request is null && handler is null && behavior is null && notification is null && notificationHandler is null && streamRequest is null && streamHandler is null && unsupported is null
             ? null
-            : new MediatorCandidate(request, handler, behavior, notification, notificationHandler, unsupported);
+            : new MediatorCandidate(request, handler, behavior, notification, notificationHandler, streamRequest, streamHandler, unsupported);
     }
 
     /// <summary>

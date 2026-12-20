@@ -41,6 +41,14 @@ public sealed class MediatorGenerator : IIncrementalGenerator
         defaultSeverity: DiagnosticSeverity.Error,
         isEnabledByDefault: true);
 
+    private static readonly DiagnosticDescriptor UnhandledStreamRequest = new(
+        id: "RESULTMED004",
+        title: "Stream request has no handler",
+        messageFormat: "The stream request type '{0}' has no IStreamRequestHandler implementation in this compilation",
+        category: "ResulTus.Mediator",
+        defaultSeverity: DiagnosticSeverity.Error,
+        isEnabledByDefault: true);
+
     /// <inheritdoc />
     public void Initialize(IncrementalGeneratorInitializationContext context)
     {
@@ -69,10 +77,12 @@ public sealed class MediatorGenerator : IIncrementalGenerator
         var behaviors = new Dictionary<string, BehaviorModel>(StringComparer.Ordinal);
         var notifications = new Dictionary<string, NotificationModel>(StringComparer.Ordinal);
         var notificationHandlers = new Dictionary<string, NotificationHandlerModel>(StringComparer.Ordinal);
+        var streamRequests = new Dictionary<string, StreamRequestModel>(StringComparer.Ordinal);
+        var streamHandlers = new Dictionary<string, StreamHandlerModel>(StringComparer.Ordinal);
         var unsupportedComponents = new Dictionary<string, UnsupportedModel>(StringComparer.Ordinal);
 
-        AddCandidates(collected, requests, handlers, behaviors, notifications, notificationHandlers, unsupportedComponents);
-        AddCandidates(referenced, requests, handlers, behaviors, notifications, notificationHandlers, unsupportedComponents);
+        AddCandidates(collected, requests, handlers, behaviors, notifications, notificationHandlers, streamRequests, streamHandlers, unsupportedComponents);
+        AddCandidates(referenced, requests, handlers, behaviors, notifications, notificationHandlers, streamRequests, streamHandlers, unsupportedComponents);
 
         var handlersByRequest = handlers.Values
             .GroupBy(handler => handler.RequestKey, StringComparer.Ordinal)
@@ -106,6 +116,17 @@ public sealed class MediatorGenerator : IIncrementalGenerator
             }
         }
 
+        var handledStreamRequests = new HashSet<string>(
+            streamHandlers.Values.Select(handler => handler.RequestKey),
+            StringComparer.Ordinal);
+        foreach (var streamRequest in streamRequests.Values.OrderBy(request => request.Key, StringComparer.Ordinal))
+        {
+            if (!handledStreamRequests.Contains(streamRequest.Key))
+            {
+                diagnostics.Add((UnhandledStreamRequest, streamRequest.Location, new object[] { streamRequest.DisplayName }));
+            }
+        }
+
         foreach (var diagnostic in diagnostics)
         {
             context.ReportDiagnostic(Diagnostic.Create(
@@ -135,7 +156,13 @@ public sealed class MediatorGenerator : IIncrementalGenerator
             notificationEntries.Add(new NotificationEntry(notificationEntries.Count, notificationKey, handlersForNotification));
         }
 
-        if (validHandlers.Count == 0 && notificationEntries.Count == 0)
+        var streamEntries = streamHandlers.Values
+            .GroupBy(handler => handler.RequestKey, StringComparer.Ordinal)
+            .OrderBy(group => group.Key, StringComparer.Ordinal)
+            .Select((group, index) => new StreamEntry(index, group.OrderBy(handler => handler.HandlerTypeName, StringComparer.Ordinal).First()))
+            .ToList();
+
+        if (validHandlers.Count == 0 && notificationEntries.Count == 0 && streamEntries.Count == 0)
         {
             return;
         }
@@ -158,7 +185,7 @@ public sealed class MediatorGenerator : IIncrementalGenerator
 
         context.AddSource(
             "ResulTus.Mediator.Generated.GeneratedMediator.g.cs",
-            SourceText.From(MediatorEmitter.Emit(entries, notificationEntries), Encoding.UTF8));
+            SourceText.From(MediatorEmitter.Emit(entries, notificationEntries, streamEntries), Encoding.UTF8));
     }
 
     private static void AddCandidates(
@@ -168,6 +195,8 @@ public sealed class MediatorGenerator : IIncrementalGenerator
         Dictionary<string, BehaviorModel> behaviors,
         Dictionary<string, NotificationModel> notifications,
         Dictionary<string, NotificationHandlerModel> notificationHandlers,
+        Dictionary<string, StreamRequestModel> streamRequests,
+        Dictionary<string, StreamHandlerModel> streamHandlers,
         Dictionary<string, UnsupportedModel> unsupportedComponents)
     {
         foreach (var candidate in candidates)
@@ -206,6 +235,17 @@ public sealed class MediatorGenerator : IIncrementalGenerator
                 && !notificationHandlers.ContainsKey(notificationHandler.HandlerTypeName))
             {
                 notificationHandlers.Add(notificationHandler.HandlerTypeName, notificationHandler);
+            }
+
+            if (candidate.StreamRequest is { } streamRequest && !streamRequests.ContainsKey(streamRequest.Key))
+            {
+                streamRequests.Add(streamRequest.Key, streamRequest);
+            }
+
+            if (candidate.StreamHandler is { } streamHandler
+                && !streamHandlers.ContainsKey(streamHandler.HandlerTypeName))
+            {
+                streamHandlers.Add(streamHandler.HandlerTypeName, streamHandler);
             }
         }
     }

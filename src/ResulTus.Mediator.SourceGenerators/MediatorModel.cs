@@ -83,6 +83,18 @@ internal sealed record NotificationHandlerModel(
     string HandlerDisplayName,
     DiagnosticLocation Location);
 
+/// <summary>One streaming request type declared in the compilation.</summary>
+internal sealed record StreamRequestModel(string Key, string DisplayName, DiagnosticLocation Location);
+
+/// <summary>One streaming handler declared in the compilation or a referenced assembly.</summary>
+internal sealed record StreamHandlerModel(
+    string RequestKey,
+    string RequestDisplayName,
+    string ResponseKey,
+    string HandlerTypeName,
+    string HandlerDisplayName,
+    DiagnosticLocation Location);
+
 /// <summary>A component shape the generator cannot support, with the reason.</summary>
 /// <param name="Message">The complete diagnostic message naming the offending type.</param>
 /// <param name="Location">Where the component is declared.</param>
@@ -94,6 +106,8 @@ internal sealed record UnsupportedModel(string Message, DiagnosticLocation Locat
 /// <param name="Behavior">The behavior role, or <c>null</c>.</param>
 /// <param name="Notification">The notification role, or <c>null</c>.</param>
 /// <param name="NotificationHandler">The notification handler role, or <c>null</c>.</param>
+/// <param name="StreamRequest">The streaming request role, or <c>null</c>.</param>
+/// <param name="StreamHandler">The streaming handler role, or <c>null</c>.</param>
 /// <param name="Unsupported">The reason the type cannot be used, or <c>null</c>.</param>
 internal sealed record MediatorCandidate(
     RequestModel? Request,
@@ -101,4 +115,6 @@ internal sealed record MediatorCandidate(
     BehaviorModel? Behavior,
     NotificationModel? Notification,
     NotificationHandlerModel? NotificationHandler,
+    StreamRequestModel? StreamRequest,
+    StreamHandlerModel? StreamHandler,
     UnsupportedModel? Unsupported);

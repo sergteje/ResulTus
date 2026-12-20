@@ -1,0 +1,54 @@
+// Copyright (c) ResulTus. All rights reserved.
+
+namespace ResulTus.Mediator.Tests;
+
+/// <summary>Streaming contract: CreateStream forwards the handler's async enumerable.</summary>
+public class MediatorStreamTests
+{
+    private const string Source = """
+        using System.Collections.Generic;
+        using System.Runtime.CompilerServices;
+        using System.Threading;
+        using System.Threading.Tasks;
+        using ResulTus.Mediator;
+
+        namespace Sample;
+
+        public sealed record StreamPing(int Count) : IStreamRequest<int>;
+
+        public sealed class StreamPingHandler : IStreamRequestHandler<StreamPing, int>
+        {
+            public async IAsyncEnumerable<int> Handle(StreamPing request, [EnumeratorCancellation] CancellationToken cancellationToken)
+            {
+                for (var index = 0; index < request.Count; index++)
+                {
+                    await Task.Yield();
+                    yield return index;
+                }
+            }
+        }
+        """;
+
+    /// <summary>
+    /// GIVEN a stream request and its handler
+    /// WHEN CreateStream is enumerated
+    /// THEN the handler's values are yielded in order.
+    /// </summary>
+    [Fact]
+    public async Task CreateStream_ShouldYieldHandlerValues()
+    {
+        var assembly = MediatorHarness.Run(Source).Emit();
+        var mediator = new DynamicMediator(assembly).Mediator;
+        var request = (IStreamRequest<int>)Activator.CreateInstance(
+            assembly.GetType("Sample.StreamPing", throwOnError: true)!,
+            3)!;
+
+        var values = new List<int>();
+        await foreach (var value in mediator.CreateStream(request, TestContext.Current.CancellationToken))
+        {
+            values.Add(value);
+        }
+
+        values.Should().Equal(0, 1, 2);
+    }
+}
