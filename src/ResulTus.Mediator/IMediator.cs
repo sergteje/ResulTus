@@ -43,4 +43,18 @@ public interface IMediator
         TRequest request,
         CancellationToken cancellationToken = default)
         where TRequest : IRequest<TResponse>;
+
+    /// <summary>
+    /// Publishes <paramref name="notification"/> to every handler registered for its type, in
+    /// deterministic full-type-name order; zero handlers is a no-op.
+    /// </summary>
+    /// <typeparam name="TNotification">The notification type.</typeparam>
+    /// <param name="notification">The notification to publish.</param>
+    /// <param name="cancellationToken">The caller's cancellation token.</param>
+    /// <returns>A task that completes when every handler has finished.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="notification"/> is <c>null</c>.</exception>
+    ValueTask Publish<TNotification>(
+        TNotification notification,
+        CancellationToken cancellationToken = default)
+        where TNotification : INotification;
 }

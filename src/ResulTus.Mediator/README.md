@@ -108,8 +108,9 @@ Reference requests keep the ergonomic form `await mediator.Send(new MediatorGetU
 
 The generated mediator and `AddResulTusMediator` are internal to each assembly; a composition root
 automatically includes public handlers and behaviors from referenced libraries that reference
-`ResulTus.Mediator`. Notifications, streaming, decorators and assembly scanning are out of scope
-for this release.
+`ResulTus.Mediator`. Notifications fan out to every `INotificationHandler<T>` in deterministic
+order; a notification without handlers is a no-op. Streaming, decorators and assembly scanning are
+out of scope for this release.
 
 ## Related packages
 

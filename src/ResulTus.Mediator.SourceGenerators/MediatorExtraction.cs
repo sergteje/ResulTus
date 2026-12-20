@@ -59,6 +59,8 @@ internal static class MediatorExtraction
         RequestModel? request = null;
         HandlerModel? handler = null;
         BehaviorModel? behavior = null;
+        NotificationModel? notification = null;
+        NotificationHandlerModel? notificationHandler = null;
         UnsupportedModel? unsupported = null;
 
         foreach (var iface in symbol.AllInterfaces)
@@ -107,6 +109,36 @@ internal static class MediatorExtraction
                         diagnosticLocation);
                 }
             }
+            else if (definition.Name == "INotification" && definition.Arity == 0)
+            {
+                if (includeRequest && notification is null && symbol.Arity == 0)
+                {
+                    notification = new NotificationModel(RenderType(symbol), symbol.ToDisplayString(), diagnosticLocation);
+                }
+            }
+            else if (definition.Name == "INotificationHandler" && definition.Arity == 1)
+            {
+                if (notificationHandler is null
+                    && symbol.Arity == 0
+                    && !symbol.IsAbstract
+                    && !symbol.IsStatic
+                    && iface.TypeArguments.Length == 1
+                    && !ContainsTypeParameter(iface.TypeArguments[0]))
+                {
+                    var notificationType = iface.TypeArguments[0];
+                    notificationHandler = new NotificationHandlerModel(
+                        RenderType(notificationType),
+                        RenderType(symbol),
+                        symbol.ToDisplayString(),
+                        diagnosticLocation);
+                }
+                else if (includeUnsupported && unsupported is null && symbol.Arity > 0 && !symbol.IsAbstract && !symbol.IsStatic)
+                {
+                    unsupported = new UnsupportedModel(
+                        $"The notification handler '{symbol.ToDisplayString()}' is generic; handlers must be closed non-generic types.",
+                        diagnosticLocation);
+                }
+            }
             else if (definition.Name == "IPipelineBehavior" && definition.Arity == 2)
             {
                 if (behavior is null && !symbol.IsAbstract && !symbol.IsStatic && iface.TypeArguments.Length == 2)
@@ -151,9 +183,9 @@ internal static class MediatorExtraction
             }
         }
 
-        return request is null && handler is null && behavior is null && unsupported is null
+        return request is null && handler is null && behavior is null && notification is null && notificationHandler is null && unsupported is null
             ? null
-            : new MediatorCandidate(request, handler, behavior, unsupported);
+            : new MediatorCandidate(request, handler, behavior, notification, notificationHandler, unsupported);
     }
 
     /// <summary>

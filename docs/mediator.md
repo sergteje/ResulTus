@@ -146,6 +146,24 @@ The generator reports errors instead of deferring problems to runtime:
 A request with a duplicate handler produces no dispatcher. The generator is built against
 Roslyn 5.12.0, which is also the minimum compiler: an older compiler does not load it.
 
+## Notifications
+
+Notifications fan out to every handler: implement `INotification`, add one or more
+`INotificationHandler<TNotification>` classes, and call `IMediator.Publish(notification)`. Handlers
+run sequentially in deterministic full-type-name order; a notification with no handlers is a
+no-op, cancellation propagates, and `AddResulTusMediator` registers every handler with the shared
+lifetime.
+
+```csharp
+public sealed record MediatorUserCreated(string Name) : INotification;
+
+public sealed class MediatorAuditHandler : INotificationHandler<MediatorUserCreated>
+{
+    public ValueTask Handle(MediatorUserCreated notification, CancellationToken cancellationToken)
+        => default;
+}
+```
+
 ## Multiple assemblies
 
 Handlers and behaviors can live in library projects. A **composition root** (the application
@@ -160,8 +178,8 @@ handlers.
 
 ## Limitations
 
-Notifications, streaming, decorators and assembly scanning are not part of this page's 1.6.0
-surface. The generated dispatcher covers handlers and pipeline behaviors only.
+Streaming, decorators and assembly scanning are not part of this page's current surface. The
+generated dispatcher covers requests, notifications, handlers and pipeline behaviors.
 
 ## Related
 

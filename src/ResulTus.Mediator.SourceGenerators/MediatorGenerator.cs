@@ -67,10 +67,12 @@ public sealed class MediatorGenerator : IIncrementalGenerator
         var requests = new Dictionary<string, RequestModel>(StringComparer.Ordinal);
         var handlers = new Dictionary<string, HandlerModel>(StringComparer.Ordinal);
         var behaviors = new Dictionary<string, BehaviorModel>(StringComparer.Ordinal);
+        var notifications = new Dictionary<string, NotificationModel>(StringComparer.Ordinal);
+        var notificationHandlers = new Dictionary<string, NotificationHandlerModel>(StringComparer.Ordinal);
         var unsupportedComponents = new Dictionary<string, UnsupportedModel>(StringComparer.Ordinal);
 
-        AddCandidates(collected, requests, handlers, behaviors, unsupportedComponents);
-        AddCandidates(referenced, requests, handlers, behaviors, unsupportedComponents);
+        AddCandidates(collected, requests, handlers, behaviors, notifications, notificationHandlers, unsupportedComponents);
+        AddCandidates(referenced, requests, handlers, behaviors, notifications, notificationHandlers, unsupportedComponents);
 
         var handlersByRequest = handlers.Values
             .GroupBy(handler => handler.RequestKey, StringComparer.Ordinal)
@@ -120,7 +122,20 @@ public sealed class MediatorGenerator : IIncrementalGenerator
                 unsupported.Message));
         }
 
-        if (validHandlers.Count == 0)
+        var notificationEntries = new List<NotificationEntry>();
+        foreach (var notificationKey in notifications.Keys
+            .Concat(notificationHandlers.Values.Select(handler => handler.NotificationKey))
+            .Distinct(StringComparer.Ordinal)
+            .OrderBy(key => key, StringComparer.Ordinal))
+        {
+            var handlersForNotification = notificationHandlers.Values
+                .Where(handler => handler.NotificationKey == notificationKey)
+                .OrderBy(handler => handler.HandlerTypeName, StringComparer.Ordinal)
+                .ToList();
+            notificationEntries.Add(new NotificationEntry(notificationEntries.Count, notificationKey, handlersForNotification));
+        }
+
+        if (validHandlers.Count == 0 && notificationEntries.Count == 0)
         {
             return;
         }
@@ -143,7 +158,7 @@ public sealed class MediatorGenerator : IIncrementalGenerator
 
         context.AddSource(
             "ResulTus.Mediator.Generated.GeneratedMediator.g.cs",
-            SourceText.From(MediatorEmitter.Emit(entries), Encoding.UTF8));
+            SourceText.From(MediatorEmitter.Emit(entries, notificationEntries), Encoding.UTF8));
     }
 
     private static void AddCandidates(
@@ -151,6 +166,8 @@ public sealed class MediatorGenerator : IIncrementalGenerator
         Dictionary<string, RequestModel> requests,
         Dictionary<string, HandlerModel> handlers,
         Dictionary<string, BehaviorModel> behaviors,
+        Dictionary<string, NotificationModel> notifications,
+        Dictionary<string, NotificationHandlerModel> notificationHandlers,
         Dictionary<string, UnsupportedModel> unsupportedComponents)
     {
         foreach (var candidate in candidates)
@@ -178,6 +195,17 @@ public sealed class MediatorGenerator : IIncrementalGenerator
                 {
                     behaviors.Add(key, behavior);
                 }
+            }
+
+            if (candidate.Notification is { } notification && !notifications.ContainsKey(notification.Key))
+            {
+                notifications.Add(notification.Key, notification);
+            }
+
+            if (candidate.NotificationHandler is { } notificationHandler
+                && !notificationHandlers.ContainsKey(notificationHandler.HandlerTypeName))
+            {
+                notificationHandlers.Add(notificationHandler.HandlerTypeName, notificationHandler);
             }
         }
     }

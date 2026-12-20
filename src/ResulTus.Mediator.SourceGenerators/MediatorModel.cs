@@ -66,6 +66,23 @@ internal sealed record BehaviorModel(
     int Order,
     DiagnosticLocation Location);
 
+/// <summary>One notification type declared in the compilation.</summary>
+/// <param name="Key">The fully qualified type name used to match handlers.</param>
+/// <param name="DisplayName">The type name as a diagnostic shows it.</param>
+/// <param name="Location">Where the notification is declared.</param>
+internal sealed record NotificationModel(string Key, string DisplayName, DiagnosticLocation Location);
+
+/// <summary>One notification handler declared in the compilation or a referenced assembly.</summary>
+/// <param name="NotificationKey">The fully qualified notification type it handles.</param>
+/// <param name="HandlerTypeName">The fully qualified handler type.</param>
+/// <param name="HandlerDisplayName">The handler type name as a diagnostic shows it.</param>
+/// <param name="Location">Where the handler is declared.</param>
+internal sealed record NotificationHandlerModel(
+    string NotificationKey,
+    string HandlerTypeName,
+    string HandlerDisplayName,
+    DiagnosticLocation Location);
+
 /// <summary>A component shape the generator cannot support, with the reason.</summary>
 /// <param name="Message">The complete diagnostic message naming the offending type.</param>
 /// <param name="Location">Where the component is declared.</param>
@@ -75,9 +92,13 @@ internal sealed record UnsupportedModel(string Message, DiagnosticLocation Locat
 /// <param name="Request">The request role, or <c>null</c>.</param>
 /// <param name="Handler">The handler role, or <c>null</c>.</param>
 /// <param name="Behavior">The behavior role, or <c>null</c>.</param>
+/// <param name="Notification">The notification role, or <c>null</c>.</param>
+/// <param name="NotificationHandler">The notification handler role, or <c>null</c>.</param>
 /// <param name="Unsupported">The reason the type cannot be used, or <c>null</c>.</param>
 internal sealed record MediatorCandidate(
     RequestModel? Request,
     HandlerModel? Handler,
     BehaviorModel? Behavior,
+    NotificationModel? Notification,
+    NotificationHandlerModel? NotificationHandler,
     UnsupportedModel? Unsupported);

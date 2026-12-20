@@ -46,7 +46,7 @@ API snapshot regenerated if the public runtime surface moves; full Release build
 | ID | Spec | Route | Status | Commit |
 | -- | ---- | ----- | ------ | ------ |
 | T1 | S1, S5 | inline | done | this commit |
-| T2 | S2, S5 | inline | pending | |
+| T2 | S2, S5 | inline | done | this commit |
 | T3 | S3, S5 | inline | pending | |
 | T4 | S4, S5 | inline | pending | |
 
