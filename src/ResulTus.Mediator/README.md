@@ -122,5 +122,7 @@ scope for 1.6.0.
 
 - [Full documentation on GitHub](https://github.com/sergteje/ResulTus#readme) — contract, guides,
   benchmarks.
+- [Mediator guide](https://github.com/sergteje/ResulTus/blob/main/docs/mediator.md) — requests,
+  handlers, behaviors, DI lifetimes and diagnostics.
 
 MIT licensed. Source: [`sergteje/ResulTus`](https://github.com/sergteje/ResulTus).

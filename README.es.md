@@ -191,6 +191,7 @@ Los recorridos en profundidad viven en guías enfocadas, cada una verificada con
 | [`docs/testing.md`](docs/testing.md) | `ShouldSucceed`/`ShouldFail` y las convenciones de testing del repo. |
 | [`docs/performance.md`](docs/performance.md) | Todos los números medidos, su sello y la metodología. |
 | [`docs/httpclient.md`](docs/httpclient.md) | La guía del módulo HTTP. |
+| [`docs/mediator.md`](docs/mediator.md) | El mediador sin reflexión: requests, handlers, behaviors, vidas útiles de DI y diagnósticos. |
 
 ## Los operadores en una cadena
 

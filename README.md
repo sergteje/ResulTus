@@ -191,6 +191,7 @@ The deep tours live in focused guides, each one verified against the shipped cod
 | [`docs/testing.md`](docs/testing.md) | `ShouldSucceed`/`ShouldFail` and the repo's test conventions. |
 | [`docs/performance.md`](docs/performance.md) | Every measured number, its stamp and the methodology. |
 | [`docs/httpclient.md`](docs/httpclient.md) | The HTTP module guide. |
+| [`docs/mediator.md`](docs/mediator.md) | The reflection-free mediator: requests, handlers, behaviors, DI lifetimes and diagnostics. |
 
 ## The operators in one pipeline
 

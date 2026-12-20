@@ -1,0 +1,160 @@
+# Mediator
+
+`ResulTus.Mediator` is a small mediator for request/response use cases whose dispatcher is built at
+compile time by `ResulTus.Mediator.SourceGenerators`. There is no reflection at dispatch time: no
+`MakeGenericType`, no `Activator`, no `typeof` lookups and no assembly scanning. Handlers return
+`ValueTask<TResponse>`, so they compose naturally with `Result` and `Result<T>`.
+
+## Install
+
+```bash
+dotnet add package ResulTus
+dotnet add package ResulTus.Mediator
+dotnet add package ResulTus.Mediator.SourceGenerators
+```
+
+`ResulTus.Mediator` carries the request, handler and behavior interfaces and depends on
+`Microsoft.Extensions.DependencyInjection.Abstractions` for the generated registration extension.
+`ResulTus.Mediator.SourceGenerators` emits the closed dispatcher (`GeneratedMediator`) and the DI
+extension (`AddResulTusMediator`).
+
+## Quick start
+
+Declare a request, its handler and a pipeline behavior. The generator sees the handler and closes
+a dispatcher for it in the same assembly:
+
+```csharp
+using Microsoft.Extensions.DependencyInjection;
+using ResulTus;
+using ResulTus.Mediator;
+
+public sealed record MediatorCreateUser(string Name) : IRequest<Result<Guid>>;
+
+public sealed class MediatorCreateUserHandler : IRequestHandler<MediatorCreateUser, Result<Guid>>
+{
+    public ValueTask<Result<Guid>> Handle(MediatorCreateUser request, CancellationToken cancellationToken)
+        => new(string.IsNullOrWhiteSpace(request.Name)
+            ? Result<Guid>.Failure(Error.Validation("NAME_REQUIRED", "A name is required"))
+            : Result<Guid>.Success(Guid.NewGuid()));
+}
+
+public sealed class MediatorTraceBehavior<TRequest, TResponse> : IPipelineBehavior<TRequest, TResponse>
+    where TRequest : IRequest<TResponse>
+{
+    public ValueTask<TResponse> Handle(
+        TRequest request,
+        RequestHandlerDelegate<TRequest, TResponse> next,
+        CancellationToken cancellationToken)
+        => next(request, cancellationToken);
+}
+
+public static class MediatorComposition
+{
+    public static IServiceCollection AddUserMediator(this IServiceCollection services)
+        => services.AddResulTusMediator();
+}
+```
+
+Inject `IMediator` where the use case runs; the generated dispatcher matches the concrete request
+type and calls the handler through its closed pipeline:
+
+```csharp
+public sealed class MediatorUserService
+{
+    private readonly IMediator _mediator;
+
+    public MediatorUserService(IMediator mediator) => _mediator = mediator;
+
+    public ValueTask<Result<Guid>> CreateAsync(string name, CancellationToken cancellationToken)
+        => _mediator.Send(new MediatorCreateUser(name), cancellationToken);
+}
+```
+
+## Registration and lifetimes
+
+`AddResulTusMediator(services, lifetime = ServiceLifetime.Scoped)` registers `IMediator` mapped to
+`GeneratedMediator`, every handler and every closed behavior with `TryAdd` using the given
+lifetime. The generated mediator resolves its handlers and behaviors once in its constructor and
+builds the pipeline delegates there:
+
+- the `IMediator` registration lifetime governs the whole pipeline (scoped by default; pass
+  `ServiceLifetime.Singleton` or `ServiceLifetime.Transient` for a different shared lifetime);
+- constructor dependencies of handlers and behaviors come from the container;
+- dispatching a synchronously-completing request through the same mediator instance allocates 0 B.
+
+## Behaviors
+
+A behavior is either a closed `IPipelineBehavior<TRequest, TResponse>` for one request or a
+top-level open generic type whose two type parameters are used verbatim as `(TRequest, TResponse)`.
+The generator closes open behaviors with the concrete request and response types, so
+compiler-checked constraints on the behavior are honored.
+
+`[PipelineBehavior(order)]` sets the position: lower orders run outermost and ties break by full
+type name ordinal. A behavior receives a next delegate and may return without calling it to
+short-circuit the pipeline:
+
+```csharp
+[PipelineBehavior(0)]
+public sealed class MediatorNameGuardBehavior : IPipelineBehavior<MediatorCreateUser, Result<Guid>>
+{
+    public ValueTask<Result<Guid>> Handle(
+        MediatorCreateUser request,
+        RequestHandlerDelegate<MediatorCreateUser, Result<Guid>> next,
+        CancellationToken cancellationToken)
+        => string.IsNullOrWhiteSpace(request.Name)
+            ? new(Result<Guid>.Failure(Error.Validation("NAME_REQUIRED", "A name is required")))
+            : next(request, cancellationToken);
+}
+```
+
+An `OperationCanceledException` propagates unchanged; it is never converted into a failure.
+`Result` success and failure values flow through behaviors and dispatch untouched.
+
+## Value-type requests
+
+A `struct` or `record struct` request dispatches without boxing through the two-type-parameter
+`Send` overload, passing both type arguments explicitly:
+
+```csharp
+public readonly record struct MediatorCount(int Value) : IRequest<Result<int>>;
+
+public sealed class MediatorCountHandler : IRequestHandler<MediatorCount, Result<int>>
+{
+    public ValueTask<Result<int>> Handle(MediatorCount request, CancellationToken cancellationToken)
+        => new(Result<int>.Success(request.Value + 1));
+}
+
+public static class MediatorCountDispatch
+{
+    public static ValueTask<Result<int>> NextAsync(IMediator mediator)
+        => mediator.Send<MediatorCount, Result<int>>(new MediatorCount(41));
+}
+```
+
+Reference requests keep the shorter form `mediator.Send(new MediatorCreateUser("ada"))`.
+
+## Compile-time diagnostics
+
+The generator reports errors instead of deferring problems to runtime:
+
+| Id | Meaning |
+| --- | --- |
+| `RESULTMED001` | A request type implements `IRequest<TResponse>` with no matching `IRequestHandler<TRequest, TResponse>`. |
+| `RESULTMED002` | More than one handler handles the same request type; the message names the request and every duplicate handler. |
+| `RESULTMED003` | Unsupported component shape: a generic handler, or a behavior that is not a closed non-generic type or a top-level two-parameter `(TRequest, TResponse)` generic. |
+
+A request with a duplicate handler produces no dispatcher. The generator is built against
+Roslyn 5.12.0, which is also the minimum compiler: an older compiler does not load it.
+
+## Limitations
+
+One generated mediator and one `AddResulTusMediator` extension exist per consuming assembly.
+Multi-assembly aggregation, notifications, streaming, decorators and assembly scanning are out of
+scope for 1.6.0.
+
+## Related
+
+- [`src/ResulTus.Mediator/README.md`](../src/ResulTus.Mediator/README.md) — runtime package.
+- [`src/ResulTus.Mediator.SourceGenerators/README.md`](../src/ResulTus.Mediator.SourceGenerators/README.md)
+  — generator package.
+- [Packages table](../README.md#packages) — the full package list.

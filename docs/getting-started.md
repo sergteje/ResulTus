@@ -17,8 +17,9 @@ dotnet add package ResulTus.Extensions
 `ErrorType`); `ResulTus.Extensions` carries the fluent operators and the conversions. The same
 `dotnet add package ResulTus.X` pattern installs the optional packages — `ResulTus.Collections`,
 `ResulTus.Logging`, `ResulTus.Serialization`, `ResulTus.Diagnostics`, `ResulTus.AspNetCore`,
-`ResulTus.HttpClient`, `ResulTus.Validation`, `ResulTus.Testing`, and the analyzer and
-source-generator packages. See the [Packages table](../README.md#packages) for the full list.
+`ResulTus.HttpClient`, `ResulTus.Validation`, `ResulTus.Testing`, `ResulTus.Mediator`,
+`ResulTus.Mediator.SourceGenerators`, and the analyzer and source-generator packages. See the
+[Packages table](../README.md#packages) for the full list.
 
 ## Quick start
 
@@ -116,3 +117,5 @@ same `dotnet add package` pattern. The tour below only uses the pieces it needs.
   contract.
 - [HTTP client](httpclient.md) — turning HTTP responses, ProblemDetails documents and transport
   failures into results.
+- [Mediator](mediator.md) — the reflection-free request/handler mediator, pipeline behaviors and DI
+  lifetimes.
