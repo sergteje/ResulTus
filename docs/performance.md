@@ -55,6 +55,7 @@ touches one of these mechanisms, this is the row that has to keep holding.
 | `ValueTask` overloads over `Task` | `src/ResulTus.Extensions/ResultAsyncExtensions.cs` | no extra `Task` object on a synchronously completing path |
 | `sealed` on the classes that own a reference or a collection | `HttpClientError`, `HttpProblemDetails`, `ValidationErrors`, the analyzers, the converters | no virtual dispatch on the paths that touch them; the reason each one is a class at all is recorded in its XML doc |
 | A sink in every benchmark row | `tests/ResulTus.Benchmarks/` | a class-typed error reported `0 B` until the sink existed (§4.6) |
+| Generated closed pipeline with per-instance cached delegates | `src/ResulTus.Mediator.SourceGenerators/` | mediator dispatch: all four ResulTus rows 0 B, MediatR 224 B, Wolverine 432 B (Mediator dispatch section) |
 | `MemoryDiagnoser` + the §2 noise floor before any verdict | this document, §5 | a single run is an anecdote, not a measurement (§4.1, Finding 4) |
 
 **Deliberately absent, and why.**
@@ -499,6 +500,43 @@ as a tie only because its distributions were multimodal; the cleaner keep-alive 
   `ProblemDetails` document — and the raw baseline allocates its own exception, so the allocation column
   is a comparative baseline, never a zero-allocation claim.
 
+### Mediator dispatch — ResulTus.Mediator vs MediatR 12.5.0 vs Wolverine 7.2.0 — measured 2026-12-20
+
+`MediatorDispatchBenchmark` sends `Result<int>` requests through three dispatchers registered in a
+`ServiceCollection`: `ResulTus.Mediator` (`AddResulTusMediator()`), MediatR 12.5.0 (`AddMediatR`, the
+last Apache-2.0 release — 13+ moved to RPL-1.5/commercial) and Wolverine 7.2.0
+(`IMessageBus.InvokeAsync` over `Host.CreateDefaultBuilder().UseWolverine(...)`, with
+`RestoreV6Defaults()` and `WolverineFx.RuntimeCompilation` so no pre-generated types are required).
+ResulTus rows cover success, one pass-through behavior, a `record struct` request through the generic
+`Send<TRequest, TResponse>` overload and a failure; MediatR rows cover success, one pass-through
+behavior and failure; Wolverine covers success. Request instances are created once in `GlobalSetup`
+and reused; each Wolverine call still enters the message-bus pipeline.
+
+BenchmarkDotNet 0.15.8, `DefaultJob`, `MemoryDiagnoser`, Intel Core i7-6700, Windows 10 22H2, .NET SDK
+11.0.101 / runtime 10.0.16. **One descriptive run** — the owner deferred a second confirmation pass on
+2026-12-20. Five rows carry a `MultimodalDistribution` warning (`ResulTusMediator_Send_Success`,
+`ResulTusMediator_Send_WithBehavior`, `ResulTusMediator_Send_Failure`, `MediatR_Send_Success`,
+`Wolverine_InvokeAsync_Success`); by §2 their means are descriptive only and no speed verdict is
+claimed here. `ResulTusMediator_Send_StructRequest` (5 outliers removed) and `MediatR_Send_WithBehavior`
+/ `MediatR_Send_Failure` carry no warning.
+
+| Method | Mean | Error | Gen0 | Allocated |
+| --- | ---: | ---: | ---: | ---: |
+| ResulTusMediator_Send_Success | 25.85 ns | 0.937 ns | - | - |
+| ResulTusMediator_Send_WithBehavior | 26.06 ns | 1.284 ns | - | - |
+| ResulTusMediator_Send_StructRequest | 21.80 ns | 0.484 ns | - | - |
+| ResulTusMediator_Send_Failure | 18.59 ns | 1.191 ns | - | - |
+| MediatR_Send_Success | 146.44 ns | 7.912 ns | 0.0534 | 224 B |
+| MediatR_Send_WithBehavior | 127.46 ns | 5.688 ns | 0.0535 | 224 B |
+| MediatR_Send_Failure | 127.03 ns | 7.548 ns | 0.0535 | 224 B |
+| Wolverine_InvokeAsync_Success | 920.96 ns | 56.703 ns | 0.1030 | 432 B |
+
+**Readout.** The hard allocation rule separates the rows: every ResulTus mediator row allocates **0 B**,
+while MediatR allocates **224 B** on every path (`Task` plus handler/pipeline plumbing) and Wolverine
+allocates **432 B** per `InvokeAsync`. The single-run means point the same way (18.59–26.06 ns against
+127.03–146.44 ns and 920.96 ns), but five rows are flagged multimodal and no repeat was taken, so they
+are recorded as descriptive observations, not wins under §2.
+
 ## 5. Reproduction
 
 ```bash
@@ -538,6 +576,7 @@ Measured 2026-10-29, Intel Core i7-6700, .NET SDK 10.0.403, post-B1 (`Error` 24 
 | Serialization — satellite baseline | **Measured, not compared** | `Result<int>` success deserialization allocates 0 B; 1,000-result array deserialization allocates 97,680 B (§4.8) |
 | Logging — satellite baseline | **Measured, not compared** | Disabled failure logging allocates 0 B; enabled logging allocates 64 B (§4.9) |
 | Validation — satellite baseline | **Measured, not compared** | `ToDictionary` allocates 31,624 B over 1,000 issues; `ToError` allocates 80 B (§4.10) |
+| Mediator dispatch — vs MediatR 12.5.0 / Wolverine 7.2.0 | **Allocation win; speed descriptive pending repeat** | 0 B on every ResulTus row vs 224 B (MediatR) and 432 B (Wolverine); one run with multimodal warnings, no second pass (Mediator dispatch section) |
 
 **The north star is met on allocation, met on the generic tier's size, and not met on the default tier's size — that last one is now a written decision, not an open issue.** The allocation result now has its head-to-head: §4.6 measures the failure path from a unique, uncached message, and the answer is ResulTus **0 B**, `ZeroResult` **32 B**, `ErrorOr` **88 B**, `FluentResults` **272 B**, and `CSharpFunctionalExtensions` **0 B**. The pre-2026-11-06 claim that every competitor allocates one object per failure was **wrong for `CSharpFunctionalExtensions`**: its error is a plain `string`, so it allocates nothing once the message exists. ResulTus ties it on allocation and differentiates on payload — `Code`, `Message` and `Type` inline for the same 0 B. The default `Result<T>` is 2x the competitors' size on purpose: it is the ergonomic tier, and it is the only one of the five that keeps a rich error stored inline — and §4.4 is the price of that decision stated as a number.
 
@@ -555,6 +594,7 @@ Measured 2026-10-29, Intel Core i7-6700, .NET SDK 10.0.403, post-B1 (`Error` 24 
 | **Array traversal vs competitors** | **Fixed 2026-10-29 — it is a loss.** Measured in §4.4: 1.25x–1.47x slower than every 16-byte competitor on the success path. The 32 B inline error is the cause and the trade is deliberate. Kept here as a standing fact, not an open question. |
 | **Array-specific collection Traverse vs its IEnumerable path** | **Performance follow-up deferred by the owner 2026-11-06.** P1/T3 measured 7.447 μs / 4,024 B for the indexed array overload and 3.055 μs / 4,056 B for the IEnumerable control in one run. The indexed overload saves 32 B but is slower; do not claim a speed win. |
 | **Indexed materializer allocation on the failure path** | **Accepted by the owner 2026-11-07 as a documented structural difference.** The array and read-only-list `Sequence`/`Traverse` overloads allocate their output array before the first failure is known: a 1,000-element source that fails at index 0 costs **4,024 B**, against **32 B** for the `IEnumerable<T>` path. The advantage of the enumerable path exists only for early failures — a failure halfway through has already grown that path's `List<T>` and `ToArray()` to the same order of allocation. Accepted because a materializer cannot return its result without allocating it, and both alternatives buy that early-failure saving with cost on the success path, which is the path that always runs. No behavior change; allocation on success is the output array itself. |
+| **Mediator dispatch time vs MediatR/Wolverine** | **Repeat pending (owner deferred 2026-12-20).** The single 2026-12-20 run points 5x–36x faster with 0 B against 224 B / 432 B, but five rows carry `MultimodalDistribution` warnings and a second pass was not taken; by §2 the speed means stay descriptive. The 0 B allocation result stands on its own. |
 | **Indexed `Partition` time on lists** | **Documented structural difference 2026-11-07.** P1/T5 cut `Partition` allocation from 12,480 B to 4,048 B on both sources and made the list overload ~30% slower (4.456 and 4.557 µs against 3.150 and 3.409 µs, reproduced, intervals not overlapping). The allocation floor is the mandatory §2 rule; the time cost is the accepted price, measured in §4.7. |
 
 Every gap in this table must eventually resolve to one of: **fixed**, **noise-floor tie**, or **documented structural difference**. "We are close enough" is not a resolution.
