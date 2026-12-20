@@ -1,5 +1,7 @@
 // Copyright (c) ResulTus. All rights reserved.
 
+using System.Collections.Generic;
+using System.Collections.Immutable;
 using System.Threading;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp.Syntax;
@@ -7,7 +9,8 @@ using Microsoft.CodeAnalysis.CSharp.Syntax;
 namespace ResulTus.Mediator.SourceGenerators;
 
 /// <summary>
-/// Reads one type declaration and returns the mediator roles it plays, if any.
+/// Reads type declarations from source and from referenced assemblies and returns the mediator
+/// roles they play, if any.
 /// </summary>
 internal static class MediatorExtraction
 {
@@ -24,18 +27,43 @@ internal static class MediatorExtraction
     {
         if (context.Node is not TypeDeclarationSyntax declaration
             || declaration is InterfaceDeclarationSyntax
-            || context.SemanticModel.GetDeclaredSymbol(declaration, cancellationToken) is not INamedTypeSymbol symbol
-            || symbol.TypeKind == TypeKind.Interface
-            || symbol.TypeKind == TypeKind.Enum
-            || symbol.TypeKind == TypeKind.Delegate)
+            || context.SemanticModel.GetDeclaredSymbol(declaration, cancellationToken) is not INamedTypeSymbol symbol)
         {
             return null;
         }
 
-        var location = DiagnosticLocation.From(declaration.Identifier.GetLocation());
+        return ExtractSymbol(
+            symbol,
+            declaration.Identifier.GetLocation(),
+            includeRequest: true,
+            includeUnsupported: true,
+            requirePublic: false);
+    }
+
+    internal static MediatorCandidate? ExtractSymbol(
+        INamedTypeSymbol symbol,
+        Location location,
+        bool includeRequest,
+        bool includeUnsupported,
+        bool requirePublic)
+    {
+        if (symbol.TypeKind == TypeKind.Interface
+            || symbol.TypeKind == TypeKind.Enum
+            || symbol.TypeKind == TypeKind.Delegate
+            || (requirePublic && !IsPubliclyAccessible(symbol)))
+        {
+            return null;
+        }
+
+        var diagnosticLocation = DiagnosticLocation.From(location);
         RequestModel? request = null;
         HandlerModel? handler = null;
         BehaviorModel? behavior = null;
+        BehaviorModel? decorator = null;
+        NotificationModel? notification = null;
+        NotificationHandlerModel? notificationHandler = null;
+        StreamRequestModel? streamRequest = null;
+        StreamHandlerModel? streamHandler = null;
         UnsupportedModel? unsupported = null;
 
         foreach (var iface in symbol.AllInterfaces)
@@ -48,9 +76,9 @@ internal static class MediatorExtraction
 
             if (definition.Name == "IRequest" && definition.Arity == 1)
             {
-                if (request is null && symbol.Arity == 0 && !ContainsTypeParameter(iface))
+                if (includeRequest && request is null && symbol.Arity == 0 && !ContainsTypeParameter(iface))
                 {
-                    request = new RequestModel(RenderType(symbol), symbol.ToDisplayString(), location);
+                    request = new RequestModel(RenderType(symbol), symbol.ToDisplayString(), diagnosticLocation);
                 }
             }
             else if (definition.Name == "IRequestHandler" && definition.Arity == 2)
@@ -71,16 +99,107 @@ internal static class MediatorExtraction
                         RenderType(responseType),
                         RenderType(symbol),
                         symbol.ToDisplayString(),
-                        location);
+                        diagnosticLocation);
                 }
-                else if (unsupported is null
+                else if (includeUnsupported
+                    && unsupported is null
                     && symbol.Arity > 0
                     && !symbol.IsAbstract
                     && !symbol.IsStatic)
                 {
                     unsupported = new UnsupportedModel(
                         $"The handler '{symbol.ToDisplayString()}' is generic; handlers must be closed non-generic types.",
-                        location);
+                        diagnosticLocation);
+                }
+            }
+            else if (definition.Name == "INotification" && definition.Arity == 0)
+            {
+                if (includeRequest && notification is null && symbol.Arity == 0)
+                {
+                    notification = new NotificationModel(RenderType(symbol), symbol.ToDisplayString(), diagnosticLocation);
+                }
+            }
+            else if (definition.Name == "INotificationHandler" && definition.Arity == 1)
+            {
+                if (notificationHandler is null
+                    && symbol.Arity == 0
+                    && !symbol.IsAbstract
+                    && !symbol.IsStatic
+                    && iface.TypeArguments.Length == 1
+                    && !ContainsTypeParameter(iface.TypeArguments[0]))
+                {
+                    var notificationType = iface.TypeArguments[0];
+                    notificationHandler = new NotificationHandlerModel(
+                        RenderType(notificationType),
+                        RenderType(symbol),
+                        symbol.ToDisplayString(),
+                        diagnosticLocation);
+                }
+                else if (includeUnsupported && unsupported is null && symbol.Arity > 0 && !symbol.IsAbstract && !symbol.IsStatic)
+                {
+                    unsupported = new UnsupportedModel(
+                        $"The notification handler '{symbol.ToDisplayString()}' is generic; handlers must be closed non-generic types.",
+                        diagnosticLocation);
+                }
+            }
+            else if (definition.Name == "IStreamRequest" && definition.Arity == 1)
+            {
+                if (includeRequest && streamRequest is null && symbol.Arity == 0 && !ContainsTypeParameter(iface))
+                {
+                    streamRequest = new StreamRequestModel(RenderType(symbol), symbol.ToDisplayString(), diagnosticLocation);
+                }
+            }
+            else if (definition.Name == "IStreamRequestHandler" && definition.Arity == 2)
+            {
+                if (streamHandler is null
+                    && symbol.Arity == 0
+                    && !symbol.IsAbstract
+                    && !symbol.IsStatic
+                    && iface.TypeArguments.Length == 2
+                    && !ContainsTypeParameter(iface.TypeArguments[0])
+                    && !ContainsTypeParameter(iface.TypeArguments[1]))
+                {
+                    var requestType = iface.TypeArguments[0];
+                    var responseType = iface.TypeArguments[1];
+                    streamHandler = new StreamHandlerModel(
+                        RenderType(requestType),
+                        requestType.ToDisplayString(),
+                        RenderType(responseType),
+                        RenderType(symbol),
+                        symbol.ToDisplayString(),
+                        diagnosticLocation);
+                }
+            }
+            else if (definition.Name == "IHandlerDecorator" && definition.Arity == 2)
+            {
+                if (decorator is null && HasAttribute(symbol, "HandlerDecoratorAttribute") && !symbol.IsAbstract && !symbol.IsStatic && iface.TypeArguments.Length == 2)
+                {
+                    if (IsOpenBehavior(symbol, iface, out var openName))
+                    {
+                        decorator = new BehaviorModel(
+                            true,
+                            symbol.ToDisplayString(),
+                            null,
+                            null,
+                            null,
+                            openName,
+                            ReadOrder(symbol, "HandlerDecoratorAttribute"),
+                            diagnosticLocation);
+                    }
+                    else if (symbol.Arity == 0
+                        && !ContainsTypeParameter(iface.TypeArguments[0])
+                        && !ContainsTypeParameter(iface.TypeArguments[1]))
+                    {
+                        decorator = new BehaviorModel(
+                            false,
+                            RenderType(symbol),
+                            RenderType(iface.TypeArguments[0]),
+                            RenderType(iface.TypeArguments[1]),
+                            RenderType(symbol),
+                            null,
+                            ReadOrder(symbol, "HandlerDecoratorAttribute"),
+                            diagnosticLocation);
+                    }
                 }
             }
             else if (definition.Name == "IPipelineBehavior" && definition.Arity == 2)
@@ -97,7 +216,7 @@ internal static class MediatorExtraction
                             null,
                             openName,
                             ReadOrder(symbol),
-                            location);
+                            diagnosticLocation);
                     }
                     else if (symbol.Arity == 0
                         && !ContainsTypeParameter(iface.TypeArguments[0])
@@ -111,32 +230,140 @@ internal static class MediatorExtraction
                             RenderType(symbol),
                             null,
                             ReadOrder(symbol),
-                            location);
+                            diagnosticLocation);
                     }
-                    else if (unsupported is null
+                    else if (includeUnsupported
+                        && unsupported is null
                         && (symbol.Arity > 0
                             || ContainsTypeParameter(iface.TypeArguments[0])
                             || ContainsTypeParameter(iface.TypeArguments[1])))
                     {
                         unsupported = new UnsupportedModel(
                             $"The pipeline behavior '{symbol.ToDisplayString()}' is not supported; a behavior must be a closed non-generic type or a top-level generic type whose two type parameters are used verbatim as (TRequest, TResponse).",
-                            location);
+                            diagnosticLocation);
                     }
                 }
             }
         }
 
-        return request is null && handler is null && behavior is null && unsupported is null
+        return request is null && handler is null && behavior is null && decorator is null && notification is null && notificationHandler is null && streamRequest is null && streamHandler is null && unsupported is null
             ? null
-            : new MediatorCandidate(request, handler, behavior, unsupported);
+            : new MediatorCandidate(request, handler, behavior, decorator, notification, notificationHandler, streamRequest, streamHandler, unsupported);
+    }
+
+    /// <summary>
+    /// Collects public handlers and pipeline behaviors from referenced assemblies that reference
+    /// ResulTus.Mediator. Roslyn metadata symbols only; nothing is loaded or invoked at runtime.
+    /// </summary>
+    internal static ImmutableArray<MediatorCandidate> FromReferences(
+        Compilation compilation,
+        CancellationToken cancellationToken)
+    {
+        var results = ImmutableArray.CreateBuilder<MediatorCandidate>();
+        var seenAssemblies = new HashSet<string>(System.StringComparer.Ordinal);
+
+        foreach (var assembly in compilation.SourceModule.ReferencedAssemblySymbols)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+
+            if (!seenAssemblies.Add(assembly.Name) || !ReferencesMediator(assembly))
+            {
+                continue;
+            }
+
+            CollectNamespace(assembly.GlobalNamespace, results, cancellationToken);
+        }
+
+        return results.ToImmutable();
+    }
+
+    private static bool ReferencesMediator(IAssemblySymbol assembly)
+    {
+        if (assembly.Name == MediatorNamespace)
+        {
+            return false;
+        }
+
+        foreach (var module in assembly.Modules)
+        {
+            foreach (var reference in module.ReferencedAssemblies)
+            {
+                if (reference.Name == MediatorNamespace)
+                {
+                    return true;
+                }
+            }
+        }
+
+        return false;
+    }
+
+    private static void CollectNamespace(
+        INamespaceSymbol scope,
+        ImmutableArray<MediatorCandidate>.Builder results,
+        CancellationToken cancellationToken)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+
+        foreach (var type in scope.GetTypeMembers())
+        {
+            CollectType(type, results, cancellationToken);
+        }
+
+        foreach (var child in scope.GetNamespaceMembers())
+        {
+            CollectNamespace(child, results, cancellationToken);
+        }
+    }
+
+    private static void CollectType(
+        INamedTypeSymbol type,
+        ImmutableArray<MediatorCandidate>.Builder results,
+        CancellationToken cancellationToken)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+
+        if (!IsPubliclyAccessible(type))
+        {
+            return;
+        }
+
+        var candidate = ExtractSymbol(
+            type,
+            Location.None,
+            includeRequest: false,
+            includeUnsupported: false,
+            requirePublic: true);
+        if (candidate is not null)
+        {
+            results.Add(candidate);
+        }
+
+        foreach (var nested in type.GetTypeMembers())
+        {
+            CollectType(nested, results, cancellationToken);
+        }
+    }
+
+    private static bool IsPubliclyAccessible(INamedTypeSymbol symbol)
+    {
+        for (var current = symbol; current is not null; current = current.ContainingType)
+        {
+            if (current.DeclaredAccessibility != Accessibility.Public)
+            {
+                return false;
+            }
+        }
+
+        return true;
     }
 
     private static bool IsOpenBehavior(INamedTypeSymbol symbol, INamedTypeSymbol iface, out string openName)
     {
         openName = string.Empty;
 
-        // Prototype scope: a top-level open behavior with exactly (TRequest, TResponse) closed
-        // verbatim by the generated code.
+        // A top-level open behavior with exactly (TRequest, TResponse) closed verbatim by the
+        // generated code.
         if (symbol.Arity != 2 || symbol.ContainingType is not null)
         {
             return false;
@@ -154,13 +381,32 @@ internal static class MediatorExtraction
         return true;
     }
 
-    private static int ReadOrder(INamedTypeSymbol symbol)
+    private static int ReadOrder(INamedTypeSymbol symbol) => ReadOrder(symbol, "PipelineBehaviorAttribute");
+
+    private static bool HasAttribute(INamedTypeSymbol symbol, string name)
+    {
+        foreach (var attribute in symbol.GetAttributes())
+        {
+            var attributeClass = attribute.AttributeClass;
+            if (attributeClass is not null
+                && attributeClass.Name == name
+                && attributeClass.Arity == 0
+                && attributeClass.ContainingNamespace?.ToDisplayString() == MediatorNamespace)
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    private static int ReadOrder(INamedTypeSymbol symbol, string attributeName)
     {
         foreach (var attribute in symbol.GetAttributes())
         {
             var attributeClass = attribute.AttributeClass;
             if (attributeClass is null
-                || attributeClass.Name != "PipelineBehaviorAttribute"
+                || attributeClass.Name != attributeName
                 || attributeClass.Arity != 0
                 || attributeClass.ContainingNamespace?.ToDisplayString() != MediatorNamespace)
             {

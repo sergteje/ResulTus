@@ -146,11 +146,62 @@ The generator reports errors instead of deferring problems to runtime:
 A request with a duplicate handler produces no dispatcher. The generator is built against
 Roslyn 5.12.0, which is also the minimum compiler: an older compiler does not load it.
 
+## Notifications
+
+Notifications fan out to every handler: implement `INotification`, add one or more
+`INotificationHandler<TNotification>` classes, and call `IMediator.Publish(notification)`. Handlers
+run sequentially in deterministic full-type-name order; a notification with no handlers is a
+no-op, cancellation propagates, and `AddResulTusMediator` registers every handler with the shared
+lifetime.
+
+```csharp
+public sealed record MediatorUserCreated(string Name) : INotification;
+
+public sealed class MediatorAuditHandler : INotificationHandler<MediatorUserCreated>
+{
+    public ValueTask Handle(MediatorUserCreated notification, CancellationToken cancellationToken)
+        => default;
+}
+```
+
+## Decorators
+
+A decorator implements `IHandlerDecorator<TRequest, TResponse>` and is opted in with
+`[HandlerDecorator(order)]`. Decorators are resolved from DI and registered with
+`AddResulTusMediator`; they run innermost around the handler, after pipeline behaviors, in ascending
+order with ties broken by full type name. Without the attribute the class is not applied.
+
+```csharp
+[HandlerDecorator(0)]
+public sealed class MediatorDoublingDecorator : IHandlerDecorator<MediatorCreateUser, Result<Guid>>
+{
+    public async ValueTask<Result<Guid>> Handle(
+        MediatorCreateUser request,
+        RequestHandlerDelegate<MediatorCreateUser, Result<Guid>> next,
+        CancellationToken cancellationToken)
+    {
+        var response = await next(request, cancellationToken);
+        return response;
+    }
+}
+```
+
+## Multiple assemblies
+
+Handlers and behaviors can live in library projects. A **composition root** (the application
+assembly that references those libraries) gets one dispatcher covering its own handlers plus every
+**public** handler and behavior found in referenced assemblies that reference
+`ResulTus.Mediator`. The scan runs at compile time over Roslyn metadata symbols; nothing is loaded
+or inspected at runtime. Handlers in a referenced library must be `public` (and their constructor
+dependencies registered in the container). The generated mediator and `AddResulTusMediator`
+extension are `internal` to the assembly that emits them, so libraries and the composition root
+never collide on generated type names. A library still gets its own internal mediator for its own
+handlers.
+
 ## Limitations
 
-One generated mediator and one `AddResulTusMediator` extension exist per consuming assembly.
-Multi-assembly aggregation, notifications, streaming, decorators and assembly scanning are out of
-scope for 1.6.0.
+Assembly scanning is not part of this page's current surface. The generated dispatcher covers
+requests, notifications, streaming, handlers, decorators and pipeline behaviors.
 
 ## Related
 

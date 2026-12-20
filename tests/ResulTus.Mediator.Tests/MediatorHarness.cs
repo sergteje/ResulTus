@@ -44,14 +44,31 @@ internal sealed record GeneratorRun(
             "the compilation must emit before its behaviour can be observed; errors were:"
             + Environment.NewLine
             + string.Join(Environment.NewLine, emit.Diagnostics.Where(d => d.Severity == DiagnosticSeverity.Error)));
-        return Assembly.Load(stream.ToArray());
+        return MediatorHarness.LoadDynamic(Compilation.AssemblyName!, stream.ToArray());
     }
 }
 
 /// <summary>Runs <see cref="MediatorGenerator"/> the way a consumer build would.</summary>
 internal static class MediatorHarness
 {
-    private const string AssemblyName = "MediatorTestAssembly";
+    private static int _assemblyCounter;
+
+    private static readonly System.Collections.Generic.Dictionary<string, Assembly> LoadedAssemblies = new(StringComparer.Ordinal);
+
+    static MediatorHarness()
+    {
+        System.Runtime.Loader.AssemblyLoadContext.Default.Resolving += (_, name) =>
+            name.Name is not null && LoadedAssemblies.TryGetValue(name.Name, out var assembly)
+                ? assembly
+                : null;
+    }
+
+    internal static Assembly LoadDynamic(string name, byte[] image)
+    {
+        var assembly = System.Runtime.Loader.AssemblyLoadContext.Default.LoadFromStream(new MemoryStream(image));
+        LoadedAssemblies[name] = assembly;
+        return assembly;
+    }
 
     private static readonly CSharpParseOptions ParseOptions = new(LanguageVersion.Latest);
 
@@ -62,12 +79,26 @@ internal static class MediatorHarness
 
     private static readonly ImmutableArray<MetadataReference> References = CreateReferences();
 
-    public static GeneratorRun Run(string source)
+    public static GeneratorRun Run(string source, params (string Name, byte[] Image)[] libraries)
     {
+        var references = References;
+        if (libraries.Length > 0)
+        {
+            var builder = ImmutableArray.CreateBuilder<MetadataReference>();
+            builder.AddRange(References);
+            foreach (var library in libraries)
+            {
+                builder.Add(MetadataReference.CreateFromImage(library.Image));
+            }
+
+            references = builder.ToImmutable();
+        }
+
+        var assemblyName = "MediatorTestAssembly" + Interlocked.Increment(ref _assemblyCounter);
         var compilation = CSharpCompilation.Create(
-            AssemblyName,
+            assemblyName,
             [CSharpSyntaxTree.ParseText(source, ParseOptions)],
-            References,
+            references,
             CompilationOptions);
 
         GeneratorDriver driver = CSharpGeneratorDriver.Create(
@@ -89,6 +120,23 @@ internal static class MediatorHarness
                 .ToImmutableArray(),
             result.Diagnostics,
             output);
+    }
+
+    public static byte[] EmitLibrary(string assemblyName, string source)
+    {
+        var compilation = CSharpCompilation.Create(
+            assemblyName,
+            [CSharpSyntaxTree.ParseText(source, ParseOptions)],
+            References,
+            CompilationOptions);
+
+        using var stream = new MemoryStream();
+        var emit = compilation.Emit(stream, cancellationToken: TestContext.Current.CancellationToken);
+        emit.Success.Should().BeTrue(
+            "the referenced library must emit; errors were:"
+            + Environment.NewLine
+            + string.Join(Environment.NewLine, emit.Diagnostics.Where(d => d.Severity == DiagnosticSeverity.Error)));
+        return stream.ToArray();
     }
 
     private static ImmutableArray<MetadataReference> CreateReferences()
@@ -126,7 +174,12 @@ internal sealed class DynamicMediator
         var mediatorType = assembly.GetType(
             "ResulTus.Mediator.Generated.GeneratedMediator",
             throwOnError: true)!;
-        Mediator = (IMediator)Activator.CreateInstance(mediatorType, new TestServiceProvider(assembly))!;
+        Mediator = (IMediator)Activator.CreateInstance(
+            mediatorType,
+            BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance,
+            binder: null,
+            args: new object?[] { new TestServiceProvider(assembly) },
+            culture: null)!;
     }
 
     internal IMediator Mediator { get; }
@@ -168,13 +221,20 @@ internal sealed class TestServiceProvider : IServiceProvider
             return existing;
         }
 
-        if (!ReferenceEquals(serviceType.Assembly, _assembly))
+        if (serviceType.IsAbstract || serviceType.IsInterface)
         {
             return null;
         }
 
-        var instance = Activator.CreateInstance(serviceType)!;
-        _instances.Add(serviceType, instance);
-        return instance;
+        try
+        {
+            var instance = Activator.CreateInstance(serviceType)!;
+            _instances.Add(serviceType, instance);
+            return instance;
+        }
+        catch (MissingMethodException)
+        {
+            return null;
+        }
     }
 }

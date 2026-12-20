@@ -17,5 +17,8 @@ public class RuntimeSurfaceTests
     {
         new PipelineBehaviorAttribute(7).Order.Should().Be(7);
         new PipelineBehaviorAttribute(-2).Order.Should().Be(-2);
+        new HandlerDecoratorAttribute().Order.Should().Be(0);
+        new HandlerDecoratorAttribute(3).Order.Should().Be(3);
+        new HandlerDecoratorAttribute(-1).Order.Should().Be(-1);
     }
 }

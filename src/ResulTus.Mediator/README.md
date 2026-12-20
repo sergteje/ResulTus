@@ -106,9 +106,12 @@ Reference requests keep the ergonomic form `await mediator.Send(new MediatorGetU
 
 ## Limitations
 
-One generated mediator and one `AddResulTusMediator` extension exist per consuming assembly;
-multi-assembly aggregation, notifications, streaming, decorators and assembly scanning are out of
-scope for 1.6.0.
+The generated mediator and `AddResulTusMediator` are internal to each assembly; a composition root
+automatically includes public handlers, decorated handlers, streaming handlers and behaviors from
+referenced libraries that reference `ResulTus.Mediator`. Notifications fan out to every
+`INotificationHandler<T>` in deterministic order; a notification without handlers is a no-op;
+streaming requests use `IStreamRequest<T>`/`CreateStream`, and `[HandlerDecorator]` wraps handler
+calls innermost. Assembly scanning is out of scope.
 
 ## Related packages
 
