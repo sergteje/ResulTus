@@ -51,45 +51,26 @@ public sealed class MediatorGenerator : IIncrementalGenerator
             .Where(static candidate => candidate is not null)
             .Select(static (candidate, _) => candidate!);
 
+        var referenced = context.CompilationProvider.Select(
+            static (compilation, cancellationToken) => MediatorExtraction.FromReferences(compilation, cancellationToken));
+
         context.RegisterSourceOutput(
-            candidates.Collect(),
-            static (productionContext, collected) => Emit(productionContext, collected));
+            candidates.Collect().Combine(referenced),
+            static (productionContext, input) => Emit(productionContext, input.Left, input.Right));
     }
 
-    private static void Emit(SourceProductionContext context, ImmutableArray<MediatorCandidate> collected)
+    private static void Emit(
+        SourceProductionContext context,
+        ImmutableArray<MediatorCandidate> collected,
+        ImmutableArray<MediatorCandidate> referenced)
     {
         var requests = new Dictionary<string, RequestModel>(StringComparer.Ordinal);
         var handlers = new Dictionary<string, HandlerModel>(StringComparer.Ordinal);
         var behaviors = new Dictionary<string, BehaviorModel>(StringComparer.Ordinal);
         var unsupportedComponents = new Dictionary<string, UnsupportedModel>(StringComparer.Ordinal);
 
-        foreach (var candidate in collected)
-        {
-            if (candidate.Unsupported is { } unsupported
-                && !unsupportedComponents.ContainsKey(unsupported.Message))
-            {
-                unsupportedComponents.Add(unsupported.Message, unsupported);
-            }
-
-            if (candidate.Request is { } request && !requests.ContainsKey(request.Key))
-            {
-                requests.Add(request.Key, request);
-            }
-
-            if (candidate.Handler is { } handler && !handlers.ContainsKey(handler.HandlerTypeName))
-            {
-                handlers.Add(handler.HandlerTypeName, handler);
-            }
-
-            if (candidate.Behavior is { } behavior)
-            {
-                var key = behavior.IsOpenGeneric ? behavior.OpenDefinitionName! : behavior.ClosedTypeName!;
-                if (!behaviors.ContainsKey(key))
-                {
-                    behaviors.Add(key, behavior);
-                }
-            }
-        }
+        AddCandidates(collected, requests, handlers, behaviors, unsupportedComponents);
+        AddCandidates(referenced, requests, handlers, behaviors, unsupportedComponents);
 
         var handlersByRequest = handlers.Values
             .GroupBy(handler => handler.RequestKey, StringComparer.Ordinal)
@@ -163,5 +144,41 @@ public sealed class MediatorGenerator : IIncrementalGenerator
         context.AddSource(
             "ResulTus.Mediator.Generated.GeneratedMediator.g.cs",
             SourceText.From(MediatorEmitter.Emit(entries), Encoding.UTF8));
+    }
+
+    private static void AddCandidates(
+        ImmutableArray<MediatorCandidate> candidates,
+        Dictionary<string, RequestModel> requests,
+        Dictionary<string, HandlerModel> handlers,
+        Dictionary<string, BehaviorModel> behaviors,
+        Dictionary<string, UnsupportedModel> unsupportedComponents)
+    {
+        foreach (var candidate in candidates)
+        {
+            if (candidate.Unsupported is { } unsupported
+                && !unsupportedComponents.ContainsKey(unsupported.Message))
+            {
+                unsupportedComponents.Add(unsupported.Message, unsupported);
+            }
+
+            if (candidate.Request is { } request && !requests.ContainsKey(request.Key))
+            {
+                requests.Add(request.Key, request);
+            }
+
+            if (candidate.Handler is { } handler && !handlers.ContainsKey(handler.HandlerTypeName))
+            {
+                handlers.Add(handler.HandlerTypeName, handler);
+            }
+
+            if (candidate.Behavior is { } behavior)
+            {
+                var key = behavior.IsOpenGeneric ? behavior.OpenDefinitionName! : behavior.ClosedTypeName!;
+                if (!behaviors.ContainsKey(key))
+                {
+                    behaviors.Add(key, behavior);
+                }
+            }
+        }
     }
 }

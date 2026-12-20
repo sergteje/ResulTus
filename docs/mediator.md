@@ -146,11 +146,22 @@ The generator reports errors instead of deferring problems to runtime:
 A request with a duplicate handler produces no dispatcher. The generator is built against
 Roslyn 5.12.0, which is also the minimum compiler: an older compiler does not load it.
 
+## Multiple assemblies
+
+Handlers and behaviors can live in library projects. A **composition root** (the application
+assembly that references those libraries) gets one dispatcher covering its own handlers plus every
+**public** handler and behavior found in referenced assemblies that reference
+`ResulTus.Mediator`. The scan runs at compile time over Roslyn metadata symbols; nothing is loaded
+or inspected at runtime. Handlers in a referenced library must be `public` (and their constructor
+dependencies registered in the container). The generated mediator and `AddResulTusMediator`
+extension are `internal` to the assembly that emits them, so libraries and the composition root
+never collide on generated type names. A library still gets its own internal mediator for its own
+handlers.
+
 ## Limitations
 
-One generated mediator and one `AddResulTusMediator` extension exist per consuming assembly.
-Multi-assembly aggregation, notifications, streaming, decorators and assembly scanning are out of
-scope for 1.6.0.
+Notifications, streaming, decorators and assembly scanning are not part of this page's 1.6.0
+surface. The generated dispatcher covers handlers and pipeline behaviors only.
 
 ## Related
 

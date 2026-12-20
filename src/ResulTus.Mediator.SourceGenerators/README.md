@@ -59,6 +59,12 @@ honored. Closed and open behaviors run in ascending `[PipelineBehavior(order)]` 
 ties break by full type name ordinal, and a behavior may short-circuit by returning without calling
 `next`.
 
+In a composition root the generator also reads **public** handlers and behaviors from referenced
+assemblies that reference `ResulTus.Mediator` through Roslyn metadata symbols, so each application
+assembly gets one dispatcher for its own and its referenced libraries' handlers. The generated
+types are `internal` to the emitting assembly, so a handler library and the application can coexist
+without generated type-name collisions.
+
 ## Diagnostics
 
 | Id | Severity | Meaning |

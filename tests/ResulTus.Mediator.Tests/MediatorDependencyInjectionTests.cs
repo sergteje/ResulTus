@@ -121,7 +121,9 @@ public class MediatorDependencyInjectionTests
         var extensionType = assembly.GetType(
             "Microsoft.Extensions.DependencyInjection.ResulTusMediatorServiceCollectionExtensions",
             throwOnError: true)!;
-        var method = extensionType.GetMethod("AddResulTusMediator", BindingFlags.Public | BindingFlags.Static)!;
+        var method = extensionType.GetMethod(
+            "AddResulTusMediator",
+            BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Static)!;
         method.Invoke(null, [services, lifetime]);
     }
 }

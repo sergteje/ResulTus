@@ -38,7 +38,7 @@ internal static class MediatorEmitter
         Line(builder, Indent + "/// <summary>");
         Line(builder, Indent + "/// Compile-time generated mediator for the handlers declared in this assembly.");
         Line(builder, Indent + "/// </summary>");
-        Line(builder, Indent + "public sealed class GeneratedMediator : global::ResulTus.Mediator.IMediator");
+        Line(builder, Indent + "internal sealed class GeneratedMediator : global::ResulTus.Mediator.IMediator");
         Line(builder, Indent + "{");
 
         foreach (var entry in entries)
@@ -272,7 +272,7 @@ internal static class MediatorEmitter
         Line(builder, Indent + "/// <summary>");
         Line(builder, Indent + "/// Registers the generated mediator and the handlers and behaviors it closes.");
         Line(builder, Indent + "/// </summary>");
-        Line(builder, Indent + "public static class ResulTusMediatorServiceCollectionExtensions");
+        Line(builder, Indent + "internal static class ResulTusMediatorServiceCollectionExtensions");
         Line(builder, Indent + "{");
         Line(builder, Indent + Indent + "/// <summary>");
         Line(builder, Indent + Indent + "/// Registers <see cref=\"global::ResulTus.Mediator.IMediator\"/>, the generated mediator, its handlers");
@@ -281,7 +281,7 @@ internal static class MediatorEmitter
         Line(builder, Indent + Indent + "/// <param name=\"services\">The service collection to register into.</param>");
         Line(builder, Indent + Indent + "/// <param name=\"lifetime\">The shared lifetime; defaults to scoped.</param>");
         Line(builder, Indent + Indent + "/// <returns>The same service collection.</returns>");
-        Line(builder, Indent + Indent + "public static global::Microsoft.Extensions.DependencyInjection.IServiceCollection AddResulTusMediator(");
+        Line(builder, Indent + Indent + "internal static global::Microsoft.Extensions.DependencyInjection.IServiceCollection AddResulTusMediator(");
         Line(builder, Indent + Indent + Indent + "this global::Microsoft.Extensions.DependencyInjection.IServiceCollection services,");
         Line(builder, Indent + Indent + Indent + "global::Microsoft.Extensions.DependencyInjection.ServiceLifetime lifetime = global::Microsoft.Extensions.DependencyInjection.ServiceLifetime.Scoped)");
         Line(builder, Indent + Indent + "{");
