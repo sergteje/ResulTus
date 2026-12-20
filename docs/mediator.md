@@ -149,7 +149,8 @@ Roslyn 5.12.0, which is also the minimum compiler: an older compiler does not lo
 ## Notifications
 
 Notifications fan out to every handler: implement `INotification`, add one or more
-`INotificationHandler<TNotification>` classes, and call `IMediator.Publish(notification)`. Handlers
+`INotificationHandler<TNotification>` classes, and call `Publish` on `INotificationPublisher`
+(registered by `AddResulTusMediator`). Handlers
 run sequentially in deterministic full-type-name order; a notification with no handlers is a
 no-op, cancellation propagates, and `AddResulTusMediator` registers every handler with the shared
 lifetime.

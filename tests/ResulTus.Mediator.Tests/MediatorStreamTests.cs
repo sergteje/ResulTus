@@ -44,7 +44,7 @@ public class MediatorStreamTests
             3)!;
 
         var values = new List<int>();
-        await foreach (var value in mediator.CreateStream(request, TestContext.Current.CancellationToken))
+        await foreach (var value in ((IStreamMediator)mediator).CreateStream(request, TestContext.Current.CancellationToken))
         {
             values.Add(value);
         }

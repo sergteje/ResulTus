@@ -60,7 +60,7 @@ internal static class MediatorEmitter
         Line(builder, Indent + "/// <summary>");
         Line(builder, Indent + "/// Compile-time generated mediator for the handlers declared in this assembly.");
         Line(builder, Indent + "/// </summary>");
-        Line(builder, Indent + "internal sealed class GeneratedMediator : global::ResulTus.Mediator.IMediator");
+        Line(builder, Indent + "internal sealed class GeneratedMediator : global::ResulTus.Mediator.IMediator, global::ResulTus.Mediator.INotificationPublisher, global::ResulTus.Mediator.IStreamMediator");
         Line(builder, Indent + "{");
 
         foreach (var entry in entries)
@@ -508,6 +508,8 @@ internal static class MediatorEmitter
         {
             Line(builder, Indent + Indent + Indent + Indent + "case global::Microsoft.Extensions.DependencyInjection.ServiceLifetime." + lifetime + ":");
             Line(builder, Indent + Indent + Indent + Indent + Indent + "services.TryAdd" + suffix + "<global::ResulTus.Mediator.IMediator, global::ResulTus.Mediator.Generated.GeneratedMediator>();");
+            Line(builder, Indent + Indent + Indent + Indent + Indent + "services.TryAdd" + suffix + "<global::ResulTus.Mediator.INotificationPublisher, global::ResulTus.Mediator.Generated.GeneratedMediator>();");
+            Line(builder, Indent + Indent + Indent + Indent + Indent + "services.TryAdd" + suffix + "<global::ResulTus.Mediator.IStreamMediator, global::ResulTus.Mediator.Generated.GeneratedMediator>();");
             foreach (var service in handlerTypes)
             {
                 Line(builder, Indent + Indent + Indent + Indent + Indent + "services.TryAdd" + suffix + "<" + service + ">();");

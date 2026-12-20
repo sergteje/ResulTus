@@ -87,8 +87,8 @@ public class MediatorNotificationTests
 
     private static async Task PublishAsync(IMediator mediator, Type notificationType, object notification)
     {
-        var method = typeof(IMediator).GetMethod(nameof(IMediator.Publish))!.MakeGenericMethod(notificationType);
-        var result = (ValueTask)method.Invoke(mediator, [notification, TestContext.Current.CancellationToken])!;
+        var notificationPublisher = typeof(INotificationPublisher).GetMethod(nameof(INotificationPublisher.Publish))!.MakeGenericMethod(notificationType);
+        var result = (ValueTask)notificationPublisher.Invoke(mediator, [notification, TestContext.Current.CancellationToken])!;
         await result;
     }
 }
