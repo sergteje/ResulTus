@@ -112,8 +112,9 @@ jobs:
 
       - name: Push packages and symbols to nuget.org
         run: |
+          # dotnet nuget push uploads each package's adjacent .snupkg automatically; a separate
+          # *.snupkg push only produced duplicate conflicts.
           dotnet nuget push "${{ env.ARTIFACTS }}/*.nupkg" --api-key "${{ steps.nuget-login.outputs.NUGET_API_KEY }}" --source https://api.nuget.org/v3/index.json --skip-duplicate
-          dotnet nuget push "${{ env.ARTIFACTS }}/*.snupkg" --api-key "${{ steps.nuget-login.outputs.NUGET_API_KEY }}" --source https://api.nuget.org/v3/index.json --skip-duplicate
 
       # GitHub Packages mirror: makes every package appear on the repository's
       # Packages tab. Only .nupkg — GitHub Packages does not host .snupkg. The

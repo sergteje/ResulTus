@@ -11,8 +11,6 @@
     <IncludeBuildOutput>false</IncludeBuildOutput>
     <IncludeSymbols>false</IncludeSymbols>
     <NoPackageAnalysis>true</NoPackageAnalysis>
-    <!-- A new package has no released baseline to compare against until 1.6.0 ships. -->
-    <PackageValidationBaselineVersion></PackageValidationBaselineVersion>
     <!-- The consuming app is published trimmed and with Native AOT; those global properties must
          not reach a netstandard2.0 compiler-host assembly (NETSDK1124). -->
     <PublishTrimmed>false</PublishTrimmed>
