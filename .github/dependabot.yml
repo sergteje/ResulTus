@@ -6,6 +6,20 @@ updates:
     directory: "/"
     schedule:
       interval: "weekly"
+    # Minor and patch bumps arrive as one grouped PR instead of one PR each.
+    groups:
+      nuget-minor-patch:
+        update-types:
+          - "minor"
+          - "patch"
+    # Major bumps are migrations, not routine updates: for a published
+    # library they can also raise the minimum version for consumers on
+    # older target frameworks. They are planned deliberately instead of
+    # arriving as Dependabot PRs. A security fix that only exists in a
+    # major version still gets its PR.
+    ignore:
+      - dependency-name: "*"
+        update-types: ["version-update:semver-major"]
 
   - package-ecosystem: "github-actions"
     directory: "/"
