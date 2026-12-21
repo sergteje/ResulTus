@@ -204,4 +204,67 @@ not detected.
 - The generated validators, rule instantiations and nested calls are direct code, so they run under
   trimming and Native AOT without reflection.
 
+## Mediator integration
+
+`ResulTus.Contracts` stays independent of Mediator. The optional
+`ResulTus.Contracts.Mediator` package adds an open generic `ContractValidationBehavior<TRequest,
+TResponse>` that the mediator source generator discovers automatically and runs outermost (order
+`-1000`). When a request has a registered `IContractValidator<TRequest>`, the behavior validates
+before the handler and short-circuits invalid requests with the mapped failure response; requests
+without a validator pass through unchanged.
+
+```csharp
+using System.Threading;
+using System.Threading.Tasks;
+using Microsoft.Extensions.DependencyInjection;
+using ResulTus;
+using ResulTus.Contracts;
+using ResulTus.Contracts.Mediator;
+using ResulTus.Mediator;
+
+[Contract]
+public sealed class ContractMediatorRequest : IRequest<Result<string>>
+{
+    [ContractRequired]
+    public string? Name { get; set; }
+}
+
+public sealed class ContractMediatorRequestHandler : IRequestHandler<ContractMediatorRequest, Result<string>>
+{
+    public ValueTask<Result<string>> Handle(ContractMediatorRequest request, CancellationToken cancellationToken)
+        => new(Result<string>.Success("hello " + request.Name));
+}
+
+public static class ContractMediatorSetup
+{
+    public static IServiceCollection AddContractMediator(this IServiceCollection services)
+        => services
+            .AddContractResultValidation<ContractMediatorRequest, string>(ContractMediatorRequestValidator.Instance)
+            .AddResulTusMediator();
+}
+```
+
+```csharp
+using Microsoft.Extensions.DependencyInjection;
+using ResulTus.Mediator;
+
+var mediatorServices = new ServiceCollection();
+mediatorServices.AddContractMediator();
+using var mediatorProvider = mediatorServices.BuildServiceProvider();
+using var mediatorScope = mediatorProvider.CreateScope();
+var mediator = mediatorScope.ServiceProvider.GetRequiredService<IMediator>();
+var dispatch = await mediator.Send(new ContractMediatorRequest { Name = "Ann" });
+```
+
+Registration helpers:
+
+| Helper | Response shape | Failure mapping |
+| --- | --- | --- |
+| `AddContractValidation<TRequest, TResponse>(validator, failureFactory)` | any `TResponse` | calls `failureFactory(ValidationErrors)`. |
+| `AddContractResultValidation<TRequest, TSuccess>(validator, errorCode = "Validation.Failed")` | `Result<TSuccess>` | `Failure(errors.ToError(errorCode))`. |
+| `AddContractTypedResultValidation<TRequest, TSuccess>(validator)` | `Result<TSuccess, ValidationErrors>` | `Failure(errors)`, preserving every issue. |
+
+A registered validator without a registered mapper fails at mediator construction with a clear
+`InvalidOperationException`; with no validator registered the behavior passes through to `next`.
+
 MIT licensed. Source: [`sergteje/ResulTus`](https://github.com/sergteje/ResulTus).

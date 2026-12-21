@@ -69,6 +69,7 @@ basadas en programación funcional:
 | `ResulTus.Validation.FluentValidation` | Adaptador `IValidator<T>` → `Result<T, ValidationErrors>` | Existente (1.7.0) |
 | `ResulTus.Contracts` | Contratos y validación declarativa generada | Existente (0.1.0) |
 | `ResulTus.Contracts.SourceGenerators` | Generador de validadores `[Contract]` con diagnósticos | Existente (0.1.0) |
+| `ResulTus.Contracts.Mediator` | Integración opcional Contracts + Mediator | Existente (0.1.0) |
 | `ResulTus.Workflow` | Pipelines funcionales y compensaciones | Futuro |
 | `ResulTus.Events` | Integración de Domain Events | Futuro |
 
@@ -318,6 +319,9 @@ Implementado en `0.1.0`: `[Contract]` con atributos `ContractRequired`, `Contrac
 anidada y de colecciones, diagnósticos `RESULTCONTRACT001`–`RESULTCONTRACT007`, tests, API snapshot,
 cobertura, DocFX y documentación. Release independiente pendiente. Integración con Mediator
 pendiente como paquete/adaptador opcional.
+Integración opcional con Mediator implementada en `ResulTus.Contracts.Mediator` 0.1.0: behavior
+genérico autodescubierto por el generador del mediador, mapped failures por request/response y
+helpers de registro DI. Release independiente pendiente.
 
 ### Fase 3 — ResulTus.Resilience (alta, con uso real)
 

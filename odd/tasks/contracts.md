@@ -95,6 +95,28 @@ operator, custom rules, nested contracts and collections, struct and internal co
 diagnostics, deterministic output and absence of reflection tokens; full Release build/tests,
 ApiCompat, coverage, SnippetGate, DocFX, pack and trimmed AotSmoke stay green.
 
+**S9 - Optional Mediator integration.** `src/ResulTus.Contracts.Mediator` (0.1.0, independent
+SemVer, references `ResulTus.Contracts`, `ResulTus.Mediator` and the DI abstractions) provides an
+auto-discovered open generic `ContractValidationBehavior<TRequest, TResponse>` implementing
+`IPipelineBehavior<TRequest, TResponse>` with order `-1000` (outermost). It resolves
+`IContractValidator<TRequest>` and `IContractValidationFailureMapper<TRequest, TResponse>` from the
+service provider without reflection: no registered validator passes through to `next`; a registered
+validator with no mapper fails with a clear `InvalidOperationException`; an invalid request
+short-circuits with the mapped failure and a valid request calls `next`. Registration helpers:
+`AddContractValidation<TRequest, TResponse>(validator, Func<ValidationErrors, TResponse>)`,
+`AddContractResultValidation<TRequest, TSuccess>(validator, errorCode = "Validation.Failed")` for
+`IRequest<Result<TSuccess>>`, and
+`AddContractTypedResultValidation<TRequest, TSuccess>(validator)` for
+`IRequest<Result<TSuccess, ValidationErrors>>`. `ResulTus.Contracts` stays independent of Mediator.
+
+**S10 - Mediator integration gates and docs.** The integration package is wired into the solution,
+API snapshot `ResulTus.Contracts.Mediator.txt` through `ApiSnapshot`/ApiCompat, coverage gate at
+≥90%, DocFX scope, `SnippetGate` docs/READMEs and AotSmoke (contract request validated through the
+generated mediator under trimming/Native AOT). Tests cover the behavior (pass-through, success,
+short-circuit, missing mapper), each registration helper and an end-to-end compilation where both
+source generators emit the validator and the mediator dispatcher. `docs/contracts.md` documents
+the integration, and the package has its own `README.md` and `CHANGELOG.md` with `[0.1.0]`.
+
 ## Tasks
 
 | ID | Spec | Route | Status | Commit |
@@ -104,6 +126,8 @@ ApiCompat, coverage, SnippetGate, DocFX, pack and trimmed AotSmoke stay green.
 | T3 | S8 | inline | done | f45620e |
 | T4 | S6 | inline | done | f45620e |
 | T5 | S7, S8 | inline | done | this commit |
+| T6 | S9 | inline | done | fce5267 |
+| T7 | S10 | inline | done | this commit |
 
 ## Log
 
@@ -122,3 +146,16 @@ solution tests green with `ResulTus.Contracts.Tests` 38/38 on net8/9/10/11; ApiC
 `ResulTus.Contracts.SourceGenerators.0.1.0` nupkg; AotSmoke trimmed publish and run passed including
 generated contract validation. Local Native AOT publish link is blocked by the host's missing
 `advapi32.lib`; CI `windows-latest` covers it.
+
+**L4 - Owner request (2026-12-21).** "Integración con mediator". Add the optional
+`ResulTus.Contracts.Mediator` package: auto-discovered validation behavior, DI registration helpers
+and end-to-end generated mediator coverage; keep `ResulTus.Contracts` Mediator-free.
+
+**L5 - Mediator integration verification evidence (2026-12-21).** Release build 0 warnings/0
+errors; full solution tests green with `ResulTus.Contracts.Mediator.Tests` 9/9 on net8/9/10/11,
+including an end-to-end compilation where both source generators emit the validator and the
+mediator dispatcher and the generated behavior short-circuits invalid requests; ApiCompat 15/15;
+`ResulTus.Contracts.Mediator` coverage 100% lines (72/72, gate >=90%); SnippetGate 34 docs/181
+blocks; DocFX 0 warnings/0 errors; `dotnet pack` produced `ResulTus.Contracts.Mediator.0.1.0`
+nupkg/snupkg; AotSmoke trimmed publish and run passed including the mediator contract request.
+Local Native AOT link remains blocked by the host's missing `advapi32.lib`; CI covers it.

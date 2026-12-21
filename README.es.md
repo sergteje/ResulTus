@@ -49,6 +49,7 @@ Esos cuatro hechos son un intercambio, declarado abiertamente: el tier por defec
 | [`ResulTus.Union.SourceGenerators`](src/ResulTus.Union.SourceGenerators/README.md) | Genera los miembros de la unión discriminada cerrada para `[Union]` en clases y records parciales (`RESULTUNION001`-`RESULTUNION004`). |
 | [`ResulTus.Contracts`](src/ResulTus.Contracts/README.md) | Validación declarativa en compilación: atributos `[Contract]`, reglas personalizadas, composición y validadores generados sin reflexión que devuelven `Result<T, ValidationErrors>`. |
 | [`ResulTus.Contracts.SourceGenerators`](src/ResulTus.Contracts.SourceGenerators/README.md) | Genera un `<Type>Validator` por tipo `[Contract]` con reglas integradas y personalizadas (`RESULTCONTRACT001`-`RESULTCONTRACT007`). |
+| [`ResulTus.Contracts.Mediator`](src/ResulTus.Contracts.Mediator/README.md) | Puente opcional con Mediator: behavior de validación autodescubierto y helpers de registro DI para requests de contrato. |
 
 Licencia MIT. Código fuente: [`sergteje/ResulTus`](https://github.com/sergteje/ResulTus).
 

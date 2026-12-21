@@ -49,6 +49,7 @@ Those four facts are a trade, stated openly: the 32 B default tier and its array
 | [`ResulTus.Union.SourceGenerators`](src/ResulTus.Union.SourceGenerators/README.md) | Generates the closed discriminated union members for `[Union]` types (`RESULTUNION001`-`RESULTUNION004`). |
 | [`ResulTus.Contracts`](src/ResulTus.Contracts/README.md) | Declarative compile-time validation: `[Contract]` attributes, custom rules, composition and generated reflection-free validators returning `Result<T, ValidationErrors>`. |
 | [`ResulTus.Contracts.SourceGenerators`](src/ResulTus.Contracts.SourceGenerators/README.md) | Emits one `<Type>Validator` per `[Contract]` type with built-in and custom rules (`RESULTCONTRACT001`-`RESULTCONTRACT007`). |
+| [`ResulTus.Contracts.Mediator`](src/ResulTus.Contracts.Mediator/README.md) | Optional Mediator bridge: auto-discovered validation behavior plus DI registration helpers for contract requests. |
 
 MIT licensed. Source: [`sergteje/ResulTus`](https://github.com/sergteje/ResulTus).
 
