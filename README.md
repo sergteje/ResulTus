@@ -45,6 +45,8 @@ Those four facts are a trade, stated openly: the 32 B default tier and its array
 | [`ResulTus.Mediator`](src/ResulTus.Mediator/README.md) | A reflection-free, compile-time mediator with `Result`-friendly `ValueTask` dispatch for `IMediator`, handlers and pipeline behaviors. |
 | [`ResulTus.Mediator.SourceGenerators`](src/ResulTus.Mediator.SourceGenerators/README.md) | Closes the mediator pipeline at compile time and emits the DI registration (`RESULTMED001`–`RESULTMED003`). |
 | [`ResulTus.Testing`](src/ResulTus.Testing/README.md) | Framework-agnostic result assertions for tests (`ShouldSucceed`, `ShouldFail`). |
+| [`ResulTus.Union`](src/ResulTus.Union/README.md) | `Option<T>`, `Either<TLeft, TRight>`, `Union<T1, T2>`, interop with `Result`, JSON converters and the `[Union]` attribute. |
+| [`ResulTus.Union.SourceGenerators`](src/ResulTus.Union.SourceGenerators/README.md) | Generates the closed discriminated union members for `[Union]` types (`RESULTUNION001`-`RESULTUNION004`). |
 
 MIT licensed. Source: [`sergteje/ResulTus`](https://github.com/sergteje/ResulTus).
 
@@ -192,6 +194,7 @@ The deep tours live in focused guides, each one verified against the shipped cod
 | [`docs/performance.md`](docs/performance.md) | Every measured number, its stamp and the methodology. |
 | [`docs/httpclient.md`](docs/httpclient.md) | The HTTP module guide. |
 | [`docs/mediator.md`](docs/mediator.md) | The reflection-free mediator: requests, handlers, behaviors, DI lifetimes and diagnostics. |
+| [`docs/union.md`](docs/union.md) | `Option`/`Either`/`Union`, the `[Union]` generator, Result interop and the JSON wire shape. |
 
 ## The operators in one pipeline
 

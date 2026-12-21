@@ -29,12 +29,13 @@ value-type and reference-type payloads avoid boxing; conversions to/from `Option
 
 **S4 - Union<T1, T2>.** Runtime two-alternative union with `Match`, `IsFirst`/`IsSecond`,
 `TryGetFirst`/`TryGetSecond`, equality and hashing, built without boxing the selected value.
-Higher arities and the general generator are scoped after the two-alternative slice is measured.
+Higher arities stay out of this slice; the attributed generator is included in the phase (L2).
 
 **S5 - Source generator `[Union]`.** A `partial record`/`partial class` marked `[Union]` with
-nested `partial` variants generates a closed discriminated union: factories/constructors, exhaustive
-`Match`, equality/hashing, safe access and compile-time diagnostics for invalid shapes; no
-reflection at runtime; generated code deterministic and incremental.
+nested variants generates a closed discriminated union: factories and implicit conversions,
+exhaustive `Match`, equality/hashing, safe access (`IsX`/`TryGetX`) and compile-time diagnostics for
+invalid shapes; no reflection at runtime; generated code deterministic and incremental. The
+attribute is `ResulTus.Union.UnionAttribute`; the docs explain .NET 11 native `union`.
 
 **S6 - Result interoperability.** Optional conversions/helpers between `Option<T>`/`Either<TLeft,
 TRight>` and `Result`/`Result<T>` live in `ResulTus.Union` without forcing `Result` into the
@@ -61,13 +62,26 @@ gate and AOT smoke stay green.
 
 | ID | Spec | Route | Status | Commit |
 | -- | ---- | ----- | ------ | ------ |
-| T1 | S1, S2, S3, S4 | inline | pending | |
-| T2 | S5, S6 | inline | pending | |
-| T3 | S7, S8 | inline | pending | |
-| T4 | S9, S10 | inline | pending | |
+| T1 | S1, S2, S3, S4 | inline | done | 974836f |
+| T2 | S5, S6 | inline | done | 974836f |
+| T3 | S7, S8 | inline | done | 974836f |
+| T4 | S9, S10 | inline | done | this commit |
 
 ## Log
 
 **L1 - Owner request (2026-12-21).** "Luego lo intentamos, seguimos" — continue the ecosystem roadmap
 from the execution plan, whose first package phase is `ResulTus.Union` after the independent SemVer
 slice.
+
+**L2 - Owner scope decision (2026-12-21).** "Los union types son propios de net 11"; "Venga todo lo
+del paquete union". The full package slice stays (Option/Either/Union runtime, `[Union]` generator,
+Result interop, JSON, gates), but `ResulTus.Union` does not mirror the Result satellite packages
+(HTTP, ProblemDetails, Validation); convert to Result at the boundary. Native `union` in .NET 11 is
+documented and the `[Union]` attribute lives in `ResulTus.Union`.
+
+**L3 - Verification evidence (2026-12-21).** Release build 0 warnings/0 errors; full solution test
+green with `ResulTus.Union.Tests` 79/79 on net8/9/10/11; ApiCompat 13/13; Union coverage 97.9% lines
+(gate >=90%); SnippetGate 30 docs/166 blocks; DocFX 0 warnings/0 errors; `dotnet pack` produced
+`ResulTus.Union.0.1.0` nupkg/snupkg and `ResulTus.Union.SourceGenerators.0.1.0` nupkg; AotSmoke
+trimmed publish and run passed; local Native AOT publish reached the link step and failed on the
+host's missing `advapi32.lib`, which the `windows-latest` CI job covers.

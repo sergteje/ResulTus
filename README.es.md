@@ -45,6 +45,8 @@ Esos cuatro hechos son un intercambio, declarado abiertamente: el tier por defec
 | [`ResulTus.Mediator`](src/ResulTus.Mediator/README.md) | Un mediador sin reflexión, con dispatch `ValueTask` compatible con `Result` para `IMediator`, handlers y behaviors de pipeline. |
 | [`ResulTus.Mediator.SourceGenerators`](src/ResulTus.Mediator.SourceGenerators/README.md) | Cierra el pipeline del mediador en compilación y genera el registro de DI (`RESULTMED001`–`RESULTMED003`). |
 | [`ResulTus.Testing`](src/ResulTus.Testing/README.md) | Aserciones de resultados para tests, independientes del framework (`ShouldSucceed`, `ShouldFail`). |
+| [`ResulTus.Union`](src/ResulTus.Union/README.md) | `Option<T>`, `Either<TLeft, TRight>`, `Union<T1, T2>`, interoperabilidad con `Result`, conversores JSON y el atributo `[Union]`. |
+| [`ResulTus.Union.SourceGenerators`](src/ResulTus.Union.SourceGenerators/README.md) | Genera los miembros de la unión discriminada cerrada para `[Union]` en clases y records parciales (`RESULTUNION001`-`RESULTUNION004`). |
 
 Licencia MIT. Código fuente: [`sergteje/ResulTus`](https://github.com/sergteje/ResulTus).
 
@@ -192,6 +194,7 @@ Los recorridos en profundidad viven en guías enfocadas, cada una verificada con
 | [`docs/performance.md`](docs/performance.md) | Todos los números medidos, su sello y la metodología. |
 | [`docs/httpclient.md`](docs/httpclient.md) | La guía del módulo HTTP. |
 | [`docs/mediator.md`](docs/mediator.md) | El mediador sin reflexión: requests, handlers, behaviors, vidas útiles de DI y diagnósticos. |
+| [`docs/union.md`](docs/union.md) | `Option`/`Either`/`Union`, el generador `[Union]`, interoperabilidad con Result y el formato de cable JSON. |
 
 ## Los operadores en una cadena
 
