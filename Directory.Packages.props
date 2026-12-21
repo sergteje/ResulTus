@@ -23,7 +23,7 @@
     <PackageVersion Include="FluentValidation" Version="12.2.0" />
     <PackageVersion Include="Microsoft.Extensions.Logging.Abstractions" Version="10.0.16" />
     <PackageVersion Include="Microsoft.Extensions.DependencyInjection.Abstractions" Version="10.0.16" />
-    <PackageVersion Include="Microsoft.Extensions.DependencyInjection" Version="10.0.16" />
+    <PackageVersion Include="Microsoft.Extensions.DependencyInjection" Version="11.0.1" />
     <!-- MediatR 12.5.0 is the last Apache-2.0 release; 13+ moved to RPL-1.5/commercial. -->
     <PackageVersion Include="MediatR" Version="12.5.0" />
     <PackageVersion Include="WolverineFx" Version="7.2.0" />
