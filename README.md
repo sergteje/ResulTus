@@ -47,6 +47,9 @@ Those four facts are a trade, stated openly: the 32 B default tier and its array
 | [`ResulTus.Testing`](src/ResulTus.Testing/README.md) | Framework-agnostic result assertions for tests (`ShouldSucceed`, `ShouldFail`). |
 | [`ResulTus.Union`](src/ResulTus.Union/README.md) | `Option<T>`, `Either<TLeft, TRight>`, `Union<T1, T2>`, interop with `Result`, JSON converters and the `[Union]` attribute. |
 | [`ResulTus.Union.SourceGenerators`](src/ResulTus.Union.SourceGenerators/README.md) | Generates the closed discriminated union members for `[Union]` types (`RESULTUNION001`-`RESULTUNION004`). |
+| [`ResulTus.Contracts`](src/ResulTus.Contracts/README.md) | Declarative compile-time validation: `[Contract]` attributes, custom rules, composition and generated reflection-free validators returning `Result<T, ValidationErrors>`. |
+| [`ResulTus.Contracts.SourceGenerators`](src/ResulTus.Contracts.SourceGenerators/README.md) | Emits one `<Type>Validator` per `[Contract]` type with built-in and custom rules (`RESULTCONTRACT001`-`RESULTCONTRACT007`). |
+| [`ResulTus.Contracts.Mediator`](src/ResulTus.Contracts.Mediator/README.md) | Optional Mediator bridge: auto-discovered validation behavior plus DI registration helpers for contract requests. |
 
 MIT licensed. Source: [`sergteje/ResulTus`](https://github.com/sergteje/ResulTus).
 
@@ -195,6 +198,7 @@ The deep tours live in focused guides, each one verified against the shipped cod
 | [`docs/httpclient.md`](docs/httpclient.md) | The HTTP module guide. |
 | [`docs/mediator.md`](docs/mediator.md) | The reflection-free mediator: requests, handlers, behaviors, DI lifetimes and diagnostics. |
 | [`docs/union.md`](docs/union.md) | `Option`/`Either`/`Union`, the `[Union]` generator, Result interop and the JSON wire shape. |
+| [`docs/contracts.md`](docs/contracts.md) | Declarative contracts, rules, custom rules, nested composition, diagnostics and the boundary with Validation/FluentValidation. |
 
 ## The operators in one pipeline
 

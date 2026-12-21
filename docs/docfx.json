@@ -12,7 +12,8 @@
             "**/ResulTus.Analyzers/**",
             "**/ResulTus.SourceGenerators/**",
             "**/ResulTus.Mediator.SourceGenerators/**",
-            "**/ResulTus.Union.SourceGenerators/**"
+            "**/ResulTus.Union.SourceGenerators/**",
+            "**/ResulTus.Contracts.SourceGenerators/**"
           ]
         }
       ],

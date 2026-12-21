@@ -1,0 +1,46 @@
+﻿T: ResulTus.Contracts.ContractAttribute
+M: ResulTus.Contracts.ContractAttribute.ctor()
+T: ResulTus.Contracts.ContractCompareAttribute
+M: ResulTus.Contracts.ContractCompareAttribute.ctor(System.String otherProperty)
+M: ResulTus.Contracts.ContractCompareAttribute.ctor(System.String otherProperty, ResulTus.Contracts.ContractComparison comparison)
+P: System.String ResulTus.Contracts.ContractCompareAttribute.OtherProperty { get; }
+P: ResulTus.Contracts.ContractComparison ResulTus.Contracts.ContractCompareAttribute.Comparison { get; }
+P: System.String ResulTus.Contracts.ContractCompareAttribute.Message { get; set; }
+P: System.String ResulTus.Contracts.ContractCompareAttribute.Code { get; set; }
+T: ResulTus.Contracts.ContractComparison
+F: System.Int32 ResulTus.Contracts.ContractComparison.value__
+F: ResulTus.Contracts.ContractComparison ResulTus.Contracts.ContractComparison.Equal
+F: ResulTus.Contracts.ContractComparison ResulTus.Contracts.ContractComparison.NotEqual
+F: ResulTus.Contracts.ContractComparison ResulTus.Contracts.ContractComparison.LessThan
+F: ResulTus.Contracts.ContractComparison ResulTus.Contracts.ContractComparison.LessThanOrEqual
+F: ResulTus.Contracts.ContractComparison ResulTus.Contracts.ContractComparison.GreaterThan
+F: ResulTus.Contracts.ContractComparison ResulTus.Contracts.ContractComparison.GreaterThanOrEqual
+T: ResulTus.Contracts.ContractMaxLengthAttribute
+M: ResulTus.Contracts.ContractMaxLengthAttribute.ctor(System.Int32 length)
+P: System.Int32 ResulTus.Contracts.ContractMaxLengthAttribute.Length { get; }
+P: System.String ResulTus.Contracts.ContractMaxLengthAttribute.Message { get; set; }
+P: System.String ResulTus.Contracts.ContractMaxLengthAttribute.Code { get; set; }
+T: ResulTus.Contracts.ContractMinLengthAttribute
+M: ResulTus.Contracts.ContractMinLengthAttribute.ctor(System.Int32 length)
+P: System.Int32 ResulTus.Contracts.ContractMinLengthAttribute.Length { get; }
+P: System.String ResulTus.Contracts.ContractMinLengthAttribute.Message { get; set; }
+P: System.String ResulTus.Contracts.ContractMinLengthAttribute.Code { get; set; }
+T: ResulTus.Contracts.ContractRangeAttribute
+M: ResulTus.Contracts.ContractRangeAttribute.ctor(System.Int32 minimum, System.Int32 maximum)
+P: System.Int32 ResulTus.Contracts.ContractRangeAttribute.Minimum { get; }
+P: System.Int32 ResulTus.Contracts.ContractRangeAttribute.Maximum { get; }
+P: System.String ResulTus.Contracts.ContractRangeAttribute.Message { get; set; }
+P: System.String ResulTus.Contracts.ContractRangeAttribute.Code { get; set; }
+T: ResulTus.Contracts.ContractRequiredAttribute
+M: ResulTus.Contracts.ContractRequiredAttribute.ctor()
+P: System.String ResulTus.Contracts.ContractRequiredAttribute.Message { get; set; }
+P: System.String ResulTus.Contracts.ContractRequiredAttribute.Code { get; set; }
+T: ResulTus.Contracts.ContractRuleAttribute
+M: ResulTus.Contracts.ContractRuleAttribute.ctor(System.Type ruleType)
+P: System.Type ResulTus.Contracts.ContractRuleAttribute.RuleType { get; }
+P: System.String ResulTus.Contracts.ContractRuleAttribute.Message { get; set; }
+P: System.String ResulTus.Contracts.ContractRuleAttribute.Code { get; set; }
+T: ResulTus.Contracts.IContractRule<T>
+M: ResulTus.Contracts.IContractRule<T>.TryValidate(T value, out System.String errorMessage) -> System.Boolean
+T: ResulTus.Contracts.IContractValidator<T>
+M: ResulTus.Contracts.IContractValidator<T>.Validate(T instance) -> Result<T, ResulTus.Validation.ValidationErrors>

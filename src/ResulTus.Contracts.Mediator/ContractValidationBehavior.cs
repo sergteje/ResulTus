@@ -1,0 +1,76 @@
+// Copyright (c) ResulTus. All rights reserved.
+
+using Microsoft.Extensions.DependencyInjection;
+using ResulTus.Mediator;
+using ResulTus.Validation;
+
+namespace ResulTus.Contracts.Mediator;
+
+/// <summary>
+/// Validates requests that have an <see cref="IContractValidator{T}"/> registered, short-circuiting
+/// the handler with the mapped failure response when validation fails.
+/// </summary>
+/// <typeparam name="TRequest">The request type.</typeparam>
+/// <typeparam name="TResponse">The response type.</typeparam>
+/// <remarks>
+/// The open generic behavior is discovered automatically by the ResulTus.Mediator source generator
+/// in consumers that reference this package, and it runs outermost (order <c>-1000</c>). Requests
+/// without a registered <see cref="IContractValidator{T}"/> pass through to the next pipeline step,
+/// so generic mediator applications with mixed requests need no per-request behavior wiring.
+/// Register a request and its failure mapping with
+/// <see cref="ContractValidationServiceCollectionExtensions.AddContractValidation{TRequest, TResponse}"/>
+/// or one of its result helpers.
+/// </remarks>
+[PipelineBehavior(-1000)]
+public sealed class ContractValidationBehavior<TRequest, TResponse> : IPipelineBehavior<TRequest, TResponse>
+    where TRequest : IRequest<TResponse>
+{
+    private readonly IContractValidator<TRequest>? _validator;
+    private readonly IContractValidationFailureMapper<TRequest, TResponse>? _mapper;
+
+    /// <summary>
+    /// Initializes the behavior from the request's registered validator and failure mapper, when
+    /// present.
+    /// </summary>
+    /// <param name="services">The service provider used to resolve the validator and mapper.</param>
+    /// <exception cref="ArgumentNullException"><paramref name="services"/> is <c>null</c>.</exception>
+    /// <exception cref="InvalidOperationException">
+    /// A contract validator is registered for <typeparamref name="TRequest"/> but no failure mapper
+    /// is registered for <typeparamref name="TResponse"/>.
+    /// </exception>
+    public ContractValidationBehavior(IServiceProvider services)
+    {
+        ArgumentNullException.ThrowIfNull(services);
+
+        _validator = services.GetService<IContractValidator<TRequest>>();
+        if (_validator is null)
+        {
+            return;
+        }
+
+        _mapper = services.GetService<IContractValidationFailureMapper<TRequest, TResponse>>();
+        if (_mapper is null)
+        {
+            throw new InvalidOperationException(
+                $"A contract validator is registered for '{typeof(TRequest).FullName}' but no failure mapper is registered for response '{typeof(TResponse).FullName}'. Register the pair with AddContractValidation, AddContractResultValidation or AddContractTypedResultValidation.");
+        }
+    }
+
+    /// <inheritdoc />
+    public ValueTask<TResponse> Handle(
+        TRequest request,
+        RequestHandlerDelegate<TRequest, TResponse> next,
+        CancellationToken cancellationToken)
+    {
+        if (_validator is not null && _mapper is not null)
+        {
+            var result = _validator.Validate(request);
+            if (result.TryGetError(out var errors) && errors is not null)
+            {
+                return new ValueTask<TResponse>(_mapper.Map(errors));
+            }
+        }
+
+        return next(request, cancellationToken);
+    }
+}

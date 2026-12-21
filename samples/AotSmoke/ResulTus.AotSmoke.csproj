@@ -32,6 +32,15 @@
   </ItemGroup>
 
   <ItemGroup>
+    <!-- The contracts packages: the runtime plus its source generator for the [Contract] attribute. -->
+    <ProjectReference Include="..\..\src\ResulTus.Contracts\ResulTus.Contracts.csproj" />
+    <ProjectReference Include="..\..\src\ResulTus.Contracts.SourceGenerators\ResulTus.Contracts.SourceGenerators.csproj"
+                      OutputItemType="Analyzer"
+                      ReferenceOutputAssembly="false" />
+    <ProjectReference Include="..\..\src\ResulTus.Contracts.Mediator\ResulTus.Contracts.Mediator.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
     <PackageReference Include="Microsoft.Extensions.DependencyInjection" />
   </ItemGroup>
 

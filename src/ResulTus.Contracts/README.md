@@ -1,0 +1,92 @@
+# ResulTus.Contracts — compile-time generated validation for .NET contracts
+
+[![NuGet](https://img.shields.io/nuget/v/ResulTus.Contracts?label=nuget)](https://www.nuget.org/packages/ResulTus.Contracts)
+[![Downloads](https://img.shields.io/nuget/dt/ResulTus.Contracts?label=downloads)](https://www.nuget.org/packages/ResulTus.Contracts)
+
+`ResulTus.Contracts` adds declarative validation whose implementation is generated at compile time.
+Mark a class, record or struct with `[Contract]`, declare rules on its properties and
+[`ResulTus.Contracts.SourceGenerators`](https://github.com/sergteje/ResulTus/blob/main/src/ResulTus.Contracts.SourceGenerators/README.md)
+emits a `<Type>Validator` with no reflection at runtime. Validators return
+`Result<T, ValidationErrors>`, reusing `ResulTus.Validation`.
+
+## Install
+
+```bash
+dotnet add package ResulTus.Contracts
+dotnet add package ResulTus.Contracts.SourceGenerators
+```
+
+## Dependencies
+
+[`ResulTus.Validation`](https://github.com/sergteje/ResulTus/blob/main/src/ResulTus.Validation/README.md)
+(and through it `ResulTus`) — the `ValidationErrors`, `ValidationIssue` and `Result` types the
+generated validators use. The package does not reference FluentValidation or ResulTus.Mediator.
+
+## What you get
+
+| Type | Purpose |
+| --- | --- |
+| `ContractAttribute` | Marks a top-level class, record, struct or record struct for generator output. |
+| `ContractRequiredAttribute` | Value is not null; strings are not empty or whitespace. |
+| `ContractMinLengthAttribute` / `ContractMaxLengthAttribute` | String, array or countable collection length bounds. |
+| `ContractRangeAttribute` | Inclusive numeric bounds. |
+| `ContractCompareAttribute` + `ContractComparison` | Equality or ordering against another property. |
+| `ContractRuleAttribute` + `IContractRule<T>` | Custom rule type instantiated once per validator. |
+| `IContractValidator<T>` | `Result<T, ValidationErrors> Validate(T instance)`. |
+
+## Usage
+
+```csharp
+using ResulTus.Contracts;
+
+[Contract]
+public sealed class SignUpForm
+{
+    [ContractRequired]
+    [ContractMinLength(3)]
+    public string? Name { get; set; }
+
+    [ContractRange(18, 120)]
+    public int Age { get; set; }
+}
+```
+
+```csharp
+using ResulTus.Contracts;
+
+var result = SignUpFormValidator.Instance.Validate(new SignUpForm { Name = "Ann", Age = 30 });
+```
+
+Every rule runs and every failure is collected; `ValidationErrors` preserves field, message and
+code. The defaults are `Contract.Required`, `Contract.MinLength`, `Contract.MaxLength`,
+`Contract.Range`, `Contract.Compare` and `Contract.Rule`, and each attribute accepts `Message` and
+`Code` overrides.
+
+## Composition
+
+A property whose type is another `[Contract]` (or a collection of one) is validated automatically,
+with prefixed fields (`Address.City`, `Lines[0].Sku`). Collection null elements and null nested
+values are skipped; nullable and value-struct contracts are supported.
+
+## Boundary with the other validation packages
+
+- `ResulTus.Validation` validates DataAnnotations attributes by reflection and returns the same
+  `ValidationErrors`.
+- `ResulTus.Validation.FluentValidation` runs an `IValidator<T>` and returns `ValidationErrors`.
+- `ResulTus.Contracts` runs generated, reflection-free validators for the declared rules and
+  composes with the same result types. It does not replace FluentValidation or DataAnnotations.
+
+## Related packages
+
+- [`ResulTus.Contracts.SourceGenerators`](https://github.com/sergteje/ResulTus/blob/main/src/ResulTus.Contracts.SourceGenerators/README.md)
+  — the `[Contract]` generator (`RESULTCONTRACT001`-`RESULTCONTRACT007`).
+- [`ResulTus.Validation`](https://github.com/sergteje/ResulTus/blob/main/src/ResulTus.Validation/README.md)
+  — `ValidationErrors` and `ValidationIssue`.
+- [All ResulTus packages](https://github.com/sergteje/ResulTus#packages) — the full package table.
+
+## Learn more
+
+- [Contracts guide](https://github.com/sergteje/ResulTus/blob/main/docs/contracts.md) — rules,
+  comparison operators, custom rules, composition, diagnostics and limitations.
+
+MIT licensed. Source: [`sergteje/ResulTus`](https://github.com/sergteje/ResulTus).

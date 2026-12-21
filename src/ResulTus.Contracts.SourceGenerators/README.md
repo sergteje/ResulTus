@@ -1,0 +1,70 @@
+# ResulTus.Contracts.SourceGenerators — generated contract validators
+
+[![NuGet](https://img.shields.io/nuget/v/ResulTus.Contracts.SourceGenerators?label=nuget)](https://www.nuget.org/packages/ResulTus.Contracts.SourceGenerators)
+[![Downloads](https://img.shields.io/nuget/dt/ResulTus.Contracts.SourceGenerators?label=downloads)](https://www.nuget.org/packages/ResulTus.Contracts.SourceGenerators)
+
+The incremental generator behind `[Contract]` in
+[`ResulTus.Contracts`](https://github.com/sergteje/ResulTus/blob/main/src/ResulTus.Contracts/README.md).
+For each attributed type it emits a same-namespace `<Type>Validator` implementing
+`IContractValidator<Type>`, with `public static readonly <Type>Validator Instance`. No reflection
+runs at runtime.
+
+## Install
+
+```bash
+dotnet add package ResulTus.Contracts
+dotnet add package ResulTus.Contracts.SourceGenerators
+```
+
+## Usage
+
+```csharp
+using ResulTus.Contracts;
+
+[Contract]
+public sealed class ContractGeneratedForm
+{
+    [ContractRequired]
+    public string? Name { get; set; }
+
+    [ContractRange(0, 10)]
+    public int Level { get; set; }
+}
+```
+
+```csharp
+using ResulTus.Contracts;
+
+var result = ContractGeneratedFormValidator.Instance.Validate(
+    new ContractGeneratedForm { Name = "Ann", Level = 3 });
+```
+
+Properties are evaluated in ordinal name order; every violation is collected into the
+`ValidationErrors` returned as the failure of `Result<T, ValidationErrors>`. Nested `[Contract]`
+properties and collections of them are validated automatically with `Property.Child` and
+`Property[index]` field prefixes.
+
+## Diagnostics
+
+| Id | Severity | Meaning |
+| --- | --- | --- |
+| `RESULTCONTRACT001` | Error | `[Contract]` type must be a top-level, non-static, non-generic, non-file-local class, record, struct or record struct. |
+| `RESULTCONTRACT002` | Error | Length rule requires a non-negative value on a string, array or countable collection; MinLength <= MaxLength. |
+| `RESULTCONTRACT003` | Error | Range rule requires a numeric property, minimum <= maximum and bounds that fit the type. |
+| `RESULTCONTRACT004` | Error | Compare rule requires an existing accessible other property of the same type and `IComparable` for ordering. |
+| `RESULTCONTRACT005` | Error | Rule type must be accessible, non-abstract, non-generic, have a parameterless constructor and implement `IContractRule<TProperty>`. |
+| `RESULTCONTRACT006` | Error | Generated `<Type>Validator` name collides with an existing type. |
+| `RESULTCONTRACT007` | Error | A validation attribute is on a property that is not public or internal. |
+
+## Related packages
+
+- [`ResulTus.Contracts`](https://github.com/sergteje/ResulTus/blob/main/src/ResulTus.Contracts/README.md)
+  — the attributes, rules and validator interfaces this generator reads and implements.
+- [All ResulTus packages](https://github.com/sergteje/ResulTus#packages) — the full package table.
+
+## Learn more
+
+- [Contracts guide](https://github.com/sergteje/ResulTus/blob/main/docs/contracts.md) — rules,
+  comparison operators, custom rules, composition, diagnostics and limitations.
+
+MIT licensed. Source: [`sergteje/ResulTus`](https://github.com/sergteje/ResulTus).

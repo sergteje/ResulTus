@@ -1,0 +1,9 @@
+﻿T: ResulTus.Contracts.Mediator.ContractValidationBehavior<TRequest, TResponse>
+M: ResulTus.Contracts.Mediator.ContractValidationBehavior<TRequest, TResponse>.ctor(System.IServiceProvider services)
+M: ResulTus.Contracts.Mediator.ContractValidationBehavior<TRequest, TResponse>.Handle(TRequest request, RequestHandlerDelegate<TRequest, TResponse> next, System.Threading.CancellationToken cancellationToken) -> ValueTask<TResponse>
+T: ResulTus.Contracts.Mediator.ContractValidationServiceCollectionExtensions
+M: ResulTus.Contracts.Mediator.ContractValidationServiceCollectionExtensions.AddContractValidation(Microsoft.Extensions.DependencyInjection.IServiceCollection services, IContractValidator<TRequest> validator, Func<ResulTus.Validation.ValidationErrors, TResponse> failureFactory) -> Microsoft.Extensions.DependencyInjection.IServiceCollection
+M: ResulTus.Contracts.Mediator.ContractValidationServiceCollectionExtensions.AddContractResultValidation(Microsoft.Extensions.DependencyInjection.IServiceCollection services, IContractValidator<TRequest> validator, System.String errorCode) -> Microsoft.Extensions.DependencyInjection.IServiceCollection
+M: ResulTus.Contracts.Mediator.ContractValidationServiceCollectionExtensions.AddContractTypedResultValidation(Microsoft.Extensions.DependencyInjection.IServiceCollection services, IContractValidator<TRequest> validator) -> Microsoft.Extensions.DependencyInjection.IServiceCollection
+T: ResulTus.Contracts.Mediator.IContractValidationFailureMapper<TRequest, TResponse>
+M: ResulTus.Contracts.Mediator.IContractValidationFailureMapper<TRequest, TResponse>.Map(ResulTus.Validation.ValidationErrors errors) -> TResponse
