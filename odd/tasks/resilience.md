@@ -81,6 +81,45 @@ ApiCompat, coverage ≥90%, SnippetGate, DocFX, pack and trimmed AotSmoke stay g
 `README.md`/`CHANGELOG.md` `[0.1.0]`; root README EN/ES rows; `ECOSYSTEM.md` status; AotSmoke
 exercises a policy under trimming/Native AOT.
 
+**S10 - Hedging.** `ResiliencePolicyBuilder.Hedge(int maxHedgedAttempts, TimeSpan hedgeDelay)` with
+`maxHedgedAttempts >= 1` and `hedgeDelay >= 0` (1 disables hedging: one copy). Inside each retry
+round, up to `maxHedgedAttempts` copies of the operation run staggered by `hedgeDelay` through
+`TimeProvider` while earlier copies are pending. The first successful result wins and cancels the
+remaining copies through an internal linked token without canceling the caller token; when every
+copy fails, the failure of the last copy to complete is returned. Non-cancellation exceptions from
+a copy cancel the remaining copies and propagate; caller cancellation propagates. Each copy gets
+its own per-attempt timeout. Retry and the circuit breaker observe the hedging round outcome.
+Hedging state is local to the execution.
+
+**S11 - Rate limiting.** `ResiliencePolicyBuilder.RateLimit(int permitLimit, TimeSpan window,
+int queueLimit = 0)` with `permitLimit >= 1`, `window > 0` and `queueLimit >= 0`. A fixed-window
+limiter allows at most `permitLimit` starts per `window`; up to `queueLimit` callers wait for the
+next window through `TimeProvider`; a caller that cannot be queued fails fast with
+`ResilienceErrors.RateLimited()` (`Resilience.RateLimited`, `ErrorType.Failure`) without invoking
+the operation or updating the circuit breaker. Cancellation while queued removes the waiter and
+propagates. A permit is acquired once per retry round (hedged copies share it) and held for the
+window accounting only.
+
+**S12 - Telemetry.** `ResiliencePolicyBuilder.WithTelemetry(string policyName)` (non-empty) opts
+the policy into in-box `System.Diagnostics` telemetry with no extra package. Each execution opens
+an `ActivitySource` named `ResulTus.Resilience` activity `Resilience.Execute` with tags
+`resilience.policy`, `resilience.outcome` (`success`, `failure`, `canceled`), `resilience.attempts`
+and, for `Error` failures, `resilience.error.code` and `resilience.error.type`; each attempt opens
+`Resilience.Attempt` with `resilience.policy`, `resilience.attempt` and `resilience.outcome`.
+A `Meter` named `ResulTus.Resilience` records `resilience.executions` (policy, outcome),
+`resilience.attempts` (policy, outcome) and a `resilience.execution.duration` histogram in seconds.
+Without `WithTelemetry` no activities or measurements are emitted.
+
+**S13 - Dependency injection package.** `src/ResulTus.Resilience.DependencyInjection` (0.1.0,
+independent SemVer, references `ResulTus.Resilience` and
+`Microsoft.Extensions.DependencyInjection.Abstractions` only; no Polly or
+Microsoft.Extensions.Resilience) exposes `AddResiliencePolicy(this IServiceCollection,
+Action<ResiliencePolicyBuilder>)` registering the default `ResiliencePolicy`, and
+`AddResiliencePolicy(this IServiceCollection, string name, Action<ResiliencePolicyBuilder>)` /
+`AddResiliencePolicy(this IServiceCollection, string name, ResiliencePolicy)` registering a keyed
+singleton policy by name (`TryAdd` semantics, non-empty names). Packages are wired into the
+solution, API snapshots/ApiCompat, coverage gate, DocFX scope, SnippetGate and READMEs.
+
 ## Tasks
 
 | ID | Spec | Route | Status | Commit |
@@ -88,6 +127,10 @@ exercises a policy under trimming/Native AOT.
 | T1 | S1, S2, S3, S4, S5, S6, S7 | inline | done | 81edb80 |
 | T2 | S8 | inline | done | 81edb80 |
 | T3 | S9 | inline | done | this commit |
+| T4 | S10 | inline | pending | |
+| T5 | S11 | inline | pending | |
+| T6 | S12 | inline | pending | |
+| T7 | S13 | inline | pending | |
 
 ## Log
 
@@ -111,3 +154,9 @@ typed results); ApiCompat 16/16; `ResulTus.Resilience` coverage 98.43% lines (50
 SnippetGate 36 docs/186 blocks; DocFX 0 warnings/0 errors; `dotnet pack` produced
 `ResulTus.Resilience.0.1.0` nupkg/snupkg; AotSmoke trimmed publish and run passed including a retry
 policy. Local Native AOT link remains blocked by the host's missing `advapi32.lib`; CI covers it.
+
+**L4 - Owner scope expansion (2026-12-21).** "Hedging, ratelimiting telemetría y DI si no?";
+"No queremos depender de polly de Microsoft ok". Add S10-S13 implemented in-house: hedging,
+fixed-window rate limiting, in-box telemetry (`ActivitySource`/`Meter`) and an optional DI package
+that references only `Microsoft.Extensions.DependencyInjection.Abstractions`; no Polly,
+`Microsoft.Extensions.Resilience` or `System.Threading.RateLimiting` reference.
