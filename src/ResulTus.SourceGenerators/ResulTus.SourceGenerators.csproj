@@ -1,6 +1,8 @@
 <Project Sdk="Microsoft.NET.Sdk">
 
   <PropertyGroup>
+    <Version>1.7.0</Version>
+    <PackageValidationBaselineVersion>1.7.0</PackageValidationBaselineVersion>
     <TargetFramework>netstandard2.0</TargetFramework>
     <RootNamespace>ResulTus.SourceGenerators</RootNamespace>
     <AssemblyName>ResulTus.SourceGenerators</AssemblyName>
