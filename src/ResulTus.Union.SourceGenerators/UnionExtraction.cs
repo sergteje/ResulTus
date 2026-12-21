@@ -1,0 +1,118 @@
+// Copyright (c) ResulTus. All rights reserved.
+
+using System.Collections.Immutable;
+using Microsoft.CodeAnalysis;
+using Microsoft.CodeAnalysis.CSharp;
+using Microsoft.CodeAnalysis.CSharp.Syntax;
+
+namespace ResulTus.Union.SourceGenerators;
+
+/// <summary>
+/// Turns a <c>[Union]</c>-attributed declaration into a <see cref="UnionCandidate"/>: a model when
+/// the shape is valid, or the diagnostics that explain why it is not.
+/// </summary>
+internal static class UnionExtraction
+{
+    public const string AttributeMetadataName = "ResulTus.Union.UnionAttribute";
+
+    public const string PartialCode = "RESULTUNION001";
+    public const string ShapeCode = "RESULTUNION002";
+    public const string VariantsCode = "RESULTUNION003";
+    public const string VariantCode = "RESULTUNION004";
+
+    public static UnionCandidate? Extract(GeneratorAttributeSyntaxContext context, CancellationToken cancellationToken)
+    {
+        if (context.TargetSymbol is not INamedTypeSymbol type
+            || context.TargetNode is not TypeDeclarationSyntax syntax)
+        {
+            return null;
+        }
+
+        var location = syntax.Identifier.GetLocation();
+        var problems = ImmutableArray.CreateBuilder<UnionProblem>();
+
+        if (!syntax.Modifiers.Any(SyntaxKind.PartialKeyword))
+        {
+            problems.Add(new UnionProblem(PartialCode, location, type.Name));
+        }
+
+        // Records are classes in Roslyn; a record struct has TypeKind.Struct and is rejected,
+        // matching the generator scope: the generated layout stores one field per alternative.
+        var validShape = type.TypeKind == TypeKind.Class && !type.IsStatic && type.TypeParameters.Length == 0;
+        if (!validShape)
+        {
+            problems.Add(new UnionProblem(ShapeCode, location, type.Name));
+        }
+
+        var variants = ImmutableArray.CreateBuilder<UnionVariant>();
+        if (validShape)
+        {
+            foreach (var nested in type.GetTypeMembers())
+            {
+                cancellationToken.ThrowIfCancellationRequested();
+
+                if (nested.IsImplicitlyDeclared)
+                {
+                    continue;
+                }
+
+                if (nested.IsStatic || nested.TypeParameters.Length > 0)
+                {
+                    problems.Add(new UnionProblem(
+                        VariantCode,
+                        nested.Locations.Length > 0 ? nested.Locations[0] : location,
+                        nested.ToDisplayString()));
+                    continue;
+                }
+
+                variants.Add(new UnionVariant(
+                    nested.Name,
+                    nested.ToDisplayString(SymbolDisplayFormat.FullyQualifiedFormat),
+                    nested.IsValueType,
+                    nested.Locations.Length > 0 ? nested.Locations[0] : location));
+            }
+
+            if (variants.Count < 2)
+            {
+                problems.Add(new UnionProblem(VariantsCode, location, type.Name));
+            }
+        }
+
+        if (problems.Count > 0)
+        {
+            return new UnionCandidate(null, problems.ToImmutable());
+        }
+
+        var ns = type.ContainingNamespace.IsGlobalNamespace
+            ? string.Empty
+            : type.ContainingNamespace.ToDisplayString();
+        var fullyQualified = type.ToDisplayString(SymbolDisplayFormat.FullyQualifiedFormat);
+        var hintName = (fullyQualified.StartsWith("global::", StringComparison.Ordinal)
+                ? fullyQualified.Substring("global::".Length)
+                : fullyQualified)
+            + ".g.cs";
+
+        var model = new UnionModel(
+            ns,
+            AccessibilityText(type.DeclaredAccessibility),
+            type.Name,
+            fullyQualified,
+            type.IsRecord,
+            type.IsSealed,
+            hintName,
+            variants.ToImmutable());
+
+        return new UnionCandidate(model, ImmutableArray<UnionProblem>.Empty);
+    }
+
+    private static string AccessibilityText(Accessibility accessibility) => accessibility switch
+    {
+        Accessibility.Public => "public ",
+        Accessibility.Internal => "internal ",
+        Accessibility.Private => "private ",
+        Accessibility.Protected => "protected ",
+        Accessibility.ProtectedOrInternal => "protected internal ",
+        Accessibility.ProtectedAndInternal => "private protected ",
+        _ => string.Empty,
+    };
+}

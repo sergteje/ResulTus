@@ -1,0 +1,13 @@
+# ResulTus.Union.SourceGenerators changelog
+
+All notable changes to `ResulTus.Union.SourceGenerators` are documented in this file.
+
+## [Unreleased]
+
+## [0.1.0] - 2026-12-21
+
+### Added
+
+- Incremental `UnionGenerator` that emits the closed discriminated union members for `[Union]`
+  partial classes and records, without reflection.
+- Compile-time diagnostics `RESULTUNION001`–`RESULTUNION004` for invalid shapes.

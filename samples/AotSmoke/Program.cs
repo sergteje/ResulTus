@@ -8,6 +8,7 @@
 // app's source-generated context, never reflection-based Deserialize<T>.
 
 using System;
+using System.Collections.Generic;
 using System.IO;
 using System.Text;
 using System.Text.Json;
@@ -16,6 +17,8 @@ using Microsoft.Extensions.DependencyInjection;
 using ResulTus;
 using ResulTus.Mediator;
 using ResulTus.Serialization;
+using ResulTus.Union;
+using ResulTus.Union.Serialization;
 
 var successResult = Result<int>.Success(41);
 var failureResult = Result<int>.Failure(Error.Failure("E1", "boom"));
@@ -109,8 +112,118 @@ if (GreetTrace.Calls != 2)
     Fail("mediator behavior pipeline did not run for both dispatches");
 }
 
+// Union types: Option/Either/Union boundary conversions plus the AOT-safe converter route with
+// JsonTypeInfo metadata from the source-generated context.
+var unionJsonOptions = new JsonSerializerOptions();
+
+var optionSomeJson = RoundTripUnionJson(
+    new OptionJsonConverter<int>(SmokeJsonContext.Default.Int32),
+    Option<int>.Some(42),
+    unionJsonOptions);
+if (!string.Equals(optionSomeJson, """{"isSome":true,"value":42}""", StringComparison.Ordinal))
+{
+    Fail($"option some wrote '{optionSomeJson}'");
+}
+
+var optionNoneJson = RoundTripUnionJson(
+    new OptionJsonConverter<int>(SmokeJsonContext.Default.Int32),
+    Option<int>.None,
+    unionJsonOptions);
+if (!string.Equals(optionNoneJson, """{"isSome":false}""", StringComparison.Ordinal))
+{
+    Fail($"option none wrote '{optionNoneJson}'");
+}
+
+var eitherLeftJson = RoundTripUnionJson(
+    new EitherJsonConverter<int, string>(SmokeJsonContext.Default.Int32, SmokeJsonContext.Default.String),
+    Either<int, string>.Left(7),
+    unionJsonOptions);
+if (!string.Equals(eitherLeftJson, """{"isLeft":true,"left":7}""", StringComparison.Ordinal))
+{
+    Fail($"either left wrote '{eitherLeftJson}'");
+}
+
+var eitherRightJson = RoundTripUnionJson(
+    new EitherJsonConverter<int, string>(SmokeJsonContext.Default.Int32, SmokeJsonContext.Default.String),
+    Either<int, string>.Right("ok"),
+    unionJsonOptions);
+if (!string.Equals(eitherRightJson, """{"isLeft":false,"right":"ok"}""", StringComparison.Ordinal))
+{
+    Fail($"either right wrote '{eitherRightJson}'");
+}
+
+var unionFirstJson = RoundTripUnionJson(
+    new UnionJsonConverter<int, string>(SmokeJsonContext.Default.Int32, SmokeJsonContext.Default.String),
+    Union<int, string>.First(3),
+    unionJsonOptions);
+if (!string.Equals(unionFirstJson, """{"isFirst":true,"first":3}""", StringComparison.Ordinal))
+{
+    Fail($"union first wrote '{unionFirstJson}'");
+}
+
+var unionSecondJson = RoundTripUnionJson(
+    new UnionJsonConverter<int, string>(SmokeJsonContext.Default.Int32, SmokeJsonContext.Default.String),
+    Union<int, string>.Second("ok"),
+    unionJsonOptions);
+if (!string.Equals(unionSecondJson, """{"isFirst":false,"second":"ok"}""", StringComparison.Ordinal))
+{
+    Fail($"union second wrote '{unionSecondJson}'");
+}
+
+var optionFailure = Option<int>.None.ToResult(Error.NotFound("NOPE"));
+if (optionFailure.IsSuccess
+    || !optionFailure.TryGetError(out var optionError)
+    || optionError.Code != "NOPE")
+{
+    Fail("option to result conversion");
+}
+
+if (successResult.ToOption() != Option<int>.Some(41))
+{
+    Fail("result to option conversion");
+}
+
+var smokePass = SmokeOutcome.FromPass(new SmokeOutcome.Pass(41));
+SmokeOutcome smokeFail = new SmokeOutcome.Fail("boom");
+if (!smokePass.IsPass || smokePass != SmokeOutcome.FromPass(new SmokeOutcome.Pass(41)))
+{
+    Fail("generated union equality");
+}
+
+if (smokePass.Match(pass => pass.Value.ToString(), _ => "no") != "41"
+    || smokeFail.Match(_ => "no", fail => fail.Reason) != "boom")
+{
+    Fail("generated union match");
+}
+
 Console.WriteLine("aot-smoke: all assertions passed");
 return 0;
+
+// Sends a union value through its converter's write/read cycle and returns exactly what the write
+// produced. The converter is bound to source-generated metadata, so no reflection runs under AOT.
+static string RoundTripUnionJson<T>(JsonConverter<T> converter, T value, JsonSerializerOptions options)
+{
+    using var stream = new MemoryStream();
+    using (var writer = new Utf8JsonWriter(stream))
+    {
+        converter.Write(writer, value, options);
+    }
+
+    var json = Encoding.UTF8.GetString(stream.ToArray());
+    var reader = new Utf8JsonReader(Encoding.UTF8.GetBytes(json));
+    if (!reader.Read())
+    {
+        Fail("empty union JSON payload");
+    }
+
+    var parsed = converter.Read(ref reader, typeof(T), options);
+    if (!EqualityComparer<T>.Default.Equals(parsed, value))
+    {
+        Fail($"union round trip changed the payload: '{json}'");
+    }
+
+    return json;
+}
 
 // Sends the value through the converter's full write/read cycle and returns
 // exactly what the write produced.
@@ -151,11 +264,25 @@ static void Fail(string reason)
 }
 
 [JsonSerializable(typeof(int))]
+[JsonSerializable(typeof(string))]
 [JsonSerializable(typeof(ConsumerCarrier))]
 internal sealed partial class SmokeJsonContext : JsonSerializerContext;
 
 /// <summary>A carrier payload making the closed generic result reachable for the context.</summary>
 internal sealed record ConsumerCarrier(int Tag, Result<int> Result);
+
+/// <summary>A generated discriminated union exercised under trimming and Native AOT.</summary>
+[Union]
+public partial record SmokeOutcome
+{
+    /// <summary>The successful alternative.</summary>
+    /// <param name="Value">The value.</param>
+    public sealed record Pass(int Value);
+
+    /// <summary>The failed alternative.</summary>
+    /// <param name="Reason">The reason.</param>
+    public sealed record Fail(string Reason);
+}
 
 /// <summary>A request handled through the mediator.</summary>
 public sealed record Greet(string Name) : IRequest<Result<string>>;
