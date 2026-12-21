@@ -19,6 +19,13 @@ public sealed class ResiliencePolicyBuilder
     private int _circuitFailureThreshold;
     private TimeSpan _circuitOpenDuration;
     private bool _circuitConfigured;
+    private int _hedgeMaxAttempts = 1;
+    private TimeSpan _hedgeDelay;
+    private int _ratePermitLimit;
+    private TimeSpan _rateWindow;
+    private int _rateQueueLimit;
+    private bool _rateConfigured;
+    private string? _telemetryName;
 
     /// <summary>
     /// Configures retry with exponential backoff.
@@ -108,6 +115,84 @@ public sealed class ResiliencePolicyBuilder
     }
 
     /// <summary>
+    /// Configures hedging: up to <paramref name="maxHedgedAttempts"/> copies of the operation run
+    /// staggered by <paramref name="hedgeDelay"/> inside each retry round; the first successful
+    /// result wins and cancels the remaining copies.
+    /// </summary>
+    /// <param name="maxHedgedAttempts">Total copies per round, including the first; 1 disables hedging.</param>
+    /// <param name="hedgeDelay">The delay between staggered copy starts; must not be negative.</param>
+    /// <returns>The same builder, for chaining.</returns>
+    /// <exception cref="ArgumentOutOfRangeException">An option is out of range.</exception>
+    public ResiliencePolicyBuilder Hedge(int maxHedgedAttempts, TimeSpan hedgeDelay)
+    {
+        if (maxHedgedAttempts < 1)
+        {
+            throw new ArgumentOutOfRangeException(nameof(maxHedgedAttempts), maxHedgedAttempts, "MaxHedgedAttempts must be at least 1.");
+        }
+
+        if (hedgeDelay < TimeSpan.Zero)
+        {
+            throw new ArgumentOutOfRangeException(nameof(hedgeDelay), hedgeDelay, "HedgeDelay must not be negative.");
+        }
+
+        _hedgeMaxAttempts = maxHedgedAttempts;
+        _hedgeDelay = hedgeDelay;
+        return this;
+    }
+
+    /// <summary>
+    /// Configures a fixed-window rate limiter: at most <paramref name="permitLimit"/> starts per
+    /// <paramref name="window"/>, with up to <paramref name="queueLimit"/> callers waiting for the
+    /// next window before failing fast.
+    /// </summary>
+    /// <param name="permitLimit">Permits available per window; must be at least 1.</param>
+    /// <param name="window">The window length; must be greater than zero.</param>
+    /// <param name="queueLimit">Maximum callers waiting for the next window; defaults to 0 (fail fast).</param>
+    /// <returns>The same builder, for chaining.</returns>
+    /// <exception cref="ArgumentOutOfRangeException">An option is out of range.</exception>
+    public ResiliencePolicyBuilder RateLimit(int permitLimit, TimeSpan window, int queueLimit = 0)
+    {
+        if (permitLimit < 1)
+        {
+            throw new ArgumentOutOfRangeException(nameof(permitLimit), permitLimit, "PermitLimit must be at least 1.");
+        }
+
+        if (window <= TimeSpan.Zero)
+        {
+            throw new ArgumentOutOfRangeException(nameof(window), window, "Window must be greater than zero.");
+        }
+
+        if (queueLimit < 0)
+        {
+            throw new ArgumentOutOfRangeException(nameof(queueLimit), queueLimit, "QueueLimit must not be negative.");
+        }
+
+        _ratePermitLimit = permitLimit;
+        _rateWindow = window;
+        _rateQueueLimit = queueLimit;
+        _rateConfigured = true;
+        return this;
+    }
+
+    /// <summary>
+    /// Enables in-box <see cref="System.Diagnostics.ActivitySource"/> and
+    /// <see cref="System.Diagnostics.Metrics.Meter"/> telemetry for this policy under the given name.
+    /// </summary>
+    /// <param name="policyName">The policy name attached to activities and metrics; must not be blank.</param>
+    /// <returns>The same builder, for chaining.</returns>
+    /// <exception cref="ArgumentException"><paramref name="policyName"/> is null or whitespace.</exception>
+    public ResiliencePolicyBuilder WithTelemetry(string policyName)
+    {
+        if (string.IsNullOrWhiteSpace(policyName))
+        {
+            throw new ArgumentException("The policy name is required.", nameof(policyName));
+        }
+
+        _telemetryName = policyName;
+        return this;
+    }
+
+    /// <summary>
     /// Replaces the default transient classifier used for <see cref="Error"/> outcomes.
     /// </summary>
     /// <param name="classifier">Returns <c>true</c> when an error may be retried and counts against the circuit breaker.</param>
@@ -146,5 +231,9 @@ public sealed class ResiliencePolicyBuilder
             _retryBackoffFactor,
             _retryMaxDelay,
             _timeout,
-            _circuitConfigured ? new CircuitBreaker(_circuitFailureThreshold, _circuitOpenDuration) : null);
+            _circuitConfigured ? new CircuitBreaker(_circuitFailureThreshold, _circuitOpenDuration) : null,
+            _hedgeMaxAttempts,
+            _hedgeDelay,
+            _rateConfigured ? new FixedWindowRateLimiter(_ratePermitLimit, _rateWindow, _rateQueueLimit, _timeProvider) : null,
+            _telemetryName);
 }

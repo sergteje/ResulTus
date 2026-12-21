@@ -3,9 +3,10 @@
 namespace ResulTus.Resilience;
 
 /// <summary>
-/// Applies the configured retry, per-attempt timeout and circuit breaker policy to operations that
-/// return a ResulTus <see cref="Result"/>. The policy is immutable apart from the thread-safe
-/// circuit breaker state, so one instance can be shared across calls.
+/// Applies the configured retry, per-attempt timeout, circuit breaker, hedging and rate limiting
+/// policy to operations that return a ResulTus <see cref="Result"/>. The policy is immutable apart
+/// from the thread-safe circuit breaker and rate limiter state, so one instance can be shared
+/// across calls.
 /// </summary>
 /// <remarks>
 /// <para>
@@ -16,10 +17,13 @@ namespace ResulTus.Resilience;
 /// operation completes synchronously.
 /// </para>
 /// <para>
-/// Operations are expected to return results rather than throw. Caller cancellation propagates as
-/// <see cref="OperationCanceledException"/> and is never converted to a failure or retried; only a
-/// timeout produced by the policy becomes <see cref="ResilienceErrors.Timeout"/>. Non-cancellation
-/// exceptions propagate unchanged and are not retried.
+/// Pipeline order per execution: rate limit permit, circuit breaker lease, then a retry round. A
+/// round runs the operation once or, when hedging is configured, up to the hedged copy count; each
+/// copy is bounded by the per-attempt timeout. Operations are expected to return results rather
+/// than throw. Caller cancellation propagates as <see cref="OperationCanceledException"/> and is
+/// never converted to a failure or retried; only a timeout produced by the policy becomes
+/// <see cref="ResilienceErrors.Timeout"/>. Non-cancellation exceptions propagate unchanged and are
+/// not retried.
 /// </para>
 /// </remarks>
 public sealed class ResiliencePolicy
@@ -32,6 +36,10 @@ public sealed class ResiliencePolicy
     private readonly TimeSpan _retryMaxDelay;
     private readonly TimeSpan? _timeout;
     private readonly CircuitBreaker? _circuitBreaker;
+    private readonly int _hedgeMaxAttempts;
+    private readonly TimeSpan _hedgeDelay;
+    private readonly FixedWindowRateLimiter? _rateLimiter;
+    private readonly string? _telemetryName;
 
     internal ResiliencePolicy(
         Func<Error, bool> isTransient,
@@ -41,7 +49,11 @@ public sealed class ResiliencePolicy
         double retryBackoffFactor,
         TimeSpan retryMaxDelay,
         TimeSpan? timeout,
-        CircuitBreaker? circuitBreaker)
+        CircuitBreaker? circuitBreaker,
+        int hedgeMaxAttempts,
+        TimeSpan hedgeDelay,
+        FixedWindowRateLimiter? rateLimiter,
+        string? telemetryName)
     {
         _isTransient = isTransient;
         _timeProvider = timeProvider;
@@ -51,6 +63,10 @@ public sealed class ResiliencePolicy
         _retryMaxDelay = retryMaxDelay;
         _timeout = timeout;
         _circuitBreaker = circuitBreaker;
+        _hedgeMaxAttempts = hedgeMaxAttempts;
+        _hedgeDelay = hedgeDelay;
+        _rateLimiter = rateLimiter;
+        _telemetryName = telemetryName;
     }
 
     /// <summary>
@@ -59,7 +75,7 @@ public sealed class ResiliencePolicy
     /// <typeparam name="T">The success payload type.</typeparam>
     /// <param name="operation">The operation to execute, receiving the attempt cancellation token.</param>
     /// <param name="cancellationToken">The caller's cancellation token.</param>
-    /// <returns>The operation's result, or a policy failure for timeout or an open circuit.</returns>
+    /// <returns>The operation's result, or a policy failure for timeout, rate limit or an open circuit.</returns>
     /// <exception cref="ArgumentNullException"><paramref name="operation"/> is <c>null</c>.</exception>
     /// <exception cref="OperationCanceledException">The caller canceled the operation.</exception>
     public ValueTask<Result<T>> ExecuteAsync<T>(
@@ -76,7 +92,7 @@ public sealed class ResiliencePolicy
     /// <typeparam name="T">The success payload type.</typeparam>
     /// <param name="operation">The operation to execute, receiving the attempt cancellation token.</param>
     /// <param name="cancellationToken">The caller's cancellation token.</param>
-    /// <returns>The operation's result, or a policy failure for timeout or an open circuit.</returns>
+    /// <returns>The operation's result, or a policy failure for timeout, rate limit or an open circuit.</returns>
     /// <exception cref="ArgumentNullException"><paramref name="operation"/> is <c>null</c>.</exception>
     /// <exception cref="OperationCanceledException">The caller canceled the operation.</exception>
     public ValueTask<Result<T>> ExecuteValueTaskAsync<T>(
@@ -92,7 +108,7 @@ public sealed class ResiliencePolicy
     /// </summary>
     /// <param name="operation">The operation to execute, receiving the attempt cancellation token.</param>
     /// <param name="cancellationToken">The caller's cancellation token.</param>
-    /// <returns>The operation's result, or a policy failure for timeout or an open circuit.</returns>
+    /// <returns>The operation's result, or a policy failure for timeout, rate limit or an open circuit.</returns>
     /// <exception cref="ArgumentNullException"><paramref name="operation"/> is <c>null</c>.</exception>
     /// <exception cref="OperationCanceledException">The caller canceled the operation.</exception>
     public ValueTask<Result> ExecuteAsync(
@@ -108,7 +124,7 @@ public sealed class ResiliencePolicy
     /// </summary>
     /// <param name="operation">The operation to execute, receiving the attempt cancellation token.</param>
     /// <param name="cancellationToken">The caller's cancellation token.</param>
-    /// <returns>The operation's result, or a policy failure for timeout or an open circuit.</returns>
+    /// <returns>The operation's result, or a policy failure for timeout, rate limit or an open circuit.</returns>
     /// <exception cref="ArgumentNullException"><paramref name="operation"/> is <c>null</c>.</exception>
     /// <exception cref="OperationCanceledException">The caller canceled the operation.</exception>
     public ValueTask<Result> ExecuteValueTaskAsync(
@@ -125,7 +141,7 @@ public sealed class ResiliencePolicy
     /// <typeparam name="TSuccess">The success payload type.</typeparam>
     /// <typeparam name="TError">The typed error type.</typeparam>
     /// <param name="operation">The operation to execute, receiving the attempt cancellation token.</param>
-    /// <param name="policyErrorFactory">Maps a policy error (timeout or open circuit) to <typeparamref name="TError"/>.</param>
+    /// <param name="policyErrorFactory">Maps a policy error (timeout, rate limit or open circuit) to <typeparamref name="TError"/>.</param>
     /// <param name="isRetryable">
     /// Classifies typed failures as transient; when <c>null</c>, failures are never retried and never
     /// count against the circuit breaker.
@@ -155,7 +171,7 @@ public sealed class ResiliencePolicy
     /// <typeparam name="TSuccess">The success payload type.</typeparam>
     /// <typeparam name="TError">The typed error type.</typeparam>
     /// <param name="operation">The operation to execute, receiving the attempt cancellation token.</param>
-    /// <param name="policyErrorFactory">Maps a policy error (timeout or open circuit) to <typeparamref name="TError"/>.</param>
+    /// <param name="policyErrorFactory">Maps a policy error (timeout, rate limit or open circuit) to <typeparamref name="TError"/>.</param>
     /// <param name="isRetryable">
     /// Classifies typed failures as transient; when <c>null</c>, failures are never retried and never
     /// count against the circuit breaker.
@@ -175,15 +191,60 @@ public sealed class ResiliencePolicy
         return ExecuteTypedCoreAsync(operation, policyErrorFactory, isRetryable, cancellationToken);
     }
 
-    private async ValueTask<Result<T>> ExecuteCoreAsync<T>(
+    private ValueTask<Result<T>> ExecuteCoreAsync<T>(
         Func<CancellationToken, ValueTask<Result<T>>> operation,
         CancellationToken cancellationToken)
+        => _telemetryName is null
+            ? ExecuteCoreLoopAsync(operation, cancellationToken, null)
+            : ExecuteCoreTelemetryAsync(operation, cancellationToken);
+
+    private async ValueTask<Result<T>> ExecuteCoreTelemetryAsync<T>(
+        Func<CancellationToken, ValueTask<Result<T>>> operation,
+        CancellationToken cancellationToken)
+    {
+        var telemetry = new TelemetryScope(_telemetryName!, _timeProvider);
+        try
+        {
+            var result = await ExecuteCoreLoopAsync(operation, cancellationToken, telemetry)
+                .ConfigureAwait(false);
+            if (result.IsSuccess)
+            {
+                telemetry.SetOutcome("success");
+            }
+            else
+            {
+                result.TryGetError(out var error);
+                telemetry.SetOutcome("failure", error);
+            }
+
+            return result;
+        }
+        catch (OperationCanceledException)
+        {
+            telemetry.SetOutcome("canceled");
+            throw;
+        }
+        finally
+        {
+            telemetry.Dispose();
+        }
+    }
+
+    private async ValueTask<Result<T>> ExecuteCoreLoopAsync<T>(
+        Func<CancellationToken, ValueTask<Result<T>>> operation,
+        CancellationToken cancellationToken,
+        TelemetryScope? telemetry)
     {
         var attempt = 0;
         while (true)
         {
             cancellationToken.ThrowIfCancellationRequested();
-            attempt++;
+
+            if (_rateLimiter is not null
+                && !await _rateLimiter.TryAcquireAsync(cancellationToken).ConfigureAwait(false))
+            {
+                return Result<T>.Failure(ResilienceErrors.RateLimited());
+            }
 
             var lease = default(CircuitLease);
             if (_circuitBreaker is not null)
@@ -195,10 +256,13 @@ public sealed class ResiliencePolicy
                 }
             }
 
+            attempt++;
+
             Result<T> result;
             try
             {
-                result = await ExecuteAttemptAsync(operation, cancellationToken).ConfigureAwait(false);
+                result = await ExecuteAttemptAsync(operation, cancellationToken, telemetry, attempt)
+                    .ConfigureAwait(false);
             }
             catch
             {
@@ -263,17 +327,62 @@ public sealed class ResiliencePolicy
         return Result.Failure(failure);
     }
 
-    private async ValueTask<Result<TSuccess, TError>> ExecuteTypedCoreAsync<TSuccess, TError>(
+    private ValueTask<Result<TSuccess, TError>> ExecuteTypedCoreAsync<TSuccess, TError>(
+        Func<CancellationToken, ValueTask<Result<TSuccess, TError>>> operation,
+        Func<Error, TError> policyErrorFactory,
+        Func<TError, bool>? isRetryable,
+        CancellationToken cancellationToken)
+        => _telemetryName is null
+            ? ExecuteTypedCoreLoopAsync(operation, policyErrorFactory, isRetryable, cancellationToken, null)
+            : ExecuteTypedCoreTelemetryAsync(operation, policyErrorFactory, isRetryable, cancellationToken);
+
+    private async ValueTask<Result<TSuccess, TError>> ExecuteTypedCoreTelemetryAsync<TSuccess, TError>(
         Func<CancellationToken, ValueTask<Result<TSuccess, TError>>> operation,
         Func<Error, TError> policyErrorFactory,
         Func<TError, bool>? isRetryable,
         CancellationToken cancellationToken)
     {
+        var telemetry = new TelemetryScope(_telemetryName!, _timeProvider);
+        try
+        {
+            var result = await ExecuteTypedCoreLoopAsync(
+                operation,
+                policyErrorFactory,
+                isRetryable,
+                cancellationToken,
+                telemetry).ConfigureAwait(false);
+            telemetry.SetOutcome(result.IsSuccess ? "success" : "failure");
+            return result;
+        }
+        catch (OperationCanceledException)
+        {
+            telemetry.SetOutcome("canceled");
+            throw;
+        }
+        finally
+        {
+            telemetry.Dispose();
+        }
+    }
+
+    private async ValueTask<Result<TSuccess, TError>> ExecuteTypedCoreLoopAsync<TSuccess, TError>(
+        Func<CancellationToken, ValueTask<Result<TSuccess, TError>>> operation,
+        Func<Error, TError> policyErrorFactory,
+        Func<TError, bool>? isRetryable,
+        CancellationToken cancellationToken,
+        TelemetryScope? telemetry)
+    {
         var attempt = 0;
         while (true)
         {
             cancellationToken.ThrowIfCancellationRequested();
-            attempt++;
+
+            if (_rateLimiter is not null
+                && !await _rateLimiter.TryAcquireAsync(cancellationToken).ConfigureAwait(false))
+            {
+                return Result<TSuccess, TError>.Failure(
+                    policyErrorFactory(ResilienceErrors.RateLimited()));
+            }
 
             var lease = default(CircuitLease);
             if (_circuitBreaker is not null)
@@ -286,11 +395,17 @@ public sealed class ResiliencePolicy
                 }
             }
 
+            attempt++;
+
             Result<TSuccess, TError> result;
             try
             {
-                result = await ExecuteAttemptAsync(operation, policyErrorFactory, cancellationToken)
-                    .ConfigureAwait(false);
+                result = await ExecuteAttemptAsync(
+                    operation,
+                    policyErrorFactory,
+                    cancellationToken,
+                    telemetry,
+                    attempt).ConfigureAwait(false);
             }
             catch
             {
@@ -328,7 +443,196 @@ public sealed class ResiliencePolicy
         }
     }
 
-    private async ValueTask<Result<T>> ExecuteAttemptAsync<T>(
+    private ValueTask<Result<T>> ExecuteAttemptAsync<T>(
+        Func<CancellationToken, ValueTask<Result<T>>> operation,
+        CancellationToken cancellationToken,
+        TelemetryScope? telemetry,
+        int attempt)
+        => telemetry is null
+            ? ExecuteAttemptCoreAsync(operation, cancellationToken)
+            : ExecuteInstrumentedAttemptAsync(operation, cancellationToken, telemetry, attempt);
+
+    private async ValueTask<Result<T>> ExecuteInstrumentedAttemptAsync<T>(
+        Func<CancellationToken, ValueTask<Result<T>>> operation,
+        CancellationToken cancellationToken,
+        TelemetryScope telemetry,
+        int attempt)
+    {
+        using var activity = telemetry.StartAttempt(attempt);
+        var outcome = "failure";
+        try
+        {
+            var result = await ExecuteAttemptCoreAsync(operation, cancellationToken).ConfigureAwait(false);
+            outcome = result.IsSuccess ? "success" : "failure";
+            return result;
+        }
+        catch (OperationCanceledException)
+        {
+            outcome = "canceled";
+            throw;
+        }
+        finally
+        {
+            activity?.SetTag("resilience.outcome", outcome);
+            telemetry.RecordAttempt(outcome);
+        }
+    }
+
+    private ValueTask<Result<T>> ExecuteAttemptCoreAsync<T>(
+        Func<CancellationToken, ValueTask<Result<T>>> operation,
+        CancellationToken cancellationToken)
+        => _hedgeMaxAttempts <= 1
+            ? ExecuteTimedOperationAsync(operation, cancellationToken)
+            : ExecuteHedgedAsync(
+                token => ExecuteTimedOperationAsync(operation, token),
+                static result => result.IsSuccess,
+                cancellationToken);
+
+    private ValueTask<Result<TSuccess, TError>> ExecuteAttemptAsync<TSuccess, TError>(
+        Func<CancellationToken, ValueTask<Result<TSuccess, TError>>> operation,
+        Func<Error, TError> policyErrorFactory,
+        CancellationToken cancellationToken,
+        TelemetryScope? telemetry,
+        int attempt)
+        => telemetry is null
+            ? ExecuteAttemptCoreAsync(operation, policyErrorFactory, cancellationToken)
+            : ExecuteInstrumentedAttemptAsync(operation, policyErrorFactory, cancellationToken, telemetry, attempt);
+
+    private async ValueTask<Result<TSuccess, TError>> ExecuteInstrumentedAttemptAsync<TSuccess, TError>(
+        Func<CancellationToken, ValueTask<Result<TSuccess, TError>>> operation,
+        Func<Error, TError> policyErrorFactory,
+        CancellationToken cancellationToken,
+        TelemetryScope telemetry,
+        int attempt)
+    {
+        using var activity = telemetry.StartAttempt(attempt);
+        var outcome = "failure";
+        try
+        {
+            var result = await ExecuteAttemptCoreAsync(operation, policyErrorFactory, cancellationToken)
+                .ConfigureAwait(false);
+            outcome = result.IsSuccess ? "success" : "failure";
+            return result;
+        }
+        catch (OperationCanceledException)
+        {
+            outcome = "canceled";
+            throw;
+        }
+        finally
+        {
+            activity?.SetTag("resilience.outcome", outcome);
+            telemetry.RecordAttempt(outcome);
+        }
+    }
+
+    private ValueTask<Result<TSuccess, TError>> ExecuteAttemptCoreAsync<TSuccess, TError>(
+        Func<CancellationToken, ValueTask<Result<TSuccess, TError>>> operation,
+        Func<Error, TError> policyErrorFactory,
+        CancellationToken cancellationToken)
+        => _hedgeMaxAttempts <= 1
+            ? ExecuteTimedOperationAsync(operation, policyErrorFactory, cancellationToken)
+            : ExecuteHedgedAsync(
+                token => ExecuteTimedOperationAsync(operation, policyErrorFactory, token),
+                static result => result.IsSuccess,
+                cancellationToken);
+
+    private async ValueTask<TResponse> ExecuteHedgedAsync<TResponse>(
+        Func<CancellationToken, ValueTask<TResponse>> operation,
+        Func<TResponse, bool> isSuccess,
+        CancellationToken cancellationToken)
+    {
+        using var hedgeSource = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+        var pending = new List<Task<TResponse>>(_hedgeMaxAttempts);
+        var launched = 0;
+        var lastFailure = default(TResponse);
+        var hasFailure = false;
+
+        void StartCopy()
+        {
+            launched++;
+            pending.Add(operation(hedgeSource.Token).AsTask());
+        }
+
+        try
+        {
+            StartCopy();
+            while (true)
+            {
+                cancellationToken.ThrowIfCancellationRequested();
+
+                if (pending.Count == 0)
+                {
+                    if (launched < _hedgeMaxAttempts)
+                    {
+                        StartCopy();
+                        continue;
+                    }
+
+                    return hasFailure
+                        ? lastFailure!
+                        : throw new InvalidOperationException("Hedging completed without a result.");
+                }
+
+                Task<TResponse>? ready = null;
+                foreach (var task in pending)
+                {
+                    if (task.IsCompleted)
+                    {
+                        ready = task;
+                        break;
+                    }
+                }
+
+                Task<TResponse> completed;
+                if (ready is not null)
+                {
+                    completed = ready;
+                }
+                else if (launched < _hedgeMaxAttempts)
+                {
+                    using var delaySource = CancellationTokenSource.CreateLinkedTokenSource(hedgeSource.Token);
+                    var anyPending = Task.WhenAny(pending);
+                    var delayTask = Task.Delay(_hedgeDelay, _timeProvider, delaySource.Token);
+                    var winner = await Task.WhenAny(anyPending, delayTask).ConfigureAwait(false);
+                    if (winner == delayTask)
+                    {
+                        cancellationToken.ThrowIfCancellationRequested();
+                        StartCopy();
+                        continue;
+                    }
+
+                    delaySource.Cancel();
+                    completed = await anyPending.ConfigureAwait(false);
+                }
+                else
+                {
+                    completed = await Task.WhenAny(pending).ConfigureAwait(false);
+                }
+
+                pending.Remove(completed);
+                var outcome = await completed.ConfigureAwait(false);
+                if (isSuccess(outcome))
+                {
+                    hedgeSource.Cancel();
+                    return outcome;
+                }
+
+                lastFailure = outcome;
+                hasFailure = true;
+            }
+        }
+        finally
+        {
+            hedgeSource.Cancel();
+            foreach (var task in pending)
+            {
+                Observe(task);
+            }
+        }
+    }
+
+    private async ValueTask<Result<T>> ExecuteTimedOperationAsync<T>(
         Func<CancellationToken, ValueTask<Result<T>>> operation,
         CancellationToken cancellationToken)
     {
@@ -355,7 +659,7 @@ public sealed class ResiliencePolicy
         }
     }
 
-    private async ValueTask<Result<TSuccess, TError>> ExecuteAttemptAsync<TSuccess, TError>(
+    private async ValueTask<Result<TSuccess, TError>> ExecuteTimedOperationAsync<TSuccess, TError>(
         Func<CancellationToken, ValueTask<Result<TSuccess, TError>>> operation,
         Func<Error, TError> policyErrorFactory,
         CancellationToken cancellationToken)
@@ -382,6 +686,21 @@ public sealed class ResiliencePolicy
             return Result<TSuccess, TError>.Failure(
                 policyErrorFactory(ResilienceErrors.Timeout()));
         }
+    }
+
+    private static void Observe(Task task)
+    {
+        if (task.IsCompleted)
+        {
+            _ = task.Exception;
+            return;
+        }
+
+        _ = task.ContinueWith(
+            static completed => _ = completed.Exception,
+            CancellationToken.None,
+            TaskContinuationOptions.OnlyOnFaulted | TaskContinuationOptions.ExecuteSynchronously,
+            TaskScheduler.Default);
     }
 
     private TimeSpan ComputeDelay(int failedAttempt)

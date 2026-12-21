@@ -21,6 +21,12 @@ public class ResilienceErrorsAndBuilderTests
         open.Type.Should().Be(ErrorType.Failure);
         open.Message.Should().NotBeNullOrEmpty();
 
+        var limited = ResilienceErrors.RateLimited();
+        limited.Code.Should().Be("Resilience.RateLimited");
+        limited.Code.Should().Be(ResilienceErrors.RateLimitedCode);
+        limited.Type.Should().Be(ErrorType.Failure);
+        limited.Message.Should().NotBeNullOrEmpty();
+
         ResilienceErrors.IsTransient(timeout).Should().BeTrue();
         ResilienceErrors.IsTransient(Error.Unexpected("E")).Should().BeTrue();
         ResilienceErrors.IsTransient(Error.Timeout("E")).Should().BeTrue();
@@ -60,6 +66,20 @@ public class ResilienceErrorsAndBuilderTests
             .Should().Throw<ArgumentOutOfRangeException>();
         FluentActions.Invoking(() => new ResiliencePolicyBuilder().CircuitBreaker(1, TimeSpan.FromSeconds(-1)))
             .Should().Throw<ArgumentOutOfRangeException>();
+        FluentActions.Invoking(() => new ResiliencePolicyBuilder().Hedge(0, TimeSpan.Zero))
+            .Should().Throw<ArgumentOutOfRangeException>();
+        FluentActions.Invoking(() => new ResiliencePolicyBuilder().Hedge(2, TimeSpan.FromMilliseconds(-1)))
+            .Should().Throw<ArgumentOutOfRangeException>();
+        FluentActions.Invoking(() => new ResiliencePolicyBuilder().RateLimit(0, TimeSpan.FromSeconds(1)))
+            .Should().Throw<ArgumentOutOfRangeException>();
+        FluentActions.Invoking(() => new ResiliencePolicyBuilder().RateLimit(1, TimeSpan.Zero))
+            .Should().Throw<ArgumentOutOfRangeException>();
+        FluentActions.Invoking(() => new ResiliencePolicyBuilder().RateLimit(1, TimeSpan.FromSeconds(1), -1))
+            .Should().Throw<ArgumentOutOfRangeException>();
+        FluentActions.Invoking(() => new ResiliencePolicyBuilder().WithTelemetry(" "))
+            .Should().Throw<ArgumentException>();
+        FluentActions.Invoking(() => new ResiliencePolicyBuilder().WithTelemetry(null!))
+            .Should().Throw<ArgumentException>();
         FluentActions.Invoking(() => new ResiliencePolicyBuilder().WithTransientClassifier(null!))
             .Should().Throw<ArgumentNullException>();
         FluentActions.Invoking(() => new ResiliencePolicyBuilder().WithTimeProvider(null!))

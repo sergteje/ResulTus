@@ -13,6 +13,9 @@ public static class ResilienceErrors
     /// <summary>The error code of a fail-fast response while a circuit is open.</summary>
     public const string CircuitOpenCode = "Resilience.CircuitOpen";
 
+    /// <summary>The error code of a fail-fast response when the rate limiter queue is full.</summary>
+    public const string RateLimitedCode = "Resilience.RateLimited";
+
     /// <summary>
     /// Creates the error reported when an attempt exceeds the policy timeout.
     /// </summary>
@@ -24,6 +27,12 @@ public static class ResilienceErrors
     /// </summary>
     /// <returns>A <see cref="ErrorType.Failure"/> error with code <see cref="CircuitOpenCode"/>.</returns>
     public static Error CircuitOpen() => Error.Failure(CircuitOpenCode, "The circuit is open.");
+
+    /// <summary>
+    /// Creates the error returned without invoking the operation when the rate limiter queue is full.
+    /// </summary>
+    /// <returns>A <see cref="ErrorType.Failure"/> error with code <see cref="RateLimitedCode"/>.</returns>
+    public static Error RateLimited() => Error.Failure(RateLimitedCode, "The rate limit was exceeded.");
 
     /// <summary>
     /// Classifies an error as transient by default: <see cref="ErrorType.Timeout"/> and

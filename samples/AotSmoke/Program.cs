@@ -19,6 +19,7 @@ using ResulTus.Contracts;
 using ResulTus.Contracts.Mediator;
 using ResulTus.Mediator;
 using ResulTus.Resilience;
+using ResulTus.Resilience.DependencyInjection;
 using ResulTus.Serialization;
 using ResulTus.Union;
 using ResulTus.Union.Serialization;
@@ -93,6 +94,8 @@ if (carrierBack is null || carrierBack.Tag != 1 || carrierBack.Result != success
 // trimming and Native AOT publish.
 var services = new ServiceCollection();
 services.AddContractResultValidation<SmokeValidatedRequest, string>(SmokeValidatedRequestValidator.Instance);
+services.AddResiliencePolicy("smoke", builder => builder
+    .Retry(maxAttempts: 2, baseDelay: TimeSpan.FromMilliseconds(1), maxDelay: TimeSpan.FromMilliseconds(2)));
 services.AddResulTusMediator();
 using var provider = services.BuildServiceProvider();
 using var scope = provider.CreateScope();
@@ -236,10 +239,9 @@ if (validatedFail.IsSuccess
     Fail("contract mediator failure path");
 }
 
-// Resilience: a retry policy over a Result-returning operation runs under trimming and Native AOT.
-var resiliencePolicy = new ResiliencePolicyBuilder()
-    .Retry(maxAttempts: 2, baseDelay: TimeSpan.FromMilliseconds(1), maxDelay: TimeSpan.FromMilliseconds(2))
-    .Build();
+// Resilience: a policy resolved from keyed DI runs a retry over a Result operation under trimming
+// and Native AOT.
+var resiliencePolicy = scope.ServiceProvider.GetRequiredKeyedService<ResiliencePolicy>("smoke");
 var resilienceAttempts = 0;
 var resilient = await resiliencePolicy.ExecuteAsync(async _ =>
 {

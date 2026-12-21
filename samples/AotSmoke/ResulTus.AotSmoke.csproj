@@ -42,6 +42,7 @@
 
   <ItemGroup>
     <ProjectReference Include="..\..\src\ResulTus.Resilience\ResulTus.Resilience.csproj" />
+    <ProjectReference Include="..\..\src\ResulTus.Resilience.DependencyInjection\ResulTus.Resilience.DependencyInjection.csproj" />
   </ItemGroup>
 
   <ItemGroup>
