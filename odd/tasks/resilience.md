@@ -112,8 +112,8 @@ Without `WithTelemetry` no activities or measurements are emitted.
 
 **S13 - Dependency injection package.** `src/ResulTus.Resilience.DependencyInjection` (0.1.0,
 independent SemVer, references `ResulTus.Resilience` and
-`Microsoft.Extensions.DependencyInjection.Abstractions` only; no Polly or
-Microsoft.Extensions.Resilience) exposes `AddResiliencePolicy(this IServiceCollection,
+`Microsoft.Extensions.DependencyInjection.Abstractions`; no Polly; `Microsoft.Extensions.Resilience`
+is avoided because it pulls `Polly.Core`) exposes `AddResiliencePolicy(this IServiceCollection,
 Action<ResiliencePolicyBuilder>)` registering the default `ResiliencePolicy`, and
 `AddResiliencePolicy(this IServiceCollection, string name, Action<ResiliencePolicyBuilder>)` /
 `AddResiliencePolicy(this IServiceCollection, string name, ResiliencePolicy)` registering a keyed
@@ -127,10 +127,10 @@ solution, API snapshots/ApiCompat, coverage gate, DocFX scope, SnippetGate and R
 | T1 | S1, S2, S3, S4, S5, S6, S7 | inline | done | 81edb80 |
 | T2 | S8 | inline | done | 81edb80 |
 | T3 | S9 | inline | done | this commit |
-| T4 | S10 | inline | pending | |
-| T5 | S11 | inline | pending | |
-| T6 | S12 | inline | pending | |
-| T7 | S13 | inline | pending | |
+| T4 | S10 | inline | done | 5a794e0 |
+| T5 | S11 | inline | done | 5a794e0 |
+| T6 | S12 | inline | done | 5a794e0 |
+| T7 | S13 | inline | done | 5a794e0 |
 
 ## Log
 
@@ -156,7 +156,18 @@ SnippetGate 36 docs/186 blocks; DocFX 0 warnings/0 errors; `dotnet pack` produce
 policy. Local Native AOT link remains blocked by the host's missing `advapi32.lib`; CI covers it.
 
 **L4 - Owner scope expansion (2026-12-21).** "Hedging, ratelimiting telemetría y DI si no?";
-"No queremos depender de polly de Microsoft ok". Add S10-S13 implemented in-house: hedging,
-fixed-window rate limiting, in-box telemetry (`ActivitySource`/`Meter`) and an optional DI package
-that references only `Microsoft.Extensions.DependencyInjection.Abstractions`; no Polly,
-`Microsoft.Extensions.Resilience` or `System.Threading.RateLimiting` reference.
+"No queremos depender de polly de Microsoft ok"; "Te he dicho que de Microsoft si podemos
+depender". Add S10-S13 implemented in-house: hedging, fixed-window rate limiting, in-box telemetry
+(`ActivitySource`/`Meter`) and an optional DI package that references
+`Microsoft.Extensions.DependencyInjection.Abstractions`. Microsoft packages are allowed; Polly is
+not, so `Microsoft.Extensions.Resilience` is not referenced because it pulls `Polly.Core`.
+
+**L5 - Extended verification evidence (2026-12-21).** Release build 0 warnings/0 errors; full
+solution tests green with `ResulTus.Resilience.Tests` 50/50 and
+`ResulTus.Resilience.DependencyInjection.Tests` 6/6 on net8/9/10/11 (hedging winner/loser
+cancellation and staggering, fixed-window queue/cancellation/fail-fast, ActivitySource/Meter
+telemetry, keyed DI registration); ApiCompat 17/17; `ResulTus.Resilience` coverage 97.3% lines
+(1008/1036) and `ResulTus.Resilience.DependencyInjection` 100% (42/42); SnippetGate 37 docs/191
+blocks; DocFX 0 warnings/0 errors; `dotnet pack` produced 0.1.0 nupkg/snupkg for both packages;
+AotSmoke trimmed publish and run passed with a keyed DI-resolved retry policy. Local Native AOT link
+remains blocked by the host's missing `advapi32.lib`; CI covers it.

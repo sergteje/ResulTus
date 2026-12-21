@@ -17,8 +17,9 @@ dotnet add package ResulTus.Resilience
 
 ## Dependencies
 
-`ResulTus` — the result and error types. `TimeProvider` ships with .NET 8+. The package adds no
-Polly or `Microsoft.Extensions.*` package reference.
+`ResulTus` — the result and error types. `TimeProvider` and `System.Diagnostics` ship with .NET 8+.
+The core package adds no Polly or `Microsoft.Extensions.*` reference; the optional DI package uses
+only `Microsoft.Extensions.DependencyInjection.Abstractions`.
 
 ## Building a policy
 
@@ -115,26 +116,130 @@ var typedOutcome = await typedPolicy.ExecuteAsync<string, string>(
     isRetryable: error => error == "TRANSIENT");
 ```
 
-The typed overload takes `policyErrorFactory` to map a policy error (timeout or open circuit) to
-`TError`, and an optional `isRetryable` classifier. When `isRetryable` is `null`, typed failures are
-neither retried nor counted by the circuit breaker.
+The typed overload takes `policyErrorFactory` to map a policy error (timeout, rate limit or open
+circuit) to `TError`, and an optional `isRetryable` classifier. When `isRetryable` is `null`, typed
+failures are neither retried nor counted by the circuit breaker.
+
+## Hedging
+
+`Hedge(maxHedgedAttempts, hedgeDelay)` runs up to `maxHedgedAttempts` copies of the operation
+inside each retry round, staggered by `hedgeDelay` through `TimeProvider` while earlier copies are
+pending. The first successful result wins and cancels the remaining copies through an internal
+linked token; when every copy fails, the failure of the last copy to complete is returned. A copy
+that throws a non-cancellation exception cancels the remaining copies and propagates; caller
+cancellation propagates. Each copy gets its own per-attempt timeout, and retry/circuit breaker
+observe the hedging round outcome.
+
+```csharp
+using ResulTus;
+using ResulTus.Resilience;
+
+var hedgedPolicy = new ResiliencePolicyBuilder()
+    .Hedge(maxHedgedAttempts: 2, hedgeDelay: TimeSpan.FromMilliseconds(50))
+    .Build();
+
+var hedgedOutcome = await hedgedPolicy.ExecuteAsync(async cancellationToken =>
+{
+    await Task.Yield();
+    return Result<string>.Success("ok");
+});
+```
+
+## Rate limiting
+
+`RateLimit(permitLimit, window, queueLimit = 0)` allows at most `permitLimit` starts per fixed
+`window`. Up to `queueLimit` callers wait for the next window through `TimeProvider`; a caller that
+cannot be queued fails fast with `ResilienceErrors.RateLimited()` (`Resilience.RateLimited`,
+`ErrorType.Failure`) without invoking the operation or touching the circuit breaker. Cancellation
+while queued removes the waiter and propagates. A permit is acquired once per retry round and
+hedged copies share it.
+
+```csharp
+using ResulTus;
+using ResulTus.Resilience;
+
+var limitedPolicy = new ResiliencePolicyBuilder()
+    .RateLimit(permitLimit: 100, window: TimeSpan.FromSeconds(1), queueLimit: 10)
+    .Build();
+
+var limitedOutcome = await limitedPolicy.ExecuteAsync(async cancellationToken =>
+{
+    await Task.Yield();
+    return Result<string>.Success("ok");
+});
+```
+
+## Telemetry
+
+`WithTelemetry(policyName)` opts into in-box `System.Diagnostics` telemetry with no extra package.
+Each execution opens an `ActivitySource` activity `Resilience.Execute` (source
+`ResulTus.Resilience`) with tags `resilience.policy`, `resilience.outcome`
+(`success`/`failure`/`canceled`), `resilience.attempts` and, for `Error` failures,
+`resilience.error.code` and `resilience.error.type`; each retry round opens `Resilience.Attempt`
+with `resilience.policy`, `resilience.attempt` and `resilience.outcome`. A `Meter` named
+`ResulTus.Resilience` records the `resilience.executions` and `resilience.attempts` counters and
+the `resilience.execution.duration` histogram in seconds. Without `WithTelemetry` nothing is
+emitted.
+
+```csharp
+using ResulTus;
+using ResulTus.Resilience;
+
+var observedPolicy = new ResiliencePolicyBuilder()
+    .WithTelemetry("orders")
+    .Retry(maxAttempts: 3, baseDelay: TimeSpan.FromMilliseconds(50))
+    .Build();
+
+var observedOutcome = await observedPolicy.ExecuteAsync(async cancellationToken =>
+{
+    await Task.Yield();
+    return Result<string>.Success("ok");
+});
+```
+
+## Dependency injection
+
+The optional `ResulTus.Resilience.DependencyInjection` package registers policies in
+`Microsoft.Extensions.DependencyInjection`; it references only the Microsoft DI abstractions and no
+Polly. `Microsoft.Extensions.Resilience` is not referenced because it pulls Polly.
+
+```csharp
+using Microsoft.Extensions.DependencyInjection;
+using ResulTus.Resilience;
+using ResulTus.Resilience.DependencyInjection;
+
+var diServices = new ServiceCollection();
+diServices.AddResiliencePolicy(builder => builder
+    .Retry(maxAttempts: 3, baseDelay: TimeSpan.FromMilliseconds(50))
+    .Timeout(TimeSpan.FromSeconds(2)));
+diServices.AddResiliencePolicy("http", builder => builder
+    .Retry(maxAttempts: 2, baseDelay: TimeSpan.FromMilliseconds(100))
+    .CircuitBreaker(failureThreshold: 5, openDuration: TimeSpan.FromSeconds(30)));
+
+using var diProvider = diServices.BuildServiceProvider();
+var defaultPolicy = diProvider.GetRequiredService<ResiliencePolicy>();
+var httpPolicy = diProvider.GetRequiredKeyedService<ResiliencePolicy>("http");
+```
 
 ## Cancellation, exceptions and time
 
 - Caller cancellation propagates as `OperationCanceledException`; it is never converted to a
-  failure, never retried, and cancellation during a retry delay propagates the same way.
+  failure, never retried, and cancellation during a retry delay or rate-limit queue propagates the
+  same way.
 - Only timeout-induced cancellation becomes `ResilienceErrors.Timeout()`.
 - Non-cancellation exceptions thrown by the operation propagate unchanged and are not retried.
   Operations are expected to return results rather than throw.
-- `WithTimeProvider(TimeProvider)` replaces the clock used for retry delays, timeout timers and
-  circuit-open windows (default `TimeProvider.System`); tests can drive time deterministically.
+- `WithTimeProvider(TimeProvider)` replaces the clock used for retry delays, timeout timers,
+  rate-limit windows and circuit-open windows (default `TimeProvider.System`); tests can drive time
+  deterministically.
 
 ## Limitations
 
-- 0.1.0 covers retry, exponential backoff, per-attempt timeout and circuit breaker; hedging, rate
-  limiting, bulkhead isolation and telemetry are out of scope.
+- 0.1.0 covers retry, exponential backoff, per-attempt timeout, circuit breaker, hedging,
+  fixed-window rate limiting, in-box telemetry and optional DI registration; concurrency limiting,
+  bulkhead isolation and telemetry exporters are out of scope.
 - Only errors matching the transient classifier are retried or counted by the breaker.
 - No performance claim is made in 0.1.0; execution uses the async state machine plus the configured
-  timers and circuit state.
+  timers, rate limiter, circuit state and optional telemetry.
 
 MIT licensed. Source: [`sergteje/ResulTus`](https://github.com/sergteje/ResulTus).

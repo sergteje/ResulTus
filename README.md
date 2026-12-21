@@ -50,7 +50,8 @@ Those four facts are a trade, stated openly: the 32 B default tier and its array
 | [`ResulTus.Contracts`](src/ResulTus.Contracts/README.md) | Declarative compile-time validation: `[Contract]` attributes, custom rules, composition and generated reflection-free validators returning `Result<T, ValidationErrors>`. |
 | [`ResulTus.Contracts.SourceGenerators`](src/ResulTus.Contracts.SourceGenerators/README.md) | Emits one `<Type>Validator` per `[Contract]` type with built-in and custom rules (`RESULTCONTRACT001`-`RESULTCONTRACT007`). |
 | [`ResulTus.Contracts.Mediator`](src/ResulTus.Contracts.Mediator/README.md) | Optional Mediator bridge: auto-discovered validation behavior plus DI registration helpers for contract requests. |
-| [`ResulTus.Resilience`](src/ResulTus.Resilience/README.md) | Dependency-free resilience over `Result` outcomes: retry with exponential backoff, per-attempt timeout, circuit breaker and transient error classification. |
+| [`ResulTus.Resilience`](src/ResulTus.Resilience/README.md) | Dependency-free resilience over `Result` outcomes: retry with exponential backoff, per-attempt timeout, circuit breaker, hedging, fixed-window rate limiting, in-box telemetry and transient error classification. |
+| [`ResulTus.Resilience.DependencyInjection`](src/ResulTus.Resilience.DependencyInjection/README.md) | DI registration helpers for default and named keyed Resilience policies (DI abstractions only, no Polly). |
 
 MIT licensed. Source: [`sergteje/ResulTus`](https://github.com/sergteje/ResulTus).
 
@@ -200,7 +201,7 @@ The deep tours live in focused guides, each one verified against the shipped cod
 | [`docs/mediator.md`](docs/mediator.md) | The reflection-free mediator: requests, handlers, behaviors, DI lifetimes and diagnostics. |
 | [`docs/union.md`](docs/union.md) | `Option`/`Either`/`Union`, the `[Union]` generator, Result interop and the JSON wire shape. |
 | [`docs/contracts.md`](docs/contracts.md) | Declarative contracts, rules, custom rules, nested composition, diagnostics and the boundary with Validation/FluentValidation. |
-| [`docs/resilience.md`](docs/resilience.md) | Resilience policies: retry/backoff, per-attempt timeout, circuit breaker, typed results, cancellation and limits. |
+| [`docs/resilience.md`](docs/resilience.md) | Resilience policies: retry/backoff, timeout, circuit breaker, hedging, rate limiting, telemetry, DI, typed results, cancellation and limits. |
 
 ## The operators in one pipeline
 

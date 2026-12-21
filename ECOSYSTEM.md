@@ -81,7 +81,8 @@ basadas en programación funcional:
 | `ResulTus.HttpClient` | Operaciones HTTP integradas con Result | Existente (1.7.0) |
 | `ResulTus.Logging` | Logging estructurado | Existente (1.7.0) |
 | `ResulTus.Diagnostics` | Diagnósticos y métricas | Existente (1.7.0) |
-| `ResulTus.Resilience` | Retry, backoff, timeout y circuit breaker | Existente (0.1.0) |
+| `ResulTus.Resilience` | Retry, backoff, timeout, circuit breaker, hedging, rate limiting, telemetría | Existente (0.1.0) |
+| `ResulTus.Resilience.DependencyInjection` | Registro DI de políticas Resilience | Existente (0.1.0) |
 | `ResulTus.Messaging` | Abstracciones y adaptadores de mensajería | Futuro |
 | `ResulTus.Transactions` | Composición transaccional | Futuro |
 | `ResulTus.Caching` | Integración de caché con Result | Futuro |
@@ -333,10 +334,12 @@ helpers de registro DI. Release independiente pendiente.
 ### Fase 3 — ResulTus.Resilience (alta, con uso real)
 
 Implementado en `0.1.0`: `ResiliencePolicyBuilder`, `ResiliencePolicy`, retry con backoff
-exponencial, timeout por intento, circuit breaker, `ResilienceErrors`, clasificación de transitorios,
-`ExecuteAsync`/`ExecuteValueTaskAsync` y `TimeProvider`. Sin dependencia de Polly ni de
-`Microsoft.Extensions.Resilience`; `Recover` sigue cubriendo fallback. Release independiente
-pendiente; benchmarks medidos quedan como seguimiento.
+exponencial, timeout por intento, circuit breaker, hedging, rate limiting de ventana fija,
+`ResilienceErrors`, clasificación de transitorios, `ExecuteAsync`/`ExecuteValueTaskAsync`,
+telemetría in-box (`ActivitySource`/`Meter`), `TimeProvider` y registro DI opcional en
+`ResulTus.Resilience.DependencyInjection` (solo abstracciones DI de Microsoft). Sin dependencia de
+Polly; `Microsoft.Extensions.Resilience` no se usa porque arrastra `Polly.Core`. `Recover` sigue
+cubriendo fallback. Release independiente pendiente; benchmarks medidos quedan como seguimiento.
 
 ### Fase 4 — ResulTus.Workflow (alta)
 
