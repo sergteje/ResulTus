@@ -54,7 +54,8 @@ basadas en programación funcional:
 | `ResulTus.Extensions` | Operaciones funcionales y composición | Existente (1.7.0) |
 | `ResulTus.Collections` | Operaciones sobre colecciones de resultados | Existente (1.7.0) |
 | `ResulTus.Serialization` | Serialización JSON | Existente (1.7.0) |
-| `ResulTus.Union` | Union, Either, Option y tipos discriminados | Futuro |
+| `ResulTus.Union` | Union, Either, Option y tipos discriminados | Existente (0.1.0) |
+| `ResulTus.Union.SourceGenerators` | Generador `[Union]` con diagnósticos | Existente (0.1.0) |
 | `ResulTus.State` | State Monad y ResultState | Futuro |
 | `ResulTus.Streams` | Operaciones funcionales sobre IAsyncEnumerable | Futuro |
 
@@ -303,8 +304,9 @@ estructura cuando superen los criterios de la sección 16.
 
 ### Fase 1 — ResulTus.Union (muy alta)
 
-Diseñar Union, Option, Either, interoperabilidad con Result, igualdad/hashing, serialización,
-generación de código, diagnósticos, tests, benchmarks y API pública documentada.
+Implementado en `0.1.0`: `Union<T1,T2>`, `Either<TLeft,TRight>`, `Option<T>`, interoperabilidad con
+Result, igualdad/hashing, serialización JSON con ruta AOT, `[Union]` source generator con diagnósticos,
+tests, API snapshot, cobertura, DocFX y documentación. Release independiente pendiente.
 
 ### Fase 2 — ResulTus.Contracts (muy alta)
 
@@ -444,7 +446,7 @@ sustituto obligatorio de Mapperly ni de Polly (interoperabilidad opcional).
 | Orden | Proyecto | Prioridad |
 | --- | --- | --- |
 | 1 | Mediator | Máxima — publicado 1.7.0; evoluciona con uso real |
-| 2 | Union | Muy alta |
+| 2 | Union | Muy alta — implementado 0.1.0; release independiente pendiente |
 | 3 | Contracts | Muy alta |
 | 4 | Resilience | Alta (solo con uso real repetido) |
 | 5 | Workflow | Alta |

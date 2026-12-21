@@ -1,0 +1,200 @@
+# Union
+
+`ResulTus.Union` adds the functional composition vocabulary that complements `Result`: `Option<T>`,
+`Either<TLeft, TRight>`, `Union<T1, T2>` and a source generator for attributed discriminated unions
+(`[Union]`). The runtime types are `readonly record struct` values: they allocate nothing on either
+branch, expose no naked `Value` property, compose with `Map`/`Bind`/`Match`, and never require a
+`Result` to be constructed or consumed.
+
+## Install
+
+```bash
+dotnet add package ResulTus.Union
+dotnet add package ResulTus.Union.SourceGenerators
+```
+
+`ResulTus.Union` carries the runtime types, the JSON converters and the `[Union]` attribute, and
+references `ResulTus` for the boundary conversions only. `ResulTus.Union.SourceGenerators` is the
+Roslyn component that emits the members of `[Union]` types; it is only needed when that attribute is
+used.
+
+## Dependencies
+
+- [`ResulTus`](https://github.com/sergteje/ResulTus/blob/main/src/ResulTus/README.md) — the `Result`
+  and `Error` types used by the optional boundary conversions.
+- `System.Text.Json` ships with .NET, so the JSON converters add no package reference.
+
+## Option&lt;T&gt;
+
+`Option<T>` is either `Some` with a payload or `None`; `default(Option<T>)` is `None`.
+
+```csharp
+using ResulTus.Union;
+
+Option<int> found = Option<int>.Some(42);
+Option<int> missing = Option<int>.None;
+
+string label = found.Match(value => $"value:{value}", () => "missing");
+int orDefault = missing.GetValueOrDefault();
+int orFallback = missing.GetValueOr(7);
+```
+
+Composition short-circuits `None` without invoking the callbacks:
+
+```csharp
+using ResulTus.Union;
+
+Option<string> text = Option<int>.Some(3).Map(value => value.ToString());
+Option<int> bound = Option<int>.Some(3)
+    .Bind(value => value > 0 ? Option<int>.Some(value) : Option<int>.None);
+Option<int> even = Option<int>.Some(4).Filter(value => value % 2 == 0);
+```
+
+A `Some(null)` reference payload stays distinct from `None`; use `TryGetValue` to read the payload.
+
+## Either&lt;TLeft, TRight&gt;
+
+`Either<TLeft, TRight>` is `Left` or `Right`; `default(Either<TLeft, TRight>)` is `Left(default)`.
+`Map`/`Bind` operate on `Right`; `MapLeft` operates on `Left`.
+
+```csharp
+using ResulTus.Union;
+
+Either<string, int> parsed = Either<string, int>.Right(5);
+Either<string, int> invalid = Either<string, int>.Left("not a number");
+
+string outcome = parsed.Match(left => $"left:{left}", right => $"right:{right}");
+Either<string, int> mapped = Either<string, int>.Right(5).Map(value => value * 2);
+Either<int, int> remapped = Either<string, int>.Left("bad").MapLeft(left => left.Length);
+
+Option<int> asOption = Either<string, int>.Right(5).ToOption();
+Either<string, int> fromNone = Option<int>.None.ToEither("missing");
+```
+
+## Union&lt;T1, T2&gt;
+
+`Union<T1, T2>` stores exactly one of two alternatives without boxing;
+`default(Union<T1, T2>)` is `First(default)`.
+
+```csharp
+using ResulTus.Union;
+
+Union<int, string> number = Union<int, string>.First(1);
+Union<int, string> word = Union<int, string>.Second("one");
+
+string rendered = number.Match(first => $"first:{first}", second => $"second:{second}");
+```
+
+## Source-generated unions (`[Union]`)
+
+Mark a `partial` class or record with `[Union]` and declare its alternatives as nested types. The
+generator emits one private field per alternative, `FromX` factories, implicit conversions from each
+variant, `IsX` checks, `TryGetX` safe access, an exhaustive `Match`, equality/hashing and, for
+classes, `==`/`!=`. No reflection runs at runtime.
+
+```csharp
+using ResulTus.Union;
+
+[Union]
+public partial record UnionShape
+{
+    public sealed record Circle(double Radius);
+    public sealed record Square(double Side);
+}
+```
+
+```csharp
+UnionShape shape = new UnionShape.Circle(2);
+string description = shape.Match(
+    circle => $"circle:{circle.Radius}",
+    square => $"square:{square.Side}");
+bool isCircle = shape.IsCircle;
+bool gotCircle = shape.TryGetCircle(out var circle);
+```
+
+The attributed type must be a non-static, non-generic `partial` class or record class; alternatives
+are the direct nested non-static, non-generic types, and at least two are required. Invalid shapes
+fail the build with `RESULTUNION001`–`RESULTUNION004`.
+
+### .NET 11 native unions
+
+.NET 11 ships native `union` declarations with `UnionAttribute` and `IUnion` in
+`System.Runtime.CompilerServices`. Use the native declaration when it covers the case on every
+target framework you ship; use `ResulTus.Union`'s `Option`/`Either`/`Union<T1, T2>` and `[Union]` for
+the functional operations and for projects that also target .NET 8–10. Avoid importing both
+`ResulTus.Union` and `System.Runtime.CompilerServices` when writing `[Union]` to keep the attribute
+unambiguous.
+
+## Interoperability with Result
+
+The cross-cutting ResulTus modules keep operating on `Result`/`Error`; convert at the boundary:
+
+```csharp
+using ResulTus;
+using ResulTus.Union;
+
+Error missingError = Error.NotFound("NOT_FOUND", "No value");
+Result<int> fromOption = Option<int>.None.ToResult(missingError);
+Option<int> fromResult = Result<int>.Success(5).ToOption();
+Either<string, int> fromTyped = Result<int>.Failure(Error.Failure("E1"))
+    .ToEither<string, int>(error => error.Code);
+Result<int> fromEither = Either<string, int>.Right(7).ToResult(left => Error.Failure(left));
+```
+
+## Serialization
+
+The converters live in `ResulTus.Union.Serialization` and follow the fixed wire style of
+`ResulTus.Serialization`: camelCase property names that ignore `PropertyNamingPolicy`, strict
+reading, and deterministic shapes.
+
+```text
+Option<T>          {"isSome":true,"value":42}  | {"isSome":false}
+Either<TLeft,TRight> {"isLeft":true,"left":7}  | {"isLeft":false,"right":"ok"}
+Union<T1,T2>       {"isFirst":true,"first":3}  | {"isFirst":false,"second":"ok"}
+```
+
+Register the factory once, before the options instance is first used:
+
+```csharp
+using System.Text.Json;
+using ResulTus.Union;
+using ResulTus.Union.Serialization;
+
+JsonSerializerOptions unionJsonOptions = new JsonSerializerOptions().AddResulTusUnionConverters();
+string optionJson = JsonSerializer.Serialize(Option<int>.Some(42), unionJsonOptions);
+```
+
+For Native AOT, construct the closed converter with the `JsonTypeInfo<T>` a source-generated
+`JsonSerializerContext` emits, exactly like `ResultJsonConverter<T>`:
+
+```csharp
+using System.Text.Json.Serialization;
+
+[JsonSerializable(typeof(int))]
+internal sealed partial class UnionSnippetJsonContext : JsonSerializerContext;
+```
+
+```csharp
+using System.Text.Json;
+using ResulTus.Union;
+using ResulTus.Union.Serialization;
+
+var unionContext = UnionSnippetJsonContext.Default;
+var optionConverter = new OptionJsonConverter<int>(unionContext.Int32);
+var unionAotOptions = new JsonSerializerOptions();
+unionAotOptions.Converters.Add(optionConverter);
+string aotOptionJson = JsonSerializer.Serialize(Option<int>.Some(42), unionAotOptions);
+```
+
+## Limitations
+
+- `Option<T>`, `Either<TLeft, TRight>` and `Union<T1, T2>` are two-alternative shapes; higher arities
+  are expressed with `Either`/`Option` nesting or with a generated `[Union]` type.
+- `[Union]` supports non-static, non-generic class and record class declarations and direct nested
+  variants; generic unions, struct declarations and static/generic variants are compile-time errors.
+- A generated union has no public parameterless constructor; every instance is created through a
+  factory or an implicit conversion.
+- The `UnionJsonConverterFactory` path resolves the closed converter at runtime; Native AOT callers
+  use the `JsonTypeInfo<T>` converter constructors.
+
+MIT licensed. Source: [`sergteje/ResulTus`](https://github.com/sergteje/ResulTus).

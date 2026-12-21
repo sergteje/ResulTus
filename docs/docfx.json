@@ -11,7 +11,8 @@
           "exclude": [
             "**/ResulTus.Analyzers/**",
             "**/ResulTus.SourceGenerators/**",
-            "**/ResulTus.Mediator.SourceGenerators/**"
+            "**/ResulTus.Mediator.SourceGenerators/**",
+            "**/ResulTus.Union.SourceGenerators/**"
           ]
         }
       ],
