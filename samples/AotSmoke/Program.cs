@@ -18,6 +18,7 @@ using ResulTus;
 using ResulTus.Contracts;
 using ResulTus.Contracts.Mediator;
 using ResulTus.Mediator;
+using ResulTus.Resilience;
 using ResulTus.Serialization;
 using ResulTus.Union;
 using ResulTus.Union.Serialization;
@@ -233,6 +234,24 @@ if (validatedFail.IsSuccess
     || validationError.Type != ErrorType.Validation)
 {
     Fail("contract mediator failure path");
+}
+
+// Resilience: a retry policy over a Result-returning operation runs under trimming and Native AOT.
+var resiliencePolicy = new ResiliencePolicyBuilder()
+    .Retry(maxAttempts: 2, baseDelay: TimeSpan.FromMilliseconds(1), maxDelay: TimeSpan.FromMilliseconds(2))
+    .Build();
+var resilienceAttempts = 0;
+var resilient = await resiliencePolicy.ExecuteAsync(async _ =>
+{
+    resilienceAttempts++;
+    await Task.Yield();
+    return resilienceAttempts == 1
+        ? Result<int>.Failure(Error.Timeout("T"))
+        : Result<int>.Success(7);
+});
+if (!resilient.TryGetValue(out var resilientValue) || resilientValue != 7 || resilienceAttempts != 2)
+{
+    Fail("resilience retry path");
 }
 
 Console.WriteLine("aot-smoke: all assertions passed");
