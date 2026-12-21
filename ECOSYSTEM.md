@@ -81,14 +81,14 @@ basadas en programación funcional:
 | `ResulTus.HttpClient` | Operaciones HTTP integradas con Result | Existente (1.7.0) |
 | `ResulTus.Logging` | Logging estructurado | Existente (1.7.0) |
 | `ResulTus.Diagnostics` | Diagnósticos y métricas | Existente (1.7.0) |
-| `ResulTus.Resilience` | Retry, backoff, timeout y circuit breaker | Futuro (sujeto a uso real repetido) |
+| `ResulTus.Resilience` | Retry, backoff, timeout y circuit breaker | Existente (0.1.0) |
 | `ResulTus.Messaging` | Abstracciones y adaptadores de mensajería | Futuro |
 | `ResulTus.Transactions` | Composición transaccional | Futuro |
 | `ResulTus.Caching` | Integración de caché con Result | Futuro |
 
 Nota de gobierno: `AGENTS.md` prohíbe capas opinadas (retry, circuit breaker, etc.) hasta que el
-owner nombre un uso real repetido. `Resilience` no se inicia por hoja de ruta; necesita ese caso
-real.
+owner nombre un uso real repetido. `Resilience` 0.1.0 se implementó con el uso real nombrado por el
+owner: reemplazar Polly y similares en sus proyectos propios.
 
 ### 2.4. Developer Experience — Productividad y herramientas
 
@@ -206,6 +206,13 @@ reintentables, políticas configurables, `Task`/`ValueTask`, `CancellationToken`
 opcional con Polly. No reintentar cancelaciones del usuario, distinguir transitorio/permanente,
 evitar reintentos duplicados, controlar concurrencia, configuración explícita, medir allocations y
 overhead. **No se inicia sin un uso real repetido nombrado por el owner** (regla de `AGENTS.md`).
+
+**Estado 0.1.0:** implementado en `ResulTus.Resilience` con el uso real repetido nombrado por el
+owner (reemplazar Polly y similares en sus proyectos propios): `ResiliencePolicyBuilder`,
+`ResiliencePolicy`, retry con backoff exponencial, timeout por intento, circuit breaker,
+`ResilienceErrors`, clasificación de transitorios, `ExecuteAsync`/`ExecuteValueTaskAsync` y
+`TimeProvider`. Sin dependencia de Polly ni de `Microsoft.Extensions.Resilience`; `Recover` sigue
+cubriendo fallback. Release independiente pendiente.
 
 ### 4.5. ResulTus.Workflow (prioridad alta)
 
@@ -325,8 +332,11 @@ helpers de registro DI. Release independiente pendiente.
 
 ### Fase 3 — ResulTus.Resilience (alta, con uso real)
 
-Diseñar políticas, Retry, backoff, Timeout, Circuit Breaker, clasificación, integración con Result y
-opcional con Polly, cancelación, concurrencia, benchmarks. Solo con caso de uso real repetido.
+Implementado en `0.1.0`: `ResiliencePolicyBuilder`, `ResiliencePolicy`, retry con backoff
+exponencial, timeout por intento, circuit breaker, `ResilienceErrors`, clasificación de transitorios,
+`ExecuteAsync`/`ExecuteValueTaskAsync` y `TimeProvider`. Sin dependencia de Polly ni de
+`Microsoft.Extensions.Resilience`; `Recover` sigue cubriendo fallback. Release independiente
+pendiente; benchmarks medidos quedan como seguimiento.
 
 ### Fase 4 — ResulTus.Workflow (alta)
 
@@ -458,7 +468,7 @@ sustituto obligatorio de Mapperly ni de Polly (interoperabilidad opcional).
 | 1 | Mediator | Máxima — publicado 1.7.0; evoluciona con uso real |
 | 2 | Union | Muy alta — implementado 0.1.0; release independiente pendiente |
 | 3 | Contracts | Muy alta — implementado 0.1.0; release independiente pendiente |
-| 4 | Resilience | Alta (solo con uso real repetido) |
+| 4 | Resilience | Alta — implementado 0.1.0 con uso real nombrado; release pendiente |
 | 5 | Workflow | Alta |
 | 6 | Mapper | Media |
 | 7 | State | Media |

@@ -50,6 +50,7 @@ Esos cuatro hechos son un intercambio, declarado abiertamente: el tier por defec
 | [`ResulTus.Contracts`](src/ResulTus.Contracts/README.md) | Validación declarativa en compilación: atributos `[Contract]`, reglas personalizadas, composición y validadores generados sin reflexión que devuelven `Result<T, ValidationErrors>`. |
 | [`ResulTus.Contracts.SourceGenerators`](src/ResulTus.Contracts.SourceGenerators/README.md) | Genera un `<Type>Validator` por tipo `[Contract]` con reglas integradas y personalizadas (`RESULTCONTRACT001`-`RESULTCONTRACT007`). |
 | [`ResulTus.Contracts.Mediator`](src/ResulTus.Contracts.Mediator/README.md) | Puente opcional con Mediator: behavior de validación autodescubierto y helpers de registro DI para requests de contrato. |
+| [`ResulTus.Resilience`](src/ResulTus.Resilience/README.md) | Resiliencia sin dependencias sobre resultados `Result`: retry con backoff exponencial, timeout por intento, circuit breaker y clasificación de errores transitorios. |
 
 Licencia MIT. Código fuente: [`sergteje/ResulTus`](https://github.com/sergteje/ResulTus).
 
@@ -199,6 +200,7 @@ Los recorridos en profundidad viven en guías enfocadas, cada una verificada con
 | [`docs/mediator.md`](docs/mediator.md) | El mediador sin reflexión: requests, handlers, behaviors, vidas útiles de DI y diagnósticos. |
 | [`docs/union.md`](docs/union.md) | `Option`/`Either`/`Union`, el generador `[Union]`, interoperabilidad con Result y el formato de cable JSON. |
 | [`docs/contracts.md`](docs/contracts.md) | Contratos declarativos, reglas, reglas personalizadas, composición anidada, diagnósticos y la frontera con Validation/FluentValidation. |
+| [`docs/resilience.md`](docs/resilience.md) | Políticas de resiliencia: retry/backoff, timeout por intento, circuit breaker, resultados tipados, cancelación y límites. |
 
 ## Los operadores en una cadena
 
