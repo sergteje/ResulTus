@@ -43,9 +43,9 @@ all `src` packages have matching version/baseline/changelog files; no other pack
 
 | ID | Spec | Route | Status | Commit |
 | -- | ---- | ----- | ------ | ------ |
-| T1 | S1, S2 | inline | pending | |
-| T2 | S3 | inline | pending | |
-| T3 | S4, S5 | inline | pending | |
+| T1 | S1, S2 | inline | done | bde287e |
+| T2 | S3 | inline | done | bde287e |
+| T3 | S4, S5 | inline | done | this commit |
 
 ## Log
 
