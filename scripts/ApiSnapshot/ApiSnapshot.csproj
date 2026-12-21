@@ -28,6 +28,7 @@
     <ProjectReference Include="..\..\src\ResulTus.Mediator\ResulTus.Mediator.csproj" />
     <ProjectReference Include="..\..\src\ResulTus.Union\ResulTus.Union.csproj" />
     <ProjectReference Include="..\..\src\ResulTus.Contracts\ResulTus.Contracts.csproj" />
+    <ProjectReference Include="..\..\src\ResulTus.Contracts.Mediator\ResulTus.Contracts.Mediator.csproj" />
   </ItemGroup>
 
 </Project>

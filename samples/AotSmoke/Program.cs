@@ -16,6 +16,7 @@ using System.Text.Json.Serialization;
 using Microsoft.Extensions.DependencyInjection;
 using ResulTus;
 using ResulTus.Contracts;
+using ResulTus.Contracts.Mediator;
 using ResulTus.Mediator;
 using ResulTus.Serialization;
 using ResulTus.Union;
@@ -90,6 +91,7 @@ if (carrierBack is null || carrierBack.Tag != 1 || carrierBack.Result != success
 // real ServiceCollection container, with both the success and the failure path observed after
 // trimming and Native AOT publish.
 var services = new ServiceCollection();
+services.AddContractResultValidation<SmokeValidatedRequest, string>(SmokeValidatedRequestValidator.Instance);
 services.AddResulTusMediator();
 using var provider = services.BuildServiceProvider();
 using var scope = provider.CreateScope();
@@ -216,6 +218,23 @@ if (invalidForm.IsSuccess
     Fail("contract failure path");
 }
 
+// Contracts + Mediator: the generated open generic behavior validates the request through the
+// generated validator registered in DI, short-circuiting invalid input before the handler.
+var validatedPass = await mediator.Send(new SmokeValidatedRequest { Name = "ok" });
+if (!validatedPass.TryGetValue(out var validatedText) || validatedText != "validated:ok")
+{
+    Fail("contract mediator success path");
+}
+
+var validatedFail = await mediator.Send(new SmokeValidatedRequest { Name = null });
+if (validatedFail.IsSuccess
+    || !validatedFail.TryGetError(out var validationError)
+    || validationError.Code != "Validation.Failed"
+    || validationError.Type != ErrorType.Validation)
+{
+    Fail("contract mediator failure path");
+}
+
 Console.WriteLine("aot-smoke: all assertions passed");
 return 0;
 
@@ -313,6 +332,26 @@ internal sealed class SmokeForm
 
     [ContractRange(18, 120)]
     public int Age { get; set; }
+}
+
+/// <summary>A contract request validated through the mediator pipeline under trimming and Native AOT.</summary>
+[Contract]
+public sealed class SmokeValidatedRequest : IRequest<Result<string>>
+{
+    /// <summary>The required name.</summary>
+    [ContractRequired]
+    public string? Name { get; set; }
+}
+
+/// <summary>Handles <see cref="SmokeValidatedRequest"/>.</summary>
+public sealed class SmokeValidatedRequestHandler : IRequestHandler<SmokeValidatedRequest, Result<string>>
+{
+    /// <summary>Returns the accepted name.</summary>
+    /// <param name="request">The request.</param>
+    /// <param name="cancellationToken">The cancellation token.</param>
+    /// <returns>The response.</returns>
+    public ValueTask<Result<string>> Handle(SmokeValidatedRequest request, CancellationToken cancellationToken)
+        => new(Result<string>.Success("validated:" + request.Name));
 }
 
 /// <summary>A request handled through the mediator.</summary>

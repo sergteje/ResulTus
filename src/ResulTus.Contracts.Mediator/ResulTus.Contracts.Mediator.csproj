@@ -1,0 +1,22 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <Version>0.1.0</Version>
+    <PackageValidationBaselineVersion></PackageValidationBaselineVersion>
+    <TargetFrameworks>net8.0;net9.0;net10.0;net11.0</TargetFrameworks>
+    <RootNamespace>ResulTus.Contracts.Mediator</RootNamespace>
+    <AssemblyName>ResulTus.Contracts.Mediator</AssemblyName>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\ResulTus.Contracts\ResulTus.Contracts.csproj" />
+    <ProjectReference Include="..\ResulTus.Mediator\ResulTus.Mediator.csproj" />
+    <PackageReference Include="Microsoft.Extensions.DependencyInjection.Abstractions" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <None Include="README.md" Pack="true" PackagePath="" />
+    <None Include="CHANGELOG.md" Pack="true" PackagePath="" />
+  </ItemGroup>
+
+</Project>

@@ -1,0 +1,44 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <TargetFrameworks>net8.0;net9.0;net10.0;net11.0</TargetFrameworks>
+    <RootNamespace>ResulTus.Contracts.Mediator.Tests</RootNamespace>
+    <AssemblyName>ResulTus.Contracts.Mediator.Tests</AssemblyName>
+    <IsPackable>false</IsPackable>
+    <IsTestProject>true</IsTestProject>
+    <IsAotCompatible>false</IsAotCompatible>
+    <IsTrimmable>false</IsTrimmable>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\..\src\ResulTus\ResulTus.csproj" />
+    <ProjectReference Include="..\..\src\ResulTus.Validation\ResulTus.Validation.csproj" />
+    <ProjectReference Include="..\..\src\ResulTus.Mediator\ResulTus.Mediator.csproj" />
+    <ProjectReference Include="..\..\src\ResulTus.Mediator.SourceGenerators\ResulTus.Mediator.SourceGenerators.csproj" />
+    <ProjectReference Include="..\..\src\ResulTus.Contracts\ResulTus.Contracts.csproj" />
+    <ProjectReference Include="..\..\src\ResulTus.Contracts.SourceGenerators\ResulTus.Contracts.SourceGenerators.csproj" />
+    <ProjectReference Include="..\..\src\ResulTus.Contracts.Mediator\ResulTus.Contracts.Mediator.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <!-- Not PrivateAssets here: the integration test builds CSharpCompilation and runs both generators. -->
+    <PackageReference Include="Microsoft.CodeAnalysis.CSharp" />
+    <PackageReference Include="Microsoft.Extensions.DependencyInjection" />
+    <PackageReference Include="coverlet.msbuild">
+      <IncludeAssets>runtime; build; native; contentfiles; analyzers; buildtransitive</IncludeAssets>
+      <PrivateAssets>all</PrivateAssets>
+    </PackageReference>
+    <PackageReference Include="coverlet.collector">
+      <IncludeAssets>runtime; build; native; contentfiles; analyzers; buildtransitive</IncludeAssets>
+      <PrivateAssets>all</PrivateAssets>
+    </PackageReference>
+    <PackageReference Include="Microsoft.NET.Test.Sdk" />
+    <PackageReference Include="xunit.v3.mtp-off" />
+    <PackageReference Include="xunit.runner.visualstudio">
+      <PrivateAssets>all</PrivateAssets>
+      <IncludeAssets>runtime; build; native; contentfiles; analyzers; buildtransitive</IncludeAssets>
+    </PackageReference>
+    <PackageReference Include="FluentAssertions" />
+  </ItemGroup>
+
+</Project>
