@@ -1,13 +1,12 @@
 name: Release
 
-# Publishes 0.x packages to NuGet every time a new v* tag is pushed and
-# tags the release metadata in the changelog. Existing tags never
-# re-trigger: a published version is immutable, so this workflow acts
-# only on tags that were created after it existed.
+# Publishes one package every time a <PackageId>-v<Version> tag is pushed, using that package's
+# own version, baseline and changelog. Existing tags never re-trigger: a published version is
+# immutable, so this workflow acts only on tags created after it existed.
 
 on:
   push:
-    tags: [ 'v*' ]
+    tags: [ '*-v*' ]
 
 permissions:
   contents: write
@@ -34,46 +33,65 @@ jobs:
         run: dotnet build ResulTus.slnx -c Release
       - name: Test (Release)
         run: dotnet test ResulTus.slnx -c Release --no-build
-      - name: Pack
-        run: dotnet pack ResulTus.slnx -c Release -o ${{ env.ARTIFACTS }}
 
-      # The tag is the covenant: the shared <Version> (the single source every
-      # package takes its version from) must equal the pushed tag, and every
-      # produced artifact must carry it in its filename — or nothing is
-      # published. A drift would otherwise publish the wrong version under the
-      # right release object.
-      - name: Verify the tag matches every packaged version
+      # The tag carries the package id and its own SemVer: <PackageId>-v<Version>.
+      - name: Resolve tagged package
         run: |
-          expected="${GITHUB_REF_NAME#v}"
-          declared="$(sed -n 's:.*<Version>\(.*\)</Version>.*:\1:p' Directory.Build.props | head -n 1)"
-          if [ -z "$declared" ] || [ "$declared" != "$expected" ]; then
-            echo "::error::Directory.Build.props declares version '${declared:-none}' but the pushed tag is 'v$expected'"
+          TAG="$GITHUB_REF_NAME"
+          PACKAGE="${TAG%-v*}"
+          VERSION="${TAG##*-v}"
+          if [ "$PACKAGE" = "$TAG" ] || [ -z "$PACKAGE" ] || [ -z "$VERSION" ]; then
+            echo "::error::tag '$TAG' must have the form <PackageId>-v<Version>"
+            exit 1
+          fi
+          PROJECT="src/$PACKAGE/$PACKAGE.csproj"
+          if [ ! -f "$PROJECT" ]; then
+            echo "::error::no project '$PROJECT' for package '$PACKAGE'"
+            exit 1
+          fi
+          echo "PACKAGE=$PACKAGE" >> "$GITHUB_ENV"
+          echo "PACKAGE_VERSION=$VERSION" >> "$GITHUB_ENV"
+          echo "PACKAGE_PROJECT=$PROJECT" >> "$GITHUB_ENV"
+
+      # The tag is the covenant for one package: its csproj <Version> must equal the tag version,
+      # every produced artifact must carry <Package>.<Version>, and only that project is packed.
+      - name: Pack and verify the tagged package
+        run: |
+          declared="$(sed -n 's:.*<Version>\(.*\)</Version>.*:\1:p' "$PACKAGE_PROJECT" | head -n 1)"
+          if [ -z "$declared" ] || [ "$declared" != "$PACKAGE_VERSION" ]; then
+            echo "::error::$PACKAGE_PROJECT declares version '${declared:-none}' but the pushed tag is '$PACKAGE_VERSION'"
+            exit 1
+          fi
+          dotnet pack "$PACKAGE_PROJECT" -c Release --no-build -o "$ARTIFACTS"
+          shopt -s nullglob
+          nupkgs=("$ARTIFACTS"/*.nupkg)
+          if [ ${#nupkgs[@]} -eq 0 ]; then
+            echo "::error::pack produced no .nupkg for $PACKAGE"
             exit 1
           fi
           mismatch=0
           for pkg in "$ARTIFACTS"/*.nupkg "$ARTIFACTS"/*.snupkg; do
             name="$(basename "$pkg")"
             case "$name" in
-              *."$expected".nupkg | *."$expected".snupkg) ;;
-              *) echo "::error::$name does not carry the tag version '$expected'"; mismatch=1 ;;
+              "$PACKAGE.$PACKAGE_VERSION.nupkg" | "$PACKAGE.$PACKAGE_VERSION.snupkg") ;;
+              *) echo "::error::$name is not a $PACKAGE $PACKAGE_VERSION artifact"; mismatch=1 ;;
             esac
           done
           [ "$mismatch" -eq 0 ] || exit 1
 
       # The notes are extracted and validated BEFORE anything leaves the runner. A missing or
-      # whitespace-only changelog section must stop the release, not publish fifteen packages and
-      # then fail to create the release object they belong to.
-      #
-      # The heading carries a date (`## [1.2.0] - 2026-11-17`), so the section is matched by prefix,
-      # not by equality: an equality match silently produced an empty notes file. `-s` alone is not
-      # enough either, because a heading followed by a blank line still writes one newline.
+      # whitespace-only section in the package's changelog must stop the release.
       - name: Extract release notes
         run: |
-          VERSION="${GITHUB_REF_NAME#v}"
           NOTES="$RUNNER_TEMP/release-notes.md"
-          awk -v section="## [$VERSION]" 'found { if ($0 ~ /^## /) exit; print } index($0, section) == 1 { found = 1 }' CHANGELOG.md > "$NOTES"
+          CHANGELOG="src/$PACKAGE/CHANGELOG.md"
+          if [ ! -f "$CHANGELOG" ]; then
+            echo "::error::missing package changelog '$CHANGELOG'"
+            exit 1
+          fi
+          awk -v section="## [$PACKAGE_VERSION]" 'found { if ($0 ~ /^## /) exit; print } index($0, section) == 1 { found = 1 }' "$CHANGELOG" > "$NOTES"
           if ! grep -q '[^[:space:]]' "$NOTES"; then
-            echo "::error::no changelog section '## [$VERSION]' produced release notes; nothing was published"
+            echo "::error::no changelog section '## [$PACKAGE_VERSION]' in $CHANGELOG; nothing was published"
             exit 1
           fi
           echo "NOTES_FILE=$NOTES" >> "$GITHUB_ENV"
@@ -96,9 +114,7 @@ jobs:
       - name: Attest build provenance
         uses: actions/attest-build-provenance@v4
         with:
-          subject-path: |
-            ${{ env.ARTIFACTS }}/*.nupkg
-            ${{ env.ARTIFACTS }}/*.snupkg
+          subject-path: ${{ env.ARTIFACTS }}/*.nupkg
 
       # Exchange the workflow's GitHub OIDC token for a short-lived (1 hour) NuGet API key.
       # Requires a Trusted Publishing policy on nuget.org for owner sergteje, repository
@@ -110,16 +126,16 @@ jobs:
         with:
           user: ${{ secrets.NUGET_USER }}
 
-      - name: Push packages and symbols to nuget.org
+      - name: Push package and symbols to nuget.org
         run: |
           # dotnet nuget push uploads each package's adjacent .snupkg automatically; a separate
           # *.snupkg push only produced duplicate conflicts.
           dotnet nuget push "${{ env.ARTIFACTS }}/*.nupkg" --api-key "${{ steps.nuget-login.outputs.NUGET_API_KEY }}" --source https://api.nuget.org/v3/index.json --skip-duplicate
 
-      # GitHub Packages mirror: makes every package appear on the repository's
-      # Packages tab. Only .nupkg — GitHub Packages does not host .snupkg. The
-      # run's own token carries packages:write; no secret to configure.
-      - name: Push packages to GitHub Packages
+      # GitHub Packages mirror: makes the package appear on the repository's Packages tab.
+      # Only .nupkg — GitHub Packages does not host .snupkg. The run's own token carries
+      # packages:write; no secret to configure.
+      - name: Push package to GitHub Packages
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
@@ -131,15 +147,12 @@ jobs:
             "https://nuget.pkg.github.com/${{ github.repository_owner }}/index.json"
           dotnet nuget push "${{ env.ARTIFACTS }}/*.nupkg" --source github --skip-duplicate
 
-      # Tag and release are the same covenant: pushing a v* tag publishes the packages AND
-      # creates the Release object with the notes extracted above — no release object can exist
-      # without the tag it belongs to, and no package is published without validated notes.
+      # Tag and release are the same covenant: pushing a package tag publishes that package AND
+      # creates the Release object with the notes extracted above.
       - name: Create GitHub release
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          VERSION="${GITHUB_REF_NAME#v}"
           gh release create "$GITHUB_REF_NAME" \
-            --title "ResulTus $VERSION" \
-            --notes-file "$NOTES_FILE" \
-            --latest
+            --title "$PACKAGE $PACKAGE_VERSION" \
+            --notes-file "$NOTES_FILE"

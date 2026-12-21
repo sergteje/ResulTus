@@ -402,9 +402,10 @@ las requieran; logging/métricas opcionales sin obligar a proveedores de observa
 | ResulTus.Contracts | 1.0.0 |
 | ResulTus.Resilience | 1.0.0 |
 
-Las versiones actuales del repo comparten versión como estado transitorio; la estrategia objetivo y
-obligatoria es el versionado independiente por paquete. La transición se hará de forma explícita y
-coordinada, manteniendo compatibilidad de dependencias declaradas.
+La estrategia objetivo y obligatoria es el versionado independiente por paquete; cada paquete
+declara su `<Version>` y su `PackageValidationBaselineVersion` en su csproj, tiene su changelog en
+`src/<Package>/CHANGELOG.md` y se publica con un tag `<PackageId>-v<Version>`. Las versiones de los
+demás paquetes no se mueven cuando se publica uno.
 
 ### 11.2. Reglas de publicación
 
@@ -479,7 +480,21 @@ documentación? Si no se justifica, no entra al catálogo oficial.
 | Generación | Código directo en compilación, sin reflexión en runtime |
 | Documentación | `ECOSYSTEM.md` como documento maestro |
 
-## 18. Criterio final de producto
+## 18. Plan de ejecución
+
+1. Habilitador previo: SemVer independiente por paquete (versión/baseline por csproj, changelog por
+   paquete, tag `<PackageId>-v<Version>`, release workflow selectivo). Primer trabajo a completar.
+2. Fase 1 — `ResulTus.Union`; Fase 2 — `ResulTus.Contracts` (delimitando con Validation/
+   FluentValidation); Fase 3 — `ResulTus.Resilience` solo con uso real repetido nombrado por el
+   owner; después Workflow, Mapper, State, Streams, Events, Messaging, Transactions y Caching en el
+   orden de prioridades.
+3. Cada paquete entra con un ODD task (`odd/tasks/<paquete>.md`): spec y no-goals, API, cancelación,
+   AOT, tests, benchmarks si hace afirmaciones de rendimiento, API snapshot, cobertura, DocFX,
+   SnippetGate y READMEs; luego release independiente.
+4. `Generators.Infrastructure` se evalúa al llegar a Union/Contracts/Mapper: extraer solo si la
+   duplicación real lo justifica.
+
+## 19. Criterio final de producto
 
 ResulTus debe crecer como un ecosistema coherente: cada paquete resuelve una necesidad concreta,
 mantiene responsabilidad clara, es independiente cuando tiene sentido, se integra sin acoplamiento
