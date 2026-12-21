@@ -37,6 +37,7 @@ public static class ShippedAssemblies
         "ResulTus.Testing",
         "ResulTus.Mediator",
         "ResulTus.Union",
+        "ResulTus.Contracts",
     ];
 
     /// <summary>
@@ -58,6 +59,7 @@ public static class ShippedAssemblies
         "ResulTus.Testing" => typeof(Testing.ResultAssertions).Assembly,
         "ResulTus.Mediator" => typeof(Mediator.IMediator).Assembly,
         "ResulTus.Union" => typeof(Union.Option<>).Assembly,
+        "ResulTus.Contracts" => typeof(Contracts.ContractAttribute).Assembly,
         _ => throw new InvalidOperationException($"Unknown shipped assembly '{name}'."),
     };
 }

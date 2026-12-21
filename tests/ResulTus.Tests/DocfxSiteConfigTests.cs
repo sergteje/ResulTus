@@ -6,13 +6,13 @@ namespace ResulTus.Tests;
 
 /// <summary>
 /// Pins the DocFX site contract realized for S4: a local tool manifest, a metadata
-/// scope covering the thirteen shipped libraries, and a CI job that builds the site.
+/// scope covering the fourteen shipped libraries, and a CI job that builds the site.
 /// The build itself runs in the <c>docs</c> CI job, not here (network + tool restore).
 /// </summary>
 public class DocfxSiteConfigTests
 {
     /// <summary>
-    /// The thirteen shipped libraries whose metadata scope the DocFX site must cover.
+    /// The fourteen shipped libraries whose metadata scope the DocFX site must cover.
     /// Named here so a drift failure reports exactly which project leaked in or out.
     /// </summary>
     private static readonly string[] ShippedLibraries =
@@ -20,6 +20,7 @@ public class DocfxSiteConfigTests
         "ResulTus",
         "ResulTus.AspNetCore",
         "ResulTus.Collections",
+        "ResulTus.Contracts",
         "ResulTus.Diagnostics",
         "ResulTus.Extensions",
         "ResulTus.HttpClient",
@@ -69,7 +70,7 @@ public class DocfxSiteConfigTests
     /// <summary>
     /// GIVEN docs/docfx.json
     /// THEN metadata MUST pin net10.0, exclude only existing src projects, and the
-    ///      resulting metadata scope MUST be exactly the thirteen shipped libraries —
+    ///      resulting metadata scope MUST be exactly the fourteen shipped libraries —
     ///      so a new or renamed project cannot leak into (or vanish from) the site.
     /// </summary>
     [Fact]

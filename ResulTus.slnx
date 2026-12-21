@@ -17,6 +17,8 @@
     <Project Path="src/ResulTus.Mediator.SourceGenerators/ResulTus.Mediator.SourceGenerators.csproj" />
     <Project Path="src/ResulTus.Union/ResulTus.Union.csproj" />
     <Project Path="src/ResulTus.Union.SourceGenerators/ResulTus.Union.SourceGenerators.csproj" />
+    <Project Path="src/ResulTus.Contracts/ResulTus.Contracts.csproj" />
+    <Project Path="src/ResulTus.Contracts.SourceGenerators/ResulTus.Contracts.SourceGenerators.csproj" />
   </Folder>
   <Folder Name="/tests/">
     <Project Path="tests/ResulTus.ApiCompat.Tests/ResulTus.ApiCompat.Tests.csproj" />
@@ -35,5 +37,6 @@
     <Project Path="tests/ResulTus.HttpClient.Tests/ResulTus.HttpClient.Tests.csproj" />
     <Project Path="tests/ResulTus.Mediator.Tests/ResulTus.Mediator.Tests.csproj" />
     <Project Path="tests/ResulTus.Union.Tests/ResulTus.Union.Tests.csproj" />
+    <Project Path="tests/ResulTus.Contracts.Tests/ResulTus.Contracts.Tests.csproj" />
   </Folder>
 </Solution>

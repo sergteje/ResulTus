@@ -15,6 +15,7 @@ using System.Text.Json;
 using System.Text.Json.Serialization;
 using Microsoft.Extensions.DependencyInjection;
 using ResulTus;
+using ResulTus.Contracts;
 using ResulTus.Mediator;
 using ResulTus.Serialization;
 using ResulTus.Union;
@@ -196,6 +197,25 @@ if (smokePass.Match(pass => pass.Value.ToString(), _ => "no") != "41"
     Fail("generated union match");
 }
 
+// Contracts: the compile-time generated validator runs after trimming and Native AOT without
+// reflection, covering both the success and the failure paths.
+var validForm = SmokeFormValidator.Instance.Validate(new SmokeForm { Name = "ok", Age = 30 });
+if (!validForm.IsSuccess)
+{
+    Fail("contract success path");
+}
+
+var invalidForm = SmokeFormValidator.Instance.Validate(new SmokeForm { Name = null, Age = 0 });
+if (invalidForm.IsSuccess
+    || !invalidForm.TryGetError(out var contractErrors)
+    || contractErrors is null
+    || contractErrors.Issues.Count != 2
+    || contractErrors.Issues[0].Field != "Age"
+    || contractErrors.Issues[1].Field != "Name")
+{
+    Fail("contract failure path");
+}
+
 Console.WriteLine("aot-smoke: all assertions passed");
 return 0;
 
@@ -282,6 +302,17 @@ public partial record SmokeOutcome
     /// <summary>The failed alternative.</summary>
     /// <param name="Reason">The reason.</param>
     public sealed record Fail(string Reason);
+}
+
+/// <summary>A generated contract validator exercised under trimming and Native AOT.</summary>
+[Contract]
+internal sealed class SmokeForm
+{
+    [ContractRequired]
+    public string? Name { get; set; }
+
+    [ContractRange(18, 120)]
+    public int Age { get; set; }
 }
 
 /// <summary>A request handled through the mediator.</summary>

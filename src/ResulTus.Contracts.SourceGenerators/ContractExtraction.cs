@@ -1,0 +1,1002 @@
+// Copyright (c) ResulTus. All rights reserved.
+
+using System.Collections.Immutable;
+using System.Globalization;
+using System.Text;
+using Microsoft.CodeAnalysis;
+using Microsoft.CodeAnalysis.CSharp;
+using Microsoft.CodeAnalysis.CSharp.Syntax;
+
+namespace ResulTus.Contracts.SourceGenerators;
+
+/// <summary>
+/// Reads a <c>[Contract]</c> type, validates its declared rules and renders its
+/// <c>&lt;Type&gt;Validator</c> as finished text. Because the model holds text rather than symbols,
+/// the incremental pipeline compares it structurally.
+/// </summary>
+internal static class ContractExtraction
+{
+    private const string ContractAttributeName = "ResulTus.Contracts.ContractAttribute";
+    private const string RequiredAttributeName = "ResulTus.Contracts.ContractRequiredAttribute";
+    private const string MinLengthAttributeName = "ResulTus.Contracts.ContractMinLengthAttribute";
+    private const string MaxLengthAttributeName = "ResulTus.Contracts.ContractMaxLengthAttribute";
+    private const string RangeAttributeName = "ResulTus.Contracts.ContractRangeAttribute";
+    private const string CompareAttributeName = "ResulTus.Contracts.ContractCompareAttribute";
+    private const string RuleAttributeName = "ResulTus.Contracts.ContractRuleAttribute";
+    private const string RuleInterfaceMetadataName = "ResulTus.Contracts.IContractRule`1";
+
+    private static readonly SymbolDisplayFormat TypeFormat = SymbolDisplayFormat.FullyQualifiedFormat
+        .WithMiscellaneousOptions(SymbolDisplayMiscellaneousOptions.EscapeKeywordIdentifiers);
+
+    /// <summary>Extracts one contract declaration.</summary>
+    /// <param name="context">The Roslyn context for the attributed declaration.</param>
+    /// <param name="cancellationToken">Cancels the extraction.</param>
+    /// <returns>The candidate, or <c>null</c> when the target is not a type declaration.</returns>
+    public static ContractCandidate? Extract(
+        GeneratorAttributeSyntaxContext context,
+        CancellationToken cancellationToken)
+    {
+        if (context.TargetSymbol is not INamedTypeSymbol contract
+            || context.TargetNode is not TypeDeclarationSyntax syntax)
+        {
+            return null;
+        }
+
+        var compilation = context.SemanticModel.Compilation;
+        var namespaceName = contract.ContainingNamespace.IsGlobalNamespace
+            ? null
+            : contract.ContainingNamespace.ToDisplayString();
+        var contractTypeName = contract.ToDisplayString(SymbolDisplayFormat.FullyQualifiedFormat);
+        var typeLocation = syntax.Identifier.GetLocation();
+        var diagnostics = new List<ContractDiagnostic>();
+
+        if (!IsValidContractShape(contract))
+        {
+            diagnostics.Add(CreateDiagnostic(
+                "RESULTCONTRACT001",
+                $"The '[Contract]' type '{contract.ToDisplayString()}' must be a top-level, non-static, non-generic, non-file-local class, record, struct or record struct.",
+                typeLocation));
+            return new ContractCandidate(null, diagnostics.ToImmutableArray());
+        }
+
+        var validatorName = contract.Name + "Validator";
+        var validatorMetadataName = (namespaceName is null ? string.Empty : namespaceName + ".") + validatorName;
+        if (compilation.GetTypeByMetadataName(validatorMetadataName) is not null)
+        {
+            diagnostics.Add(CreateDiagnostic(
+                "RESULTCONTRACT006",
+                $"The generated validator name '{validatorMetadataName}' collides with an existing type; rename the contract or the existing type.",
+                typeLocation));
+            return new ContractCandidate(null, diagnostics.ToImmutableArray());
+        }
+
+        var accessibility = contract.DeclaredAccessibility == Accessibility.Public ? "public" : "internal";
+        var resultType = "global::ResulTus.Result<" + contractTypeName
+            + ", global::ResulTus.Validation.ValidationErrors>";
+        var fields = new StringBuilder();
+        var body = new StringBuilder();
+        var nextId = 0;
+        var nextRule = 0;
+
+        void Emit(int indent, string text)
+            => body.Append(' ', indent).Append(text).Append('\n');
+
+        void AddIssue(int indent, string field, string message, string code)
+            => Emit(indent, "__issues.Add(new global::ResulTus.Validation.ValidationIssue("
+                + Literal(field) + ", " + Literal(message) + ", " + Literal(code) + "));");
+
+        void EmitNestedValidation(
+            int indent,
+            string validatorTypeName,
+            string innerExpression,
+            string prefixExpression,
+            int id)
+        {
+            var suffix = id.ToString(CultureInfo.InvariantCulture);
+            var resultVariable = "__result" + suffix;
+            var errorsVariable = "__errors" + suffix;
+            var issueVariable = "__issue" + suffix;
+
+            Emit(indent, "var " + resultVariable + " = " + validatorTypeName + ".Instance.Validate("
+                + innerExpression + ");");
+            Emit(indent, "if (" + resultVariable + ".TryGetError(out var " + errorsVariable + ") && "
+                + errorsVariable + " is not null)");
+            Emit(indent, "{");
+            Emit(indent + 4, "foreach (var " + issueVariable + " in " + errorsVariable + ".Issues)");
+            Emit(indent + 4, "{");
+            Emit(indent + 8, "__issues.Add(new global::ResulTus.Validation.ValidationIssue(");
+            Emit(indent + 12, issueVariable + ".Field.Length == 0 ? " + prefixExpression + " : "
+                + prefixExpression + " + \".\" + " + issueVariable + ".Field,");
+            Emit(indent + 12, issueVariable + ".Message,");
+            Emit(indent + 12, issueVariable + ".Code));");
+            Emit(indent + 4, "}");
+            Emit(indent, "}");
+        }
+
+        var properties = contract.GetMembers()
+            .OfType<IPropertySymbol>()
+            .Where(static property => !property.IsStatic && !property.IsIndexer)
+            .OrderBy(static property => property.Name, StringComparer.Ordinal);
+
+        foreach (var property in properties)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+
+            var attributes = property.GetAttributes();
+            var requiredAttribute = attributes.FirstOrDefault(a => IsAttribute(a, RequiredAttributeName));
+            var minLengthAttribute = attributes.FirstOrDefault(a => IsAttribute(a, MinLengthAttributeName));
+            var maxLengthAttribute = attributes.FirstOrDefault(a => IsAttribute(a, MaxLengthAttributeName));
+            var rangeAttribute = attributes.FirstOrDefault(a => IsAttribute(a, RangeAttributeName));
+            var compareAttributes = attributes.Where(a => IsAttribute(a, CompareAttributeName)).ToList();
+            var ruleAttributes = attributes.Where(a => IsAttribute(a, RuleAttributeName)).ToList();
+            var hasValidationAttribute = requiredAttribute is not null
+                || minLengthAttribute is not null
+                || maxLengthAttribute is not null
+                || rangeAttribute is not null
+                || compareAttributes.Count > 0
+                || ruleAttributes.Count > 0;
+
+            var propertyLocation = property.Locations.Length > 0 ? property.Locations[0] : typeLocation;
+            if (!IsAccessible(property.DeclaredAccessibility))
+            {
+                if (hasValidationAttribute)
+                {
+                    diagnostics.Add(CreateDiagnostic(
+                        "RESULTCONTRACT007",
+                        $"The property '{property.Name}' on contract '{contract.ToDisplayString()}' has validation attributes but is not public or internal, so the generated validator cannot inspect it.",
+                        propertyLocation));
+                }
+
+                continue;
+            }
+
+            var unwrappedPropertyType = UnwrapNullable(property.Type);
+            var directContract = IsContractType(unwrappedPropertyType)
+                ? unwrappedPropertyType as INamedTypeSymbol
+                : null;
+            if (directContract is not null && !IsValidContractShape(directContract))
+            {
+                directContract = null;
+            }
+
+            var elementType = directContract is null ? GetEnumerableElementType(property.Type) : null;
+            var unwrappedElementType = elementType is null ? null : UnwrapNullable(elementType);
+            var elementContract = unwrappedElementType is not null && IsContractType(unwrappedElementType)
+                ? unwrappedElementType as INamedTypeSymbol
+                : null;
+            if (elementContract is not null && !IsValidContractShape(elementContract))
+            {
+                elementContract = null;
+            }
+
+            if (!hasValidationAttribute && directContract is null && elementContract is null)
+            {
+                continue;
+            }
+
+            var propertyId = nextId++;
+            var valueVariable = "__value" + propertyId.ToString(CultureInfo.InvariantCulture);
+
+            Emit(8, "{");
+            Emit(12, "var " + valueVariable + " = instance." + MemberAccess(property) + ";");
+
+            if (requiredAttribute is not null)
+            {
+                var metadata = ReadMetadata(requiredAttribute);
+                var message = metadata.Message ?? "A value is required.";
+                var code = metadata.Code ?? "Contract.Required";
+
+                if (property.Type.SpecialType == SpecialType.System_String)
+                {
+                    Emit(12, "if (global::System.String.IsNullOrWhiteSpace(" + valueVariable + "))");
+                    Emit(12, "{");
+                    AddIssue(16, property.Name, message, code);
+                    Emit(12, "}");
+                }
+                else if (IsNullableValueType(property.Type))
+                {
+                    Emit(12, "if (!" + valueVariable + ".HasValue)");
+                    Emit(12, "{");
+                    AddIssue(16, property.Name, message, code);
+                    Emit(12, "}");
+                }
+                else if (property.Type.IsReferenceType)
+                {
+                    Emit(12, "if (" + valueVariable + " is null)");
+                    Emit(12, "{");
+                    AddIssue(16, property.Name, message, code);
+                    Emit(12, "}");
+                }
+            }
+
+            var countMember = GetCountMember(property.Type);
+            var isString = property.Type.SpecialType == SpecialType.System_String;
+            var minimumLength = minLengthAttribute is null ? (int?)null : ReadInt(minLengthAttribute, 0);
+            var maximumLength = maxLengthAttribute is null ? (int?)null : ReadInt(maxLengthAttribute, 0);
+
+            if (minimumLength is { } minLength)
+            {
+                var location = AttributeLocation(minLengthAttribute!, propertyLocation, cancellationToken);
+                if (minLength < 0 || countMember is null)
+                {
+                    diagnostics.Add(CreateDiagnostic(
+                        "RESULTCONTRACT002",
+                        $"The '[ContractMinLength]' rule on '{contract.ToDisplayString()}.{property.Name}' requires a non-negative length and a string, array or countable collection property.",
+                        location));
+                }
+                else
+                {
+                    var metadata = ReadMetadata(minLengthAttribute!);
+                    var message = metadata.Message ?? (isString
+                        ? "The value must be at least " + minLength.ToString(CultureInfo.InvariantCulture) + " characters long."
+                        : "The value must contain at least " + minLength.ToString(CultureInfo.InvariantCulture) + " item(s).");
+                    var code = metadata.Code ?? "Contract.MinLength";
+                    var condition = property.Type.IsReferenceType
+                        ? valueVariable + " is not null && " + valueVariable + "." + countMember + " < " + IntLiteral(minLength)
+                        : valueVariable + "." + countMember + " < " + IntLiteral(minLength);
+
+                    Emit(12, "if (" + condition + ")");
+                    Emit(12, "{");
+                    AddIssue(16, property.Name, message, code);
+                    Emit(12, "}");
+                }
+            }
+
+            if (maximumLength is { } maxLength)
+            {
+                var location = AttributeLocation(maxLengthAttribute!, propertyLocation, cancellationToken);
+                if (maxLength < 0 || countMember is null)
+                {
+                    diagnostics.Add(CreateDiagnostic(
+                        "RESULTCONTRACT002",
+                        $"The '[ContractMaxLength]' rule on '{contract.ToDisplayString()}.{property.Name}' requires a non-negative length and a string, array or countable collection property.",
+                        location));
+                }
+                else
+                {
+                    var metadata = ReadMetadata(maxLengthAttribute!);
+                    var message = metadata.Message ?? (isString
+                        ? "The value must be at most " + maxLength.ToString(CultureInfo.InvariantCulture) + " characters long."
+                        : "The value must contain at most " + maxLength.ToString(CultureInfo.InvariantCulture) + " item(s).");
+                    var code = metadata.Code ?? "Contract.MaxLength";
+                    var condition = property.Type.IsReferenceType
+                        ? valueVariable + " is not null && " + valueVariable + "." + countMember + " > " + IntLiteral(maxLength)
+                        : valueVariable + "." + countMember + " > " + IntLiteral(maxLength);
+
+                    Emit(12, "if (" + condition + ")");
+                    Emit(12, "{");
+                    AddIssue(16, property.Name, message, code);
+                    Emit(12, "}");
+                }
+            }
+
+            if (minimumLength is { } minValue && maximumLength is { } maxValue
+                && minValue >= 0 && maxValue >= 0 && countMember is not null && minValue > maxValue)
+            {
+                diagnostics.Add(CreateDiagnostic(
+                    "RESULTCONTRACT002",
+                    $"The '[ContractMinLength]' value {minValue.ToString(CultureInfo.InvariantCulture)} on '{contract.ToDisplayString()}.{property.Name}' cannot be greater than the '[ContractMaxLength]' value {maxValue.ToString(CultureInfo.InvariantCulture)}.",
+                    AttributeLocation(minLengthAttribute!, propertyLocation, cancellationToken)));
+            }
+
+            if (rangeAttribute is not null)
+            {
+                var location = AttributeLocation(rangeAttribute, propertyLocation, cancellationToken);
+                var minimum = ReadInt(rangeAttribute, 0);
+                var maximum = ReadInt(rangeAttribute, 1);
+                if (!IsNumericType(property.Type))
+                {
+                    diagnostics.Add(CreateDiagnostic(
+                        "RESULTCONTRACT003",
+                        $"The '[ContractRange]' rule on '{contract.ToDisplayString()}.{property.Name}' requires a numeric property.",
+                        location));
+                }
+                else if (minimum > maximum)
+                {
+                    diagnostics.Add(CreateDiagnostic(
+                        "RESULTCONTRACT003",
+                        $"The '[ContractRange]' rule on '{contract.ToDisplayString()}.{property.Name}' has a minimum greater than its maximum.",
+                        location));
+                }
+                else if (!RangeBoundsFit(property.Type, minimum, maximum))
+                {
+                    diagnostics.Add(CreateDiagnostic(
+                        "RESULTCONTRACT003",
+                        $"The '[ContractRange]' bounds [{minimum.ToString(CultureInfo.InvariantCulture)}, {maximum.ToString(CultureInfo.InvariantCulture)}] do not fit the property type '{property.Type.ToDisplayString()}'.",
+                        location));
+                }
+                else
+                {
+                    var metadata = ReadMetadata(rangeAttribute);
+                    var message = metadata.Message
+                        ?? "The value must be between " + minimum.ToString(CultureInfo.InvariantCulture)
+                        + " and " + maximum.ToString(CultureInfo.InvariantCulture) + ".";
+                    var code = metadata.Code ?? "Contract.Range";
+
+                    if (IsNullableValueType(property.Type))
+                    {
+                        var rangeVariable = "__range" + (nextId++).ToString(CultureInfo.InvariantCulture);
+                        Emit(12, "if (" + valueVariable + " is { } " + rangeVariable + " && (" + rangeVariable
+                            + " < " + IntLiteral(minimum) + " || " + rangeVariable + " > " + IntLiteral(maximum) + "))");
+                    }
+                    else
+                    {
+                        Emit(12, "if (" + valueVariable + " < " + IntLiteral(minimum) + " || " + valueVariable
+                            + " > " + IntLiteral(maximum) + ")");
+                    }
+
+                    Emit(12, "{");
+                    AddIssue(16, property.Name, message, code);
+                    Emit(12, "}");
+                }
+            }
+
+            foreach (var compareAttribute in compareAttributes)
+            {
+                var location = AttributeLocation(compareAttribute, propertyLocation, cancellationToken);
+                var otherName = compareAttribute.ConstructorArguments.Length > 0
+                    ? compareAttribute.ConstructorArguments[0].Value as string
+                    : null;
+                var comparison = ReadInt(compareAttribute, 1, 0);
+
+                if (otherName is null)
+                {
+                    diagnostics.Add(CreateDiagnostic(
+                        "RESULTCONTRACT004",
+                        $"The '[ContractCompare]' rule on '{contract.ToDisplayString()}.{property.Name}' must name another property.",
+                        location));
+                    continue;
+                }
+
+                var otherProperty = contract.GetMembers(otherName)
+                    .OfType<IPropertySymbol>()
+                    .FirstOrDefault(static candidate => !candidate.IsStatic && !candidate.IsIndexer);
+                if (otherProperty is null)
+                {
+                    diagnostics.Add(CreateDiagnostic(
+                        "RESULTCONTRACT004",
+                        $"The '[ContractCompare]' rule on '{contract.ToDisplayString()}.{property.Name}' references '{otherName}', which is not a property of the contract.",
+                        location));
+                    continue;
+                }
+
+                if (otherProperty.Name == property.Name)
+                {
+                    diagnostics.Add(CreateDiagnostic(
+                        "RESULTCONTRACT004",
+                        $"The '[ContractCompare]' rule on '{contract.ToDisplayString()}.{property.Name}' cannot compare the property with itself.",
+                        location));
+                    continue;
+                }
+
+                if (!IsAccessible(otherProperty.DeclaredAccessibility))
+                {
+                    diagnostics.Add(CreateDiagnostic(
+                        "RESULTCONTRACT004",
+                        $"The '[ContractCompare]' rule on '{contract.ToDisplayString()}.{property.Name}' references '{otherName}', which is not public or internal.",
+                        location));
+                    continue;
+                }
+
+                if (!SymbolEqualityComparer.Default.Equals(property.Type, otherProperty.Type))
+                {
+                    diagnostics.Add(CreateDiagnostic(
+                        "RESULTCONTRACT004",
+                        $"The '[ContractCompare]' rule on '{contract.ToDisplayString()}.{property.Name}' requires '{otherName}' to have the same type.",
+                        location));
+                    continue;
+                }
+
+                if (comparison is < 0 or > 5)
+                {
+                    diagnostics.Add(CreateDiagnostic(
+                        "RESULTCONTRACT004",
+                        $"The '[ContractCompare]' rule on '{contract.ToDisplayString()}.{property.Name}' uses an unknown comparison value.",
+                        location));
+                    continue;
+                }
+
+                if (comparison >= 2 && !IsComparableType(property.Type))
+                {
+                    diagnostics.Add(CreateDiagnostic(
+                        "RESULTCONTRACT004",
+                        $"The '[ContractCompare]' rule on '{contract.ToDisplayString()}.{property.Name}' requires a comparable property type for ordering comparisons.",
+                        location));
+                    continue;
+                }
+
+                var metadata = ReadMetadata(compareAttribute);
+                var message = metadata.Message ?? DefaultCompareMessage(comparison, otherName);
+                var code = metadata.Code ?? "Contract.Compare";
+                var compareId = nextId++;
+                var suffix = compareId.ToString(CultureInfo.InvariantCulture);
+                var otherVariable = "__other" + suffix;
+                var propertyTypeName = property.Type.ToDisplayString(TypeFormat);
+                var leftExpression = valueVariable + (NeedsNullForgiving(property.Type) ? "!" : "");
+                var rightExpression = otherVariable + (NeedsNullForgiving(otherProperty.Type) ? "!" : "");
+
+                Emit(12, "{");
+                Emit(16, "var " + otherVariable + " = instance." + MemberAccess(otherProperty) + ";");
+
+                if (comparison <= 1)
+                {
+                    var equalVariable = "__equal" + suffix;
+                    Emit(16, "var " + equalVariable + " = global::System.Collections.Generic.EqualityComparer<"
+                        + propertyTypeName + ">.Default.Equals(" + leftExpression + ", " + rightExpression + ");");
+                    Emit(16, "if (" + (comparison == 0 ? "!" + equalVariable : equalVariable) + ")");
+                    Emit(16, "{");
+                    AddIssue(20, property.Name, message, code);
+                    Emit(16, "}");
+                }
+                else
+                {
+                    var comparisonVariable = "__comparison" + suffix;
+                    Emit(16, "var " + comparisonVariable + " = global::System.Collections.Generic.Comparer<"
+                        + propertyTypeName + ">.Default.Compare(" + leftExpression + ", " + rightExpression + ");");
+                    var condition = comparison switch
+                    {
+                        2 => comparisonVariable + " >= 0",
+                        3 => comparisonVariable + " > 0",
+                        4 => comparisonVariable + " <= 0",
+                        _ => comparisonVariable + " < 0",
+                    };
+                    Emit(16, "if (" + condition + ")");
+                    Emit(16, "{");
+                    AddIssue(20, property.Name, message, code);
+                    Emit(16, "}");
+                }
+
+                Emit(12, "}");
+            }
+
+            foreach (var ruleAttribute in ruleAttributes)
+            {
+                var location = AttributeLocation(ruleAttribute, propertyLocation, cancellationToken);
+                var ruleType = ruleAttribute.ConstructorArguments.Length > 0
+                    ? ruleAttribute.ConstructorArguments[0].Value as INamedTypeSymbol
+                    : null;
+                var invalidReason = ValidateRuleType(ruleType, property.Type, compilation);
+                if (invalidReason is not null)
+                {
+                    diagnostics.Add(CreateDiagnostic(
+                        "RESULTCONTRACT005",
+                        $"The '[ContractRule]' rule on '{contract.ToDisplayString()}.{property.Name}' is invalid: {invalidReason}",
+                        location));
+                    continue;
+                }
+
+                var ruleIndex = nextRule++;
+                var ruleSuffix = ruleIndex.ToString(CultureInfo.InvariantCulture);
+                var ruleTypeName = ruleType!.ToDisplayString(TypeFormat);
+                var propertyTypeName = property.Type.ToDisplayString(TypeFormat);
+                fields.Append("    private static readonly global::ResulTus.Contracts.IContractRule<")
+                    .Append(propertyTypeName).Append("> __rule").Append(ruleSuffix)
+                    .Append(" = new ").Append(ruleTypeName).Append("();\n");
+
+                var metadata = ReadMetadata(ruleAttribute);
+                var fallbackMessage = metadata.Message ?? "The value is invalid.";
+                var code = metadata.Code ?? "Contract.Rule";
+                var ruleId = nextId++;
+                var ruleIdSuffix = ruleId.ToString(CultureInfo.InvariantCulture);
+                var argument = valueVariable + (NeedsNullForgiving(property.Type) ? "!" : "");
+
+                Emit(12, "{");
+                Emit(16, "if (!__rule" + ruleSuffix + ".TryValidate(" + argument + ", out var __message"
+                    + ruleIdSuffix + "))");
+                Emit(16, "{");
+                Emit(20, "__issues.Add(new global::ResulTus.Validation.ValidationIssue("
+                    + Literal(property.Name) + ", __message" + ruleIdSuffix + " ?? "
+                    + Literal(fallbackMessage) + ", " + Literal(code) + "));");
+                Emit(16, "}");
+                Emit(12, "}");
+            }
+
+            if (directContract is not null)
+            {
+                var validatorTypeName = ValidatorTypeName(directContract);
+                var nestedId = nextId++;
+                var nestedSuffix = nestedId.ToString(CultureInfo.InvariantCulture);
+                if (property.Type.IsReferenceType || IsNullableValueType(property.Type))
+                {
+                    Emit(12, "{");
+                    Emit(16, "if (" + valueVariable + " is { } __inner" + nestedSuffix + ")");
+                    Emit(16, "{");
+                    EmitNestedValidation(
+                        20,
+                        validatorTypeName,
+                        "__inner" + nestedSuffix,
+                        Literal(property.Name),
+                        nestedId);
+                    Emit(16, "}");
+                    Emit(12, "}");
+                }
+                else
+                {
+                    Emit(12, "{");
+                    EmitNestedValidation(16, validatorTypeName, valueVariable, Literal(property.Name), nestedId);
+                    Emit(12, "}");
+                }
+            }
+            else if (elementContract is not null)
+            {
+                var validatorTypeName = ValidatorTypeName(elementContract);
+                var collectionId = nextId++;
+                var collectionSuffix = collectionId.ToString(CultureInfo.InvariantCulture);
+                var collectionVariable = "__collection" + collectionSuffix;
+                var indexVariable = "__index" + collectionSuffix;
+                var elementVariable = "__element" + collectionSuffix;
+                var prefixVariable = "__prefix" + collectionSuffix;
+
+                Emit(12, "{");
+                if (property.Type.IsReferenceType)
+                {
+                    Emit(16, "if (" + valueVariable + " is { } " + collectionVariable + ")");
+                    Emit(16, "{");
+                }
+                else
+                {
+                    Emit(16, "var " + collectionVariable + " = " + valueVariable + ";");
+                }
+
+                var baseIndent = property.Type.IsReferenceType ? 20 : 16;
+                Emit(baseIndent, "var " + indexVariable + " = 0;");
+                Emit(baseIndent, "foreach (var " + elementVariable + " in " + collectionVariable + ")");
+                Emit(baseIndent, "{");
+                Emit(baseIndent + 4, "var " + prefixVariable + " = " + Literal(property.Name + "[")
+                    + " + " + indexVariable
+                    + ".ToString(global::System.Globalization.CultureInfo.InvariantCulture) + "
+                    + Literal("]") + ";");
+
+                if (elementType!.IsReferenceType || IsNullableValueType(elementType))
+                {
+                    Emit(baseIndent + 4, "if (" + elementVariable + " is { } __inner" + collectionSuffix + ")");
+                    Emit(baseIndent + 4, "{");
+                    EmitNestedValidation(
+                        baseIndent + 8,
+                        validatorTypeName,
+                        "__inner" + collectionSuffix,
+                        prefixVariable,
+                        collectionId);
+                    Emit(baseIndent + 4, "}");
+                }
+                else
+                {
+                    EmitNestedValidation(
+                        baseIndent + 4,
+                        validatorTypeName,
+                        elementVariable,
+                        prefixVariable,
+                        collectionId);
+                }
+
+                Emit(baseIndent + 4, indexVariable + "++;");
+                Emit(baseIndent, "}");
+
+                if (property.Type.IsReferenceType)
+                {
+                    Emit(16, "}");
+                }
+
+                Emit(12, "}");
+            }
+
+            Emit(8, "}");
+            Emit(8, string.Empty);
+        }
+
+        if (diagnostics.Count > 0)
+        {
+            return new ContractCandidate(null, diagnostics.ToImmutableArray());
+        }
+
+        var source = new StringBuilder();
+        source.Append("// <auto-generated/>\n");
+        source.Append("#pragma warning disable CS1591\n");
+        source.Append("#nullable enable\n\n");
+        if (namespaceName is not null)
+        {
+            source.Append("namespace ").Append(namespaceName).Append(";\n\n");
+        }
+
+        source.Append(accessibility).Append(" sealed class ").Append(validatorName)
+            .Append(" : global::ResulTus.Contracts.IContractValidator<").Append(contractTypeName).Append(">\n{\n");
+        source.Append("    public static readonly ").Append(validatorName).Append(" Instance = new ")
+            .Append(validatorName).Append("();\n\n");
+
+        if (fields.Length > 0)
+        {
+            source.Append(fields).Append('\n');
+        }
+
+        source.Append("    public ").Append(resultType).Append(" Validate(").Append(contractTypeName)
+            .Append(" instance)\n    {\n");
+        if (!contract.IsValueType)
+        {
+            source.Append("        global::System.ArgumentNullException.ThrowIfNull(instance);\n");
+        }
+
+        source.Append("        var __issues = new global::System.Collections.Generic.List<global::ResulTus.Validation.ValidationIssue>();\n\n");
+        source.Append(body);
+        source.Append("        return __issues.Count == 0\n");
+        source.Append("            ? ").Append(resultType).Append(".Success(instance)\n");
+        source.Append("            : ").Append(resultType)
+            .Append(".Failure(new global::ResulTus.Validation.ValidationErrors(__issues));\n");
+        source.Append("    }\n}\n");
+
+        var hintName = validatorMetadataName + ".g.cs";
+        return new ContractCandidate(
+            new ContractModel(hintName, source.ToString()),
+            ImmutableArray<ContractDiagnostic>.Empty);
+    }
+
+    private static ContractDiagnostic CreateDiagnostic(string code, string message, Location location)
+    {
+        var lineSpan = location.GetLineSpan();
+        return new ContractDiagnostic(code, message, location.SourceTree?.FilePath, location.SourceSpan, lineSpan.Span);
+    }
+
+    private static Location AttributeLocation(AttributeData attribute, Location fallback, CancellationToken cancellationToken)
+        => attribute.ApplicationSyntaxReference?.GetSyntax(cancellationToken).GetLocation() ?? fallback;
+
+    private static bool IsAttribute(AttributeData attribute, string metadataName)
+        => attribute.AttributeClass?.ToDisplayString() == metadataName;
+
+    private static (string? Message, string? Code) ReadMetadata(AttributeData attribute)
+    {
+        string? message = null;
+        string? code = null;
+
+        foreach (var argument in attribute.NamedArguments)
+        {
+            if (argument.Key == "Message" && !argument.Value.IsNull)
+            {
+                message = argument.Value.Value as string;
+            }
+            else if (argument.Key == "Code" && !argument.Value.IsNull)
+            {
+                code = argument.Value.Value as string;
+            }
+        }
+
+        return (message, code);
+    }
+
+    private static int ReadInt(AttributeData attribute, int index, int fallback = 0)
+    {
+        if (attribute.ConstructorArguments.Length > index)
+        {
+            var value = attribute.ConstructorArguments[index].Value;
+            switch (value)
+            {
+                case int integer:
+                    return integer;
+                case short shortValue:
+                    return shortValue;
+                case byte byteValue:
+                    return byteValue;
+                case sbyte signedByte:
+                    return signedByte;
+                case long longValue:
+                    return (int)longValue;
+                case uint unsignedInteger:
+                    return (int)unsignedInteger;
+                default:
+                    if (value is not null && value.GetType().IsEnum)
+                    {
+                        return Convert.ToInt32(value, CultureInfo.InvariantCulture);
+                    }
+
+                    break;
+            }
+        }
+
+        return fallback;
+    }
+
+    private static string DefaultCompareMessage(int comparison, string otherProperty) => comparison switch
+    {
+        0 => $"The value must be equal to '{otherProperty}'.",
+        1 => $"The value must not be equal to '{otherProperty}'.",
+        2 => $"The value must be less than '{otherProperty}'.",
+        3 => $"The value must be less than or equal to '{otherProperty}'.",
+        4 => $"The value must be greater than '{otherProperty}'.",
+        5 => $"The value must be greater than or equal to '{otherProperty}'.",
+        _ => "The value is invalid.",
+    };
+
+    private static string? ValidateRuleType(
+        INamedTypeSymbol? ruleType,
+        ITypeSymbol propertyType,
+        Compilation compilation)
+    {
+        if (ruleType is null)
+        {
+            return "the rule type argument is missing.";
+        }
+
+        if (ruleType.TypeKind is not (TypeKind.Class or TypeKind.Struct)
+            || ruleType.IsStatic
+            || ruleType.IsAbstract)
+        {
+            return $"'{ruleType.ToDisplayString()}' must be a non-static, non-abstract class or struct.";
+        }
+
+        if (ruleType.TypeParameters.Length > 0)
+        {
+            return $"'{ruleType.ToDisplayString()}' must not be generic.";
+        }
+
+        if (!compilation.IsSymbolAccessibleWithin(ruleType, compilation.Assembly))
+        {
+            return $"'{ruleType.ToDisplayString()}' is not accessible from the generated validator.";
+        }
+
+        if (ruleType.TypeKind == TypeKind.Class
+            && !ruleType.InstanceConstructors.Any(ctor =>
+                ctor.Parameters.Length == 0
+                && compilation.IsSymbolAccessibleWithin(ctor, compilation.Assembly)))
+        {
+            return $"'{ruleType.ToDisplayString()}' must have an accessible parameterless constructor.";
+        }
+
+        var ruleInterface = compilation.GetTypeByMetadataName(RuleInterfaceMetadataName);
+        if (ruleInterface is null)
+        {
+            return $"the '{RuleInterfaceMetadataName}' interface is not available in this compilation.";
+        }
+
+        foreach (var implemented in ruleType.AllInterfaces)
+        {
+            if (!SymbolEqualityComparer.Default.Equals(implemented.OriginalDefinition, ruleInterface))
+            {
+                continue;
+            }
+
+            var argument = implemented.TypeArguments[0];
+            if (SymbolEqualityComparer.Default.Equals(argument, propertyType)
+                || compilation.ClassifyConversion(propertyType, argument).IsImplicit)
+            {
+                return null;
+            }
+        }
+
+        return $"'{ruleType.ToDisplayString()}' must implement 'IContractRule<{propertyType.ToDisplayString()}>'.";
+    }
+
+    private static bool IsValidContractShape(INamedTypeSymbol type)
+        => type.TypeKind is TypeKind.Class or TypeKind.Struct
+            && !type.IsStatic
+            && type.TypeParameters.Length == 0
+            && type.ContainingType is null
+            && !type.IsFileLocal;
+
+    private static bool IsAccessible(Accessibility accessibility)
+        => accessibility is Accessibility.Public or Accessibility.Internal or Accessibility.ProtectedOrInternal;
+
+    private static bool IsContractType(ITypeSymbol type)
+    {
+        if (type is not INamedTypeSymbol named)
+        {
+            return false;
+        }
+
+        foreach (var attribute in named.GetAttributes())
+        {
+            if (attribute.AttributeClass?.ToDisplayString() == ContractAttributeName)
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    private static ITypeSymbol UnwrapNullable(ITypeSymbol type)
+        => type is INamedTypeSymbol named
+            && named.OriginalDefinition.SpecialType == SpecialType.System_Nullable_T
+            ? named.TypeArguments[0]
+            : type;
+
+    private static bool IsNullableValueType(ITypeSymbol type)
+        => type is INamedTypeSymbol named
+            && named.OriginalDefinition.SpecialType == SpecialType.System_Nullable_T;
+
+    private static bool NeedsNullForgiving(ITypeSymbol type)
+        => type.IsReferenceType && type.NullableAnnotation == NullableAnnotation.Annotated;
+
+    private static ITypeSymbol? GetEnumerableElementType(ITypeSymbol type)
+    {
+        if (type.SpecialType == SpecialType.System_String)
+        {
+            return null;
+        }
+
+        if (type is IArrayTypeSymbol array)
+        {
+            return array.Rank == 1 ? array.ElementType : null;
+        }
+
+        if (type is INamedTypeSymbol named
+            && named.OriginalDefinition.SpecialType == SpecialType.System_Collections_Generic_IEnumerable_T)
+        {
+            return named.TypeArguments[0];
+        }
+
+        foreach (var implemented in type.AllInterfaces)
+        {
+            if (implemented.OriginalDefinition.SpecialType == SpecialType.System_Collections_Generic_IEnumerable_T)
+            {
+                return implemented.TypeArguments[0];
+            }
+        }
+
+        return null;
+    }
+
+    private static string? GetCountMember(ITypeSymbol type)
+    {
+        if (type.SpecialType == SpecialType.System_String)
+        {
+            return "Length";
+        }
+
+        if (type is IArrayTypeSymbol array)
+        {
+            return array.Rank == 1 ? "Length" : null;
+        }
+
+        if (HasInt32Property(type, "Count"))
+        {
+            return "Count";
+        }
+
+        if (HasInt32Property(type, "Length"))
+        {
+            return "Length";
+        }
+
+        return null;
+    }
+
+    private static bool HasInt32Property(ITypeSymbol type, string name)
+    {
+        for (var current = type; current is not null; current = current.BaseType)
+        {
+            foreach (var member in current.GetMembers(name))
+            {
+                if (member is IPropertySymbol { IsStatic: false } property
+                    && property.Type.SpecialType == SpecialType.System_Int32)
+                {
+                    return true;
+                }
+            }
+        }
+
+        foreach (var implemented in type.AllInterfaces)
+        {
+            foreach (var member in implemented.GetMembers(name))
+            {
+                if (member is IPropertySymbol { IsStatic: false } property
+                    && property.Type.SpecialType == SpecialType.System_Int32)
+                {
+                    return true;
+                }
+            }
+        }
+
+        return false;
+    }
+
+    private static bool IsNumericType(ITypeSymbol type)
+    {
+        var unwrapped = UnwrapNullable(type);
+        return unwrapped.SpecialType is SpecialType.System_SByte
+            or SpecialType.System_Byte
+            or SpecialType.System_Int16
+            or SpecialType.System_UInt16
+            or SpecialType.System_Int32
+            or SpecialType.System_UInt32
+            or SpecialType.System_Int64
+            or SpecialType.System_UInt64
+            or SpecialType.System_Single
+            or SpecialType.System_Double
+            or SpecialType.System_Decimal;
+    }
+
+    private static bool RangeBoundsFit(ITypeSymbol type, int minimum, int maximum)
+    {
+        var unwrapped = UnwrapNullable(type);
+        return unwrapped.SpecialType switch
+        {
+            SpecialType.System_SByte => minimum >= sbyte.MinValue && maximum <= sbyte.MaxValue,
+            SpecialType.System_Byte => minimum >= 0 && maximum <= byte.MaxValue,
+            SpecialType.System_Int16 => minimum >= short.MinValue && maximum <= short.MaxValue,
+            SpecialType.System_UInt16 => minimum >= 0 && maximum <= ushort.MaxValue,
+            SpecialType.System_Int32 => true,
+            SpecialType.System_UInt32 => minimum >= 0,
+            SpecialType.System_Int64 => true,
+            SpecialType.System_UInt64 => minimum >= 0,
+            SpecialType.System_Single => true,
+            SpecialType.System_Double => true,
+            SpecialType.System_Decimal => true,
+            _ => false,
+        };
+    }
+
+    private static bool IsComparableType(ITypeSymbol type)
+    {
+        var unwrapped = UnwrapNullable(type);
+        if (unwrapped.SpecialType == SpecialType.System_String || IsComparableSymbol(unwrapped))
+        {
+            return true;
+        }
+
+        foreach (var implemented in unwrapped.AllInterfaces)
+        {
+            if (IsComparableSymbol(implemented))
+            {
+                return true;
+            }
+        }
+
+        return unwrapped.TypeKind == TypeKind.Enum;
+    }
+
+    private static bool IsComparableSymbol(ITypeSymbol type)
+    {
+        var name = type is INamedTypeSymbol named
+            ? named.OriginalDefinition.ToDisplayString()
+            : type.ToDisplayString();
+        return name == "System.IComparable" || name == "System.IComparable<T>";
+    }
+
+    private static string ValidatorTypeName(INamedTypeSymbol contract)
+    {
+        var namespaceName = contract.ContainingNamespace.IsGlobalNamespace
+            ? null
+            : contract.ContainingNamespace.ToDisplayString();
+        var name = contract.Name + "Validator";
+        return namespaceName is null ? "global::" + name : "global::" + namespaceName + "." + name;
+    }
+
+    private static string MemberAccess(IPropertySymbol property)
+        => SyntaxFacts.GetKeywordKind(property.Name) != SyntaxKind.None
+            ? "@" + property.Name
+            : property.Name;
+
+    private static string IntLiteral(int value) => value.ToString(CultureInfo.InvariantCulture);
+
+    private static string Literal(string value)
+    {
+        var builder = new StringBuilder(value.Length + 2);
+        builder.Append('"');
+
+        foreach (var character in value)
+        {
+            switch (character)
+            {
+                case '\\':
+                    builder.Append("\\\\");
+                    break;
+                case '"':
+                    builder.Append("\\\"");
+                    break;
+                case '\r':
+                    builder.Append("\\r");
+                    break;
+                case '\n':
+                    builder.Append("\\n");
+                    break;
+                case '\t':
+                    builder.Append("\\t");
+                    break;
+                default:
+                    builder.Append(character);
+                    break;
+            }
+        }
+
+        builder.Append('"');
+        return builder.ToString();
+    }
+}
