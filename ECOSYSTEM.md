@@ -67,7 +67,8 @@ basadas en programación funcional:
 | `ResulTus.Mediator.SourceGenerators` | Dispatchers, pipelines cerrados, registro DI, diagnósticos `RESULTMED001`–`RESULTMED004` | **Publicado (1.7.0)** |
 | `ResulTus.Validation` | `ValidationErrors`/`ValidationIssue`, validación DataAnnotations | Existente (1.7.0) |
 | `ResulTus.Validation.FluentValidation` | Adaptador `IValidator<T>` → `Result<T, ValidationErrors>` | Existente (1.7.0) |
-| `ResulTus.Contracts` | Contratos y validación declarativa generada | Futuro |
+| `ResulTus.Contracts` | Contratos y validación declarativa generada | Existente (0.1.0) |
+| `ResulTus.Contracts.SourceGenerators` | Generador de validadores `[Contract]` con diagnósticos | Existente (0.1.0) |
 | `ResulTus.Workflow` | Pipelines funcionales y compensaciones | Futuro |
 | `ResulTus.Events` | Integración de Domain Events | Futuro |
 
@@ -310,8 +311,13 @@ tests, API snapshot, cobertura, DocFX y documentación. Release independiente pe
 
 ### Fase 2 — ResulTus.Contracts (muy alta)
 
-Atributos, contratos, reglas, source generator, diagnósticos, integración con Mediator, integración
-opcional con Validation/FluentValidation, tests, benchmarks y documentación.
+Implementado en `0.1.0`: `[Contract]` con atributos `ContractRequired`, `ContractMinLength`,
+`ContractMaxLength`, `ContractRange`, `ContractCompare` (+ `ContractComparison`) y `ContractRule`
+(+ `IContractRule<T>`); `IContractValidator<T>` devolviendo `Result<T, ValidationErrors>` reutilizando
+`ResulTus.Validation`; generador incremental `ResulTus.Contracts.SourceGenerators` con composición
+anidada y de colecciones, diagnósticos `RESULTCONTRACT001`–`RESULTCONTRACT007`, tests, API snapshot,
+cobertura, DocFX y documentación. Release independiente pendiente. Integración con Mediator
+pendiente como paquete/adaptador opcional.
 
 ### Fase 3 — ResulTus.Resilience (alta, con uso real)
 
@@ -447,7 +453,7 @@ sustituto obligatorio de Mapperly ni de Polly (interoperabilidad opcional).
 | --- | --- | --- |
 | 1 | Mediator | Máxima — publicado 1.7.0; evoluciona con uso real |
 | 2 | Union | Muy alta — implementado 0.1.0; release independiente pendiente |
-| 3 | Contracts | Muy alta |
+| 3 | Contracts | Muy alta — implementado 0.1.0; release independiente pendiente |
 | 4 | Resilience | Alta (solo con uso real repetido) |
 | 5 | Workflow | Alta |
 | 6 | Mapper | Media |

@@ -99,14 +99,26 @@ ApiCompat, coverage, SnippetGate, DocFX, pack and trimmed AotSmoke stay green.
 
 | ID | Spec | Route | Status | Commit |
 | -- | ---- | ----- | ------ | ------ |
-| T1 | S1, S2 | inline | pending | |
-| T2 | S3, S4, S5 | inline | pending | |
-| T3 | S8 | inline | pending | |
-| T4 | S6 | inline | pending | |
-| T5 | S7, S8 | inline | pending | |
+| T1 | S1, S2 | inline | done | f45620e |
+| T2 | S3, S4, S5 | inline | done | f45620e |
+| T3 | S8 | inline | done | f45620e |
+| T4 | S6 | inline | done | f45620e |
+| T5 | S7, S8 | inline | done | this commit |
 
 ## Log
 
 **L1 - Owner request (2026-12-21).** "Adelante" — publish `ResulTus.Union` and
 `ResulTus.Union.SourceGenerators` 0.1.0 (both Release workflows succeeded) and start the next
 roadmap phase, `ResulTus.Contracts`.
+
+**L2 - Union release (2026-12-21).** Tags `ResulTus.Union-v0.1.0` and
+`ResulTus.Union.SourceGenerators-v0.1.0` pushed to `main` (`579baf9`); both Release workflows
+completed successfully and published the packages.
+
+**L3 - Contracts verification evidence (2026-12-21).** Release build 0 warnings/0 errors; full
+solution tests green with `ResulTus.Contracts.Tests` 38/38 on net8/9/10/11; ApiCompat 14/14;
+`ResulTus.Contracts` coverage 100% lines (90/90, gate >=90%); SnippetGate 33 docs/177 blocks; DocFX
+0 warnings/0 errors; `dotnet pack` produced `ResulTus.Contracts.0.1.0` nupkg/snupkg and
+`ResulTus.Contracts.SourceGenerators.0.1.0` nupkg; AotSmoke trimmed publish and run passed including
+generated contract validation. Local Native AOT publish link is blocked by the host's missing
+`advapi32.lib`; CI `windows-latest` covers it.

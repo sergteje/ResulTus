@@ -47,6 +47,8 @@ Esos cuatro hechos son un intercambio, declarado abiertamente: el tier por defec
 | [`ResulTus.Testing`](src/ResulTus.Testing/README.md) | Aserciones de resultados para tests, independientes del framework (`ShouldSucceed`, `ShouldFail`). |
 | [`ResulTus.Union`](src/ResulTus.Union/README.md) | `Option<T>`, `Either<TLeft, TRight>`, `Union<T1, T2>`, interoperabilidad con `Result`, conversores JSON y el atributo `[Union]`. |
 | [`ResulTus.Union.SourceGenerators`](src/ResulTus.Union.SourceGenerators/README.md) | Genera los miembros de la unión discriminada cerrada para `[Union]` en clases y records parciales (`RESULTUNION001`-`RESULTUNION004`). |
+| [`ResulTus.Contracts`](src/ResulTus.Contracts/README.md) | Validación declarativa en compilación: atributos `[Contract]`, reglas personalizadas, composición y validadores generados sin reflexión que devuelven `Result<T, ValidationErrors>`. |
+| [`ResulTus.Contracts.SourceGenerators`](src/ResulTus.Contracts.SourceGenerators/README.md) | Genera un `<Type>Validator` por tipo `[Contract]` con reglas integradas y personalizadas (`RESULTCONTRACT001`-`RESULTCONTRACT007`). |
 
 Licencia MIT. Código fuente: [`sergteje/ResulTus`](https://github.com/sergteje/ResulTus).
 
@@ -195,6 +197,7 @@ Los recorridos en profundidad viven en guías enfocadas, cada una verificada con
 | [`docs/httpclient.md`](docs/httpclient.md) | La guía del módulo HTTP. |
 | [`docs/mediator.md`](docs/mediator.md) | El mediador sin reflexión: requests, handlers, behaviors, vidas útiles de DI y diagnósticos. |
 | [`docs/union.md`](docs/union.md) | `Option`/`Either`/`Union`, el generador `[Union]`, interoperabilidad con Result y el formato de cable JSON. |
+| [`docs/contracts.md`](docs/contracts.md) | Contratos declarativos, reglas, reglas personalizadas, composición anidada, diagnósticos y la frontera con Validation/FluentValidation. |
 
 ## Los operadores en una cadena
 
