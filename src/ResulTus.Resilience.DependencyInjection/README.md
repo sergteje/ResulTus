@@ -1,0 +1,72 @@
+# ResulTus.Resilience.DependencyInjection — register Resilience policies in DI
+
+[![NuGet](https://img.shields.io/nuget/v/ResulTus.Resilience.DependencyInjection?label=nuget)](https://www.nuget.org/packages/ResulTus.Resilience.DependencyInjection)
+[![Downloads](https://img.shields.io/nuget/dt/ResulTus.Resilience.DependencyInjection?label=downloads)](https://www.nuget.org/packages/ResulTus.Resilience.DependencyInjection)
+
+Registers [`ResulTus.Resilience`](https://github.com/sergteje/ResulTus/blob/main/src/ResulTus.Resilience/README.md)
+policies in `Microsoft.Extensions.DependencyInjection` so application services receive them from DI
+instead of rebuilding them. Only `Microsoft.Extensions.DependencyInjection.Abstractions` is
+referenced; no Polly or `Microsoft.Extensions.Resilience` dependency is added.
+
+## Install
+
+```bash
+dotnet add package ResulTus.Resilience
+dotnet add package ResulTus.Resilience.DependencyInjection
+```
+
+## Usage
+
+```csharp
+using Microsoft.Extensions.DependencyInjection;
+using ResulTus.Resilience;
+using ResulTus.Resilience.DependencyInjection;
+
+var services = new ServiceCollection();
+services.AddResiliencePolicy(builder => builder
+    .Retry(maxAttempts: 3, baseDelay: TimeSpan.FromMilliseconds(50))
+    .Timeout(TimeSpan.FromSeconds(2)));
+
+services.AddResiliencePolicy("http", builder => builder
+    .Retry(maxAttempts: 2, baseDelay: TimeSpan.FromMilliseconds(100))
+    .CircuitBreaker(failureThreshold: 5, openDuration: TimeSpan.FromSeconds(30)));
+
+using var provider = services.BuildServiceProvider();
+
+ResiliencePolicy defaultPolicy = provider.GetRequiredService<ResiliencePolicy>();
+ResiliencePolicy httpPolicy = provider.GetRequiredKeyedService<ResiliencePolicy>("http");
+```
+
+## Registration helpers
+
+| Helper | Registers |
+| --- | --- |
+| `AddResiliencePolicy(configure)` | The default `ResiliencePolicy` singleton (`TryAddSingleton`). |
+| `AddResiliencePolicy(name, configure)` | A keyed `ResiliencePolicy` singleton for `name` (`TryAddKeyedSingleton`). |
+| `AddResiliencePolicy(name, policy)` | An existing policy instance as the keyed singleton for `name`. |
+
+Registration uses `TryAdd` semantics: an earlier registration for the same service or key wins, so
+application defaults are never silently overridden. Names must not be blank and arguments are
+validated eagerly. Each helper returns the same `IServiceCollection` for chaining.
+
+Resolve the default policy with `GetRequiredService<ResiliencePolicy>()` and named policies with
+`GetRequiredKeyedService<ResiliencePolicy>(name)`.
+
+## Limitations
+
+- Policies are singletons; circuit breaker and rate limiter state is shared through the policy
+  instance as intended.
+- Named policies use keyed DI services from .NET 8+, so the consumer must target .NET 8 or later.
+
+## Related packages
+
+- [`ResulTus.Resilience`](https://github.com/sergteje/ResulTus/blob/main/src/ResulTus.Resilience/README.md)
+  — the policies registered here.
+- [All ResulTus packages](https://github.com/sergteje/ResulTus#packages) — the full package table.
+
+## Learn more
+
+- [Resilience guide](https://github.com/sergteje/ResulTus/blob/main/docs/resilience.md) — policies,
+  hedging, rate limiting, telemetry, cancellation and limits.
+
+MIT licensed. Source: [`sergteje/ResulTus`](https://github.com/sergteje/ResulTus).

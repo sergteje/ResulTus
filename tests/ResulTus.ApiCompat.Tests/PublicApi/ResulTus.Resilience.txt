@@ -1,0 +1,26 @@
+﻿T: ResulTus.Resilience.ResilienceErrors
+F: System.String ResulTus.Resilience.ResilienceErrors.TimeoutCode
+F: System.String ResulTus.Resilience.ResilienceErrors.CircuitOpenCode
+F: System.String ResulTus.Resilience.ResilienceErrors.RateLimitedCode
+M: ResulTus.Resilience.ResilienceErrors.Timeout() -> ResulTus.Error
+M: ResulTus.Resilience.ResilienceErrors.CircuitOpen() -> ResulTus.Error
+M: ResulTus.Resilience.ResilienceErrors.RateLimited() -> ResulTus.Error
+M: ResulTus.Resilience.ResilienceErrors.IsTransient(ResulTus.Error error) -> System.Boolean
+T: ResulTus.Resilience.ResiliencePolicy
+M: ResulTus.Resilience.ResiliencePolicy.ExecuteAsync(Func<System.Threading.CancellationToken, Task<Result<T>>> operation, System.Threading.CancellationToken cancellationToken) -> ValueTask<Result<T>>
+M: ResulTus.Resilience.ResiliencePolicy.ExecuteValueTaskAsync(Func<System.Threading.CancellationToken, ValueTask<Result<T>>> operation, System.Threading.CancellationToken cancellationToken) -> ValueTask<Result<T>>
+M: ResulTus.Resilience.ResiliencePolicy.ExecuteAsync(System.Func<System.Threading.CancellationToken, System.Threading.Tasks.Task<ResulTus.Result>> operation, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.ValueTask<ResulTus.Result>
+M: ResulTus.Resilience.ResiliencePolicy.ExecuteValueTaskAsync(System.Func<System.Threading.CancellationToken, System.Threading.Tasks.ValueTask<ResulTus.Result>> operation, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.ValueTask<ResulTus.Result>
+M: ResulTus.Resilience.ResiliencePolicy.ExecuteAsync(Func<System.Threading.CancellationToken, Task<Result<TSuccess, TError>>> operation, Func<ResulTus.Error, TError> policyErrorFactory, Func<TError, System.Boolean> isRetryable, System.Threading.CancellationToken cancellationToken) -> ValueTask<Result<TSuccess, TError>>
+M: ResulTus.Resilience.ResiliencePolicy.ExecuteValueTaskAsync(Func<System.Threading.CancellationToken, ValueTask<Result<TSuccess, TError>>> operation, Func<ResulTus.Error, TError> policyErrorFactory, Func<TError, System.Boolean> isRetryable, System.Threading.CancellationToken cancellationToken) -> ValueTask<Result<TSuccess, TError>>
+T: ResulTus.Resilience.ResiliencePolicyBuilder
+M: ResulTus.Resilience.ResiliencePolicyBuilder.ctor()
+M: ResulTus.Resilience.ResiliencePolicyBuilder.Retry(System.Int32 maxAttempts, System.Nullable<System.TimeSpan> baseDelay, System.Double backoffFactor, System.Nullable<System.TimeSpan> maxDelay) -> ResulTus.Resilience.ResiliencePolicyBuilder
+M: ResulTus.Resilience.ResiliencePolicyBuilder.Timeout(System.TimeSpan timeout) -> ResulTus.Resilience.ResiliencePolicyBuilder
+M: ResulTus.Resilience.ResiliencePolicyBuilder.CircuitBreaker(System.Int32 failureThreshold, System.TimeSpan openDuration) -> ResulTus.Resilience.ResiliencePolicyBuilder
+M: ResulTus.Resilience.ResiliencePolicyBuilder.Hedge(System.Int32 maxHedgedAttempts, System.TimeSpan hedgeDelay) -> ResulTus.Resilience.ResiliencePolicyBuilder
+M: ResulTus.Resilience.ResiliencePolicyBuilder.RateLimit(System.Int32 permitLimit, System.TimeSpan window, System.Int32 queueLimit) -> ResulTus.Resilience.ResiliencePolicyBuilder
+M: ResulTus.Resilience.ResiliencePolicyBuilder.WithTelemetry(System.String policyName) -> ResulTus.Resilience.ResiliencePolicyBuilder
+M: ResulTus.Resilience.ResiliencePolicyBuilder.WithTransientClassifier(System.Func<ResulTus.Error, System.Boolean> classifier) -> ResulTus.Resilience.ResiliencePolicyBuilder
+M: ResulTus.Resilience.ResiliencePolicyBuilder.WithTimeProvider(System.TimeProvider timeProvider) -> ResulTus.Resilience.ResiliencePolicyBuilder
+M: ResulTus.Resilience.ResiliencePolicyBuilder.Build() -> ResulTus.Resilience.ResiliencePolicy

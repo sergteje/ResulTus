@@ -1,0 +1,127 @@
+# ResulTus.Resilience — dependency-free resilience over Result outcomes
+
+[![NuGet](https://img.shields.io/nuget/v/ResulTus.Resilience?label=nuget)](https://www.nuget.org/packages/ResulTus.Resilience)
+[![Downloads](https://img.shields.io/nuget/dt/ResulTus.Resilience?label=downloads)](https://www.nuget.org/packages/ResulTus.Resilience)
+
+`ResulTus.Resilience` provides explicit retry with exponential backoff, per-attempt timeout and
+circuit breaker policies for operations that return `Result`/`Result<T>`/`Result<TSuccess, TError>`.
+It is a dependency-free alternative to Polly and similar stateful resilience layers: no external
+package, no reflection, cancellation propagated as control flow, and policy failures returned as
+typed `Error` values.
+
+## Install
+
+```bash
+dotnet add package ResulTus.Resilience
+```
+
+## Dependencies
+
+[`ResulTus`](https://github.com/sergteje/ResulTus/blob/main/src/ResulTus/README.md) — the result
+and error types. The core package adds no Polly or `Microsoft.Extensions.*` reference; the optional
+DI package references only `Microsoft.Extensions.DependencyInjection.Abstractions`. `TimeProvider`
+and `System.Diagnostics` ship with .NET 8+.
+
+## Policies
+
+Build a policy once and reuse it; the configuration is immutable and the circuit breaker state is
+thread-safe.
+
+```csharp
+using ResulTus;
+using ResulTus.Resilience;
+
+var policy = new ResiliencePolicyBuilder()
+    .Retry(maxAttempts: 3, baseDelay: TimeSpan.FromMilliseconds(100), maxDelay: TimeSpan.FromSeconds(2))
+    .Timeout(TimeSpan.FromSeconds(5))
+    .Build();
+
+var outcome = await policy.ExecuteAsync(async cancellationToken =>
+{
+    await Task.Yield();
+    return Result<string>.Success("ok");
+});
+```
+
+- `Retry(maxAttempts, baseDelay, backoffFactor, maxDelay)`: total attempts, exponential delay
+  `min(maxDelay, baseDelay * backoffFactor^(n - 1))`, no delay after the last attempt. Defaults:
+  100 ms base, factor 2, max 30 s (or `baseDelay` when larger).
+- `Timeout(timeout)`: per-attempt timeout. Each retry gets a fresh timeout; a timeout becomes
+  `ResilienceErrors.Timeout()` (`Resilience.Timeout`).
+- `CircuitBreaker(failureThreshold, openDuration)`: opens after consecutive transient failures,
+  fails fast with `ResilienceErrors.CircuitOpen()` (`Resilience.CircuitOpen`) while open, and allows
+  one half-open probe after the window; a successful or non-transient result closes it, a transient
+  failure reopens it.
+- `WithTransientClassifier(Func<Error, bool>)`: defaults to `ResilienceErrors.IsTransient`
+  (`Timeout` and `Unexpected` are transient).
+- `Hedge(maxHedgedAttempts, hedgeDelay)`: runs up to `maxHedgedAttempts` staggered copies inside
+  each attempt; the first success wins and cancels the remaining copies.
+- `RateLimit(permitLimit, window, queueLimit = 0)`: fixed-window limiter; overflow callers wait up to
+  `queueLimit` positions for the next window before failing fast with
+  `ResilienceErrors.RateLimited()` (`Resilience.RateLimited`).
+- `WithTelemetry(policyName)`: opt-in in-box `ActivitySource`/`Meter` instrumentation named
+  `ResulTus.Resilience` (`Resilience.Execute`, `Resilience.Attempt`, execution/attempt counters and
+  a duration histogram); no extra package.
+- `WithTimeProvider(TimeProvider)`: deterministic clock for delays, timeouts and breaker windows
+  (default `TimeProvider.System`).
+
+Register policies in DI with the optional
+[`ResulTus.Resilience.DependencyInjection`](https://github.com/sergteje/ResulTus/blob/main/src/ResulTus.Resilience.DependencyInjection/README.md)
+package (`AddResiliencePolicy`), which references only the DI abstractions and no Polly.
+
+## Typed results and ValueTask
+
+`ExecuteAsync` accepts `Task`-returning operations (async lambdas included);
+`ExecuteValueTaskAsync` accepts `ValueTask`-returning operations. Both return `ValueTask`.
+
+```csharp
+using ResulTus;
+using ResulTus.Resilience;
+
+var typedPolicy = new ResiliencePolicyBuilder()
+    .Retry(maxAttempts: 2, baseDelay: TimeSpan.FromMilliseconds(50))
+    .Build();
+
+var typedOutcome = await typedPolicy.ExecuteAsync<string, string>(
+    async cancellationToken =>
+    {
+        await Task.Yield();
+        return Result<string, string>.Success("ok");
+    },
+    policyErrorFactory: error => error.Code,
+    isRetryable: error => error == "TRANSIENT");
+```
+
+When `isRetryable` is `null`, typed failures are never retried and never count against the circuit
+breaker. Policy errors (timeout and open circuit) are mapped through `policyErrorFactory`.
+
+## Cancellation and exceptions
+
+Caller cancellation always propagates as `OperationCanceledException`, is never retried and never
+becomes a `Result` failure. Only a timeout created by the policy becomes `ResilienceErrors.Timeout`.
+Exceptions thrown by the operation propagate unchanged and are not retried; operations are expected
+to return results.
+
+## Limitations
+
+- Covers retry, exponential backoff, per-attempt timeout, circuit breaker, hedging, fixed-window
+  rate limiting, in-box telemetry and optional DI registration; concurrency limiting, bulkhead
+  isolation and third-party telemetry exporters are out of scope for 0.1.0.
+- Recovery/fallback stays in `ResulTus.Extensions.Recover`.
+- No performance claim is made in 0.1.0; the policy is an async state machine plus the configured
+  timers, rate limiter, circuit state and optional telemetry.
+- Cancellation during a half-open probe releases the probe slot without closing or counting it;
+  hedging copies are cancelled internally without affecting the caller token.
+
+## Related packages
+
+- [`ResulTus`](https://github.com/sergteje/ResulTus/blob/main/src/ResulTus/README.md) — the result
+  types and `Error`.
+- [All ResulTus packages](https://github.com/sergteje/ResulTus#packages) — the full package table.
+
+## Learn more
+
+- [Resilience guide](https://github.com/sergteje/ResulTus/blob/main/docs/resilience.md) — policies,
+  typed results, cancellation, exceptions and limitations.
+
+MIT licensed. Source: [`sergteje/ResulTus`](https://github.com/sergteje/ResulTus).
