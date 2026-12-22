@@ -78,7 +78,8 @@ public class MediatorDiagnosticTests
 
     /// <summary>
     /// GIVEN a generic handler, a generic behavior with a type parameter unused by its response
-    /// template and a nested generic behavior
+    /// template, a nested generic behavior, a response template that references the request type
+    /// parameter and a behavior whose first interface argument is not its first type parameter
     /// WHEN the generator runs
     /// THEN all are reported as <c>RESULTMED003</c> instead of being silently skipped.
     /// </summary>
@@ -123,14 +124,30 @@ public class MediatorDiagnosticTests
                         => next(request, cancellationToken);
                 }
             }
+
+            public sealed class RequestInResponseBehavior<TRequest> : IPipelineBehavior<TRequest, Result<TRequest>>
+                where TRequest : IRequest<Result<TRequest>>
+            {
+                public ValueTask<Result<TRequest>> Handle(TRequest request, RequestHandlerDelegate<TRequest, Result<TRequest>> next, CancellationToken cancellationToken)
+                    => next(request, cancellationToken);
+            }
+
+            public sealed class SwappedBehavior<TFirst, TSecond> : IPipelineBehavior<TSecond, Result<TFirst, string>>
+                where TSecond : IRequest<Result<TFirst, string>>
+            {
+                public ValueTask<Result<TFirst, string>> Handle(TSecond request, RequestHandlerDelegate<TSecond, Result<TFirst, string>> next, CancellationToken cancellationToken)
+                    => next(request, cancellationToken);
+            }
             """;
 
         var run = MediatorHarness.Run(Source);
 
         var diagnostics = run.Diagnostics.Where(d => d.Id == "RESULTMED003").ToArray();
-        diagnostics.Should().HaveCount(3);
+        diagnostics.Should().HaveCount(5);
         diagnostics.Select(d => d.GetMessage()).Should().Contain(message => message.Contains("GenericHandler"));
         diagnostics.Select(d => d.GetMessage()).Should().Contain(message => message.Contains("UnboundBehavior"));
         diagnostics.Select(d => d.GetMessage()).Should().Contain(message => message.Contains("NestedBehavior"));
+        diagnostics.Select(d => d.GetMessage()).Should().Contain(message => message.Contains("RequestInResponseBehavior"));
+        diagnostics.Select(d => d.GetMessage()).Should().Contain(message => message.Contains("SwappedBehavior"));
     }
 }
