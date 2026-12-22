@@ -1,0 +1,1862 @@
+// Copyright (c) ResulTus. All rights reserved.
+
+using System.Collections.Immutable;
+using System.Globalization;
+using System.Text;
+using Microsoft.CodeAnalysis;
+using Microsoft.CodeAnalysis.CSharp;
+using Microsoft.CodeAnalysis.CSharp.Syntax;
+
+namespace ResulTus.Mapper.SourceGenerators;
+
+/// <summary>Extracts and renders the generated partial implementation for one <c>[Mapper]</c> class.</summary>
+internal static class MapperExtraction
+{
+    private const string MapperAttributeName = "ResulTus.Mapper.MapperAttribute";
+    private const string MapPropertyAttributeName = "ResulTus.Mapper.MapPropertyAttribute";
+    private const string MapIgnoreSourceAttributeName = "ResulTus.Mapper.MapIgnoreSourceAttribute";
+    private const string MapIgnoreTargetAttributeName = "ResulTus.Mapper.MapIgnoreTargetAttribute";
+    private const string MapConditionAttributeName = "ResulTus.Mapper.MapConditionAttribute";
+    private const string MapConverterAttributeName = "ResulTus.Mapper.MapConverterAttribute";
+
+    /// <summary>Extracts one mapper declaration.</summary>
+    /// <param name="context">The Roslyn context for the attributed declaration.</param>
+    /// <param name="cancellationToken">Cancels the extraction.</param>
+    /// <returns>The candidate, or <c>null</c> when the target is not a type declaration.</returns>
+    public static MapperCandidate? Extract(
+        GeneratorAttributeSyntaxContext context,
+        CancellationToken cancellationToken)
+    {
+        if (context.TargetSymbol is not INamedTypeSymbol mapper
+            || context.TargetNode is not TypeDeclarationSyntax syntax)
+        {
+            return null;
+        }
+
+        return new MapperExtractor(mapper, syntax, context.SemanticModel.Compilation, cancellationToken).Extract();
+    }
+
+    private sealed class MapperExtractor
+    {
+        private static readonly SymbolDisplayFormat TypeFormat = SymbolDisplayFormat.FullyQualifiedFormat
+            .WithMiscellaneousOptions(
+                SymbolDisplayMiscellaneousOptions.EscapeKeywordIdentifiers
+                | SymbolDisplayMiscellaneousOptions.IncludeNullableReferenceTypeModifier);
+
+        private readonly INamedTypeSymbol _mapper;
+        private readonly TypeDeclarationSyntax _syntax;
+        private readonly Compilation _compilation;
+        private readonly CancellationToken _cancellationToken;
+        private readonly List<MapperDiagnostic> _diagnostics = new();
+        private readonly List<ConverterInfo> _converters = new();
+        private readonly Dictionary<string, MappingUnit> _helpers = new(StringComparer.Ordinal);
+        private readonly List<MappingUnit> _helperOrder = new();
+        private int _variableCounter;
+
+        internal MapperExtractor(
+            INamedTypeSymbol mapper,
+            TypeDeclarationSyntax syntax,
+            Compilation compilation,
+            CancellationToken cancellationToken)
+        {
+            _mapper = mapper;
+            _syntax = syntax;
+            _compilation = compilation;
+            _cancellationToken = cancellationToken;
+        }
+
+        internal MapperCandidate Extract()
+        {
+            var typeLocation = _syntax.Identifier.GetLocation();
+
+            if (!IsValidMapperShape(out var shapeReason))
+            {
+                Report(
+                    MapperDiagnosticIds.MapperShape,
+                    $"The '[Mapper]' type '{_mapper.ToDisplayString()}' {shapeReason}.",
+                    typeLocation);
+                return new MapperCandidate(null, _diagnostics.ToImmutableArray());
+            }
+
+            CollectConverters();
+
+            var mappingMethods = new List<IMethodSymbol>();
+            foreach (var member in _mapper.GetMembers())
+            {
+                _cancellationToken.ThrowIfCancellationRequested();
+                if (member is not IMethodSymbol method || !IsMappingMethodDefinition(method))
+                {
+                    continue;
+                }
+
+                if (HasAttribute(method, MapConverterAttributeName))
+                {
+                    continue;
+                }
+
+                mappingMethods.Add(method);
+            }
+
+            mappingMethods.Sort(static (left, right) =>
+            {
+                var byName = string.CompareOrdinal(left.Name, right.Name);
+                if (byName != 0)
+                {
+                    return byName;
+                }
+
+                return string.CompareOrdinal(
+                    left.Parameters.Length == 0 ? string.Empty : left.Parameters[0].Type.ToDisplayString(),
+                    right.Parameters.Length == 0 ? string.Empty : right.Parameters[0].Type.ToDisplayString());
+            });
+
+            var implementations = new List<string>();
+            foreach (var method in mappingMethods)
+            {
+                _cancellationToken.ThrowIfCancellationRequested();
+                var methodLocation = MethodLocation(method);
+                if (!IsValidMappingMethod(method, out var methodReason))
+                {
+                    Report(
+                        MapperDiagnosticIds.MethodShape,
+                        $"The mapping method '{_mapper.ToDisplayString()}.{method.ToDisplayString()}' {methodReason}.",
+                        methodLocation);
+                    continue;
+                }
+
+                var config = ReadMethodConfig(method, methodLocation);
+                var body = BuildTopLevelBody(method, config, methodLocation);
+                if (body is null)
+                {
+                    continue;
+                }
+
+                implementations.Add(RenderMethod(method, body));
+            }
+
+            ExpandHelpers();
+
+            if (_diagnostics.Count > 0)
+            {
+                return new MapperCandidate(null, _diagnostics.ToImmutableArray());
+            }
+
+            if (implementations.Count == 0)
+            {
+                return new MapperCandidate(null, ImmutableArray<MapperDiagnostic>.Empty);
+            }
+
+            var namespaceName = _mapper.ContainingNamespace.IsGlobalNamespace
+                ? null
+                : _mapper.ContainingNamespace.ToDisplayString();
+            var accessibility = _mapper.DeclaredAccessibility == Accessibility.Public ? "public" : "internal";
+
+            var source = new StringBuilder();
+            source.Append("// <auto-generated/>\n");
+            source.Append("#pragma warning disable CS1591\n");
+            source.Append("#nullable enable\n\n");
+            if (namespaceName is not null)
+            {
+                source.Append("namespace ").Append(namespaceName).Append(";\n\n");
+            }
+
+            source.Append(accessibility).Append(" partial class ").Append(_mapper.Name).Append('\n');
+            source.Append("{\n");
+
+            for (var index = 0; index < implementations.Count; index++)
+            {
+                if (index > 0)
+                {
+                    source.Append('\n');
+                }
+
+                source.Append(implementations[index]);
+            }
+
+            foreach (var unit in _helperOrder)
+            {
+                source.Append('\n');
+                source.Append(RenderHelper(unit, unit.Body!));
+            }
+
+            source.Append("}\n");
+
+            var hintName = (namespaceName is null ? string.Empty : namespaceName + ".") + _mapper.Name + ".g.cs";
+            return new MapperCandidate(
+                new MapperModel(hintName, source.ToString()),
+                ImmutableArray<MapperDiagnostic>.Empty);
+        }
+
+        private bool IsValidMapperShape(out string reason)
+        {
+            if (_mapper.TypeKind != TypeKind.Class)
+            {
+                reason = "must be a class";
+                return false;
+            }
+
+            if (_mapper.IsRecord)
+            {
+                reason = "must be a class, not a record";
+                return false;
+            }
+
+            if (_mapper.IsStatic)
+            {
+                reason = "must not be static";
+                return false;
+            }
+
+            if (_mapper.TypeParameters.Length > 0)
+            {
+                reason = "must not be generic";
+                return false;
+            }
+
+            if (_mapper.ContainingType is not null)
+            {
+                reason = "must be top-level, not nested";
+                return false;
+            }
+
+            if (_mapper.IsFileLocal)
+            {
+                reason = "must not be file-local";
+                return false;
+            }
+
+            var isPartial = false;
+            foreach (var reference in _mapper.DeclaringSyntaxReferences)
+            {
+                if (reference.GetSyntax(_cancellationToken) is TypeDeclarationSyntax declaration
+                    && declaration.Modifiers.Any(modifier => modifier.IsKind(SyntaxKind.PartialKeyword)))
+                {
+                    isPartial = true;
+                    break;
+                }
+            }
+
+            if (!isPartial)
+            {
+                reason = "must be declared partial";
+                return false;
+            }
+
+            reason = string.Empty;
+            return true;
+        }
+
+        private void CollectConverters()
+        {
+            var candidates = new List<IMethodSymbol>();
+            foreach (var member in _mapper.GetMembers())
+            {
+                if (member is IMethodSymbol method
+                    && method.MethodKind == MethodKind.Ordinary
+                    && HasAttribute(method, MapConverterAttributeName))
+                {
+                    candidates.Add(method);
+                }
+            }
+
+            candidates.Sort(static (left, right) =>
+            {
+                var byName = string.CompareOrdinal(left.Name, right.Name);
+                if (byName != 0)
+                {
+                    return byName;
+                }
+
+                return string.CompareOrdinal(
+                    left.Parameters.Length == 0 ? string.Empty : left.Parameters[0].Type.ToDisplayString(),
+                    right.Parameters.Length == 0 ? string.Empty : right.Parameters[0].Type.ToDisplayString());
+            });
+
+            foreach (var method in candidates)
+            {
+                _cancellationToken.ThrowIfCancellationRequested();
+                var location = MethodLocation(method);
+                if (!IsValidConverter(method, out var reason))
+                {
+                    Report(
+                        MapperDiagnosticIds.Converter,
+                        $"The '[MapConverter]' method '{_mapper.ToDisplayString()}.{method.ToDisplayString()}' {reason}.",
+                        location);
+                    continue;
+                }
+
+                var parameterType = method.Parameters[0].Type;
+                var returnType = method.ReturnType;
+                var duplicate = false;
+                foreach (var existing in _converters)
+                {
+                    if (SymbolEqualityComparer.Default.Equals(
+                            StripNullability(existing.ParameterType), StripNullability(parameterType))
+                        && SymbolEqualityComparer.Default.Equals(
+                            StripNullability(existing.ReturnType), StripNullability(returnType)))
+                    {
+                        duplicate = true;
+                        break;
+                    }
+                }
+
+                if (duplicate)
+                {
+                    Report(
+                        MapperDiagnosticIds.Converter,
+                        $"The '[MapConverter]' method '{method.Name}' duplicates another converter for '{TypeName(parameterType)}' to '{TypeName(returnType)}'.",
+                        location);
+                    continue;
+                }
+
+                _converters.Add(new ConverterInfo(
+                    method.Name,
+                    method.IsStatic,
+                    parameterType,
+                    returnType));
+            }
+        }
+
+        private static bool IsValidConverter(IMethodSymbol method, out string reason)
+        {
+            if (method.TypeParameters.Length > 0)
+            {
+                reason = "must not be generic";
+                return false;
+            }
+
+            if (method.IsAbstract)
+            {
+                reason = "must have an implementation";
+                return false;
+            }
+
+            if (method.Parameters.Length != 1)
+            {
+                reason = "must have exactly one parameter";
+                return false;
+            }
+
+            if (method.Parameters[0].RefKind != RefKind.None || method.Parameters[0].IsParams)
+            {
+                reason = "must take its parameter by value";
+                return false;
+            }
+
+            if (method.ReturnsVoid || method.ReturnsByRef || method.ReturnsByRefReadonly)
+            {
+                reason = "must return a value";
+                return false;
+            }
+
+            if (!HasImplementation(method))
+            {
+                reason = "must have an implementation body";
+                return false;
+            }
+
+            if (!HasAttribute(method, MapConverterAttributeName))
+            {
+                reason = "must be marked with '[MapConverter]'";
+                return false;
+            }
+
+            reason = string.Empty;
+            return true;
+        }
+
+        private static bool HasImplementation(IMethodSymbol method)
+        {
+            if (method.PartialImplementationPart is not null)
+            {
+                return true;
+            }
+
+            foreach (var reference in method.DeclaringSyntaxReferences)
+            {
+                if (reference.GetSyntax() is MethodDeclarationSyntax declaration
+                    && (declaration.Body is not null || declaration.ExpressionBody is not null))
+                {
+                    return true;
+                }
+            }
+
+            return false;
+        }
+
+        private static bool IsMappingMethodDefinition(IMethodSymbol method)
+        {
+            if (method.MethodKind != MethodKind.Ordinary
+                || method.PartialDefinitionPart is not null
+                || method.PartialImplementationPart is not null)
+            {
+                return false;
+            }
+
+            foreach (var reference in method.DeclaringSyntaxReferences)
+            {
+                if (reference.GetSyntax() is MethodDeclarationSyntax declaration
+                    && declaration.Modifiers.Any(modifier => modifier.IsKind(SyntaxKind.PartialKeyword))
+                    && declaration.Body is null
+                    && declaration.ExpressionBody is null)
+                {
+                    return true;
+                }
+            }
+
+            return false;
+        }
+
+        private static bool IsValidMappingMethod(IMethodSymbol method, out string reason)
+        {
+            if (method.IsStatic)
+            {
+                reason = "must be an instance method";
+                return false;
+            }
+
+            if (method.IsAbstract || method.IsAsync)
+            {
+                reason = "must be a non-abstract, non-async partial method";
+                return false;
+            }
+
+            if (method.TypeParameters.Length > 0)
+            {
+                reason = "must not be generic";
+                return false;
+            }
+
+            if (method.Parameters.Length != 1)
+            {
+                reason = "must have exactly one source parameter";
+                return false;
+            }
+
+            if (method.Parameters[0].RefKind != RefKind.None || method.Parameters[0].IsParams)
+            {
+                reason = "must take its source parameter by value";
+                return false;
+            }
+
+            if (method.ReturnsVoid || method.ReturnsByRef || method.ReturnsByRefReadonly)
+            {
+                reason = "must return the target type by value";
+                return false;
+            }
+
+            if (method.DeclaredAccessibility is not (Accessibility.Public or Accessibility.Internal))
+            {
+                reason = "must be declared public or internal";
+                return false;
+            }
+
+            if (IsNullableValueType(method.Parameters[0].Type))
+            {
+                reason = "cannot map from a top-level Nullable<T> source parameter";
+                return false;
+            }
+
+            reason = string.Empty;
+            return true;
+        }
+
+        private MethodConfig ReadMethodConfig(IMethodSymbol method, Location methodLocation)
+        {
+            var config = new MethodConfig();
+
+            foreach (var attribute in method.GetAttributes())
+            {
+                var attributeName = attribute.AttributeClass?.ToDisplayString();
+                var location = AttributeLocation(attribute, methodLocation);
+
+                if (attributeName == MapPropertyAttributeName)
+                {
+                    var source = ReadString(attribute, 0);
+                    var target = ReadString(attribute, 1);
+                    if (source is null || target is null)
+                    {
+                        Report(
+                            MapperDiagnosticIds.Configuration,
+                            "The '[MapProperty]' attribute requires non-blank source and target member names.",
+                            location);
+                        continue;
+                    }
+
+                    if (config.PropertiesByTarget.ContainsKey(target))
+                    {
+                        Report(
+                            MapperDiagnosticIds.Configuration,
+                            $"The target member '{target}' is mapped more than once.",
+                            location);
+                        continue;
+                    }
+
+                    var spec = new MapPropertySpec(source, target, location);
+                    config.PropertiesByTarget[target] = spec;
+                    config.Properties.Add(spec);
+                }
+                else if (attributeName == MapIgnoreSourceAttributeName)
+                {
+                    var member = ReadString(attribute, 0);
+                    if (member is null)
+                    {
+                        Report(
+                            MapperDiagnosticIds.Configuration,
+                            "The '[MapIgnoreSource]' attribute requires a non-blank member name.",
+                            location);
+                        continue;
+                    }
+
+                    if (config.IgnoreSourceNames.Add(member))
+                    {
+                        config.IgnoreSources.Add(new NamedSpec(member, location));
+                    }
+                }
+                else if (attributeName == MapIgnoreTargetAttributeName)
+                {
+                    var member = ReadString(attribute, 0);
+                    if (member is null)
+                    {
+                        Report(
+                            MapperDiagnosticIds.Configuration,
+                            "The '[MapIgnoreTarget]' attribute requires a non-blank member name.",
+                            location);
+                        continue;
+                    }
+
+                    if (config.IgnoreTargetNames.Add(member))
+                    {
+                        config.IgnoreTargets.Add(new NamedSpec(member, location));
+                    }
+                }
+                else if (attributeName == MapConditionAttributeName)
+                {
+                    var target = ReadString(attribute, 0);
+                    var condition = ReadString(attribute, 1);
+                    if (target is null || condition is null)
+                    {
+                        Report(
+                            MapperDiagnosticIds.Configuration,
+                            "The '[MapCondition]' attribute requires non-blank target and condition member names.",
+                            location);
+                        continue;
+                    }
+
+                    if (config.ConditionsByTarget.ContainsKey(target))
+                    {
+                        Report(
+                            MapperDiagnosticIds.Configuration,
+                            $"The target member '{target}' has more than one condition.",
+                            location);
+                        continue;
+                    }
+
+                    var spec = new MapConditionSpec(target, condition, location);
+                    config.ConditionsByTarget[target] = spec;
+                    config.Conditions.Add(spec);
+                }
+            }
+
+            return config;
+        }
+
+        private string? BuildTopLevelBody(
+            IMethodSymbol method,
+            MethodConfig config,
+            Location location)
+        {
+            var parameter = method.Parameters[0];
+            var parameterName = MemberAccess(parameter.Name);
+            var sourceType = parameter.Type;
+            var targetType = method.ReturnType;
+
+            var body = new StringBuilder();
+            var effectiveSource = sourceType;
+            if (sourceType.IsReferenceType)
+            {
+                body.Append("        global::System.ArgumentNullException.ThrowIfNull(")
+                    .Append(parameterName)
+                    .Append(");\n");
+                effectiveSource = sourceType.WithNullableAnnotation(NullableAnnotation.NotAnnotated);
+            }
+
+            var sourceCore = NormalizeCore(effectiveSource);
+            var targetCore = NormalizeCore(targetType);
+
+            string? expression;
+            if (IsObjectType(sourceCore, allowInterface: true) && IsObjectType(targetCore, allowInterface: false))
+            {
+                expression = BuildObjectMappingExpression(
+                    sourceCore,
+                    targetCore,
+                    parameterName,
+                    config,
+                    location);
+            }
+            else
+            {
+                if (!config.IsEmpty)
+                {
+                    Report(
+                        MapperDiagnosticIds.Configuration,
+                        $"Mapping configuration attributes on '{method.Name}' require an object mapping; the target '{TypeName(targetType)}' is not an object type.",
+                        location);
+                    return null;
+                }
+
+                expression = Convert(effectiveSource, targetType, parameterName, location);
+            }
+
+            if (expression is null)
+            {
+                return null;
+            }
+
+            body.Append("        return ").Append(expression).Append(";\n");
+            return body.ToString();
+        }
+
+        private string RenderMethod(IMethodSymbol method, string body)
+        {
+            var accessibility = method.DeclaredAccessibility == Accessibility.Public ? "public" : "internal";
+            var parameter = method.Parameters[0];
+            var builder = new StringBuilder();
+            builder.Append("    ").Append(accessibility).Append(" partial ")
+                .Append(TypeName(method.ReturnType)).Append(' ')
+                .Append(MemberAccess(method.Name)).Append('(')
+                .Append(TypeName(parameter.Type)).Append(' ')
+                .Append(MemberAccess(parameter.Name)).Append(")\n");
+            builder.Append("    {\n");
+            builder.Append(body);
+            builder.Append("    }\n");
+            return builder.ToString();
+        }
+
+        private string RenderHelper(MappingUnit unit, string body)
+        {
+            var sourceName = "__source";
+            var builder = new StringBuilder();
+            builder.Append("    private ").Append(TypeName(unit.TargetType)).Append(' ')
+                .Append(unit.Name).Append('(').Append(TypeName(unit.SourceType)).Append(' ')
+                .Append(sourceName).Append(")\n");
+            builder.Append("    {\n");
+            if (unit.SourceType.IsReferenceType)
+            {
+                builder.Append("        global::System.ArgumentNullException.ThrowIfNull(")
+                    .Append(sourceName).Append(");\n");
+            }
+
+            builder.Append("        return ").Append(body).Append(";\n");
+            builder.Append("    }\n");
+            return builder.ToString();
+        }
+
+        private void ExpandHelpers()
+        {
+            for (var index = 0; index < _helperOrder.Count; index++)
+            {
+                _cancellationToken.ThrowIfCancellationRequested();
+                var unit = _helperOrder[index];
+                if (unit.Expanded)
+                {
+                    continue;
+                }
+
+                unit.Expanded = true;
+                unit.Body = BuildObjectMappingExpression(
+                    unit.SourceType,
+                    unit.TargetType,
+                    "__source",
+                    new MethodConfig(),
+                    unit.Location);
+            }
+        }
+
+        private string? BuildObjectMappingExpression(
+            ITypeSymbol sourceType,
+            ITypeSymbol targetType,
+            string sourceExpression,
+            MethodConfig config,
+            Location location)
+        {
+            var diagnosticsBefore = _diagnostics.Count;
+            var sourceProperties = GetReadableSourceProperties(sourceType);
+            var sourceByName = new Dictionary<string, IPropertySymbol>(StringComparer.Ordinal);
+            foreach (var property in sourceProperties)
+            {
+                sourceByName[property.Name] = property;
+            }
+
+            var ignoredSource = new HashSet<string>(StringComparer.Ordinal);
+            foreach (var spec in config.IgnoreSources)
+            {
+                if (!sourceByName.ContainsKey(spec.Name))
+                {
+                    Report(
+                        MapperDiagnosticIds.Configuration,
+                        $"The '[MapIgnoreSource]' member '{spec.Name}' is not a readable property of '{TypeName(sourceType)}'.",
+                        spec.Location);
+                    continue;
+                }
+
+                ignoredSource.Add(spec.Name);
+            }
+
+            foreach (var spec in config.Properties)
+            {
+                if (!sourceByName.ContainsKey(spec.Source))
+                {
+                    Report(
+                        MapperDiagnosticIds.Configuration,
+                        $"The '[MapProperty]' source member '{spec.Source}' is not a readable property of '{TypeName(sourceType)}'.",
+                        spec.Location);
+                }
+                else if (ignoredSource.Contains(spec.Source))
+                {
+                    Report(
+                        MapperDiagnosticIds.Configuration,
+                        $"The '[MapProperty]' source member '{spec.Source}' is excluded by '[MapIgnoreSource]'.",
+                        spec.Location);
+                }
+            }
+
+            var targetNamed = (INamedTypeSymbol)targetType;
+            var writableProperties = GetWritableTargetProperties(targetType);
+            var writableByName = new Dictionary<string, IPropertySymbol>(StringComparer.Ordinal);
+            foreach (var property in writableProperties)
+            {
+                writableByName[property.Name] = property;
+            }
+
+            IMethodSymbol? selectedConstructor = null;
+            if (!HasAccessibleParameterlessConstructor(targetNamed))
+            {
+                var constructorCandidates = new List<IMethodSymbol>();
+                foreach (var constructor in targetNamed.InstanceConstructors)
+                {
+                    if (!_compilation.IsSymbolAccessibleWithin(constructor, _mapper))
+                    {
+                        continue;
+                    }
+
+                    constructorCandidates.Add(constructor);
+                }
+
+                constructorCandidates.Sort(static (left, right) =>
+                {
+                    var byCount = right.Parameters.Length.CompareTo(left.Parameters.Length);
+                    if (byCount != 0)
+                    {
+                        return byCount;
+                    }
+
+                    return string.CompareOrdinal(left.ToDisplayString(), right.ToDisplayString());
+                });
+
+                foreach (var constructor in constructorCandidates)
+                {
+                    if (ParametersCanMap(constructor, sourceByName, ignoredSource, config))
+                    {
+                        selectedConstructor = constructor;
+                        break;
+                    }
+                }
+
+                if (selectedConstructor is null)
+                {
+                    Report(
+                        MapperDiagnosticIds.Target,
+                        $"The target type '{TypeName(targetType)}' has no accessible parameterless constructor or accessible constructor whose parameters all map from '{TypeName(sourceType)}'.",
+                        location);
+                    return null;
+                }
+            }
+
+            if (_diagnostics.Count > diagnosticsBefore)
+            {
+                return null;
+            }
+
+            var constructorParameterNames = new HashSet<string>(StringComparer.Ordinal);
+            if (selectedConstructor is not null)
+            {
+                foreach (var parameter in selectedConstructor.Parameters)
+                {
+                    constructorParameterNames.Add(parameter.Name);
+                }
+            }
+
+            var mappedProperties = new List<IPropertySymbol>();
+            foreach (var property in writableProperties)
+            {
+                if (!constructorParameterNames.Contains(property.Name))
+                {
+                    mappedProperties.Add(property);
+                }
+            }
+
+            var actualTargetNames = new HashSet<string>(constructorParameterNames, StringComparer.Ordinal);
+            foreach (var property in mappedProperties)
+            {
+                actualTargetNames.Add(property.Name);
+            }
+
+            foreach (var spec in config.IgnoreTargets)
+            {
+                if (constructorParameterNames.Contains(spec.Name))
+                {
+                    Report(
+                        MapperDiagnosticIds.Configuration,
+                        $"The '[MapIgnoreTarget]' member '{spec.Name}' is a constructor parameter of '{TypeName(targetType)}' and cannot be ignored.",
+                        spec.Location);
+                }
+                else if (!writableByName.ContainsKey(spec.Name))
+                {
+                    Report(
+                        MapperDiagnosticIds.Configuration,
+                        $"The '[MapIgnoreTarget]' member '{spec.Name}' is not a writable property of '{TypeName(targetType)}'.",
+                        spec.Location);
+                }
+                else if (config.PropertiesByTarget.ContainsKey(spec.Name))
+                {
+                    Report(
+                        MapperDiagnosticIds.Configuration,
+                        $"The target member '{spec.Name}' is both mapped with '[MapProperty]' and ignored with '[MapIgnoreTarget]'.",
+                        spec.Location);
+                }
+            }
+
+            foreach (var spec in config.Properties)
+            {
+                if (!actualTargetNames.Contains(spec.Target))
+                {
+                    Report(
+                        MapperDiagnosticIds.Configuration,
+                        $"The '[MapProperty]' target member '{spec.Target}' is not a writable property or mapped constructor parameter of '{TypeName(targetType)}'.",
+                        spec.Location);
+                }
+            }
+
+            var mappedPropertyNames = new HashSet<string>(StringComparer.Ordinal);
+            foreach (var property in mappedProperties)
+            {
+                mappedPropertyNames.Add(property.Name);
+            }
+
+            var activeConditions = new Dictionary<string, IPropertySymbol>(StringComparer.Ordinal);
+            foreach (var spec in config.Conditions)
+            {
+                if (!mappedPropertyNames.Contains(spec.Target) || config.IgnoreTargetNames.Contains(spec.Target))
+                {
+                    Report(
+                        MapperDiagnosticIds.Configuration,
+                        $"The '[MapCondition]' target member '{spec.Target}' must be a mapped writable property of '{TypeName(targetType)}'.",
+                        spec.Location);
+                    continue;
+                }
+
+                if (!sourceByName.TryGetValue(spec.Condition, out var conditionProperty))
+                {
+                    Report(
+                        MapperDiagnosticIds.Configuration,
+                        $"The '[MapCondition]' condition member '{spec.Condition}' is not a readable property of '{TypeName(sourceType)}'.",
+                        spec.Location);
+                    continue;
+                }
+
+                if (conditionProperty.Type.SpecialType != SpecialType.System_Boolean)
+                {
+                    Report(
+                        MapperDiagnosticIds.Configuration,
+                        $"The '[MapCondition]' condition member '{spec.Condition}' must be of type 'bool'.",
+                        spec.Location);
+                    continue;
+                }
+
+                activeConditions[spec.Target] = conditionProperty;
+            }
+
+            if (_diagnostics.Count > diagnosticsBefore)
+            {
+                return null;
+            }
+
+            var constructorArguments = new List<string>();
+            if (selectedConstructor is not null)
+            {
+                foreach (var parameter in selectedConstructor.Parameters)
+                {
+                    var sourceProperty = ResolveSourceProperty(
+                        parameter.Name,
+                        config,
+                        sourceByName,
+                        ignoredSource);
+                    if (sourceProperty is null)
+                    {
+                        Report(
+                            MapperDiagnosticIds.Target,
+                            $"The constructor parameter '{parameter.Name}' of '{TypeName(targetType)}' has no matching source property on '{TypeName(sourceType)}'.",
+                            location);
+                        return null;
+                    }
+
+                    var converted = Convert(
+                        sourceProperty.Type,
+                        parameter.Type,
+                        MemberExpression(sourceExpression, sourceProperty),
+                        location);
+                    if (converted is null)
+                    {
+                        return null;
+                    }
+
+                    constructorArguments.Add(converted);
+                }
+            }
+
+            var propertyAssignments = new List<string>();
+            foreach (var property in mappedProperties)
+            {
+                if (config.IgnoreTargetNames.Contains(property.Name))
+                {
+                    continue;
+                }
+
+                IPropertySymbol? sourceProperty = null;
+                if (config.PropertiesByTarget.TryGetValue(property.Name, out var explicitMapping))
+                {
+                    sourceByName.TryGetValue(explicitMapping.Source, out sourceProperty);
+                }
+                else if (sourceByName.TryGetValue(property.Name, out var sameName))
+                {
+                    if (ignoredSource.Contains(property.Name))
+                    {
+                        continue;
+                    }
+
+                    sourceProperty = sameName;
+                }
+
+                if (sourceProperty is null)
+                {
+                    Report(
+                        MapperDiagnosticIds.Target,
+                        $"The target member '{property.Name}' of '{TypeName(targetType)}' has no matching source property on '{TypeName(sourceType)}'; map it with '[MapProperty]' or skip it with '[MapIgnoreTarget]'.",
+                        location);
+                    return null;
+                }
+
+                var converted = Convert(
+                    sourceProperty.Type,
+                    property.Type,
+                    MemberExpression(sourceExpression, sourceProperty),
+                    location);
+                if (converted is null)
+                {
+                    return null;
+                }
+
+                if (activeConditions.TryGetValue(property.Name, out var conditionProperty))
+                {
+                    var targetDisplay = TypeName(property.Type);
+                    var defaultExpression = "(default(" + targetDisplay + "))"
+                        + (property.Type.IsReferenceType
+                            && property.Type.NullableAnnotation != NullableAnnotation.Annotated
+                            ? "!"
+                            : string.Empty);
+                    converted = "(" + MemberExpression(sourceExpression, conditionProperty) + " ? "
+                        + converted + " : " + defaultExpression + ")";
+                }
+
+                propertyAssignments.Add(MemberAccess(property.Name) + " = " + converted);
+            }
+
+            var targetDisplayName = TypeName(targetType);
+            var initializer = propertyAssignments.Count == 0
+                ? string.Empty
+                : " { " + string.Join(", ", propertyAssignments) + " }";
+
+            if (selectedConstructor is not null)
+            {
+                return "new " + targetDisplayName + "(" + string.Join(", ", constructorArguments) + ")"
+                    + initializer;
+            }
+
+            if (propertyAssignments.Count == 0)
+            {
+                return "new " + targetDisplayName + "()";
+            }
+
+            return "new " + targetDisplayName + initializer;
+        }
+
+        private static IPropertySymbol? ResolveSourceProperty(
+            string targetName,
+            MethodConfig config,
+            Dictionary<string, IPropertySymbol> sourceByName,
+            HashSet<string> ignoredSource)
+        {
+            if (config.PropertiesByTarget.TryGetValue(targetName, out var spec))
+            {
+                if (ignoredSource.Contains(spec.Source))
+                {
+                    return null;
+                }
+
+                sourceByName.TryGetValue(spec.Source, out var mapped);
+                return mapped;
+            }
+
+            if (ignoredSource.Contains(targetName))
+            {
+                return null;
+            }
+
+            sourceByName.TryGetValue(targetName, out var property);
+            return property;
+        }
+
+        private static bool ParametersCanMap(
+            IMethodSymbol constructor,
+            Dictionary<string, IPropertySymbol> sourceByName,
+            HashSet<string> ignoredSource,
+            MethodConfig config)
+        {
+            foreach (var parameter in constructor.Parameters)
+            {
+                if (config.PropertiesByTarget.TryGetValue(parameter.Name, out var spec))
+                {
+                    if (!sourceByName.ContainsKey(spec.Source) || ignoredSource.Contains(spec.Source))
+                    {
+                        return false;
+                    }
+                }
+                else if (!sourceByName.ContainsKey(parameter.Name) || ignoredSource.Contains(parameter.Name))
+                {
+                    return false;
+                }
+            }
+
+            return true;
+        }
+
+        private string? Convert(
+            ITypeSymbol sourceType,
+            ITypeSymbol targetType,
+            string sourceExpression,
+            Location location)
+        {
+            _cancellationToken.ThrowIfCancellationRequested();
+
+            var converter = FindConverter(sourceType, targetType);
+            if (converter is not null)
+            {
+                return InvokeConverter(converter, sourceType, targetType, sourceExpression);
+            }
+
+            if (SymbolEqualityComparer.Default.Equals(sourceType, targetType))
+            {
+                return NeedsSuppression(sourceType, targetType)
+                    ? "(" + sourceExpression + "!)"
+                    : sourceExpression;
+            }
+
+            if (_compilation.ClassifyConversion(sourceType, targetType).IsImplicit)
+            {
+                return NeedsSuppression(sourceType, targetType)
+                    ? "(" + sourceExpression + "!)"
+                    : sourceExpression;
+            }
+
+            var isOptionSource = TryGetOptionPayload(sourceType, out var optionPayload);
+            var isOptionTarget = TryGetOptionPayload(targetType, out var targetOptionPayload);
+            if (isOptionSource || isOptionTarget)
+            {
+                return ConvertOption(
+                    sourceType,
+                    targetType,
+                    isOptionSource,
+                    optionPayload,
+                    isOptionTarget,
+                    targetOptionPayload,
+                    sourceExpression,
+                    location);
+            }
+
+            var isEitherSource = TryGetEitherPayloads(sourceType, out var sourceLeft, out var sourceRight);
+            var isEitherTarget = TryGetEitherPayloads(targetType, out var targetLeft, out var targetRight);
+            if (isEitherSource || isEitherTarget)
+            {
+                if (!isEitherSource || !isEitherTarget)
+                {
+                    Report(
+                        MapperDiagnosticIds.Conversion,
+                        $"Cannot map '{TypeName(sourceType)}' to '{TypeName(targetType)}': Either<TLeft, TRight> maps only to another Either<...> or through a [MapConverter].",
+                        location);
+                    return null;
+                }
+
+                var leftVariable = NextVariable("left");
+                var rightVariable = NextVariable("right");
+                var leftExpression = Convert(sourceLeft, targetLeft, leftVariable, location);
+                if (leftExpression is null)
+                {
+                    return null;
+                }
+
+                var rightExpression = Convert(sourceRight, targetRight, rightVariable, location);
+                if (rightExpression is null)
+                {
+                    return null;
+                }
+
+                var eitherName = "global::ResulTus.Union.Either<"
+                    + TypeName(targetLeft) + ", " + TypeName(targetRight) + ">";
+                return "(" + sourceExpression + ").Match("
+                    + leftVariable + " => " + eitherName + ".Left(" + leftExpression + "), "
+                    + rightVariable + " => " + eitherName + ".Right(" + rightExpression + "))";
+            }
+
+            var isTargetCollection = TryGetTargetCollection(targetType, out var targetKind, out var targetElement);
+            var isSourceCollection = TryGetSourceElementType(sourceType, out var sourceElement);
+            if (isTargetCollection || isSourceCollection)
+            {
+                if (!isTargetCollection || !isSourceCollection)
+                {
+                    Report(
+                        MapperDiagnosticIds.Conversion,
+                        $"Cannot map '{TypeName(sourceType)}' to '{TypeName(targetType)}': the collection shapes are not supported.",
+                        location);
+                    return null;
+                }
+
+                return ConvertCollection(
+                    sourceType,
+                    targetType,
+                    targetKind,
+                    sourceElement,
+                    targetElement,
+                    sourceExpression,
+                    location);
+            }
+
+            var sourceCore = NormalizeCore(sourceType);
+            var targetCore = NormalizeCore(targetType);
+            if (IsObjectType(sourceCore, allowInterface: true) && IsObjectType(targetCore, allowInterface: false))
+            {
+                var helperName = GetOrCreateHelper(sourceCore, targetCore, location);
+                var sourceNullableValue = IsNullableValueType(sourceType);
+                var sourceNullableReference = IsNullableReference(sourceType);
+                var targetNullable = IsNullableType(targetType);
+                var targetDisplay = TypeName(targetType);
+
+                if (sourceNullableValue)
+                {
+                    var call = helperName + "((" + sourceExpression + ").Value)";
+                    return targetNullable
+                        ? "(" + sourceExpression + ").HasValue ? (" + targetDisplay + ")" + call + " : default(" + targetDisplay + ")"
+                        : call;
+                }
+
+                if (sourceNullableReference)
+                {
+                    var call = helperName + "((" + sourceExpression + "!))";
+                    return targetNullable
+                        ? "(" + sourceExpression + ") is null ? default(" + targetDisplay + ") : (" + targetDisplay + ")" + call
+                        : call;
+                }
+
+                return helperName + "((" + sourceExpression + "))";
+            }
+
+            Report(
+                MapperDiagnosticIds.Conversion,
+                $"Cannot map '{TypeName(sourceType)}' to '{TypeName(targetType)}': no implicit conversion or [MapConverter] is available.",
+                location);
+            return null;
+        }
+
+        private string? ConvertOption(
+            ITypeSymbol sourceType,
+            ITypeSymbol targetType,
+            bool isOptionSource,
+            ITypeSymbol optionPayload,
+            bool isOptionTarget,
+            ITypeSymbol targetOptionPayload,
+            string sourceExpression,
+            Location location)
+        {
+            if (isOptionSource && isOptionTarget)
+            {
+                var variable = NextVariable("some");
+                var inner = Convert(optionPayload, targetOptionPayload, variable, location);
+                if (inner is null)
+                {
+                    return null;
+                }
+
+                var optionName = "global::ResulTus.Union.Option<" + TypeName(targetOptionPayload) + ">";
+                return "(" + sourceExpression + ").Match("
+                    + variable + " => " + optionName + ".Some(" + inner + "), () => "
+                    + optionName + ".None)";
+            }
+
+            if (isOptionSource)
+            {
+                if (!IsNullableType(targetType))
+                {
+                    Report(
+                        MapperDiagnosticIds.Conversion,
+                        $"Cannot map Option<{TypeName(optionPayload)}> to non-nullable '{TypeName(targetType)}'; map to a nullable target or use a [MapConverter].",
+                        location);
+                    return null;
+                }
+
+                var targetCore = NormalizeCore(targetType);
+                var variable = NextVariable("some");
+                var inner = Convert(optionPayload, targetCore, variable, location);
+                if (inner is null)
+                {
+                    return null;
+                }
+
+                var targetDisplay = TypeName(targetType);
+                return "(" + sourceExpression + ").Match("
+                    + variable + " => (" + targetDisplay + ")(" + inner + "), () => default("
+                    + targetDisplay + "))";
+            }
+
+            var optionTypeName = "global::ResulTus.Union.Option<" + TypeName(targetOptionPayload) + ">";
+            if (IsNullableType(sourceType))
+            {
+                var sourceCore = NormalizeCore(sourceType);
+                if (IsNullableValueType(sourceType))
+                {
+                    var inner = Convert(
+                        sourceCore,
+                        targetOptionPayload,
+                        "(" + sourceExpression + ").Value",
+                        location);
+                    if (inner is null)
+                    {
+                        return null;
+                    }
+
+                    return "(" + sourceExpression + ").HasValue ? " + optionTypeName + ".Some("
+                        + inner + ") : " + optionTypeName + ".None";
+                }
+
+                var innerReference = Convert(
+                    sourceCore,
+                    targetOptionPayload,
+                    "(" + sourceExpression + "!)",
+                    location);
+                if (innerReference is null)
+                {
+                    return null;
+                }
+
+                return "(" + sourceExpression + ") is null ? " + optionTypeName + ".None : "
+                    + optionTypeName + ".Some(" + innerReference + ")";
+            }
+
+            var wrapped = Convert(sourceType, targetOptionPayload, sourceExpression, location);
+            return wrapped is null ? null : optionTypeName + ".Some(" + wrapped + ")";
+        }
+
+        private string? ConvertCollection(
+            ITypeSymbol sourceType,
+            ITypeSymbol targetType,
+            CollectionTargetKind targetKind,
+            ITypeSymbol sourceElement,
+            ITypeSymbol targetElement,
+            string sourceExpression,
+            Location location)
+        {
+            var itemVariable = NextVariable("item");
+            var itemExpression = Convert(sourceElement, targetElement, itemVariable, location);
+            if (itemExpression is null)
+            {
+                return null;
+            }
+
+            var sourceNullable = IsNullableType(sourceType);
+            var targetNullable = IsNullableType(targetType);
+            var selectSource = sourceNullable ? "(" + sourceExpression + "!)" : sourceExpression;
+            var select = "global::System.Linq.Enumerable.Select(" + selectSource + ", "
+                + itemVariable + " => " + itemExpression + ")";
+            var collectionExpression = targetKind == CollectionTargetKind.Array
+                ? "global::System.Linq.Enumerable.ToArray(" + select + ")"
+                : "global::System.Linq.Enumerable.ToList(" + select + ")";
+
+            if (sourceNullable && targetNullable)
+            {
+                var targetDisplay = TypeName(targetType);
+                return "(" + sourceExpression + ") is null ? default(" + targetDisplay + ") : ("
+                    + targetDisplay + ")(" + collectionExpression + ")";
+            }
+
+            return collectionExpression;
+        }
+
+        private string? InvokeConverter(
+            ConverterInfo converter,
+            ITypeSymbol sourceType,
+            ITypeSymbol targetType,
+            string sourceExpression)
+        {
+            var argument = NeedsSuppression(sourceType, converter.ParameterType)
+                ? "(" + sourceExpression + "!)"
+                : sourceExpression;
+            var call = MemberAccess(converter.Name) + "(" + argument + ")";
+            return NeedsSuppression(converter.ReturnType, targetType)
+                ? "(" + call + "!)"
+                : call;
+        }
+
+        private ConverterInfo? FindConverter(ITypeSymbol sourceType, ITypeSymbol targetType)
+        {
+            foreach (var converter in _converters)
+            {
+                if (SymbolEqualityComparer.Default.Equals(
+                        StripNullability(converter.ParameterType),
+                        StripNullability(sourceType))
+                    && SymbolEqualityComparer.Default.Equals(
+                        StripNullability(converter.ReturnType),
+                        StripNullability(targetType)))
+                {
+                    return converter;
+                }
+            }
+
+            return null;
+        }
+
+        private string GetOrCreateHelper(ITypeSymbol sourceType, ITypeSymbol targetType, Location location)
+        {
+            var key = TypeName(sourceType) + "->" + TypeName(targetType);
+            if (_helpers.TryGetValue(key, out var existing))
+            {
+                return existing.Name;
+            }
+
+            var unit = new MappingUnit(
+                "__Map" + _helperOrder.Count.ToString(CultureInfo.InvariantCulture),
+                sourceType,
+                targetType,
+                location);
+            _helpers[key] = unit;
+            _helperOrder.Add(unit);
+            return unit.Name;
+        }
+
+        private List<IPropertySymbol> GetReadableSourceProperties(ITypeSymbol type)
+        {
+            var properties = new List<IPropertySymbol>();
+            var seen = new HashSet<string>(StringComparer.Ordinal);
+
+            void AddFrom(INamedTypeSymbol named)
+            {
+                foreach (var member in named.GetMembers())
+                {
+                    if (member is not IPropertySymbol property
+                        || property.IsStatic
+                        || property.IsIndexer
+                        || property.GetMethod is null)
+                    {
+                        continue;
+                    }
+
+                    if (!_compilation.IsSymbolAccessibleWithin(property.GetMethod, _mapper)
+                        || !_compilation.IsSymbolAccessibleWithin(property, _mapper))
+                    {
+                        continue;
+                    }
+
+                    if (seen.Add(property.Name))
+                    {
+                        properties.Add(property);
+                    }
+                }
+            }
+
+            for (var current = type as INamedTypeSymbol; current is not null; current = current.BaseType)
+            {
+                AddFrom(current);
+            }
+
+            if (type is INamedTypeSymbol namedType && type.TypeKind == TypeKind.Interface)
+            {
+                foreach (var implemented in namedType.AllInterfaces)
+                {
+                    AddFrom(implemented);
+                }
+            }
+
+            properties.Sort(static (left, right) => string.CompareOrdinal(left.Name, right.Name));
+            return properties;
+        }
+
+        private List<IPropertySymbol> GetWritableTargetProperties(ITypeSymbol type)
+        {
+            var properties = new List<IPropertySymbol>();
+            var seen = new HashSet<string>(StringComparer.Ordinal);
+
+            for (var current = type as INamedTypeSymbol; current is not null; current = current.BaseType)
+            {
+                foreach (var member in current.GetMembers())
+                {
+                    if (member is not IPropertySymbol property
+                        || property.IsStatic
+                        || property.IsIndexer
+                        || property.SetMethod is null)
+                    {
+                        continue;
+                    }
+
+                    if (!_compilation.IsSymbolAccessibleWithin(property.SetMethod, _mapper)
+                        || !_compilation.IsSymbolAccessibleWithin(property, _mapper))
+                    {
+                        continue;
+                    }
+
+                    if (seen.Add(property.Name))
+                    {
+                        properties.Add(property);
+                    }
+                }
+            }
+
+            properties.Sort(static (left, right) => string.CompareOrdinal(left.Name, right.Name));
+            return properties;
+        }
+
+        private bool HasAccessibleParameterlessConstructor(INamedTypeSymbol type)
+        {
+            if (type.IsValueType)
+            {
+                return true;
+            }
+
+            foreach (var constructor in type.InstanceConstructors)
+            {
+                if (constructor.Parameters.Length == 0
+                    && _compilation.IsSymbolAccessibleWithin(constructor, _mapper))
+                {
+                    return true;
+                }
+            }
+
+            return false;
+        }
+
+        private bool IsObjectType(ITypeSymbol type, bool allowInterface)
+        {
+            if (type.SpecialType != SpecialType.None || type.TypeKind == TypeKind.Enum)
+            {
+                return false;
+            }
+
+            if (type is IArrayTypeSymbol || IsScalarName(type) || IsEnumerableType(type))
+            {
+                return false;
+            }
+
+            if (TryGetOptionPayload(type, out _) || TryGetEitherPayloads(type, out _, out _))
+            {
+                return false;
+            }
+
+            if (type.TypeKind == TypeKind.Interface)
+            {
+                return allowInterface;
+            }
+
+            return type.TypeKind is TypeKind.Class or TypeKind.Struct;
+        }
+
+        private static bool IsScalarName(ITypeSymbol type)
+        {
+            var fullName = type.ToDisplayString();
+            return fullName == "System.DateTime"
+                || fullName == "System.DateTimeOffset"
+                || fullName == "System.TimeSpan"
+                || fullName == "System.Guid"
+                || fullName == "System.DateOnly"
+                || fullName == "System.TimeOnly"
+                || fullName == "System.Uri"
+                || fullName == "System.Version"
+                || fullName == "System.Half"
+                || fullName == "System.Int128"
+                || fullName == "System.UInt128"
+                || fullName == "System.Numerics.BigInteger";
+        }
+
+        private static bool IsEnumerableType(ITypeSymbol type)
+        {
+            if (type.SpecialType == SpecialType.System_String)
+            {
+                return false;
+            }
+
+            if (type is IArrayTypeSymbol)
+            {
+                return true;
+            }
+
+            if (type is INamedTypeSymbol named
+                && named.OriginalDefinition.SpecialType == SpecialType.System_Collections_Generic_IEnumerable_T)
+            {
+                return true;
+            }
+
+            foreach (var implemented in type.AllInterfaces)
+            {
+                if (implemented.OriginalDefinition.SpecialType == SpecialType.System_Collections_Generic_IEnumerable_T
+                    || implemented.ToDisplayString() == "System.Collections.IEnumerable")
+                {
+                    return true;
+                }
+            }
+
+            return false;
+        }
+
+        private static bool TryGetSourceElementType(ITypeSymbol type, out ITypeSymbol elementType)
+        {
+            elementType = null!;
+            if (type.SpecialType == SpecialType.System_String)
+            {
+                return false;
+            }
+
+            if (type is IArrayTypeSymbol array)
+            {
+                if (array.Rank != 1)
+                {
+                    return false;
+                }
+
+                elementType = array.ElementType;
+                return true;
+            }
+
+            if (type is INamedTypeSymbol named
+                && named.OriginalDefinition.SpecialType == SpecialType.System_Collections_Generic_IEnumerable_T)
+            {
+                elementType = named.TypeArguments[0];
+                return true;
+            }
+
+            foreach (var implemented in type.AllInterfaces)
+            {
+                if (implemented.OriginalDefinition.SpecialType == SpecialType.System_Collections_Generic_IEnumerable_T)
+                {
+                    elementType = implemented.TypeArguments[0];
+                    return true;
+                }
+            }
+
+            return false;
+        }
+
+        private static bool TryGetTargetCollection(
+            ITypeSymbol type,
+            out CollectionTargetKind kind,
+            out ITypeSymbol elementType)
+        {
+            kind = CollectionTargetKind.Array;
+            elementType = null!;
+            var core = NormalizeCore(type);
+
+            if (core is IArrayTypeSymbol array)
+            {
+                if (array.Rank != 1)
+                {
+                    return false;
+                }
+
+                kind = CollectionTargetKind.Array;
+                elementType = array.ElementType;
+                return true;
+            }
+
+            if (core is INamedTypeSymbol named
+                && named.Arity == 1
+                && named.ContainingNamespace is not null
+                && named.ContainingNamespace.ToDisplayString() == "System.Collections.Generic")
+            {
+                var name = named.Name;
+                if (name == "List"
+                    || name == "IList"
+                    || name == "ICollection"
+                    || name == "IEnumerable"
+                    || name == "IReadOnlyList"
+                    || name == "IReadOnlyCollection")
+                {
+                    kind = CollectionTargetKind.List;
+                    elementType = named.TypeArguments[0];
+                    return true;
+                }
+            }
+
+            return false;
+        }
+
+        private static bool TryGetOptionPayload(ITypeSymbol type, out ITypeSymbol payload)
+        {
+            if (type is INamedTypeSymbol named
+                && named.Name == "Option"
+                && named.Arity == 1
+                && named.ContainingNamespace is not null
+                && named.ContainingNamespace.ToDisplayString() == "ResulTus.Union")
+            {
+                payload = named.TypeArguments[0];
+                return true;
+            }
+
+            payload = null!;
+            return false;
+        }
+
+        private static bool TryGetEitherPayloads(
+            ITypeSymbol type,
+            out ITypeSymbol left,
+            out ITypeSymbol right)
+        {
+            if (type is INamedTypeSymbol named
+                && named.Name == "Either"
+                && named.Arity == 2
+                && named.ContainingNamespace is not null
+                && named.ContainingNamespace.ToDisplayString() == "ResulTus.Union")
+            {
+                left = named.TypeArguments[0];
+                right = named.TypeArguments[1];
+                return true;
+            }
+
+            left = null!;
+            right = null!;
+            return false;
+        }
+
+        private static bool IsNullableValueType(ITypeSymbol type)
+            => type is INamedTypeSymbol named
+                && named.OriginalDefinition.SpecialType == SpecialType.System_Nullable_T;
+
+        private static bool IsNullableReference(ITypeSymbol type)
+            => type.IsReferenceType && type.NullableAnnotation == NullableAnnotation.Annotated;
+
+        private static bool IsNullableType(ITypeSymbol type)
+            => IsNullableValueType(type) || IsNullableReference(type);
+
+        private static ITypeSymbol NormalizeCore(ITypeSymbol type)
+        {
+            var core = IsNullableValueType(type)
+                ? ((INamedTypeSymbol)type).TypeArguments[0]
+                : type;
+            return core.IsReferenceType
+                ? core.WithNullableAnnotation(NullableAnnotation.NotAnnotated)
+                : core;
+        }
+
+        private static ITypeSymbol StripNullability(ITypeSymbol type)
+            => type.IsReferenceType ? type.WithNullableAnnotation(NullableAnnotation.NotAnnotated) : type;
+
+        private static bool NeedsSuppression(ITypeSymbol from, ITypeSymbol to)
+            => IsNullableReference(from)
+                && to.IsReferenceType
+                && to.NullableAnnotation != NullableAnnotation.Annotated;
+
+        private string NextVariable(string prefix)
+            => "__" + prefix + (_variableCounter++).ToString(CultureInfo.InvariantCulture);
+
+        private string TypeName(ITypeSymbol type) => type.ToDisplayString(TypeFormat);
+
+        private static string MemberExpression(string sourceExpression, IPropertySymbol property)
+            => sourceExpression + "." + MemberAccess(property.Name);
+
+        private static string MemberAccess(string name)
+            => SyntaxFacts.GetKeywordKind(name) != SyntaxKind.None ? "@" + name : name;
+
+        private static string? ReadString(AttributeData attribute, int index)
+        {
+            if (attribute.ConstructorArguments.Length <= index)
+            {
+                return null;
+            }
+
+            var value = attribute.ConstructorArguments[index].Value as string;
+            return string.IsNullOrWhiteSpace(value) ? null : value;
+        }
+
+        private static bool HasAttribute(ISymbol symbol, string metadataName)
+        {
+            foreach (var attribute in symbol.GetAttributes())
+            {
+                if (attribute.AttributeClass?.ToDisplayString() == metadataName)
+                {
+                    return true;
+                }
+            }
+
+            return false;
+        }
+
+        private Location MethodLocation(IMethodSymbol method)
+        {
+            foreach (var reference in method.DeclaringSyntaxReferences)
+            {
+                if (reference.GetSyntax(_cancellationToken) is MethodDeclarationSyntax declaration)
+                {
+                    return declaration.Identifier.GetLocation();
+                }
+            }
+
+            return _syntax.Identifier.GetLocation();
+        }
+
+        private Location AttributeLocation(AttributeData attribute, Location fallback)
+            => attribute.ApplicationSyntaxReference?.GetSyntax(_cancellationToken).GetLocation() ?? fallback;
+
+        private void Report(string code, string message, Location location)
+        {
+            var lineSpan = location.GetLineSpan();
+            _diagnostics.Add(new MapperDiagnostic(
+                code,
+                message,
+                location.SourceTree?.FilePath,
+                location.SourceSpan,
+                lineSpan.Span));
+        }
+
+        private sealed class MethodConfig
+        {
+            internal Dictionary<string, MapPropertySpec> PropertiesByTarget { get; } =
+                new(StringComparer.Ordinal);
+
+            internal List<MapPropertySpec> Properties { get; } = new();
+
+            internal List<NamedSpec> IgnoreSources { get; } = new();
+
+            internal List<NamedSpec> IgnoreTargets { get; } = new();
+
+            internal HashSet<string> IgnoreSourceNames { get; } = new(StringComparer.Ordinal);
+
+            internal HashSet<string> IgnoreTargetNames { get; } = new(StringComparer.Ordinal);
+
+            internal Dictionary<string, MapConditionSpec> ConditionsByTarget { get; } =
+                new(StringComparer.Ordinal);
+
+            internal List<MapConditionSpec> Conditions { get; } = new();
+
+            internal bool IsEmpty
+                => Properties.Count == 0
+                    && IgnoreSources.Count == 0
+                    && IgnoreTargets.Count == 0
+                    && Conditions.Count == 0;
+        }
+
+        private sealed class MapPropertySpec
+        {
+            internal MapPropertySpec(string source, string target, Location location)
+            {
+                Source = source;
+                Target = target;
+                Location = location;
+            }
+
+            internal string Source { get; }
+
+            internal string Target { get; }
+
+            internal Location Location { get; }
+        }
+
+        private sealed class MapConditionSpec
+        {
+            internal MapConditionSpec(string target, string condition, Location location)
+            {
+                Target = target;
+                Condition = condition;
+                Location = location;
+            }
+
+            internal string Target { get; }
+
+            internal string Condition { get; }
+
+            internal Location Location { get; }
+        }
+
+        private sealed class NamedSpec
+        {
+            internal NamedSpec(string name, Location location)
+            {
+                Name = name;
+                Location = location;
+            }
+
+            internal string Name { get; }
+
+            internal Location Location { get; }
+        }
+
+        private sealed class ConverterInfo
+        {
+            internal ConverterInfo(
+                string name,
+                bool isStatic,
+                ITypeSymbol parameterType,
+                ITypeSymbol returnType)
+            {
+                Name = name;
+                IsStatic = isStatic;
+                ParameterType = parameterType;
+                ReturnType = returnType;
+            }
+
+            internal string Name { get; }
+
+            internal bool IsStatic { get; }
+
+            internal ITypeSymbol ParameterType { get; }
+
+            internal ITypeSymbol ReturnType { get; }
+        }
+
+        private sealed class MappingUnit
+        {
+            internal MappingUnit(
+                string name,
+                ITypeSymbol sourceType,
+                ITypeSymbol targetType,
+                Location location)
+            {
+                Name = name;
+                SourceType = sourceType;
+                TargetType = targetType;
+                Location = location;
+            }
+
+            internal string Name { get; }
+
+            internal ITypeSymbol SourceType { get; }
+
+            internal ITypeSymbol TargetType { get; }
+
+            internal Location Location { get; }
+
+            internal bool Expanded { get; set; }
+
+            internal string? Body { get; set; }
+        }
+
+        private enum CollectionTargetKind
+        {
+            Array,
+            List,
+        }
+    }
+}
