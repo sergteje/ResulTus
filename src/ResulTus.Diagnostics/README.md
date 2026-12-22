@@ -29,18 +29,25 @@ dotnet add package ResulTus.Diagnostics
 
 ## What you get
 
-Four extension methods on `ResultDiagnosticsExtensions`, one per operation shape:
+The extension methods cover the unit, generic and typed result tiers, synchronously, over `Task`
+and over `ValueTask`:
 
 | Operation | Method | Returns |
 | --- | --- | --- |
 | `Func<Result>` | `Measure` | `TimedUnitResult` |
 | `Func<Result<T>>` | `Measure<T>` | `TimedResult<T>` |
+| `Func<Result<TSuccess, TError>>` | `Measure<TSuccess, TError>(name, errorSelector)` | `TimedResult<TSuccess, TError>` |
 | `Func<Task<Result>>` | `MeasureAsync` | `Task<TimedUnitResult>` |
 | `Func<Task<Result<T>>>` | `MeasureAsync<T>` | `Task<TimedResult<T>>` |
+| `Func<Task<Result<TSuccess, TError>>>` | `MeasureAsync<TSuccess, TError>(name, errorSelector)` | `Task<TimedResult<TSuccess, TError>>` |
+| `Func<ValueTask<Result>>` | `MeasureValueTaskAsync` | `ValueTask<TimedUnitResult>` |
+| `Func<ValueTask<Result<T>>>` | `MeasureValueTaskAsync<T>` | `ValueTask<TimedResult<T>>` |
+| `Func<ValueTask<Result<TSuccess, TError>>>` | `MeasureValueTaskAsync<TSuccess, TError>(name, errorSelector)` | `ValueTask<TimedResult<TSuccess, TError>>` |
 
-`TimedUnitResult(Result Result, TimeSpan Elapsed)` and `TimedResult<T>(Result<T> Result, TimeSpan
-Elapsed)` are `readonly record struct`s, so measuring adds no heap wrapper on top of the operation.
-Each overload runs or awaits the operation exactly once and rethrows whatever it throws.
+`TimedUnitResult(Result Result, TimeSpan Elapsed)`, `TimedResult<T>(Result<T> Result, TimeSpan
+Elapsed)` and `TimedResult<TSuccess, TError>(Result<TSuccess, TError> Result, TimeSpan Elapsed)` are
+`readonly record struct`s, so measuring adds no heap wrapper on top of the operation. Each overload
+runs or awaits the operation exactly once and rethrows whatever it throws.
 
 ```csharp
 using System;
@@ -71,6 +78,30 @@ TimedResult<int> loaded = await load.MeasureAsync("load");
 
 The operation name is not validated beyond being non-`null`; a `null` operation or name throws
 `ArgumentNullException` before anything is published.
+
+Typed results supply a `Func<TError, Error>` projector. The operation name comes before the
+projector; on success the projector is never invoked, and on failure the projected `Error` feeds
+the activity tags/status, the completed event's `ErrorType`/`ErrorCode` and the metric's error-type
+tag. The same overloads exist for `Task` and `ValueTask`:
+
+```csharp
+using System;
+using System.Threading.Tasks;
+using ResulTus;
+using ResulTus.Diagnostics;
+
+public sealed record DiagnosticRequestError(string Code, string? Message);
+
+Func<Result<int, DiagnosticRequestError>> typedOperation =
+    () => Result<int, DiagnosticRequestError>.Failure(new DiagnosticRequestError("MISSING", "gone"));
+TimedResult<int, DiagnosticRequestError> typedTimed = typedOperation.Measure(
+    "typed-fetch",
+    error => Error.NotFound(error.Code, error.Message));
+
+Func<ValueTask<Result<int>>> pendingOperation = () =>
+    new ValueTask<Result<int>>(Result<int>.Success(7));
+TimedResult<int> pendingTimed = await pendingOperation.MeasureValueTaskAsync("pending-fetch");
+```
 
 ## Events and spans
 
@@ -212,6 +243,8 @@ ResultMetrics.Record(loaded.IsSuccess, default, elapsed);
 
 Pass the error on a failure — `ResultMetrics.Record(failed.IsSuccess, error, elapsed)` — and `default`
 on a success, where there is no error to classify. The error's `Code` is never recorded either way.
+When only the outcome and the `ErrorType` are known, `ResultMetrics.RecordOutcome(isSuccess,
+errorType, elapsed)` records the same instruments and ignores the type on success.
 
 ## Related packages
 
