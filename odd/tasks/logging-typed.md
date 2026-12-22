@@ -57,12 +57,19 @@ changelog mentions the additive Logging change under `[Unreleased]`.
 
 | ID | Spec | Route | Status | Commit |
 | -- | ---- | ----- | ------ | ------ |
-| T1 | S1, S2, S3, S4 | inline | pending | |
-| T2 | S5 | inline | pending | |
-| T3 | S5, S6 | inline | pending | |
+| T1 | S1, S2, S3, S4 | inline | done | 428de5e |
+| T2 | S5 | inline | done | 428de5e |
+| T3 | S5, S6 | inline | done | this commit |
 
 ## Log
 
 **L1 - Owner request (2026-12-22).** "Por cual empezamos?" → "Adelante" — start the typed/ValueTask
 work for Arquitectura's LoggingBehavior with `ResulTus.Logging`, following the proposal to remove the
 artificial `Result.Failure` workaround and use `Func<TError, Error>` projectors.
+
+**L2 - RED/GREEN and verification evidence (2026-12-22).** Test-first: the new typed/ValueTask tests
+were written first and failed RED as missing-API compile errors (CS1929/CS1061 on the new extensions);
+the implementation made the focused suite GREEN 60/60 on net8/9/10/11. Release build 0 warnings/0
+errors; full solution tests green (exit 0); ApiCompat 19/19 with the updated `ResulTus.Logging`
+snapshot; `ResulTus.Logging` coverage 99.71% lines (680/682, gate >=90%); SnippetGate 42
+documents/216 blocks; DocFX 0 warnings/0 errors. Release version bump/tag remains owner-owned.
