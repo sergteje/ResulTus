@@ -1,0 +1,317 @@
+# Mapper
+
+`ResulTus.Mapper` generates reflection-free mapping code at compile time. A `partial` class marked
+with `[Mapper]` declares `partial` mapping methods; `ResulTus.Mapper.SourceGenerators` implements
+them by matching source and target members, constructing the target, and composing nested objects,
+collections, custom converters and `Option`/`Either` values. No reflection is used at runtime and no
+external mapper package is required.
+
+The API is independent from Mapperly; adopting this package does not force replacing Mapperly in
+existing projects.
+
+## Install
+
+```bash
+dotnet add package ResulTus.Mapper
+dotnet add package ResulTus.Mapper.SourceGenerators
+```
+
+`ResulTus.Mapper` carries the runtime attributes only. `ResulTus.Mapper.SourceGenerators` is a
+Roslyn incremental generator packed as an analyzer; the consumer references it as a regular package
+(or a project reference with `OutputItemType="Analyzer"` in a multi-project repository).
+
+## Declaring a mapper
+
+A `[Mapper]` type must be a top-level, non-static, non-generic, non-record `partial` class. Each
+mapping method is an instance `public` or `internal` `partial` method with one by-value source
+parameter and a non-void return type. The source parameter is the type to map from and the return
+type is the target; declare one method per direction.
+
+```csharp
+using ResulTus.Mapper;
+
+public sealed class OrderEntity
+{
+    public int Id { get; set; }
+    public string Reference { get; set; } = "";
+    public decimal Total { get; set; }
+    public OrderAddressEntity? ShippingAddress { get; set; }
+    public List<OrderLineEntity> Lines { get; set; } = [];
+}
+
+public sealed class OrderAddressEntity
+{
+    public string Street { get; set; } = "";
+    public string City { get; set; } = "";
+}
+
+public sealed class OrderLineEntity
+{
+    public string Sku { get; set; } = "";
+    public int Quantity { get; set; }
+}
+
+public sealed class OrderDto
+{
+    public int Id { get; set; }
+    public string Number { get; set; } = "";
+    public decimal Total { get; set; }
+    public OrderAddressDto? ShippingAddress { get; set; }
+    public IReadOnlyList<OrderLineDto> Lines { get; set; } = [];
+    public string? InternalNote { get; set; }
+}
+
+public sealed class OrderAddressDto
+{
+    public string Street { get; set; } = "";
+    public string City { get; set; } = "";
+}
+
+public sealed class OrderLineDto
+{
+    public string Sku { get; set; } = "";
+    public int Quantity { get; set; }
+}
+
+[Mapper]
+public partial class OrderMapper
+{
+    [MapProperty("Reference", "Number")]
+    [MapIgnoreTarget("InternalNote")]
+    public partial OrderDto ToDto(OrderEntity source);
+}
+```
+
+```csharp
+using ResulTus.Mapper;
+
+var order = new OrderEntity
+{
+    Id = 42,
+    Reference = "ORD-42",
+    Total = 99.5m,
+    ShippingAddress = new OrderAddressEntity { Street = "Main 1", City = "Madrid" },
+    Lines = [new OrderLineEntity { Sku = "A1", Quantity = 2 }],
+};
+
+var dto = new OrderMapper().ToDto(order);
+string summary = $"{dto.Number}|{dto.ShippingAddress?.City}|{dto.Lines[0].Sku}";
+```
+
+## Convention mapping
+
+- Source and target readable instance properties are matched by exact ordinal name; inherited
+  properties are included, and an interface source contributes its interface properties.
+- A target is built with an accessible parameterless constructor and an object initializer, or else
+  with an accessible constructor whose every parameter maps from a source property (property names
+  match constructor parameter names; `[MapProperty]` also works on constructor parameters). Properties
+  already assigned through the constructor are not set again. Struct targets use their parameterless
+  constructor.
+- Writable target properties and constructor parameters without a mapped source member produce
+  `RESULTMAP005`; read-only target properties are ignored. Source members without a target are
+  ignored.
+- Same types (ignoring reference nullability) and implicit conversions map directly.
+- Nested object pairs get one private helper per type pair; the helper is reused when the pair
+  recurses, so cyclic graphs compile and map. A nullable source nested object maps to `null` when the
+  target member is nullable; otherwise it is passed through.
+- Collections map arrays and `IEnumerable<T>` sources (excluding `string`) to arrays, `List<T>`,
+  `IList<T>`, `ICollection<T>`, `IEnumerable<T>`, `IReadOnlyList<T>` and `IReadOnlyCollection<T>`.
+  Elements convert recursively and nullable source collections map to `null` when the target
+  collection is nullable.
+- A top-level reference source throws `ArgumentNullException` when `null`. A top-level `Nullable<T>`
+  source parameter is not supported (`RESULTMAP002`).
+- A mapping method returning a nullable target type keeps the nullability of the constructed target;
+  nullable value targets such as `Point?` are supported.
+
+## Declarative configuration
+
+Configuration attributes apply to a mapping method:
+
+| Attribute | Effect |
+| --- | --- |
+| `[MapProperty("Source", "Target")]` | Maps a target writable property or constructor parameter from the named source property instead of the same-named one. Repeatable. |
+| `[MapIgnoreSource("Member")]` | Excludes a source member from convention matching; a target property with the same name stays at its default value. |
+| `[MapIgnoreTarget("Member")]` | Skips a writable target property without requiring a source member. |
+| `[MapCondition("TargetProperty", "ConditionProperty")]` | Assigns the target writable property only when the named readable `bool` source property is true; otherwise the target keeps `default`. |
+| `[MapConverter]` | Marks a helper method on the mapper class as a custom conversion for its parameter→return type pair. |
+
+`[MapConverter]` helpers may be static or instance methods; they must be non-generic with one
+by-value parameter and a non-void return. A matching converter takes precedence over convention
+mapping for that pair of types. Two converters for the same pair report `RESULTMAP006`.
+
+```csharp
+using System.Globalization;
+using ResulTus.Mapper;
+
+public sealed class AuditEntry
+{
+    public int Id { get; set; }
+    public DateTime Timestamp { get; set; }
+    public string Actor { get; set; } = "";
+    public string Details { get; set; } = "";
+    public bool IncludeDetails { get; set; }
+    public string Secret { get; set; } = "";
+}
+
+public sealed class AuditEntryDto
+{
+    public int Id { get; set; }
+    public string Timestamp { get; set; } = "";
+    public string Actor { get; set; } = "";
+    public string? Details { get; set; }
+}
+
+[Mapper]
+public partial class AuditMapper
+{
+    [MapCondition("Details", "IncludeDetails")]
+    [MapIgnoreSource("Secret")]
+    public partial AuditEntryDto ToDto(AuditEntry source);
+
+    [MapConverter]
+    private static string FormatTimestamp(DateTime value)
+        => value.ToString("O", CultureInfo.InvariantCulture);
+}
+```
+
+```csharp
+using ResulTus.Mapper;
+
+var auditDto = new AuditMapper().ToDto(new AuditEntry
+{
+    Id = 1,
+    Timestamp = new DateTime(2026, 12, 22, 10, 0, 0, DateTimeKind.Utc),
+    Actor = "ann",
+    Details = "changed",
+    IncludeDetails = true,
+    Secret = "hidden",
+});
+
+string actor = auditDto.Actor;
+```
+
+Records and structs work as targets too; positional records are built through their primary
+constructor:
+
+```csharp
+using ResulTus.Mapper;
+
+public sealed class ProductEntity
+{
+    public int Id { get; set; }
+    public string Title { get; set; } = "";
+}
+
+public sealed record ProductDto(int Id, string Name);
+
+[Mapper]
+public partial class ProductMapper
+{
+    [MapProperty("Title", "Name")]
+    public partial ProductDto ToDto(ProductEntity source);
+
+    [MapProperty("Name", "Title")]
+    public partial ProductEntity ToEntity(ProductDto source);
+}
+```
+
+```csharp
+using ResulTus.Mapper;
+
+var productDto = new ProductMapper().ToDto(new ProductEntity { Id = 3, Title = "Pen" });
+var productEntity = new ProductMapper().ToEntity(productDto);
+```
+
+## Union interoperability
+
+`Option<T>` and `Either<TLeft, TRight>` from `ResulTus.Union` are mapped structurally without a
+compile-time reference from the generator to the Union assembly: the generator recognizes the types
+by metadata name and emits calls to `Option<T>.Some`/`None`, `Match`, and
+`Either<TLeft, TRight>.Left`/`Right`.
+
+- `Option<T>` maps to `Option<U>` by converting the `Some` payload and keeping `None`.
+- `Option<T>` maps to a nullable target (reference or `Nullable<U>`) by converting the `Some`
+  payload and mapping `None` to `default`.
+- A nullable source maps to `Option<U>` (`null` → `None`, a value → `Some` converted); a
+  non-nullable source wraps the converted value in `Some`.
+- `Either<TLeft, TRight>` maps to `Either<TLeft2, TRight2>`, preserving the active side and converting
+  each payload.
+
+```csharp
+using ResulTus.Mapper;
+using ResulTus.Union;
+
+public sealed class SearchHit
+{
+    public string Id { get; set; } = "";
+}
+
+public sealed class SearchHitDto
+{
+    public string Id { get; set; } = "";
+}
+
+public sealed class SearchQueryResult
+{
+    public Option<SearchHit> Best { get; set; }
+    public string? Highlight { get; set; }
+    public Either<int, SearchHit> Result { get; set; }
+}
+
+public sealed class SearchQueryResultDto
+{
+    public Option<SearchHitDto> Best { get; set; }
+    public Option<string> Highlight { get; set; }
+    public Either<long, SearchHitDto> Result { get; set; }
+}
+
+[Mapper]
+public partial class SearchMapper
+{
+    public partial SearchQueryResultDto ToDto(SearchQueryResult source);
+}
+```
+
+```csharp
+using ResulTus.Union;
+
+var searchDto = new SearchMapper().ToDto(new SearchQueryResult
+{
+    Best = Option<SearchHit>.Some(new SearchHit { Id = "hit-1" }),
+    Highlight = "term",
+    Result = Either<int, SearchHit>.Right(new SearchHit { Id = "hit-2" }),
+});
+
+bool hasBest = searchDto.Best.IsSome;
+```
+
+Attributed `[Union]` hierarchies are not structurally mapped in 0.1.0; use a `[MapConverter]` or
+manual code for those types.
+
+## Diagnostics
+
+| Id | Meaning |
+| --- | --- |
+| `RESULTMAP001` | Unsupported mapper type shape (must be a top-level, non-static, non-generic, non-record partial class). |
+| `RESULTMAP002` | Unsupported mapping method shape (instance, non-generic, public/internal `partial` definition, one by-value source parameter, non-void return, non-`Nullable<T>` source). |
+| `RESULTMAP003` | Invalid mapping configuration (`[MapProperty]`, `[MapIgnoreSource]`, `[MapIgnoreTarget]`, `[MapCondition]` target/source/duplicates/conflicts). |
+| `RESULTMAP004` | Unsupported member conversion (no implicit conversion, converter, collection mapping or object mapping). |
+| `RESULTMAP005` | Target construction failure or unmapped target member. |
+| `RESULTMAP006` | Invalid or ambiguous `[MapConverter]` method. |
+
+All diagnostics are errors; a mapper with any diagnostic emits no generated source. Generated code
+contains no reflection calls, no `Activator`, no `typeof` and no runtime type discovery.
+
+## AOT, trimming and limits
+
+- Generated mappers are plain C# methods, so they run unchanged under trimming and Native AOT; the
+  repository's AOT smoke sample exercises nested objects, collections, `Option` and a condition under
+  trimmed and Native AOT publish.
+- The state/target type stays fixed per method; there is no async mapping or runtime configuration.
+- Same-typed reference properties and collections are copied by reference; use a `[MapConverter]` if
+  a copy is required.
+- Dictionaries and unsupported collection target types are rejected with `RESULTMAP004`; map through
+  a converter or a DTO shape built from supported collections.
+- No performance claim is made in 0.1.0; benchmarks are a follow-up.
+
+MIT licensed. Source: [`sergteje/ResulTus`](https://github.com/sergteje/ResulTus).

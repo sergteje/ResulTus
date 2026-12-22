@@ -53,6 +53,8 @@ Esos cuatro hechos son un intercambio, declarado abiertamente: el tier por defec
 | [`ResulTus.Resilience`](src/ResulTus.Resilience/README.md) | Resiliencia sin dependencias sobre resultados `Result`: retry con backoff exponencial, timeout por intento, circuit breaker, hedging, rate limiting de ventana fija, telemetría in-box y clasificación de errores transitorios. |
 | [`ResulTus.Resilience.DependencyInjection`](src/ResulTus.Resilience.DependencyInjection/README.md) | Helpers de registro DI para políticas Resilience por defecto y nombradas keyed (solo abstracciones DI, sin Polly). |
 | [`ResulTus.Workflow`](src/ResulTus.Workflow/README.md) | Pipelines de workflow tipados en proceso: pasos secuenciales sync/async, compensaciones en orden inverso, condiciones, branching y recuperación terminal sobre `Result`. |
+| [`ResulTus.Mapper`](src/ResulTus.Mapper/README.md) | Atributos de mapping en compilación (`[Mapper]`, `[MapProperty]`, ignores, condiciones, conversores); mapping generado sin reflexión con objetos anidados, colecciones e interoperabilidad Option/Either. |
+| [`ResulTus.Mapper.SourceGenerators`](src/ResulTus.Mapper.SourceGenerators/README.md) | Generador incremental que implementa métodos parciales `[Mapper]` y reporta diagnósticos `RESULTMAP001`-`RESULTMAP006`. |
 
 Licencia MIT. Código fuente: [`sergteje/ResulTus`](https://github.com/sergteje/ResulTus).
 
@@ -204,6 +206,7 @@ Los recorridos en profundidad viven en guías enfocadas, cada una verificada con
 | [`docs/contracts.md`](docs/contracts.md) | Contratos declarativos, reglas, reglas personalizadas, composición anidada, diagnósticos y la frontera con Validation/FluentValidation. |
 | [`docs/resilience.md`](docs/resilience.md) | Políticas de resiliencia: retry/backoff, timeout, circuit breaker, hedging, rate limiting, telemetría, DI, resultados tipados, cancelación y límites. |
 | [`docs/workflow.md`](docs/workflow.md) | Workflows: pasos, compensaciones, fallo y recuperación, condiciones/branching, errores, cancelación y el patrón con Mediator. |
+| [`docs/mapper.md`](docs/mapper.md) | Mappers en compilación: mapping por convención, objetos anidados, colecciones, configuración, condiciones, conversores, interoperabilidad con Union y diagnósticos. |
 
 ## Los operadores en una cadena
 

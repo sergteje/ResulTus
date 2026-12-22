@@ -24,7 +24,8 @@ $projects = @(
     @{ pkg = 'ResulTus.Contracts.Mediator'; prefix = 'ResulTus.Contracts.Mediator/'; tests = 'tests/ResulTus.Contracts.Mediator.Tests/ResulTus.Contracts.Mediator.Tests.csproj' },
     @{ pkg = 'ResulTus.Resilience'; prefix = 'ResulTus.Resilience/'; tests = 'tests/ResulTus.Resilience.Tests/ResulTus.Resilience.Tests.csproj' },
     @{ pkg = 'ResulTus.Resilience.DependencyInjection'; prefix = 'ResulTus.Resilience.DependencyInjection/'; tests = 'tests/ResulTus.Resilience.DependencyInjection.Tests/ResulTus.Resilience.DependencyInjection.Tests.csproj' },
-    @{ pkg = 'ResulTus.Workflow'; prefix = 'ResulTus.Workflow/'; tests = 'tests/ResulTus.Workflow.Tests/ResulTus.Workflow.Tests.csproj' }
+    @{ pkg = 'ResulTus.Workflow'; prefix = 'ResulTus.Workflow/'; tests = 'tests/ResulTus.Workflow.Tests/ResulTus.Workflow.Tests.csproj' },
+    @{ pkg = 'ResulTus.Mapper'; prefix = 'ResulTus.Mapper/'; tests = 'tests/ResulTus.Mapper.Tests/ResulTus.Mapper.Tests.csproj' }
 )
 
 $failures = 0

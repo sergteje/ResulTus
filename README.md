@@ -53,6 +53,8 @@ Those four facts are a trade, stated openly: the 32 B default tier and its array
 | [`ResulTus.Resilience`](src/ResulTus.Resilience/README.md) | Dependency-free resilience over `Result` outcomes: retry with exponential backoff, per-attempt timeout, circuit breaker, hedging, fixed-window rate limiting, in-box telemetry and transient error classification. |
 | [`ResulTus.Resilience.DependencyInjection`](src/ResulTus.Resilience.DependencyInjection/README.md) | DI registration helpers for default and named keyed Resilience policies (DI abstractions only, no Polly). |
 | [`ResulTus.Workflow`](src/ResulTus.Workflow/README.md) | Typed in-process workflow pipelines: sequential sync/async steps, reverse-order compensations, conditions, branching and terminal recovery over `Result`. |
+| [`ResulTus.Mapper`](src/ResulTus.Mapper/README.md) | Compile-time mapping attributes (`[Mapper]`, `[MapProperty]`, ignores, conditions, converters); reflection-free generated mapping with nested objects, collections and Option/Either interop. |
+| [`ResulTus.Mapper.SourceGenerators`](src/ResulTus.Mapper.SourceGenerators/README.md) | Incremental generator implementing `[Mapper]` partial methods and reporting `RESULTMAP001`-`RESULTMAP006` diagnostics. |
 
 MIT licensed. Source: [`sergteje/ResulTus`](https://github.com/sergteje/ResulTus).
 
@@ -204,6 +206,7 @@ The deep tours live in focused guides, each one verified against the shipped cod
 | [`docs/contracts.md`](docs/contracts.md) | Declarative contracts, rules, custom rules, nested composition, diagnostics and the boundary with Validation/FluentValidation. |
 | [`docs/resilience.md`](docs/resilience.md) | Resilience policies: retry/backoff, timeout, circuit breaker, hedging, rate limiting, telemetry, DI, typed results, cancellation and limits. |
 | [`docs/workflow.md`](docs/workflow.md) | Workflows: steps, compensations, failure and recovery, conditions/branching, errors, cancellation and the Mediator pattern. |
+| [`docs/mapper.md`](docs/mapper.md) | Compile-time mappers: convention mapping, nested objects, collections, configuration, conditions, converters, Union interop and diagnostics. |
 
 ## The operators in one pipeline
 

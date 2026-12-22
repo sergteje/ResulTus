@@ -47,6 +47,15 @@
   </ItemGroup>
 
   <ItemGroup>
+    <!-- The mapper packages: the runtime attributes plus the source generator that implements
+         the partial mapping methods. -->
+    <ProjectReference Include="..\..\src\ResulTus.Mapper\ResulTus.Mapper.csproj" />
+    <ProjectReference Include="..\..\src\ResulTus.Mapper.SourceGenerators\ResulTus.Mapper.SourceGenerators.csproj"
+                      OutputItemType="Analyzer"
+                      ReferenceOutputAssembly="false" />
+  </ItemGroup>
+
+  <ItemGroup>
     <PackageReference Include="Microsoft.Extensions.DependencyInjection" />
   </ItemGroup>
 

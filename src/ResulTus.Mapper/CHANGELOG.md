@@ -1,0 +1,14 @@
+# ResulTus.Mapper changelog
+
+All notable changes to `ResulTus.Mapper` are documented in this file.
+
+## [Unreleased]
+
+## [0.1.0] - 2026-12-22
+
+### Added
+
+- `MapperAttribute` for partial mapper classes implemented by `ResulTus.Mapper.SourceGenerators`.
+- Method-level declarative attributes: `MapPropertyAttribute`, `MapIgnoreSourceAttribute`,
+  `MapIgnoreTargetAttribute`, `MapConditionAttribute` and `MapConverterAttribute`.
+- Attribute argument validation and read-only configuration properties.
