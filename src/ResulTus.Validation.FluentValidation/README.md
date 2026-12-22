@@ -12,7 +12,8 @@ This package adapts [FluentValidation](https://www.nuget.org/packages/FluentVali
 [ResulTus](https://github.com/sergteje/ResulTus): `Validate` and `ValidateAsync` run an
 `IValidator<T>` and return `Result<T, ValidationErrors>`, so every failure becomes one
 [`ValidationIssue`](https://github.com/sergteje/ResulTus/blob/main/src/ResulTus.Validation/README.md)
-carrying its property name, message and error code.
+carrying its property name, message and error code. `ValidateAll`, `ValidateAllAsync` and
+`ValidateAllValueTaskAsync` run several validators and aggregate every issue in order.
 
 ## Install
 
@@ -32,12 +33,15 @@ dotnet add package ResulTus.Validation.FluentValidation
 
 ## What you get
 
-Both methods are extension methods on `FluentValidationExtensions`:
+All methods are extension methods on `FluentValidationExtensions`:
 
 | Method | Returns |
 | --- | --- |
 | `Validate<T>(this T instance, IValidator<T> validator)` | `Result<T, ValidationErrors>` |
 | `ValidateAsync<T>(this T instance, IValidator<T> validator, CancellationToken cancellationToken = default)` | `Task<Result<T, ValidationErrors>>` |
+| `ValidateAll<T>(this T instance, IEnumerable<IValidator<T>> validators)` | `Result<T, ValidationErrors>` |
+| `ValidateAllAsync<T>(this T instance, IEnumerable<IValidator<T>> validators, CancellationToken cancellationToken = default)` | `Task<Result<T, ValidationErrors>>` |
+| `ValidateAllValueTaskAsync<T>(this T instance, IEnumerable<IValidator<T>> validators, CancellationToken cancellationToken = default)` | `ValueTask<Result<T, ValidationErrors>>` |
 
 ```csharp
 using FluentValidation;
@@ -94,7 +98,47 @@ Result<Customer, ValidationErrors> validated = await new Customer { Name = "Ada"
     .ValidateAsync(new CustomerValidator());
 ```
 
-Both methods throw `ArgumentNullException` for a `null` instance or a `null` validator.
+Both single-validator methods throw `ArgumentNullException` for a `null` instance or a `null`
+validator.
+
+## Validating with several validators
+
+`ValidateAll`, `ValidateAllAsync` and `ValidateAllValueTaskAsync` take an
+`IEnumerable<IValidator<T>>`, run **every** validator even when an earlier one fails, and return
+one `ValidationErrors` with the issues concatenated in validator order. Fields, messages, codes
+and duplicates are preserved; an empty sequence succeeds carrying the same instance.
+
+```csharp
+using FluentValidation;
+
+public sealed class CustomerAgeValidator : AbstractValidator<Customer>
+{
+    public CustomerAgeValidator()
+    {
+        RuleFor(customer => customer.Age)
+            .InclusiveBetween(18, 120)
+            .WithMessage("Age must be between 18 and 120.");
+    }
+}
+```
+
+```csharp
+using ResulTus;
+using ResulTus.Validation;
+using ResulTus.Validation.FluentValidation;
+
+IValidator<Customer>[] validators = [new CustomerValidator(), new CustomerAgeValidator()];
+
+Result<Customer, ValidationErrors> sync = new Customer { Name = "Ada", Age = 36 }.ValidateAll(validators);
+Result<Customer, ValidationErrors> task = await new Customer { Name = "Ada", Age = 36 }.ValidateAllAsync(validators);
+Result<Customer, ValidationErrors> valueTask =
+    await new Customer { Name = "Ada", Age = 36 }.ValidateAllValueTaskAsync(validators);
+```
+
+The asynchronous overloads forward the `CancellationToken` to every validator and surface
+cancellation as `OperationCanceledException` instead of a validation failure. A `null` instance
+or validator sequence throws `ArgumentNullException`; a `null` entry inside the sequence throws
+`ArgumentException` naming `validators`.
 
 ## Related packages
 
