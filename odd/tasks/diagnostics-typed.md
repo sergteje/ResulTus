@@ -1,0 +1,72 @@
+# ResulTus.Diagnostics typed results and ValueTask
+
+**Objective.** Extend `ResulTus.Diagnostics` with measurement overloads for the typed result tier
+(`Result<TSuccess, TError>`) and for `ValueTask` operations, so a Mediator diagnostics behavior in
+Arquitectura can measure typed handlers without manually building `Activity`/`Stopwatch` or
+manufacturing an `Error`, and without wrapping `ValueTask` handlers. The typed overloads take a
+`Func<TError, Error>` projector to feed the existing bounded tags and structured payloads; the core
+contract stays unchanged.
+**Branch.** `feat/diagnostics-typed`
+**Delivery.** Additive API on the existing `ResulTus.Diagnostics` package (independent SemVer;
+release preparation keeps version/baseline handling for the owner). No new dependency or package;
+push/PR/merge/release stay with the owner.
+**Test runner.** `dotnet test ResulTus.slnx -c Release` (focused:
+`dotnet test tests/ResulTus.Diagnostics.Tests/ResulTus.Diagnostics.Tests.csproj -c Release`).
+
+## Specs
+
+**S1 - Compatibility and package.** `ResulTus.Diagnostics` keeps targeting
+`net8.0;net9.0;net10.0;net11.0` with trimming/AOT enabled and the same `ResulTus` dependency. All
+existing `Result`/`Result<T>`/`Task` overloads, events, activities and metrics keep their signatures
+and behavior. The new surface is additive and XML-documented.
+
+**S2 - Typed measurement.** `TimedResult<TSuccess, TError>` is a `readonly record struct` carrying the
+untouched `Result<TSuccess, TError>` and the `TimeSpan` elapsed time. `ResultDiagnosticsExtensions`
+exposes `Measure<TSuccess, TError>(Func<Result<TSuccess, TError>>, string operationName,
+Func<TError, Error> errorSelector)` and `MeasureAsync<TSuccess, TError>(Func<Task<Result<TSuccess,
+TError>>>, string operationName, Func<TError, Error> errorSelector)`. The operation runs/awaits
+exactly once; `operation`, `operationName` and `errorSelector` are validated before publishing
+anything. On success the selector is never invoked and the existing success tags/payload/metrics
+(`ErrorType.None`, no code) are published; on failure the projected `Error` supplies the activity
+error type/code/status, the completed event's `ErrorType`/`ErrorCode`, and the metric error type.
+An exception is recorded as an `ErrorType.Unexpected`/`exception` failure, the exception is rethrown,
+and the selector is not invoked. The elapsed time wraps the operation as in the untyped overloads.
+
+**S3 - ValueTask measurement.** `ResultDiagnosticsExtensions` exposes `MeasureValueTaskAsync` for
+`Func<ValueTask<Result>>`, `Func<ValueTask<Result<T>>>` and `Func<ValueTask<Result<TSuccess,
+TError>>>` (the typed overload takes `operationName` and `errorSelector`). Each returns a
+`ValueTask` of the matching timed result, awaits the operation exactly once and applies the same
+events, activity, metrics, validation and exception rules as the Task overloads.
+
+**S4 - Metrics without an Error.** `ResultMetrics.Record(bool isSuccess, ErrorType errorType,
+TimeSpan elapsed)` records the same bounded measurements as the existing overload; on success it
+records the success tag and ignores `errorType`, and on failure it indexes the `ErrorType` tag table
+directly. The existing `Record(bool isSuccess, Error error, TimeSpan elapsed)` delegates with
+`error.Type`, keeping its behavior and allocation profile (no new allocation on success).
+
+**S5 - Verification.** Tests cover every new overload through public behavior with the existing
+recording observers (events, activity, meter): result/elapsed preservation, operation run once,
+typed success without projector invocation, typed failure carrying the projected error in
+event/span/metrics, selector not invoked on exceptions, exception rethrow, ValueTask unit/generic/
+typed timing and metadata, null operation/name/selector validation, and `Record(ErrorType)` success
+and failure tags. The package stays at or above the 90% coverage gate; Release build, full solution
+tests, ApiCompat snapshot, SnippetGate and DocFX stay green.
+
+**S6 - Documentation.** `src/ResulTus.Diagnostics/README.md` and `docs/observability.md` document the
+typed and `ValueTask` overloads and the `Record(ErrorType)` overload with compiled snippets;
+`src/ResulTus.Diagnostics/CHANGELOG.md` and the root `CHANGELOG.md` record the additive change under
+`[Unreleased]` (release preparation moves the package section to its version).
+
+## Tasks
+
+| ID | Spec | Route | Status | Commit |
+| -- | ---- | ----- | ------ | ------ |
+| T1 | S1, S2, S3, S4 | inline | pending | |
+| T2 | S5 | inline | pending | |
+| T3 | S5, S6 | inline | pending | |
+
+## Log
+
+**L1 - Owner request (2026-12-22).** "Vamos" — continue the Arquitectura adoption sequence with
+`ResulTus.Diagnostics` after `ResulTus.Logging` 1.8.0 was published; apply the same typed-result
+`Func<TError, Error>` projector and `ValueTask` pattern.
