@@ -8,7 +8,8 @@ asks it to.
 
 ## Structured logging — `ResulTus.Logging`
 
-The extension methods live in the `ResulTus.Logging` namespace and apply to `Result` and `Result<T>`. The
+The extension methods live in the `ResulTus.Logging` namespace and apply to `Result`, `Result<T>` and
+the typed `Result<TSuccess, TError>` tier. The
 entry handed to the logger is an `IReadOnlyList<KeyValuePair<string, object?>>`, the shape every
 `Microsoft.Extensions.Logging` provider understands — so a provider reads `ErrorCode` as a named field instead of
 parsing it back out of text.
@@ -114,6 +115,35 @@ Result<int> chosen = maybe.LogAll(
 A `Task<Result>` or `Task<Result<T>>` source has the same verbs as `...Async` (`LogSuccessAsync`, `LogFailureAsync`,
 `LogAllAsync`, …), which await the task exactly once, log through the synchronous overload, and return the awaited
 value.
+
+The typed `Result<TSuccess, TError>` tier has the same verbs with an extra `Func<TError, Error>` projector. On
+failure the projected `Error` supplies `ErrorType`, `ErrorCode` and `ErrorMessage`; on success the projector (and the
+`LogAll` level selector) are never invoked. Every overload returns the typed result it was given.
+
+```csharp
+public sealed record LogRequestError(string Code, string? Message);
+```
+
+```csharp
+Result<string, LogRequestError> typed = Result<string, LogRequestError>.Failure(
+    new LogRequestError("USER_NOT_FOUND", "No user"));
+
+Result<string, LogRequestError> logged = typed.LogAll(
+    logger,
+    error => Error.NotFound(error.Code, error.Message));
+```
+
+`ValueTask<Result>`, `ValueTask<Result<T>>` and `ValueTask<Result<TSuccess, TError>>` sources use the same verbs as
+`...ValueTaskAsync` (`LogSuccessValueTaskAsync`, `LogFailureValueTaskAsync`, `LogAllValueTaskAsync`, and so on).
+Each awaits the value task exactly once, logs through the matching synchronous overload and returns the awaited
+result.
+
+```csharp
+using System.Threading.Tasks;
+
+ValueTask<Result<int>> pending = ValueTask.FromResult(Result<int>.Success(42));
+Result<int> observed = await pending.LogAllValueTaskAsync(logger);
+```
 
 ## Diagnostics — `ResulTus.Diagnostics`
 
