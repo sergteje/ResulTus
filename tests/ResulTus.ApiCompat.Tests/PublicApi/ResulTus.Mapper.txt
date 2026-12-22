@@ -1,0 +1,18 @@
+﻿T: ResulTus.Mapper.MapConditionAttribute
+M: ResulTus.Mapper.MapConditionAttribute.ctor(System.String target, System.String condition)
+P: System.String ResulTus.Mapper.MapConditionAttribute.Target { get; }
+P: System.String ResulTus.Mapper.MapConditionAttribute.Condition { get; }
+T: ResulTus.Mapper.MapConverterAttribute
+M: ResulTus.Mapper.MapConverterAttribute.ctor()
+T: ResulTus.Mapper.MapIgnoreSourceAttribute
+M: ResulTus.Mapper.MapIgnoreSourceAttribute.ctor(System.String member)
+P: System.String ResulTus.Mapper.MapIgnoreSourceAttribute.Member { get; }
+T: ResulTus.Mapper.MapIgnoreTargetAttribute
+M: ResulTus.Mapper.MapIgnoreTargetAttribute.ctor(System.String member)
+P: System.String ResulTus.Mapper.MapIgnoreTargetAttribute.Member { get; }
+T: ResulTus.Mapper.MapPropertyAttribute
+M: ResulTus.Mapper.MapPropertyAttribute.ctor(System.String source, System.String target)
+P: System.String ResulTus.Mapper.MapPropertyAttribute.Source { get; }
+P: System.String ResulTus.Mapper.MapPropertyAttribute.Target { get; }
+T: ResulTus.Mapper.MapperAttribute
+M: ResulTus.Mapper.MapperAttribute.ctor()

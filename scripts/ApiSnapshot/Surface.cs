@@ -42,6 +42,7 @@ public static class ShippedAssemblies
         "ResulTus.Resilience",
         "ResulTus.Resilience.DependencyInjection",
         "ResulTus.Workflow",
+        "ResulTus.Mapper",
     ];
 
     /// <summary>
@@ -68,6 +69,7 @@ public static class ShippedAssemblies
         "ResulTus.Resilience" => typeof(Resilience.ResiliencePolicy).Assembly,
         "ResulTus.Resilience.DependencyInjection" => typeof(Resilience.DependencyInjection.ResilienceServiceCollectionExtensions).Assembly,
         "ResulTus.Workflow" => typeof(Workflow.WorkflowError).Assembly,
+        "ResulTus.Mapper" => typeof(Mapper.MapperAttribute).Assembly,
         _ => throw new InvalidOperationException($"Unknown shipped assembly '{name}'."),
     };
 }

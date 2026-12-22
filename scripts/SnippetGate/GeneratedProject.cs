@@ -345,7 +345,7 @@ internal static class GeneratedProject
         builder.AppendLine("  <ItemGroup>");
         foreach (var project in Repository.SourceProjects(root))
         {
-            if (Path.GetFileName(project) is "ResulTus.SourceGenerators.csproj" or "ResulTus.Mediator.SourceGenerators.csproj" or "ResulTus.Union.SourceGenerators.csproj" or "ResulTus.Contracts.SourceGenerators.csproj")
+            if (Path.GetFileName(project) is "ResulTus.SourceGenerators.csproj" or "ResulTus.Mediator.SourceGenerators.csproj" or "ResulTus.Union.SourceGenerators.csproj" or "ResulTus.Contracts.SourceGenerators.csproj" or "ResulTus.Mapper.SourceGenerators.csproj")
             {
                 builder.AppendLine("    <!-- A Roslyn component, not a reference: [ResultErrors] and [ErrorFactory] generate");
                 builder.AppendLine("         the partial implementations the source-generator snippets call. -->");

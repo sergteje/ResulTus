@@ -13,7 +13,8 @@
             "**/ResulTus.SourceGenerators/**",
             "**/ResulTus.Mediator.SourceGenerators/**",
             "**/ResulTus.Union.SourceGenerators/**",
-            "**/ResulTus.Contracts.SourceGenerators/**"
+            "**/ResulTus.Contracts.SourceGenerators/**",
+            "**/ResulTus.Mapper.SourceGenerators/**"
           ]
         }
       ],

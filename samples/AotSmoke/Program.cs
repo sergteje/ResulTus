@@ -17,6 +17,7 @@ using Microsoft.Extensions.DependencyInjection;
 using ResulTus;
 using ResulTus.Contracts;
 using ResulTus.Contracts.Mediator;
+using ResulTus.Mapper;
 using ResulTus.Mediator;
 using ResulTus.Resilience;
 using ResulTus.Resilience.DependencyInjection;
@@ -296,6 +297,51 @@ if (workflowFailure.IsSuccess
     Fail("workflow failure path");
 }
 
+// Mapper: a generated mapper with nested object, collection, Option and conditional mapping runs
+// under trimming and Native AOT.
+var smokeMapper = new SmokeOrderMapper();
+var mappedOrder = smokeMapper.ToDto(new SmokeOrder
+{
+    Id = 7,
+    Customer = new SmokeCustomer { Name = "Ann" },
+    Lines = new List<SmokeLine> { new() { Sku = "A", Quantity = 2 } },
+    Count = Option<int>.Some(3),
+    Note = Option<string>.Some("gift"),
+    IncludeSecret = false,
+    Secret = "hidden",
+});
+if (mappedOrder.Id != 7
+    || mappedOrder.Customer?.Name != "Ann"
+    || mappedOrder.Lines.Count != 1
+    || mappedOrder.Lines[0].Sku != "A"
+    || mappedOrder.Lines[0].Quantity != 2
+    || !mappedOrder.Count.IsSome
+    || mappedOrder.Count.GetValueOrDefault() != 3
+    || mappedOrder.Note.GetValueOrDefault() != "gift"
+    || mappedOrder.Secret is not null)
+{
+    Fail("mapper mapping path");
+}
+
+var mappedWithoutCustomer = smokeMapper.ToDto(new SmokeOrder
+{
+    Id = 1,
+    Customer = null,
+    Lines = [],
+    Count = Option<int>.None,
+    Note = Option<string>.None,
+    IncludeSecret = true,
+    Secret = "visible",
+});
+if (mappedWithoutCustomer.Customer is not null
+    || mappedWithoutCustomer.Lines.Count != 0
+    || mappedWithoutCustomer.Count.IsSome
+    || mappedWithoutCustomer.Note.IsSome
+    || mappedWithoutCustomer.Secret != "visible")
+{
+    Fail("mapper conditional and null path");
+}
+
 Console.WriteLine("aot-smoke: all assertions passed");
 return 0;
 
@@ -454,4 +500,96 @@ public sealed class GreetBehavior<TRequest, TResponse> : IPipelineBehavior<TRequ
 internal static class GreetTrace
 {
     internal static int Calls;
+}
+
+/// <summary>A customer entity mapped by the generated mapper under trimming and Native AOT.</summary>
+public sealed class SmokeCustomer
+{
+    /// <summary>Gets or sets the customer name.</summary>
+    public string Name { get; set; } = "";
+}
+
+/// <summary>The customer DTO produced by the generated mapper.</summary>
+public sealed class SmokeCustomerDto
+{
+    /// <summary>Gets or sets the customer name.</summary>
+    public string Name { get; set; } = "";
+}
+
+/// <summary>An order line entity mapped by the generated mapper.</summary>
+public sealed class SmokeLine
+{
+    /// <summary>Gets or sets the SKU.</summary>
+    public string Sku { get; set; } = "";
+
+    /// <summary>Gets or sets the quantity.</summary>
+    public int Quantity { get; set; }
+}
+
+/// <summary>The order line DTO produced by the generated mapper.</summary>
+public sealed class SmokeLineDto
+{
+    /// <summary>Gets or sets the SKU.</summary>
+    public string Sku { get; set; } = "";
+
+    /// <summary>Gets or sets the quantity.</summary>
+    public int Quantity { get; set; }
+}
+
+/// <summary>An order entity mapped by the generated mapper.</summary>
+public sealed class SmokeOrder
+{
+    /// <summary>Gets or sets the order id.</summary>
+    public int Id { get; set; }
+
+    /// <summary>Gets or sets the optional customer.</summary>
+    public SmokeCustomer? Customer { get; set; }
+
+    /// <summary>Gets or sets the order lines.</summary>
+    public List<SmokeLine> Lines { get; set; } = [];
+
+    /// <summary>Gets or sets the optional count.</summary>
+    public Option<int> Count { get; set; }
+
+    /// <summary>Gets or sets the optional note.</summary>
+    public Option<string> Note { get; set; }
+
+    /// <summary>Gets or sets whether the secret is included.</summary>
+    public bool IncludeSecret { get; set; }
+
+    /// <summary>Gets or sets the secret value.</summary>
+    public string Secret { get; set; } = "";
+}
+
+/// <summary>The order DTO produced by the generated mapper.</summary>
+public sealed class SmokeOrderDto
+{
+    /// <summary>Gets or sets the order id.</summary>
+    public int Id { get; set; }
+
+    /// <summary>Gets or sets the optional customer.</summary>
+    public SmokeCustomerDto? Customer { get; set; }
+
+    /// <summary>Gets or sets the order lines.</summary>
+    public IReadOnlyList<SmokeLineDto> Lines { get; set; } = [];
+
+    /// <summary>Gets or sets the optional count.</summary>
+    public Option<long> Count { get; set; }
+
+    /// <summary>Gets or sets the optional note.</summary>
+    public Option<string> Note { get; set; }
+
+    /// <summary>Gets or sets the optional secret.</summary>
+    public string? Secret { get; set; }
+}
+
+/// <summary>A generated mapper exercised under trimming and Native AOT.</summary>
+[Mapper]
+public partial class SmokeOrderMapper
+{
+    /// <summary>Maps a smoke order to its DTO.</summary>
+    /// <param name="source">The order to map.</param>
+    /// <returns>The mapped DTO.</returns>
+    [MapCondition("Secret", "IncludeSecret")]
+    public partial SmokeOrderDto ToDto(SmokeOrder source);
 }
