@@ -31,6 +31,7 @@
     <ProjectReference Include="..\..\src\ResulTus.Contracts.Mediator\ResulTus.Contracts.Mediator.csproj" />
     <ProjectReference Include="..\..\src\ResulTus.Resilience\ResulTus.Resilience.csproj" />
     <ProjectReference Include="..\..\src\ResulTus.Resilience.DependencyInjection\ResulTus.Resilience.DependencyInjection.csproj" />
+    <ProjectReference Include="..\..\src\ResulTus.Workflow\ResulTus.Workflow.csproj" />
   </ItemGroup>
 
 </Project>

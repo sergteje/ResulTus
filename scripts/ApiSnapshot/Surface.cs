@@ -41,6 +41,7 @@ public static class ShippedAssemblies
         "ResulTus.Contracts.Mediator",
         "ResulTus.Resilience",
         "ResulTus.Resilience.DependencyInjection",
+        "ResulTus.Workflow",
     ];
 
     /// <summary>
@@ -66,6 +67,7 @@ public static class ShippedAssemblies
         "ResulTus.Contracts.Mediator" => typeof(Contracts.Mediator.ContractValidationBehavior<,>).Assembly,
         "ResulTus.Resilience" => typeof(Resilience.ResiliencePolicy).Assembly,
         "ResulTus.Resilience.DependencyInjection" => typeof(Resilience.DependencyInjection.ResilienceServiceCollectionExtensions).Assembly,
+        "ResulTus.Workflow" => typeof(Workflow.WorkflowError).Assembly,
         _ => throw new InvalidOperationException($"Unknown shipped assembly '{name}'."),
     };
 }
