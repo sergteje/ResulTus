@@ -106,12 +106,23 @@ record the additive change under `[Unreleased]`.
 
 | ID | Spec | Route | Status | Commit |
 | -- | ---- | ----- | ------ | ------ |
-| T1 | S1, S2, S3, S4, S5 | inline | pending | |
-| T2 | S6 | inline | pending | |
-| T3 | S6, S7 | inline | pending | |
+| T1 | S1, S2, S3, S4, S5 | inline | done | c7d3a42 |
+| T2 | S6 | inline | done | c7d3a42 |
+| T3 | S6, S7 | inline | done | this commit |
 
 ## Log
 
 **L1 - Owner request (2026-12-22).** "Adelante" — continue the Arquitectura adoption sequence with
 `ResulTus.AspNetCore` after `ResulTus.Diagnostics` 1.8.0 was published: typed-result conversions
 and success shapes (`204`, `201` with `Location`, `202`).
+
+**L2 - RED/GREEN and verification evidence (2026-12-22).** Test-first: the new typed conversion,
+success-shape and typed-filter tests were written first and failed RED as missing-API compile
+errors (CS1061/CS1501/CS1929/CS0305); the implementation made the focused suite GREEN 91/91 on
+net8/9/10/11. Release build 0 warnings/0 errors; full solution tests green (exit 0); ApiCompat
+snapshot regenerated with the 36 new `ResulTus.AspNetCore` surface lines; `ResulTus.AspNetCore`
+coverage 99.46% lines (0.9946 line-rate, 0.9838 branch-rate, gate >=90%); SnippetGate 42
+documents/224 blocks; DocFX 0 warnings/0 errors. The success-shape helpers use the same names
+Arquitectura's `BuildingBlocks.AspNetCore` workarounds used (`ToNoContentHttpResult`,
+`ToCreatedHttpResult`, `ToAcceptedHttpResult`, `ToProblemHttpResult`) plus MVC equivalents so the
+workarounds can be deleted; the typed filter was added as part of the typed surface.

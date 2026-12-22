@@ -8,6 +8,13 @@ defines it, means the public API may still change between minor releases.
 
 ## [Unreleased]
 
+### Added
+
+- **AspNetCore typed results, success shapes and typed filter.** `ResulTus.AspNetCore` adds typed
+  `Result<TSuccess, TError>` conversions taking `Func<TError, Error>`, custom status and
+  validation selectors, `ToNoContent*`/`ToCreated*`/`ToAccepted*`/`ToProblem*` success-shape helpers
+  for Minimal APIs and MVC, and `WithResultMapping<TSuccess, TError>(errorSelector)`.
+
 ## [1.8.0] - 2026-12-22
 
 ### Added
