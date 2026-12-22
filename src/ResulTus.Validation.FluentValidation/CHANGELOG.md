@@ -4,6 +4,8 @@ All notable changes to `ResulTus.Validation.FluentValidation` are documented in 
 
 ## [Unreleased]
 
+## [1.8.0] - 2026-12-22
+
 ### Added
 
 - `ValidateAll<T>`, `ValidateAllAsync<T>` and `ValidateAllValueTaskAsync<T>` over
