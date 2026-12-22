@@ -72,4 +72,9 @@ were written first and failed RED as missing-API compile errors (CS1929/CS1061 o
 the implementation made the focused suite GREEN 60/60 on net8/9/10/11. Release build 0 warnings/0
 errors; full solution tests green (exit 0); ApiCompat 19/19 with the updated `ResulTus.Logging`
 snapshot; `ResulTus.Logging` coverage 99.71% lines (680/682, gate >=90%); SnippetGate 42
-documents/216 blocks; DocFX 0 warnings/0 errors. Release version bump/tag remains owner-owned.
+documents/216 blocks; DocFX 0 warnings/0 errors.
+
+**L3 - Release preparation (2026-12-22).** Owner requested publishing the package. `ResulTus.Logging`
+moves to `<Version>1.8.0</Version>` with baseline `1.7.0` and the package changelog section
+`[1.8.0] - 2026-12-22`; local `dotnet pack` produced the `1.8.0` nupkg/snupkg; release tag
+`ResulTus.Logging-v1.8.0`.
