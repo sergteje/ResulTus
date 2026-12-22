@@ -389,7 +389,7 @@ public static class ResultLoggingExtensions
         return result;
     }
 
-    private static void Write(
+    internal static void Write(
         ILogger logger,
         LogLevel level,
         bool isSuccess,
