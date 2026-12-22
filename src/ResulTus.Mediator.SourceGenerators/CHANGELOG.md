@@ -4,6 +4,8 @@ All notable changes to `ResulTus.Mediator.SourceGenerators` are documented in th
 
 ## [Unreleased]
 
+## [1.8.0] - 2026-12-22
+
 ### Added
 
 - Open generic behavior and decorator response templates: the first type parameter is the request

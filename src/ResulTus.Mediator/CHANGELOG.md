@@ -4,6 +4,8 @@ All notable changes to `ResulTus.Mediator` are documented in this file.
 
 ## [Unreleased]
 
+## [1.8.0] - 2026-12-22
+
 ### Added
 
 - Wrapped-response templates for open generic behaviors and decorators: the first type parameter is

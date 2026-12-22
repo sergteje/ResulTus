@@ -77,6 +77,12 @@ blocker for adopting the mediator in a typed `Result<T, RequestError>` pipeline 
 short-circuit, logging/diagnostics inspection, resilience retry and cache invalidation across
 open generic behaviors) is resolved by S1-S2.
 
+**L5 - Release preparation (2026-12-22).** Owner authorized version bumps for the release
+("Si hay que subir versión se sube"). Both mediator packages move to `1.8.0` with the `[1.8.0]`
+changelog section; `PackageValidationBaselineVersion` stays at the released `1.7.0` baseline until
+the next change after release. Release tags: `ResulTus.Mediator-v1.8.0` and
+`ResulTus.Mediator.SourceGenerators-v1.8.0`.
+
 **L4 - Evidence (2026-12-22).** `dotnet build ResulTus.slnx -c Release`: 0 warnings / 0 errors.
 `dotnet test tests/ResulTus.Mediator.Tests -c Release -f net10.0`: 31/31. Full
 `dotnet test ResulTus.slnx -c Release --no-build`: every project/framework run green (including
