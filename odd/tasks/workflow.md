@@ -77,12 +77,21 @@ and return its `Result`), with no Mediator dependency in this package.
 
 | ID | Spec | Route | Status | Commit |
 | -- | ---- | ----- | ------ | ------ |
-| T1 | S1, S2, S3, S4, S5 | inline | pending | |
-| T2 | S6 | inline | pending | |
-| T3 | S6, S7 | inline | pending | |
+| T1 | S1, S2, S3, S4, S5 | inline | done | 7709e86 |
+| T2 | S6 | inline | done | 663feef |
+| T3 | S6, S7 | inline | done | this commit |
 
 ## Log
 
 **L1 - Owner request (2026-12-22).** "adelante" — start the next roadmap phase,
 `ResulTus.Workflow`, after the Resilience 0.1.0 releases; follow the ODD specification-first flow
 used for Union, Contracts and Resilience.
+
+**L2 - RED/GREEN and verification evidence (2026-12-22).** Test-first: the public API scaffold
+compiled and the 38 new tests failed RED on net10.0 (37 failing; only `Create` passed); the
+implementation made them GREEN 38/38 on net8/9/10/11. Release build 0 warnings/0 errors; full
+solution tests green (exit 0); ApiCompat 18/18; `ResulTus.Workflow` coverage 100.00% lines
+(388/388, gate >=90%); SnippetGate 39 documents/200 blocks; DocFX 0 warnings/0 errors;
+`dotnet pack` produced `ResulTus.Workflow.0.1.0` nupkg/snupkg; AotSmoke trimmed publish and run
+passed including branching, compensation, recovery and failure paths. Local Native AOT link
+remains blocked by the host's missing `advapi32.lib`; CI covers it.
