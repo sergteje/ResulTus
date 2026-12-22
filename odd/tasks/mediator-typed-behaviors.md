@@ -77,16 +77,22 @@ blocker for adopting the mediator in a typed `Result<T, RequestError>` pipeline 
 short-circuit, logging/diagnostics inspection, resilience retry and cache invalidation across
 open generic behaviors) is resolved by S1-S2.
 
+**L4 - Evidence (2026-12-22).** `dotnet build ResulTus.slnx -c Release`: 0 warnings / 0 errors.
+`dotnet test tests/ResulTus.Mediator.Tests -c Release -f net10.0`: 31/31. Full
+`dotnet test ResulTus.slnx -c Release --no-build`: every project/framework run green (including
+allocation probes in Release). `dotnet run --project scripts/SnippetGate -c Release`: 42 documents,
+211 blocks compiled, none excluded. No public runtime surface changed, so the API-compat snapshots
+stay valid; source generator package behavior is documented in both package changelogs. Push,
+version bump/release and PR stayed with the owner.
+
 **L5 - Release preparation (2026-12-22).** Owner authorized version bumps for the release
 ("Si hay que subir versión se sube"). Both mediator packages move to `1.8.0` with the `[1.8.0]`
 changelog section; `PackageValidationBaselineVersion` stays at the released `1.7.0` baseline until
 the next change after release. Release tags: `ResulTus.Mediator-v1.8.0` and
 `ResulTus.Mediator.SourceGenerators-v1.8.0`.
 
-**L4 - Evidence (2026-12-22).** `dotnet build ResulTus.slnx -c Release`: 0 warnings / 0 errors.
-`dotnet test tests/ResulTus.Mediator.Tests -c Release -f net10.0`: 31/31. Full
-`dotnet test ResulTus.slnx -c Release --no-build`: every project/framework run green (including
-allocation probes in Release). `dotnet run --project scripts/SnippetGate -c Release`: 42 documents,
-211 blocks compiled, none excluded. No public runtime surface changed, so the API-compat snapshots
-stay valid; source generator package behavior is documented in both package changelogs under
-`[Unreleased]`. Push, version bump/release and PR stay with the owner.
+**L6 - Cleanup (2026-12-22).** Moved the root `CHANGELOG.md` entry from `[Unreleased]` to
+`[1.8.0] - 2026-12-22`, normalized this task log order and wording, and added `RESULTMED003`
+coverage for a response template referencing the request type parameter and for a behavior whose
+first interface argument is not its first type parameter. `dotnet test
+tests/ResulTus.Mediator.Tests -c Release` green 31/31 on net8/9/10/11.

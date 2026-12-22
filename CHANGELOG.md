@@ -8,6 +8,8 @@ defines it, means the public API may still change between minor releases.
 
 ## [Unreleased]
 
+## [1.8.0] - 2026-12-22
+
 ### Added
 
 - **Mediator wrapped-response behaviors and decorators.** Open generic pipeline behaviors and
