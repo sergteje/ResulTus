@@ -1,0 +1,86 @@
+# ResulTus.Mapper — compile-time mapping attributes
+
+[![NuGet](https://img.shields.io/nuget/v/ResulTus.Mapper?label=nuget)](https://www.nuget.org/packages/ResulTus.Mapper)
+[![Downloads](https://img.shields.io/nuget/dt/ResulTus.Mapper?label=downloads)](https://www.nuget.org/packages/ResulTus.Mapper)
+
+`ResulTus.Mapper` carries the declarative attributes for compile-time mapping. Pair it with
+[`ResulTus.Mapper.SourceGenerators`](https://github.com/sergteje/ResulTus/blob/main/src/ResulTus.Mapper.SourceGenerators/README.md),
+which implements the declared `partial` mapping methods at build time with no reflection at runtime.
+
+## Install
+
+```bash
+dotnet add package ResulTus.Mapper
+dotnet add package ResulTus.Mapper.SourceGenerators
+```
+
+## Usage
+
+```csharp
+using ResulTus.Mapper;
+
+public sealed class User
+{
+    public int Id { get; set; }
+    public string FullName { get; set; } = "";
+    public string Secret { get; set; } = "";
+}
+
+public sealed class UserDto
+{
+    public int Id { get; set; }
+    public string Name { get; set; } = "";
+    public string? Secret { get; set; }
+}
+
+[Mapper]
+public partial class UserMapper
+{
+    [MapProperty("FullName", "Name")]
+    [MapIgnoreSource("Secret")]
+    public partial UserDto ToDto(User source);
+}
+
+var dto = new UserMapper().ToDto(new User { Id = 1, FullName = "Ann", Secret = "hidden" });
+```
+
+`Secret` stays at its default value because the source member is ignored; mapping methods return
+the constructed target directly and throw `ArgumentNullException` for a null top-level reference
+source.
+
+## Attributes
+
+| Attribute | Target | Purpose |
+| --- | --- | --- |
+| `[Mapper]` | `partial class` | Marks the class whose partial mapping methods the generator implements. |
+| `[MapProperty("Source", "Target")]` | mapping method | Overrides the source member for a target property or constructor parameter. |
+| `[MapIgnoreSource("Member")]` | mapping method | Excludes a source property from convention matching. |
+| `[MapIgnoreTarget("Member")]` | mapping method | Skips a writable target property without requiring a source member. |
+| `[MapCondition("Target", "Condition")]` | mapping method | Assigns a target property only when the boolean source condition is true. |
+| `[MapConverter]` | helper method | Registers a custom conversion for its parameter→return type pair. |
+
+## Dependencies and limits
+
+- `ResulTus.Mapper` has no package dependencies; `ResulTus.Mapper.SourceGenerators` carries the
+  Roslyn component.
+- `Option<T>` and `Either<TLeft, TRight>` mapping works when the consumer references
+  `ResulTus.Union`; attributed `[Union]` hierarchies use a converter or manual code in 0.1.0.
+- Supported collections: arrays, `List<T>`, `IList<T>`, `ICollection<T>`, `IEnumerable<T>`,
+  `IReadOnlyList<T>` and `IReadOnlyCollection<T>`.
+- No performance claim is made in 0.1.0; benchmarks are a follow-up.
+
+## Related packages
+
+- [`ResulTus.Mapper.SourceGenerators`](https://github.com/sergteje/ResulTus/blob/main/src/ResulTus.Mapper.SourceGenerators/README.md)
+  — the incremental generator and `RESULTMAP` diagnostics.
+- [`ResulTus.Union`](https://github.com/sergteje/ResulTus/blob/main/src/ResulTus.Union/README.md)
+  — `Option<T>` and `Either<TLeft, TRight>` mapped structurally.
+- [All ResulTus packages](https://github.com/sergteje/ResulTus#packages) — the full package table.
+
+## Learn more
+
+- [Mapper guide](https://github.com/sergteje/ResulTus/blob/main/docs/mapper.md) — convention mapping,
+  nested objects, collections, configuration, conditions, converters, Union interop, diagnostics and
+  limits.
+
+MIT licensed. Source: [`sergteje/ResulTus`](https://github.com/sergteje/ResulTus).

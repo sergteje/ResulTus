@@ -124,12 +124,22 @@ are documented as a follow-up and no performance claim is made in 0.1.0.
 
 | ID | Spec | Route | Status | Commit |
 | -- | ---- | ----- | ------ | ------ |
-| T1 | S1, S2, S3, S4, S5 | inline | pending | |
-| T2 | S6, S7 | inline | pending | |
-| T3 | S7, S8 | inline | pending | |
+| T1 | S1, S2, S3, S4, S5 | inline | done | 6334470 |
+| T2 | S6, S7 | inline | done | 136ae4f |
+| T3 | S7, S8 | inline | done | this commit |
 
 ## Log
 
 **L1 - Owner request (2026-12-22).** "Adelante" — start the next roadmap phase, `ResulTus.Mapper`
 (Fase 5), after `ResulTus.Workflow` 0.1.0 was merged and released; follow the ODD
 specification-first flow used for Union, Contracts, Resilience and Workflow.
+
+**L2 - RED/GREEN and verification evidence (2026-12-22).** Test-first: the runtime attributes and an
+empty generator scaffold compiled and the 59 new tests failed RED on net10.0 (55 failing, 4 attribute
+tests passing); the implementation made them GREEN 59/59 on net8/9/10/11. Release build 0
+warnings/0 errors; full solution tests green (exit 0); ApiCompat 19/19; `ResulTus.Mapper` coverage
+100.00% lines (64/64, gate >=90%); SnippetGate 42 documents/210 blocks (generator attached as
+analyzer); DocFX 0 warnings/0 errors; `dotnet pack` produced `ResulTus.Mapper.0.1.0`
+nupkg/snupkg and `ResulTus.Mapper.SourceGenerators.0.1.0` nupkg; AotSmoke trimmed publish and run
+passed including generated nested/collection/Option/condition mapping. Local Native AOT link
+remains blocked by the host's missing `advapi32.lib`; CI covers it. Benchmarks remain a follow-up.

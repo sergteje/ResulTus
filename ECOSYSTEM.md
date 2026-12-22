@@ -98,7 +98,8 @@ owner: reemplazar Polly y similares en sus proyectos propios.
 | `ResulTus.Analyzers` | Diagnósticos y reglas de uso | Existente (1.7.0) |
 | `ResulTus.SourceGenerators` | Generadores de código (`[ErrorFactory]`) | Existente (1.7.0) |
 | `ResulTus.Testing` | Assertions y herramientas de pruebas | Existente (1.7.0) |
-| `ResulTus.Mapper` | Mapping mediante generación de código | Futuro |
+| `ResulTus.Mapper` | Mapping mediante generación de código | Existente (0.1.0) |
+| `ResulTus.Mapper.SourceGenerators` | Generador incremental de mappers y diagnósticos | Existente (0.1.0) |
 | `ResulTus.Benchmarks` | Suite de rendimiento | Existente (proyecto `tests/ResulTus.Benchmarks`, no paquete NuGet) |
 
 La futura línea UnionMapper podrá integrarse en esta familia manteniendo su identidad y ciclo de
@@ -235,6 +236,14 @@ declarativa, tipos anidados, mapping condicional, tipos Union, diagnósticos Ros
 determinista, AOT, sin reflection en runtime para mappings generados. No obliga a sustituir ni
 depende de Mapperly; API independiente.
 
+**Estado 0.1.0:** implementado en `ResulTus.Mapper` (atributos `[Mapper]`, `[MapProperty]`,
+`[MapIgnoreSource]`, `[MapIgnoreTarget]`, `[MapCondition]`, `[MapConverter]`) y
+`ResulTus.Mapper.SourceGenerators` (generador incremental `netstandard2.0`): métodos parciales de
+mapeo, objetos/records/structs con herencia, objetos anidados con reutilización de helpers para
+ciclos, colecciones, condiciones, conversores, interoperabilidad `Option`/`Either`, diagnósticos
+`RESULTMAP001`–`RESULTMAP006`, sin reflexión en runtime; `[Union]` atribuido queda para un conversor
+manual en 0.1.0. Release independiente pendiente.
+
 ### 4.7. ResulTus.State (prioridad media)
 
 `State` monad, `State<TState,TValue>`, `ResultState`, `Map`, `Bind`, composición de
@@ -359,8 +368,13 @@ Release independiente pendiente; benchmarks quedan como seguimiento.
 
 ### Fase 5 — ResulTus.Mapper (media)
 
-API pública, configuración declarativa, source generator incremental, objetos/colecciones/anidados,
-diagnósticos, interoperabilidad con Union, tests, benchmarks.
+Implementado en `0.1.0`: `ResulTus.Mapper` (atributos declarativos) y
+`ResulTus.Mapper.SourceGenerators` (generador incremental, determinista, con caché incremental);
+métodos `partial` en clases `[Mapper]`, mapping de objetos/records/structs con herencia, anidados
+con reutilización de helpers para ciclos, colecciones, `[MapProperty]`/`MapIgnoreSource`/
+`MapIgnoreTarget`/`MapCondition`/`[MapConverter]`, interoperabilidad `Option`/`Either`,
+diagnósticos `RESULTMAP001`–`RESULTMAP006`, tests, API snapshot, cobertura, DocFX, SnippetGate,
+README EN/ES y smoke AOT. Release independiente pendiente; benchmarks quedan como seguimiento.
 
 ### Fase 6 — ResulTus.State (media)
 
@@ -484,7 +498,7 @@ sustituto obligatorio de Mapperly ni de Polly (interoperabilidad opcional).
 | 3 | Contracts | Muy alta — implementado 0.1.0; release independiente pendiente |
 | 4 | Resilience | Alta — implementado 0.1.0 con uso real nombrado; release pendiente |
 | 5 | Workflow | Alta — implementado 0.1.0; release independiente pendiente |
-| 6 | Mapper | Media |
+| 6 | Mapper | Media — implementado 0.1.0; release independiente pendiente |
 | 7 | State | Media |
 | 8 | Streams | Media |
 | 9 | Events | Media |

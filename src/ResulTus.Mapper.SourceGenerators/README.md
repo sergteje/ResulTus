@@ -1,0 +1,88 @@
+# ResulTus.Mapper.SourceGenerators — incremental mapper generator
+
+[![NuGet](https://img.shields.io/nuget/v/ResulTus.Mapper.SourceGenerators?label=nuget)](https://www.nuget.org/packages/ResulTus.Mapper.SourceGenerators)
+[![Downloads](https://img.shields.io/nuget/dt/ResulTus.Mapper.SourceGenerators?label=downloads)](https://www.nuget.org/packages/ResulTus.Mapper.SourceGenerators)
+
+`ResulTus.Mapper.SourceGenerators` is the Roslyn incremental generator that implements the
+`partial` mapping methods declared on classes marked with `[Mapper]` from
+[`ResulTus.Mapper`](https://github.com/sergteje/ResulTus/blob/main/src/ResulTus.Mapper/README.md).
+It emits plain C# with no runtime reflection and reports `RESULTMAP001`–`RESULTMAP006` diagnostics.
+
+## Install
+
+```bash
+dotnet add package ResulTus.Mapper
+dotnet add package ResulTus.Mapper.SourceGenerators
+```
+
+The generator package contains no runtime assembly: it is packed as an analyzer under
+`analyzers/dotnet/roslyn5.12/cs/`. In a repository that compiles from source, reference it with
+`OutputItemType="Analyzer"` and `ReferenceOutputAssembly="false"`.
+
+## Usage
+
+```csharp
+using ResulTus.Mapper;
+
+public sealed class Customer
+{
+    public int Id { get; set; }
+    public string Name { get; set; } = "";
+}
+
+public sealed class CustomerDto
+{
+    public int Id { get; set; }
+    public string Name { get; set; } = "";
+}
+
+[Mapper]
+public partial class CustomerMapper
+{
+    public partial CustomerDto ToDto(Customer source);
+}
+
+var dto = new CustomerMapper().ToDto(new Customer { Id = 1, Name = "Ann" });
+```
+
+The generator matches source and target properties by name, maps nested objects and collections,
+supports positional record constructors, and produces one private helper per nested type pair so
+recursive object graphs compile. `[MapProperty]`, `[MapIgnoreSource]`, `[MapIgnoreTarget]`,
+`[MapCondition]` and `[MapConverter]` configure members; `Option<T>` and `Either<TLeft, TRight>` from
+`ResulTus.Union` map structurally when the consumer references the Union package.
+
+## Diagnostics
+
+| Id | Severity | Meaning |
+| --- | --- | --- |
+| `RESULTMAP001` | Error | Unsupported mapper type shape. |
+| `RESULTMAP002` | Error | Unsupported mapping method shape. |
+| `RESULTMAP003` | Error | Invalid mapping configuration. |
+| `RESULTMAP004` | Error | Unsupported member conversion. |
+| `RESULTMAP005` | Error | Target construction failure or unmapped target member. |
+| `RESULTMAP006` | Error | Invalid or ambiguous converter method. |
+
+A mapper with any diagnostic produces no generated source. The pipeline is incremental: the extracted
+model holds rendered text and structural values, so an unchanged mapper is cached when unrelated
+compilation changes.
+
+## Limitations
+
+- `[Union]`-attributed hierarchies are not structurally mapped in 0.1.0; use a `[MapConverter]`.
+- Unsupported collection target types report `RESULTMAP004`; supported targets are arrays,
+  `List<T>`, `IList<T>`, `ICollection<T>`, `IEnumerable<T>`, `IReadOnlyList<T>` and
+  `IReadOnlyCollection<T>`.
+- No performance claim is made in 0.1.0; benchmarks are a follow-up.
+
+## Related packages
+
+- [`ResulTus.Mapper`](https://github.com/sergteje/ResulTus/blob/main/src/ResulTus.Mapper/README.md)
+  — the runtime attributes.
+- [All ResulTus packages](https://github.com/sergteje/ResulTus#packages) — the full package table.
+
+## Learn more
+
+- [Mapper guide](https://github.com/sergteje/ResulTus/blob/main/docs/mapper.md) — complete mapping
+  rules, configuration, Union interop, diagnostics and limits.
+
+MIT licensed. Source: [`sergteje/ResulTus`](https://github.com/sergteje/ResulTus).
