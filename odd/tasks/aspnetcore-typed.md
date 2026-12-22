@@ -126,3 +126,8 @@ documents/224 blocks; DocFX 0 warnings/0 errors. The success-shape helpers use t
 Arquitectura's `BuildingBlocks.AspNetCore` workarounds used (`ToNoContentHttpResult`,
 `ToCreatedHttpResult`, `ToAcceptedHttpResult`, `ToProblemHttpResult`) plus MVC equivalents so the
 workarounds can be deleted; the typed filter was added as part of the typed surface.
+
+**L3 - Release preparation (2026-12-22).** Owner approved publishing the new package. `ResulTus.AspNetCore`
+moves to `<Version>1.8.0</Version>` with baseline `1.7.0` and the package changelog section
+`[1.8.0] - 2026-12-22`; local `dotnet pack` produced the `1.8.0` nupkg/snupkg; release tag
+`ResulTus.AspNetCore-v1.8.0`.
