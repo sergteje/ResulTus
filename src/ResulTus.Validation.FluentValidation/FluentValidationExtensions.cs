@@ -72,6 +72,133 @@ public static class FluentValidationExtensions
     }
 
     /// <summary>
+    /// Validates <paramref name="instance"/> with every validator in <paramref name="validators"/>,
+    /// collecting every failure in validator order.
+    /// </summary>
+    /// <typeparam name="T">The type being validated.</typeparam>
+    /// <param name="instance">The instance to validate.</param>
+    /// <param name="validators">The validators to run, in order.</param>
+    /// <returns>
+    /// A success carrying <paramref name="instance"/> when every validator passes (including an
+    /// empty sequence), or a failure carrying a <see cref="ValidationErrors"/> with the issues of
+    /// every validator concatenated in order.
+    /// </returns>
+    /// <exception cref="ArgumentNullException">
+    /// <paramref name="instance"/> or <paramref name="validators"/> is <c>null</c>.
+    /// </exception>
+    /// <exception cref="ArgumentException">
+    /// <paramref name="validators"/> contains a <c>null</c> entry.
+    /// </exception>
+    /// <exception cref="AsyncValidatorInvokedSynchronouslyException">
+    /// A validator contains asynchronous rules; use <see cref="ValidateAllAsync{T}"/> or
+    /// <see cref="ValidateAllValueTaskAsync{T}"/> instead.
+    /// </exception>
+    /// <remarks>
+    /// Every validator runs even when an earlier one fails, and no failure is deduplicated.
+    /// </remarks>
+    public static Result<T, ValidationErrors> ValidateAll<T>(
+        this T instance,
+        IEnumerable<IValidator<T>> validators)
+    {
+        ArgumentNullException.ThrowIfNull(instance);
+        ArgumentNullException.ThrowIfNull(validators);
+
+        var issues = new List<ValidationIssue>();
+
+        foreach (var validator in validators)
+        {
+            ThrowIfNullValidator(validator);
+
+            var validationResult = validator.Validate(instance);
+            if (!validationResult.IsValid)
+            {
+                AppendIssues(issues, validationResult.Errors);
+            }
+        }
+
+        return FromIssues(instance, issues);
+    }
+
+    /// <summary>
+    /// Validates <paramref name="instance"/> with every validator in <paramref name="validators"/>,
+    /// awaiting asynchronous rules and collecting every failure in validator order.
+    /// </summary>
+    /// <typeparam name="T">The type being validated.</typeparam>
+    /// <param name="instance">The instance to validate.</param>
+    /// <param name="validators">The validators to run sequentially, in order.</param>
+    /// <param name="cancellationToken">Forwarded to every validator so in-flight rules can be cancelled.</param>
+    /// <returns>
+    /// A success carrying <paramref name="instance"/> when every validator passes (including an
+    /// empty sequence), or a failure carrying a <see cref="ValidationErrors"/> with the issues of
+    /// every validator concatenated in order.
+    /// </returns>
+    /// <exception cref="ArgumentNullException">
+    /// <paramref name="instance"/> or <paramref name="validators"/> is <c>null</c>.
+    /// </exception>
+    /// <exception cref="ArgumentException">
+    /// <paramref name="validators"/> contains a <c>null</c> entry.
+    /// </exception>
+    /// <remarks>
+    /// Every validator runs even when an earlier one fails, and no failure is deduplicated.
+    /// Cancellation surfaces as <see cref="OperationCanceledException"/> rather than as a
+    /// validation failure.
+    /// </remarks>
+    public static Task<Result<T, ValidationErrors>> ValidateAllAsync<T>(
+        this T instance,
+        IEnumerable<IValidator<T>> validators,
+        CancellationToken cancellationToken = default)
+        => instance.ValidateAllValueTaskAsync(validators, cancellationToken).AsTask();
+
+    /// <summary>
+    /// Validates <paramref name="instance"/> with every validator in <paramref name="validators"/>,
+    /// awaiting asynchronous rules through a <see cref="ValueTask{TResult}"/> and collecting every
+    /// failure in validator order.
+    /// </summary>
+    /// <typeparam name="T">The type being validated.</typeparam>
+    /// <param name="instance">The instance to validate.</param>
+    /// <param name="validators">The validators to run sequentially, in order.</param>
+    /// <param name="cancellationToken">Forwarded to every validator so in-flight rules can be cancelled.</param>
+    /// <returns>
+    /// A success carrying <paramref name="instance"/> when every validator passes (including an
+    /// empty sequence), or a failure carrying a <see cref="ValidationErrors"/> with the issues of
+    /// every validator concatenated in order.
+    /// </returns>
+    /// <exception cref="ArgumentNullException">
+    /// <paramref name="instance"/> or <paramref name="validators"/> is <c>null</c>.
+    /// </exception>
+    /// <exception cref="ArgumentException">
+    /// <paramref name="validators"/> contains a <c>null</c> entry.
+    /// </exception>
+    /// <remarks>
+    /// Every validator runs even when an earlier one fails, and no failure is deduplicated.
+    /// Cancellation surfaces as <see cref="OperationCanceledException"/> rather than as a
+    /// validation failure.
+    /// </remarks>
+    public static async ValueTask<Result<T, ValidationErrors>> ValidateAllValueTaskAsync<T>(
+        this T instance,
+        IEnumerable<IValidator<T>> validators,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(instance);
+        ArgumentNullException.ThrowIfNull(validators);
+
+        var issues = new List<ValidationIssue>();
+
+        foreach (var validator in validators)
+        {
+            ThrowIfNullValidator(validator);
+
+            var validationResult = await validator.ValidateAsync(instance, cancellationToken).ConfigureAwait(false);
+            if (!validationResult.IsValid)
+            {
+                AppendIssues(issues, validationResult.Errors);
+            }
+        }
+
+        return FromIssues(instance, issues);
+    }
+
+    /// <summary>
     /// Projects a FluentValidation <see cref="ValidationResult"/> onto a
     /// <see cref="Result{TSuccess,TError}"/>.
     /// </summary>
@@ -86,9 +213,19 @@ public static class FluentValidationExtensions
             return Result<T, ValidationErrors>.Success(instance);
         }
 
-        var failures = validationResult.Errors;
-        var issues = new List<ValidationIssue>(failures.Count);
+        var issues = new List<ValidationIssue>(validationResult.Errors.Count);
+        AppendIssues(issues, validationResult.Errors);
 
+        return Result<T, ValidationErrors>.Failure(new ValidationErrors(issues));
+    }
+
+    private static Result<T, ValidationErrors> FromIssues<T>(T instance, List<ValidationIssue> issues)
+        => issues.Count == 0
+            ? Result<T, ValidationErrors>.Success(instance)
+            : Result<T, ValidationErrors>.Failure(new ValidationErrors(issues));
+
+    private static void AppendIssues(List<ValidationIssue> issues, IReadOnlyList<ValidationFailure> failures)
+    {
         foreach (var failure in failures)
         {
             issues.Add(new ValidationIssue(
@@ -96,7 +233,13 @@ public static class FluentValidationExtensions
                 failure.ErrorMessage,
                 failure.ErrorCode));
         }
+    }
 
-        return Result<T, ValidationErrors>.Failure(new ValidationErrors(issues));
+    private static void ThrowIfNullValidator<T>(IValidator<T>? validator)
+    {
+        if (validator is null)
+        {
+            throw new ArgumentException("The validators sequence must not contain null entries.", "validators");
+        }
     }
 }
