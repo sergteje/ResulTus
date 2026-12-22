@@ -1,0 +1,149 @@
+// Copyright (c) ResulTus. All rights reserved.
+
+namespace ResulTus.Workflow;
+
+/// <summary>
+/// Configures a workflow over a state of type <typeparamref name="TState"/>.
+/// </summary>
+/// <typeparam name="TState">The type of the state flowing through the workflow.</typeparam>
+/// <remarks>
+/// The builder is mutable and reusable; <see cref="Build"/> snapshots the configured nodes and
+/// recovery handler, so later changes to the builder do not affect a workflow that was already
+/// built.
+/// </remarks>
+public sealed class WorkflowBuilder<TState>
+{
+    private readonly WorkflowNodeList<TState> _nodes = new();
+    private RecoveryHandler<TState>? _recovery;
+
+    private WorkflowBuilder()
+    {
+    }
+
+    /// <summary>
+    /// Creates a new, empty builder.
+    /// </summary>
+    /// <returns>A new <see cref="WorkflowBuilder{TState}"/>.</returns>
+    public static WorkflowBuilder<TState> Create() => new();
+
+    /// <summary>
+    /// Appends a synchronous step.
+    /// </summary>
+    /// <param name="step">Transforms the current state and returns the next state or a failure.</param>
+    /// <returns>The same builder, for chaining.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="step"/> is <c>null</c>.</exception>
+    public WorkflowBuilder<TState> Then(Func<TState, Result<TState>> step)
+    {
+        _nodes.AddThen(step);
+        return this;
+    }
+
+    /// <summary>
+    /// Appends an asynchronous step.
+    /// </summary>
+    /// <param name="step">Transforms the current state and returns the next state or a failure.</param>
+    /// <returns>The same builder, for chaining.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="step"/> is <c>null</c>.</exception>
+    public WorkflowBuilder<TState> Then(Func<TState, CancellationToken, Task<Result<TState>>> step)
+    {
+        _nodes.AddThen(step);
+        return this;
+    }
+
+    /// <summary>
+    /// Appends a synchronous step with a synchronous compensation that runs if a later step fails.
+    /// </summary>
+    /// <param name="step">Transforms the current state and returns the next state or a failure.</param>
+    /// <param name="compensation">Undoes the step when the workflow fails after it succeeded.</param>
+    /// <returns>The same builder, for chaining.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="step"/> or <paramref name="compensation"/> is <c>null</c>.</exception>
+    public WorkflowBuilder<TState> ThenCompensated(
+        Func<TState, Result<TState>> step,
+        Func<TState, Result> compensation)
+    {
+        _nodes.AddCompensated(step, compensation);
+        return this;
+    }
+
+    /// <summary>
+    /// Appends an asynchronous step with an asynchronous compensation that runs if a later step fails.
+    /// </summary>
+    /// <param name="step">Transforms the current state and returns the next state or a failure.</param>
+    /// <param name="compensation">Undoes the step when the workflow fails after it succeeded.</param>
+    /// <returns>The same builder, for chaining.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="step"/> or <paramref name="compensation"/> is <c>null</c>.</exception>
+    public WorkflowBuilder<TState> ThenCompensated(
+        Func<TState, CancellationToken, Task<Result<TState>>> step,
+        Func<TState, CancellationToken, Task<Result>> compensation)
+    {
+        _nodes.AddCompensated(step, compensation);
+        return this;
+    }
+
+    /// <summary>
+    /// Appends a group of steps that runs only when <paramref name="condition"/> accepts the current
+    /// state.
+    /// </summary>
+    /// <param name="condition">Predicate evaluated on the current state.</param>
+    /// <param name="branch">Configures the steps to run when the predicate is <c>true</c>.</param>
+    /// <returns>The same builder, for chaining.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="condition"/> or <paramref name="branch"/> is <c>null</c>.</exception>
+    public WorkflowBuilder<TState> When(
+        Func<TState, bool> condition,
+        Action<WorkflowBranchBuilder<TState>> branch)
+    {
+        _nodes.AddWhen(condition, branch);
+        return this;
+    }
+
+    /// <summary>
+    /// Appends a condition that runs one of two branches depending on the current state.
+    /// </summary>
+    /// <param name="condition">Predicate evaluated on the current state.</param>
+    /// <param name="onTrue">Configures the branch that runs when the predicate is <c>true</c>.</param>
+    /// <param name="onFalse">Configures the branch that runs when the predicate is <c>false</c>.</param>
+    /// <returns>The same builder, for chaining.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="condition"/>, <paramref name="onTrue"/> or <paramref name="onFalse"/> is <c>null</c>.</exception>
+    public WorkflowBuilder<TState> Branch(
+        Func<TState, bool> condition,
+        Action<WorkflowBranchBuilder<TState>> onTrue,
+        Action<WorkflowBranchBuilder<TState>> onFalse)
+    {
+        _nodes.AddBranch(condition, onTrue, onFalse);
+        return this;
+    }
+
+    /// <summary>
+    /// Configures a synchronous recovery handler that runs after a step failure when no compensation
+    /// failed.
+    /// </summary>
+    /// <param name="handler">Receives the last successful state and the primary error; returns the recovered state or a failure.</param>
+    /// <returns>The same builder, for chaining.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="handler"/> is <c>null</c>.</exception>
+    public WorkflowBuilder<TState> Recover(Func<TState, Error, Result<TState>> handler)
+    {
+        ArgumentNullException.ThrowIfNull(handler);
+        _recovery = RecoveryHandler<TState>.FromSync(handler);
+        return this;
+    }
+
+    /// <summary>
+    /// Configures an asynchronous recovery handler that runs after a step failure when no
+    /// compensation failed.
+    /// </summary>
+    /// <param name="handler">Receives the last successful state, the primary error and the cancellation token; returns the recovered state or a failure.</param>
+    /// <returns>The same builder, for chaining.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="handler"/> is <c>null</c>.</exception>
+    public WorkflowBuilder<TState> Recover(Func<TState, Error, CancellationToken, Task<Result<TState>>> handler)
+    {
+        ArgumentNullException.ThrowIfNull(handler);
+        _recovery = RecoveryHandler<TState>.FromAsync(handler);
+        return this;
+    }
+
+    /// <summary>
+    /// Builds an immutable workflow with a snapshot of the configured nodes and recovery handler.
+    /// </summary>
+    /// <returns>A new <see cref="Workflow{TState}"/>.</returns>
+    public Workflow<TState> Build() => new(_nodes.Snapshot(), _recovery);
+}

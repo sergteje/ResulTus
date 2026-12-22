@@ -1,0 +1,92 @@
+// Copyright (c) ResulTus. All rights reserved.
+
+namespace ResulTus.Workflow;
+
+/// <summary>
+/// A built, immutable workflow over a state of type <typeparamref name="TState"/>.
+/// </summary>
+/// <typeparam name="TState">The type of the state flowing through the workflow.</typeparam>
+/// <remarks>
+/// A workflow snapshots its nodes and recovery handler when it is built, so one instance can be
+/// reused across executions and shared between callers; every execution keeps its own state and
+/// compensation list.
+/// </remarks>
+public sealed class Workflow<TState>
+{
+    private readonly WorkflowNode<TState>[] _nodes;
+    private readonly RecoveryHandler<TState>? _recovery;
+
+    internal Workflow(WorkflowNode<TState>[] nodes, RecoveryHandler<TState>? recovery)
+    {
+        _nodes = nodes;
+        _recovery = recovery;
+    }
+
+    /// <summary>
+    /// Executes the workflow from <paramref name="initialState"/>.
+    /// </summary>
+    /// <param name="initialState">The state passed to the first step.</param>
+    /// <param name="cancellationToken">The caller's cancellation token.</param>
+    /// <returns>
+    /// A success carrying the final state, or a failure carrying a <see cref="WorkflowError"/> with
+    /// the primary error and any compensation errors.
+    /// </returns>
+    /// <remarks>
+    /// Nodes run in registration order and update the state on success; the first failure
+    /// short-circuits the remaining nodes. On failure, compensations of the steps that succeeded run
+    /// in reverse order with the last successful state; every compensation is attempted and the
+    /// failed ones are collected in execution order. When no compensation failed and a recovery
+    /// handler is configured, the handler runs with the last successful state and the primary error.
+    /// Non-cancellation exceptions and <see cref="OperationCanceledException"/> propagate unchanged
+    /// and do not run compensations.
+    /// </remarks>
+    /// <exception cref="OperationCanceledException"><paramref name="cancellationToken"/> is canceled.</exception>
+    public async ValueTask<Result<TState, WorkflowError>> ExecuteAsync(
+        TState initialState,
+        CancellationToken cancellationToken = default)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+
+        var compensations = new List<CompensationEntry<TState>>();
+        var outcome = await WorkflowExecution<TState>
+            .RunNodesAsync(_nodes, initialState, cancellationToken, compensations)
+            .ConfigureAwait(false);
+
+        if (outcome.IsSuccess)
+        {
+            return Result<TState, WorkflowError>.Success(outcome.State);
+        }
+
+        List<Error>? compensationErrors = null;
+        for (var index = compensations.Count - 1; index >= 0; index--)
+        {
+            var compensationResult = await compensations[index]
+                .InvokeAsync(outcome.State, cancellationToken)
+                .ConfigureAwait(false);
+            if (compensationResult.TryGetError(out var compensationError))
+            {
+                (compensationErrors ??= []).Add(compensationError);
+            }
+        }
+
+        if (compensationErrors is { Count: > 0 })
+        {
+            return Result<TState, WorkflowError>.Failure(new WorkflowError(outcome.Error, compensationErrors));
+        }
+
+        if (_recovery is not null)
+        {
+            var recoveryResult = await _recovery
+                .InvokeAsync(outcome.State, outcome.Error, cancellationToken)
+                .ConfigureAwait(false);
+            if (recoveryResult.TryGetValue(out var recoveredState, out var recoveryError))
+            {
+                return Result<TState, WorkflowError>.Success(recoveredState!);
+            }
+
+            return Result<TState, WorkflowError>.Failure(new WorkflowError(recoveryError));
+        }
+
+        return Result<TState, WorkflowError>.Failure(new WorkflowError(outcome.Error));
+    }
+}
