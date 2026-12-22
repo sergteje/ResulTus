@@ -4,6 +4,8 @@ All notable changes to `ResulTus.Logging` are documented in this file.
 
 ## [Unreleased]
 
+## [1.8.0] - 2026-12-22
+
 ### Added
 
 - Typed `Result<TSuccess, TError>` logging overloads taking `Func<TError, Error>` for `LogSuccess`,
