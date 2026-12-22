@@ -84,3 +84,8 @@ coverage 100% lines (90/90, gate >=90%); SnippetGate 42 documents/227 blocks; Do
 errors. `ValidateAllAsync` delegates to `ValidateAllValueTaskAsync` via `AsTask()`, so the async
 loop exists once; the existing `Validate`/`ValidateAsync` methods keep their signatures and
 behavior (their shared projection now uses the same `AppendIssues` helper).
+
+**L3 - Release preparation (2026-12-22).** Owner approved publishing the new package.
+`ResulTus.Validation.FluentValidation` moves to `<Version>1.8.0</Version>` with baseline `1.7.0`
+and the package changelog section `[1.8.0] - 2026-12-22`; local `dotnet pack` produced the `1.8.0`
+nupkg/snupkg; release tag `ResulTus.Validation.FluentValidation-v1.8.0`.
