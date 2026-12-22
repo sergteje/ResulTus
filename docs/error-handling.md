@@ -274,6 +274,25 @@ rules and forwards the caller's `CancellationToken`, returning a
 `Task<Result<T, ValidationErrors>>`. Every FluentValidation failure becomes one
 `ValidationIssue`, carrying the property name, the message and the error code.
 
+`ValidateAll<T>()`, `ValidateAllAsync<T>()` and `ValidateAllValueTaskAsync<T>()` take an
+`IEnumerable<IValidator<T>>`, run every validator even when an earlier one fails and concatenate
+their issues in validator order, preserving fields, messages, codes and duplicates; an empty
+sequence succeeds. A `null` instance or sequence throws `ArgumentNullException`, and a `null`
+entry throws `ArgumentException` naming `validators`.
+
+```csharp
+using FluentValidation;
+using ResulTus;
+using ResulTus.Validation;
+using ResulTus.Validation.FluentValidation;
+
+IValidator<Customer>[] validators = [new CustomerValidator()];
+Result<Customer, ValidationErrors> combined = new Customer { Name = "Ada", Age = 36 }.ValidateAll(validators);
+Result<Customer, ValidationErrors> combinedAsync = await new Customer { Name = "Ada", Age = 36 }.ValidateAllAsync(validators);
+Result<Customer, ValidationErrors> combinedValueTask =
+    await new Customer { Name = "Ada", Age = 36 }.ValidateAllValueTaskAsync(validators);
+```
+
 ## Build-time analyzers
 
 `ResulTus.Analyzers` ships six diagnostics whose ids are part of the public contract, so a

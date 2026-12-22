@@ -64,9 +64,9 @@ and the root `CHANGELOG.md` record the additive change under `[Unreleased]`.
 
 | ID | Spec | Route | Status | Commit |
 | -- | ---- | ----- | ------ | ------ |
-| T1 | S1, S2, S3, S4 | inline | pending | |
-| T2 | S5 | inline | pending | |
-| T3 | S5, S6 | inline | pending | |
+| T1 | S1, S2, S3, S4 | inline | done | 2fd50ee |
+| T2 | S5 | inline | done | 2fd50ee |
+| T3 | S5, S6 | inline | done | this commit |
 
 ## Log
 
@@ -74,3 +74,13 @@ and the root `CHANGELOG.md` record the additive change under `[Unreleased]`.
 package; picked `ResulTus.Validation.FluentValidation` `ValidateAll`/`ValidateAllAsync`/
 `ValidateAllValueTaskAsync` so Arquitectura's `ValidationBehavior` can replace its manual
 validator loop with the package while preserving all issues, order and codes.
+
+**L2 - RED/GREEN and verification evidence (2026-12-22).** Test-first: the new aggregation tests
+were written first and failed RED as missing-API compile errors (CS1061/CS8130); the implementation
+made the focused suite GREEN 42/42 on net8/9/10/11. Release build 0 warnings/0 errors; full
+solution tests green (exit 0); ApiCompat snapshot regenerated with the 3 new
+`ResulTus.Validation.FluentValidation` surface lines; `ResulTus.Validation.FluentValidation` module
+coverage 100% lines (90/90, gate >=90%); SnippetGate 42 documents/227 blocks; DocFX 0 warnings/0
+errors. `ValidateAllAsync` delegates to `ValidateAllValueTaskAsync` via `AsTask()`, so the async
+loop exists once; the existing `Validate`/`ValidateAsync` methods keep their signatures and
+behavior (their shared projection now uses the same `AppendIssues` helper).

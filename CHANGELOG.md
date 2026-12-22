@@ -10,6 +10,10 @@ defines it, means the public API may still change between minor releases.
 
 ### Added
 
+- **FluentValidation multi-validator aggregation.** `ResulTus.Validation.FluentValidation` adds
+  `ValidateAll`/`ValidateAllAsync`/`ValidateAllValueTaskAsync` over `IEnumerable<IValidator<T>>`,
+  aggregating every validator's issues in order while preserving fields, messages, codes and
+  duplicates.
 - **AspNetCore typed results, success shapes and typed filter.** `ResulTus.AspNetCore` adds typed
   `Result<TSuccess, TError>` conversions taking `Func<TError, Error>`, custom status and
   validation selectors, `ToNoContent*`/`ToCreated*`/`ToAccepted*`/`ToProblem*` success-shape helpers
