@@ -180,21 +180,69 @@ public sealed class MediatorGenerator : IIncrementalGenerator
         var entries = new List<MediatorEntry>();
         foreach (var handler in validHandlers.OrderBy(handler => handler.RequestKey, StringComparer.Ordinal))
         {
-            var applicable = orderedBehaviors
-                .Where(behavior => behavior.IsOpenGeneric
-                    || (behavior.ClosedRequestKey == handler.RequestKey
-                        && behavior.ClosedResponseKey == handler.ResponseKey))
-                .Concat(orderedDecorators
-                    .Where(decorator => decorator.IsOpenGeneric
-                        || (decorator.ClosedRequestKey == handler.RequestKey
-                            && decorator.ClosedResponseKey == handler.ResponseKey)))
-                .ToList();
+            var applicable = new List<AppliedBehavior>();
+            foreach (var behavior in orderedBehaviors)
+            {
+                if (TryCloseBehavior(behavior, handler, out var closedType))
+                {
+                    applicable.Add(new AppliedBehavior(closedType));
+                }
+            }
+
+            foreach (var decorator in orderedDecorators)
+            {
+                if (TryCloseBehavior(decorator, handler, out var closedType))
+                {
+                    applicable.Add(new AppliedBehavior(closedType));
+                }
+            }
+
             entries.Add(new MediatorEntry(entries.Count, handler, applicable));
         }
 
         context.AddSource(
             "ResulTus.Mediator.Generated.GeneratedMediator.g.cs",
             SourceText.From(MediatorEmitter.Emit(entries, notificationEntries, streamEntries), Encoding.UTF8));
+    }
+
+    private static bool TryCloseBehavior(BehaviorModel behavior, HandlerModel handler, out string closedType)
+    {
+        if (!behavior.IsOpenGeneric)
+        {
+            if (behavior.ClosedRequestKey == handler.RequestKey
+                && behavior.ClosedResponseKey == handler.ResponseKey)
+            {
+                closedType = behavior.ClosedTypeName!;
+                return true;
+            }
+
+            closedType = string.Empty;
+            return false;
+        }
+
+        var bindings = new TypeShape?[behavior.OpenArity];
+        if (behavior.ResponseTemplate is null
+            || !behavior.ResponseTemplate.TryUnify(handler.ResponseShape, bindings))
+        {
+            closedType = string.Empty;
+            return false;
+        }
+
+        var arguments = new string[behavior.OpenArity];
+        arguments[0] = handler.RequestKey;
+        for (var index = 1; index < arguments.Length; index++)
+        {
+            if (bindings[index] is null)
+            {
+                closedType = string.Empty;
+                return false;
+            }
+
+            arguments[index] = bindings[index]!.Rendered;
+        }
+
+        closedType = behavior.OpenDefinitionName + "<" + string.Join(", ", arguments) + ">";
+        return true;
     }
 
     private static void AddCandidates(

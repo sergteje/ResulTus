@@ -77,10 +77,10 @@ public class MediatorDiagnosticTests
     }
 
     /// <summary>
-    /// GIVEN a generic handler and a generic behavior whose type parameters do not match the
-    /// supported (TRequest, TResponse) shape
+    /// GIVEN a generic handler, a generic behavior with a type parameter unused by its response
+    /// template and a nested generic behavior
     /// WHEN the generator runs
-    /// THEN both are reported as <c>RESULTMED003</c> instead of being silently skipped.
+    /// THEN all are reported as <c>RESULTMED003</c> instead of being silently skipped.
     /// </summary>
     [Fact]
     public void UnsupportedShapes_ShouldReportResultMed003()
@@ -107,19 +107,30 @@ public class MediatorDiagnosticTests
                     => throw new System.NotImplementedException();
             }
 
-            public sealed class WrongArityBehavior<TRequest> : IPipelineBehavior<TRequest, Result<int>>
+            public sealed class UnboundBehavior<TRequest, TUnused> : IPipelineBehavior<TRequest, Result<int>>
                 where TRequest : IRequest<Result<int>>
             {
                 public ValueTask<Result<int>> Handle(TRequest request, RequestHandlerDelegate<TRequest, Result<int>> next, CancellationToken cancellationToken)
                     => next(request, cancellationToken);
+            }
+
+            public static class Container<T>
+            {
+                public sealed class NestedBehavior<TRequest, TResponse> : IPipelineBehavior<TRequest, TResponse>
+                    where TRequest : IRequest<TResponse>
+                {
+                    public ValueTask<TResponse> Handle(TRequest request, RequestHandlerDelegate<TRequest, TResponse> next, CancellationToken cancellationToken)
+                        => next(request, cancellationToken);
+                }
             }
             """;
 
         var run = MediatorHarness.Run(Source);
 
         var diagnostics = run.Diagnostics.Where(d => d.Id == "RESULTMED003").ToArray();
-        diagnostics.Should().HaveCount(2);
+        diagnostics.Should().HaveCount(3);
         diagnostics.Select(d => d.GetMessage()).Should().Contain(message => message.Contains("GenericHandler"));
-        diagnostics.Select(d => d.GetMessage()).Should().Contain(message => message.Contains("WrongArityBehavior"));
+        diagnostics.Select(d => d.GetMessage()).Should().Contain(message => message.Contains("UnboundBehavior"));
+        diagnostics.Select(d => d.GetMessage()).Should().Contain(message => message.Contains("NestedBehavior"));
     }
 }
