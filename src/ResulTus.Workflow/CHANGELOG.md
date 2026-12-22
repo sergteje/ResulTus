@@ -1,0 +1,21 @@
+# ResulTus.Workflow changelog
+
+All notable changes to `ResulTus.Workflow` are documented in this file.
+
+## [Unreleased]
+
+## [0.1.0] - 2026-12-22
+
+### Added
+
+- `WorkflowBuilder<TState>` with `Then`, `ThenCompensated`, `When`, `Branch`, `Recover` and
+  `Build`, snapshotting nodes and recovery on build.
+- `WorkflowBranchBuilder<TState>` offering the same step, condition and branching methods without
+  `Recover`.
+- `Workflow<TState>.ExecuteAsync` returning `ValueTask<Result<TState, WorkflowError>>` with
+  sequential state propagation, failure short-circuit, reverse-order compensations receiving the
+  last successful state, collection of every failed compensation in execution order, terminal
+  recovery when no compensation failed, cancellation propagation and per-execution compensation
+  state.
+- `WorkflowError` carrying the final `Error`, the ordered `CompensationErrors` list and
+  `HasCompensationErrors`.

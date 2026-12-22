@@ -1,0 +1,110 @@
+# ResulTus.Workflow — typed in-process workflows with compensations and recovery
+
+[![NuGet](https://img.shields.io/nuget/v/ResulTus.Workflow?label=nuget)](https://www.nuget.org/packages/ResulTus.Workflow)
+[![Downloads](https://img.shields.io/nuget/dt/ResulTus.Workflow?label=downloads)](https://www.nuget.org/packages/ResulTus.Workflow)
+
+`ResulTus.Workflow` composes functional, in-process pipelines over a typed state: sequential
+synchronous or asynchronous steps transform the state and short-circuit on the first `Result`
+failure, compensations of succeeded steps run in reverse order, conditions and branches choose
+sub-sequences, and an optional recovery handler can turn a failure into a successful state. It is
+not a distributed engine: no persistence, no scheduler and no dependency beyond `ResulTus`.
+
+## Install
+
+```bash
+dotnet add package ResulTus.Workflow
+```
+
+## Dependencies
+
+[`ResulTus`](https://github.com/sergteje/ResulTus/blob/main/src/ResulTus/README.md) — the result and
+error types. No extra package, no reflection, AOT and trimming enabled. Mediator integration is an
+ordinary step that dispatches through `IMediator` and returns its `Result`; no Mediator reference is
+added.
+
+## Usage
+
+```csharp
+using ResulTus;
+using ResulTus.Workflow;
+
+var workflow = WorkflowBuilder<int>.Create()
+    .Then(state => Result<int>.Success(state + 1))
+    .ThenCompensated(
+        state => Result<int>.Success(state * 10),
+        state => Result.Success())
+    .Build();
+
+var result = await workflow.ExecuteAsync(1);
+
+string outcome = result.Match(
+    onSuccess: state => $"state {state}",
+    onFailure: error => error.Error.Code);
+```
+
+`ExecuteAsync` returns `ValueTask<Result<TState, WorkflowError>>`. An empty workflow succeeds with
+the initial state; a built workflow is immutable and every execution keeps its own compensation
+list.
+
+## Builder methods
+
+| Method | Effect |
+| --- | --- |
+| `Then(step)` | Appends a synchronous or asynchronous step. |
+| `ThenCompensated(step, compensation)` | Appends a step with a compensation that runs if a later step fails. |
+| `When(condition, branch)` | Runs the branch only when the predicate accepts the current state. |
+| `Branch(condition, onTrue, onFalse)` | Runs one of two branches depending on the current state. |
+| `Recover(handler)` | Configures a terminal recovery handler that runs when no compensation failed. |
+| `Build()` | Snapshots the configured nodes and recovery handler into a `Workflow<TState>`. |
+
+## Compensations and errors
+
+On failure, the compensations of the steps that succeeded and declared one run in reverse order,
+each with the last successful state. Every compensation is attempted and failed ones are collected
+in execution order in `WorkflowError.CompensationErrors`. A recovery handler runs only when no
+compensation failed; its success yields a successful workflow and its failure reports the recovery
+error. Exceptions, including `OperationCanceledException`, propagate unchanged and do not run
+compensations.
+
+```csharp
+using ResulTus;
+using ResulTus.Workflow;
+
+var failing = WorkflowBuilder<int>.Create()
+    .ThenCompensated(
+        state => Result<int>.Success(state + 1),
+        _ => Result.Failure(Error.Failure("COMPENSATION")))
+    .Then(_ => Result<int>.Failure(Error.Failure("STEP")))
+    .Build();
+
+var failed = await failing.ExecuteAsync(0);
+
+if (failed.TryGetError(out var error) && error is not null)
+{
+    Console.WriteLine($"{error.Error.Code}:{error.HasCompensationErrors}");
+}
+```
+
+## Limitations
+
+- Covers sequential pipelines over one state type, compensations, recovery, conditions, branching,
+  errors and cancellation; parallel fan-out, persistence, scheduling and distributed coordination
+  are out of scope for 0.1.0.
+- Retry, backoff, timeouts and circuit breaking stay in `ResulTus.Resilience`.
+- No performance claim is made in 0.1.0.
+
+## Related packages
+
+- [`ResulTus`](https://github.com/sergteje/ResulTus/blob/main/src/ResulTus/README.md) — the result
+  types and `Error`.
+- [`ResulTus.Mediator`](https://github.com/sergteje/ResulTus/blob/main/src/ResulTus.Mediator/README.md)
+  — dispatch requests from a workflow step.
+- [All ResulTus packages](https://github.com/sergteje/ResulTus#packages) — the full package table.
+
+## Learn more
+
+- [Workflow guide](https://github.com/sergteje/ResulTus/blob/main/docs/workflow.md) — steps,
+  compensations, failure and recovery, conditions, branching, errors, cancellation and the Mediator
+  pattern.
+
+MIT licensed. Source: [`sergteje/ResulTus`](https://github.com/sergteje/ResulTus).

@@ -22,6 +22,7 @@
     <Project Path="src/ResulTus.Contracts.Mediator/ResulTus.Contracts.Mediator.csproj" />
     <Project Path="src/ResulTus.Resilience/ResulTus.Resilience.csproj" />
     <Project Path="src/ResulTus.Resilience.DependencyInjection/ResulTus.Resilience.DependencyInjection.csproj" />
+    <Project Path="src/ResulTus.Workflow/ResulTus.Workflow.csproj" />
   </Folder>
   <Folder Name="/tests/">
     <Project Path="tests/ResulTus.ApiCompat.Tests/ResulTus.ApiCompat.Tests.csproj" />
@@ -44,5 +45,6 @@
     <Project Path="tests/ResulTus.Contracts.Mediator.Tests/ResulTus.Contracts.Mediator.Tests.csproj" />
     <Project Path="tests/ResulTus.Resilience.Tests/ResulTus.Resilience.Tests.csproj" />
     <Project Path="tests/ResulTus.Resilience.DependencyInjection.Tests/ResulTus.Resilience.DependencyInjection.Tests.csproj" />
+    <Project Path="tests/ResulTus.Workflow.Tests/ResulTus.Workflow.Tests.csproj" />
   </Folder>
 </Solution>

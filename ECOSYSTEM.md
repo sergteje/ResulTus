@@ -70,7 +70,7 @@ basadas en programación funcional:
 | `ResulTus.Contracts` | Contratos y validación declarativa generada | Existente (0.1.0) |
 | `ResulTus.Contracts.SourceGenerators` | Generador de validadores `[Contract]` con diagnósticos | Existente (0.1.0) |
 | `ResulTus.Contracts.Mediator` | Integración opcional Contracts + Mediator | Existente (0.1.0) |
-| `ResulTus.Workflow` | Pipelines funcionales y compensaciones | Futuro |
+| `ResulTus.Workflow` | Pipelines funcionales y compensaciones | Existente (0.1.0) |
 | `ResulTus.Events` | Integración de Domain Events | Futuro |
 
 ### 2.3. Infrastructure — Integración y resiliencia
@@ -221,6 +221,13 @@ Pipelines funcionales, composición de pasos, ejecución secuencial/asíncrona, 
 recuperación, condiciones, branching, integración con Result y opcional con Mediator. No es un motor
 distribuido, no exige almacenamiento persistente ni scheduler propio, no duplica Mediator.
 
+**Estado 0.1.0:** implementado en `ResulTus.Workflow` con `WorkflowBuilder<TState>`,
+`WorkflowBranchBuilder<TState>`, `Workflow<TState>` y `WorkflowError`: pasos secuenciales
+síncronos/asíncronos, short-circuit, compensaciones en orden inverso con el último estado exitoso,
+`When`/`Branch` anidables, `Recover` terminal, propagación de cancelación y excepciones, sin
+dependencia de Mediator (la integración se documenta como patrón en `docs/workflow.md`). Release
+independiente pendiente.
+
 ### 4.6. ResulTus.Mapper (prioridad media)
 
 Generación de mappers en compilación: DTO↔entidades, modelos, colecciones, configuración
@@ -343,8 +350,12 @@ cubriendo fallback. Release independiente pendiente; benchmarks medidos quedan c
 
 ### Fase 4 — ResulTus.Workflow (alta)
 
-Pipelines, composición, ejecución asíncrona, compensaciones, recuperación, Result, integración
-opcional con Mediator, tests y benchmarks.
+Implementado en `0.1.0`: `WorkflowBuilder<TState>`, `WorkflowBranchBuilder<TState>`,
+`Workflow<TState>` y `WorkflowError`; pasos secuenciales síncronos/asíncronos, short-circuit,
+compensaciones en orden inverso con el último estado exitoso, condiciones y branching anidables,
+recuperación terminal, propagación de cancelación y excepciones, tests, API snapshot, cobertura,
+DocFX, SnippetGate, README EN/ES y smoke AOT; la integración con Mediator se documenta como patrón.
+Release independiente pendiente; benchmarks quedan como seguimiento.
 
 ### Fase 5 — ResulTus.Mapper (media)
 
@@ -472,7 +483,7 @@ sustituto obligatorio de Mapperly ni de Polly (interoperabilidad opcional).
 | 2 | Union | Muy alta — implementado 0.1.0; release independiente pendiente |
 | 3 | Contracts | Muy alta — implementado 0.1.0; release independiente pendiente |
 | 4 | Resilience | Alta — implementado 0.1.0 con uso real nombrado; release pendiente |
-| 5 | Workflow | Alta |
+| 5 | Workflow | Alta — implementado 0.1.0; release independiente pendiente |
 | 6 | Mapper | Media |
 | 7 | State | Media |
 | 8 | Streams | Media |

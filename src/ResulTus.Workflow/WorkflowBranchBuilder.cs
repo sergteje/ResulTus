@@ -1,0 +1,106 @@
+// Copyright (c) ResulTus. All rights reserved.
+
+namespace ResulTus.Workflow;
+
+/// <summary>
+/// Configures the steps of a branch inside a workflow. It offers the same step, condition and
+/// branching methods as <see cref="WorkflowBuilder{TState}"/>, without a recovery handler.
+/// </summary>
+/// <typeparam name="TState">The type of the state flowing through the workflow.</typeparam>
+public sealed class WorkflowBranchBuilder<TState>
+{
+    private readonly WorkflowNodeList<TState> _nodes = new();
+
+    internal WorkflowBranchBuilder()
+    {
+    }
+
+    /// <summary>
+    /// Appends a synchronous step.
+    /// </summary>
+    /// <param name="step">Transforms the current state and returns the next state or a failure.</param>
+    /// <returns>The same branch builder, for chaining.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="step"/> is <c>null</c>.</exception>
+    public WorkflowBranchBuilder<TState> Then(Func<TState, Result<TState>> step)
+    {
+        _nodes.AddThen(step);
+        return this;
+    }
+
+    /// <summary>
+    /// Appends an asynchronous step.
+    /// </summary>
+    /// <param name="step">Transforms the current state and returns the next state or a failure.</param>
+    /// <returns>The same branch builder, for chaining.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="step"/> is <c>null</c>.</exception>
+    public WorkflowBranchBuilder<TState> Then(Func<TState, CancellationToken, Task<Result<TState>>> step)
+    {
+        _nodes.AddThen(step);
+        return this;
+    }
+
+    /// <summary>
+    /// Appends a synchronous step with a synchronous compensation.
+    /// </summary>
+    /// <param name="step">Transforms the current state and returns the next state or a failure.</param>
+    /// <param name="compensation">Undoes the step when the workflow fails after it succeeded.</param>
+    /// <returns>The same branch builder, for chaining.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="step"/> or <paramref name="compensation"/> is <c>null</c>.</exception>
+    public WorkflowBranchBuilder<TState> ThenCompensated(
+        Func<TState, Result<TState>> step,
+        Func<TState, Result> compensation)
+    {
+        _nodes.AddCompensated(step, compensation);
+        return this;
+    }
+
+    /// <summary>
+    /// Appends an asynchronous step with an asynchronous compensation.
+    /// </summary>
+    /// <param name="step">Transforms the current state and returns the next state or a failure.</param>
+    /// <param name="compensation">Undoes the step when the workflow fails after it succeeded.</param>
+    /// <returns>The same branch builder, for chaining.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="step"/> or <paramref name="compensation"/> is <c>null</c>.</exception>
+    public WorkflowBranchBuilder<TState> ThenCompensated(
+        Func<TState, CancellationToken, Task<Result<TState>>> step,
+        Func<TState, CancellationToken, Task<Result>> compensation)
+    {
+        _nodes.AddCompensated(step, compensation);
+        return this;
+    }
+
+    /// <summary>
+    /// Appends a nested condition that runs only when <paramref name="condition"/> accepts the
+    /// current state.
+    /// </summary>
+    /// <param name="condition">Predicate evaluated on the current state.</param>
+    /// <param name="branch">Configures the steps to run when the predicate is <c>true</c>.</param>
+    /// <returns>The same branch builder, for chaining.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="condition"/> or <paramref name="branch"/> is <c>null</c>.</exception>
+    public WorkflowBranchBuilder<TState> When(
+        Func<TState, bool> condition,
+        Action<WorkflowBranchBuilder<TState>> branch)
+    {
+        _nodes.AddWhen(condition, branch);
+        return this;
+    }
+
+    /// <summary>
+    /// Appends a nested condition that runs one of two branches depending on the current state.
+    /// </summary>
+    /// <param name="condition">Predicate evaluated on the current state.</param>
+    /// <param name="onTrue">Configures the branch that runs when the predicate is <c>true</c>.</param>
+    /// <param name="onFalse">Configures the branch that runs when the predicate is <c>false</c>.</param>
+    /// <returns>The same branch builder, for chaining.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="condition"/>, <paramref name="onTrue"/> or <paramref name="onFalse"/> is <c>null</c>.</exception>
+    public WorkflowBranchBuilder<TState> Branch(
+        Func<TState, bool> condition,
+        Action<WorkflowBranchBuilder<TState>> onTrue,
+        Action<WorkflowBranchBuilder<TState>> onFalse)
+    {
+        _nodes.AddBranch(condition, onTrue, onFalse);
+        return this;
+    }
+
+    internal WorkflowNode<TState>[] Snapshot() => _nodes.Snapshot();
+}

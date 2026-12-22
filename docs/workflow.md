@@ -1,0 +1,237 @@
+# Workflow
+
+`ResulTus.Workflow` composes functional, in-process pipelines over a typed state. Each step
+transforms the state and returns a `Result`; the first failure short-circuits the remaining steps,
+compensations of the succeeded steps run in reverse order, conditions and branches choose
+sub-sequences, and an optional recovery handler can turn a failure into a successful state.
+
+It is not a distributed workflow engine: there is no persistence, no scheduler, no background host
+and no dependency beyond `ResulTus`. Retry and timeouts stay in `ResulTus.Resilience`; this package
+only sequences steps and unwinds them. It does not reference `ResulTus.Mediator`; the integration is
+an ordinary step that dispatches through the mediator and returns its `Result`.
+
+## Install
+
+```bash
+dotnet add package ResulTus.Workflow
+```
+
+## Dependencies
+
+`ResulTus` — the result and error types. `Workflow` adds no external package, uses no reflection and
+targets `net8.0`, `net9.0`, `net10.0` and `net11.0` with trimming and Native AOT enabled.
+
+## Building and executing
+
+`WorkflowBuilder<TState>.Create()` starts a builder. Steps are added in registration order and
+`Build()` snapshots the configured nodes and recovery handler into an immutable `Workflow<TState>`,
+so later changes to the builder do not affect an already built workflow.
+
+```csharp
+using ResulTus;
+using ResulTus.Workflow;
+
+var workflow = WorkflowBuilder<string>.Create()
+    .Then(state => Result<string>.Success(state + ":validated"))
+    .Then(async (state, cancellationToken) =>
+    {
+        await Task.Yield();
+        return Result<string>.Success(state + ":saved");
+    })
+    .Build();
+
+var outcome = await workflow.ExecuteAsync("order");
+
+string summary = outcome.Match(
+    onSuccess: state => state,
+    onFailure: error => error.Error.Code);
+```
+
+`ExecuteAsync(initialState, cancellationToken = default)` returns
+`ValueTask<Result<TState, WorkflowError>>`. An empty workflow succeeds with the initial state. A
+built workflow can be reused and called concurrently; every execution keeps its own state and
+compensation list.
+
+## Steps and state
+
+`Then(Func<TState, Result<TState>>)` appends a synchronous step and
+`Then(Func<TState, CancellationToken, Task<Result<TState>>>)` appends an asynchronous one. A
+successful step replaces the current state with its result; the first failing step stops the
+workflow and no later step runs.
+
+```csharp
+using ResulTus;
+using ResulTus.Workflow;
+
+var shortCircuit = WorkflowBuilder<int>.Create()
+    .Then(state => Result<int>.Success(state + 1))
+    .Then(_ => Result<int>.Failure(Error.Validation("STOP")))
+    .Then(state => Result<int>.Success(state + 100))
+    .Build();
+
+var stopped = await shortCircuit.ExecuteAsync(0);
+```
+
+## Compensations
+
+`ThenCompensated(step, compensation)` registers a step together with a compensation; both
+synchronous and asynchronous overloads exist. When a later step fails, the compensations of the
+steps that succeeded and declared one run in reverse registration order, each receiving the last
+successful state. A failing step's own compensation never runs, and compensations declared by
+steps that were skipped by a branch are never recorded.
+
+Every compensation is attempted even when an earlier one fails. Failed compensations are collected
+in execution order and reported in `WorkflowError.CompensationErrors`.
+
+```csharp
+using ResulTus;
+using ResulTus.Workflow;
+
+var log = new List<string>();
+var compensated = WorkflowBuilder<int>.Create()
+    .ThenCompensated(
+        state => Result<int>.Success(state + 1),
+        state =>
+        {
+            log.Add($"undo@{state}");
+            return Result.Success();
+        })
+    .Then(_ => Result<int>.Failure(Error.Failure("STEP_FAILED")))
+    .Build();
+
+var failed = await compensated.ExecuteAsync(1);
+
+if (failed.TryGetError(out var workflowError) && workflowError is not null)
+{
+    Console.WriteLine(workflowError.Error.Code);
+    Console.WriteLine(workflowError.HasCompensationErrors);
+}
+```
+
+## Failure and recovery
+
+`Recover(Func<TState, Error, Result<TState>>)` and its asynchronous overload with a
+`CancellationToken` configure a terminal recovery handler. It runs only when a step failed and no
+compensation failed, receiving the last successful state and the primary error. A successful
+recovery returns a successful workflow with the recovered state; a failed recovery returns a failure
+carrying the recovery error with no compensation errors.
+
+Without a recovery handler, or when any compensation failed, the workflow fails with the primary
+step error and the compensation errors.
+
+```csharp
+using ResulTus;
+using ResulTus.Workflow;
+
+var recovered = WorkflowBuilder<int>.Create()
+    .Then(_ => Result<int>.Failure(Error.Failure("INVENTORY")))
+    .Recover((state, error) => Result<int>.Success(state + error.Code.Length))
+    .Build();
+
+var recoveredOutcome = await recovered.ExecuteAsync(1);
+```
+
+## Conditions and branching
+
+`When(condition, branch)` runs the configured steps only when the predicate accepts the current
+state. `Branch(condition, onTrue, onFalse)` runs one of two configured branches. Conditions are
+evaluated on the state at that point, branches may nest through `WorkflowBranchBuilder<TState>`
+(which offers `Then`, `ThenCompensated`, `When` and `Branch` without `Recover`), and skipped
+branches are never evaluated. Compensations declared inside an executed branch take part in the
+same reverse-order rollback as the outer steps.
+
+```csharp
+using ResulTus;
+using ResulTus.Workflow;
+
+var branched = WorkflowBuilder<int>.Create()
+    .Then(state => Result<int>.Success(state + 1))
+    .Branch(
+        state => state > 10,
+        onTrue: branch => branch
+            .When(state => state < 20, inner => inner.Then(state => Result<int>.Success(state + 100))),
+        onFalse: branch => branch
+            .Then(state => Result<int>.Success(state + 1)))
+    .Build();
+
+var branchedOutcome = await branched.ExecuteAsync(5);
+```
+
+## Errors
+
+`WorkflowError` is a sealed class with:
+
+- `Error`: the final `Error` — the primary step error, or the recovery error when a recovery ran
+  and failed.
+- `CompensationErrors`: the errors reported by failed compensations in execution order, copied at
+  construction and empty when none failed.
+- `HasCompensationErrors`: whether the list is non-empty.
+
+## Cancellation, exceptions and reuse
+
+- Cancellation is checked before every node. A pre-canceled token throws
+  `OperationCanceledException` before any step runs, and cancellation requested during a step stops
+  before the next node starts.
+- Exceptions thrown by a step, a predicate, a compensation or a recovery handler propagate unchanged;
+  an `OperationCanceledException` is never converted into a workflow failure. Compensations do not
+  run when a step throws; only a `Result` failure starts the rollback.
+- Pass the caller's token to asynchronous steps, compensations and recovery handlers; synchronous
+  delegates do not receive it.
+- A built workflow is immutable and can be reused sequentially or concurrently; each execution
+  creates its own compensation list. Each compensation receives the last successful state; if a
+  compensation needs the state produced by its own step, capture it in the delegate closure.
+
+## Mediator integration
+
+`ResulTus.Workflow` has no Mediator dependency. The integration is a step that dispatches a request
+through `IMediator` and returns its `Result`, so the workflow state type and the mediator response
+stay aligned without any adapter package.
+
+```csharp
+using Microsoft.Extensions.DependencyInjection;
+using ResulTus;
+using ResulTus.Mediator;
+using ResulTus.Workflow;
+
+public sealed record WorkflowReserveStock(string OrderId) : IRequest<Result<string>>;
+
+public sealed class WorkflowReserveStockHandler : IRequestHandler<WorkflowReserveStock, Result<string>>
+{
+    public ValueTask<Result<string>> Handle(WorkflowReserveStock request, CancellationToken cancellationToken)
+        => new(Result<string>.Success(request.OrderId + ":reserved"));
+}
+
+public static class WorkflowReservation
+{
+    public static Workflow<string> BuildReservationWorkflow(IMediator mediator)
+        => WorkflowBuilder<string>.Create()
+            .Then(async (orderId, cancellationToken) =>
+                await mediator.Send(new WorkflowReserveStock(orderId), cancellationToken))
+            .Build();
+}
+```
+
+```csharp
+using Microsoft.Extensions.DependencyInjection;
+using ResulTus.Mediator;
+
+var reservationServices = new ServiceCollection();
+reservationServices.AddResulTusMediator();
+using var reservationProvider = reservationServices.BuildServiceProvider();
+using var reservationScope = reservationProvider.CreateScope();
+var reservationMediator = reservationScope.ServiceProvider.GetRequiredService<IMediator>();
+var reservationWorkflow = WorkflowReservation.BuildReservationWorkflow(reservationMediator);
+var reservationOutcome = await reservationWorkflow.ExecuteAsync("order-1");
+```
+
+## Limitations
+
+- 0.1.0 covers sequential pipelines over one state type, compensations, recovery, conditions,
+  branching, errors and cancellation; parallel fan-out, persistence, scheduling and distributed
+  coordination are out of scope.
+- Retry, backoff, timeouts and circuit breaking stay in `ResulTus.Resilience` and compose inside a
+  step.
+- No performance claim is made in 0.1.0; each execution uses the async state machine and creates a
+  list for its recorded compensations.
+
+MIT licensed. Source: [`sergteje/ResulTus`](https://github.com/sergteje/ResulTus).

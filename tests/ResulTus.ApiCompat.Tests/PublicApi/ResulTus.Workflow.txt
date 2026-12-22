@@ -1,0 +1,25 @@
+﻿T: ResulTus.Workflow.Workflow<TState>
+M: ResulTus.Workflow.Workflow<TState>.ExecuteAsync(TState initialState, System.Threading.CancellationToken cancellationToken) -> ValueTask<Result<TState, ResulTus.Workflow.WorkflowError>>
+T: ResulTus.Workflow.WorkflowBranchBuilder<TState>
+M: ResulTus.Workflow.WorkflowBranchBuilder<TState>.Then(Func<TState, Result<TState>> step) -> ResulTus.Workflow.WorkflowBranchBuilder<TState>
+M: ResulTus.Workflow.WorkflowBranchBuilder<TState>.Then(Func<TState, System.Threading.CancellationToken, Task<Result<TState>>> step) -> ResulTus.Workflow.WorkflowBranchBuilder<TState>
+M: ResulTus.Workflow.WorkflowBranchBuilder<TState>.ThenCompensated(Func<TState, Result<TState>> step, Func<TState, ResulTus.Result> compensation) -> ResulTus.Workflow.WorkflowBranchBuilder<TState>
+M: ResulTus.Workflow.WorkflowBranchBuilder<TState>.ThenCompensated(Func<TState, System.Threading.CancellationToken, Task<Result<TState>>> step, Func<TState, System.Threading.CancellationToken, System.Threading.Tasks.Task<ResulTus.Result>> compensation) -> ResulTus.Workflow.WorkflowBranchBuilder<TState>
+M: ResulTus.Workflow.WorkflowBranchBuilder<TState>.When(Func<TState, System.Boolean> condition, Action<ResulTus.Workflow.WorkflowBranchBuilder<TState>> branch) -> ResulTus.Workflow.WorkflowBranchBuilder<TState>
+M: ResulTus.Workflow.WorkflowBranchBuilder<TState>.Branch(Func<TState, System.Boolean> condition, Action<ResulTus.Workflow.WorkflowBranchBuilder<TState>> onTrue, Action<ResulTus.Workflow.WorkflowBranchBuilder<TState>> onFalse) -> ResulTus.Workflow.WorkflowBranchBuilder<TState>
+T: ResulTus.Workflow.WorkflowBuilder<TState>
+M: ResulTus.Workflow.WorkflowBuilder<TState>.Create() -> ResulTus.Workflow.WorkflowBuilder<TState>
+M: ResulTus.Workflow.WorkflowBuilder<TState>.Then(Func<TState, Result<TState>> step) -> ResulTus.Workflow.WorkflowBuilder<TState>
+M: ResulTus.Workflow.WorkflowBuilder<TState>.Then(Func<TState, System.Threading.CancellationToken, Task<Result<TState>>> step) -> ResulTus.Workflow.WorkflowBuilder<TState>
+M: ResulTus.Workflow.WorkflowBuilder<TState>.ThenCompensated(Func<TState, Result<TState>> step, Func<TState, ResulTus.Result> compensation) -> ResulTus.Workflow.WorkflowBuilder<TState>
+M: ResulTus.Workflow.WorkflowBuilder<TState>.ThenCompensated(Func<TState, System.Threading.CancellationToken, Task<Result<TState>>> step, Func<TState, System.Threading.CancellationToken, System.Threading.Tasks.Task<ResulTus.Result>> compensation) -> ResulTus.Workflow.WorkflowBuilder<TState>
+M: ResulTus.Workflow.WorkflowBuilder<TState>.When(Func<TState, System.Boolean> condition, Action<WorkflowBranchBuilder<TState>> branch) -> ResulTus.Workflow.WorkflowBuilder<TState>
+M: ResulTus.Workflow.WorkflowBuilder<TState>.Branch(Func<TState, System.Boolean> condition, Action<WorkflowBranchBuilder<TState>> onTrue, Action<WorkflowBranchBuilder<TState>> onFalse) -> ResulTus.Workflow.WorkflowBuilder<TState>
+M: ResulTus.Workflow.WorkflowBuilder<TState>.Recover(Func<TState, ResulTus.Error, Result<TState>> handler) -> ResulTus.Workflow.WorkflowBuilder<TState>
+M: ResulTus.Workflow.WorkflowBuilder<TState>.Recover(Func<TState, ResulTus.Error, System.Threading.CancellationToken, Task<Result<TState>>> handler) -> ResulTus.Workflow.WorkflowBuilder<TState>
+M: ResulTus.Workflow.WorkflowBuilder<TState>.Build() -> Workflow<TState>
+T: ResulTus.Workflow.WorkflowError
+M: ResulTus.Workflow.WorkflowError.ctor(ResulTus.Error error, System.Collections.Generic.IReadOnlyList<ResulTus.Error> compensationErrors)
+P: ResulTus.Error ResulTus.Workflow.WorkflowError.Error { get; }
+P: System.Collections.Generic.IReadOnlyList<ResulTus.Error> ResulTus.Workflow.WorkflowError.CompensationErrors { get; }
+P: System.Boolean ResulTus.Workflow.WorkflowError.HasCompensationErrors { get; }

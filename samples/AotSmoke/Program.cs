@@ -23,6 +23,7 @@ using ResulTus.Resilience.DependencyInjection;
 using ResulTus.Serialization;
 using ResulTus.Union;
 using ResulTus.Union.Serialization;
+using ResulTus.Workflow;
 
 var successResult = Result<int>.Success(41);
 var failureResult = Result<int>.Failure(Error.Failure("E1", "boom"));
@@ -254,6 +255,45 @@ var resilient = await resiliencePolicy.ExecuteAsync(async _ =>
 if (!resilient.TryGetValue(out var resilientValue) || resilientValue != 7 || resilienceAttempts != 2)
 {
     Fail("resilience retry path");
+}
+
+// Workflow: a branched pipeline with a compensation, failure and recovery runs under trimming and
+// Native AOT.
+var workflowCompensatedState = -1;
+var workflow = WorkflowBuilder<int>.Create()
+    .ThenCompensated(
+        state => Result<int>.Success(state + 1),
+        state =>
+        {
+            workflowCompensatedState = state;
+            return Result.Success();
+        })
+    .Branch(
+        state => state > 0,
+        onTrue: branch => branch
+            .Then(state => Result<int>.Success(state * 10))
+            .Then(_ => Result<int>.Failure(Error.Failure("WF"))),
+        onFalse: branch => branch.Then(state => Result<int>.Success(-1)))
+    .Recover((state, error) => Result<int>.Success(state + error.Code.Length))
+    .Build();
+
+var workflowOutcome = await workflow.ExecuteAsync(1);
+if (!workflowOutcome.TryGetValue(out var workflowState)
+    || workflowState != 22
+    || workflowCompensatedState != 20)
+{
+    Fail("workflow branching, compensation and recovery path");
+}
+
+var workflowWithoutRecovery = WorkflowBuilder<string>.Create()
+    .Then(_ => Result<string>.Failure(Error.Failure("XX")))
+    .Build();
+var workflowFailure = await workflowWithoutRecovery.ExecuteAsync("none");
+if (workflowFailure.IsSuccess
+    || !workflowFailure.TryGetError(out var workflowError)
+    || workflowError!.Error.Code != "XX")
+{
+    Fail("workflow failure path");
 }
 
 Console.WriteLine("aot-smoke: all assertions passed");
