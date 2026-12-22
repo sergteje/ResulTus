@@ -38,11 +38,13 @@ TError>>>` (the typed overload takes `operationName` and `errorSelector`). Each 
 `ValueTask` of the matching timed result, awaits the operation exactly once and applies the same
 events, activity, metrics, validation and exception rules as the Task overloads.
 
-**S4 - Metrics without an Error.** `ResultMetrics.Record(bool isSuccess, ErrorType errorType,
+**S4 - Metrics without an Error.** `ResultMetrics.RecordOutcome(bool isSuccess, ErrorType errorType,
 TimeSpan elapsed)` records the same bounded measurements as the existing overload; on success it
 records the success tag and ignores `errorType`, and on failure it indexes the `ErrorType` tag table
 directly. The existing `Record(bool isSuccess, Error error, TimeSpan elapsed)` delegates with
-`error.Type`, keeping its behavior and allocation profile (no new allocation on success).
+`error.Type`, keeping its behavior and allocation profile (no new allocation on success). The new
+method is named `RecordOutcome` rather than an overload of `Record` so existing
+`Record(isSuccess, default, elapsed)` calls do not become ambiguous.
 
 **S5 - Verification.** Tests cover every new overload through public behavior with the existing
 recording observers (events, activity, meter): result/elapsed preservation, operation run once,
@@ -61,12 +63,27 @@ typed and `ValueTask` overloads and the `Record(ErrorType)` overload with compil
 
 | ID | Spec | Route | Status | Commit |
 | -- | ---- | ----- | ------ | ------ |
-| T1 | S1, S2, S3, S4 | inline | pending | |
-| T2 | S5 | inline | pending | |
-| T3 | S5, S6 | inline | pending | |
+| T1 | S1, S2, S3, S4 | inline | done | 103c0ad |
+| T2 | S5 | inline | done | 103c0ad |
+| T3 | S5, S6 | inline | done | this commit |
 
 ## Log
 
 **L1 - Owner request (2026-12-22).** "Vamos" — continue the Arquitectura adoption sequence with
 `ResulTus.Diagnostics` after `ResulTus.Logging` 1.8.0 was published; apply the same typed-result
 `Func<TError, Error>` projector and `ValueTask` pattern.
+
+**L2 - Implementation decision (2026-12-22).** The new metric helper landed as
+`ResultMetrics.RecordOutcome(bool, ErrorType, TimeSpan)` instead of an overload of `Record`: the
+overload made the existing `ResultMetrics.Record(isSuccess, default, elapsed)` calls in the suite
+and documentation ambiguous (CS0121) because `default` converts to both `Error` and `ErrorType`.
+Naming it `RecordOutcome` keeps existing call sites source-compatible while still recording from
+`ErrorType` alone.
+
+**L3 - RED/GREEN and verification evidence (2026-12-22).** Test-first: the new typed/ValueTask
+diagnostics tests were written first and failed RED as missing-API compile errors (CS1061/CS1501/
+CS1503); the implementation made the focused suite GREEN 49/49 on net8/9/10/11. Release build 0
+warnings/0 errors; full solution tests green (exit 0); ApiCompat 19/19 with the updated
+`ResulTus.Diagnostics` snapshot; `ResulTus.Diagnostics` coverage 98.52% lines (400/406, gate >=90%);
+SnippetGate 42 documents/219 blocks; DocFX 0 warnings/0 errors. Release version bump/tag remains
+owner-owned.

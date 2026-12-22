@@ -164,8 +164,28 @@ TimedResult<int> timed = fetch.Measure("fetch");
 ```
 
 `Measure` runs the operation exactly once and returns a value-type wrapper — `TimedUnitResult` for a
-`Func<Result>`, `TimedResult<T>` for a `Func<Result<T>>` — so measuring does not allocate a wrapper on top of the
-thing it measures. `MeasureAsync` does the same for `Func<Task<Result>>` and `Func<Task<Result<T>>>`.
+`Func<Result>`, `TimedResult<T>` for a `Func<Result<T>>` and `TimedResult<TSuccess, TError>` for a
+typed `Func<Result<TSuccess, TError>>` — so measuring does not allocate a wrapper on top of the thing
+it measures. `MeasureAsync` does the same for `Task` delegates; `MeasureValueTaskAsync` covers
+`ValueTask` delegates for the unit, generic and typed tiers. The typed overloads take a
+`Func<TError, Error>` projector (after the operation name); it is never invoked on success, and on
+failure the projected `Error` feeds the activity tags/status, completed event and metric type.
+
+```csharp
+public sealed record DiagnosticRequestError(string Code, string? Message);
+```
+
+```csharp
+Func<Result<int, DiagnosticRequestError>> typedOperation =
+    () => Result<int, DiagnosticRequestError>.Failure(new DiagnosticRequestError("MISSING", "gone"));
+
+TimedResult<int, DiagnosticRequestError> typedTimed = typedOperation.Measure(
+    "typed-fetch",
+    error => Error.NotFound(error.Code, error.Message));
+
+Func<ValueTask<Result<int>>> pending = () => new ValueTask<Result<int>>(Result<int>.Success(7));
+TimedResult<int> pendingTimed = await pending.MeasureValueTaskAsync("pending-fetch");
+```
 
 A measured call allocates nothing when nobody is listening: the two `DiagnosticListener` events are written only
 when the listener is enabled, and the activity source returns `null` when no listener samples it. The elapsed time
@@ -273,9 +293,9 @@ That call reports `counter resul_tus.result.outcomes: +1 over 2 tag(s)` — the 
 An instrument discards its measurements when no listener registered for it, so with no subscriber the metrics cost a
 listener check and no allocation, and the tag lists are built once for the process rather than once per measurement.
 
-`Measure` and `MeasureAsync` record both instruments for you. When the result already exists and only the timing is
-yours, `ResultMetrics.Record(bool isSuccess, Error error, TimeSpan elapsed)` makes the same measurement without an
-`Activity` or an event:
+`Measure`, `MeasureAsync` and `MeasureValueTaskAsync` record both instruments for you. When the result
+already exists and only the timing is yours, `ResultMetrics.Record(bool isSuccess, Error error,
+TimeSpan elapsed)` makes the same measurement without an `Activity` or an event:
 
 ```csharp
 using System;
@@ -290,4 +310,6 @@ var elapsed = Stopwatch.GetElapsedTime(startedAt);
 ResultMetrics.Record(reloaded.IsSuccess, default, elapsed);
 ```
 
-Pass the error on a failure and `default` on a success, where there is no error to classify.
+Pass the error on a failure and `default` on a success, where there is no error to classify. When only
+the outcome and `ErrorType` are known, `ResultMetrics.RecordOutcome(isSuccess, errorType, elapsed)`
+records the same instruments and ignores the type on success.
