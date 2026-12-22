@@ -6,6 +6,17 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html). A `0.x` version, as SemVer
 defines it, means the public API may still change between minor releases.
 
+## [Unreleased]
+
+### Added
+
+- **Mediator wrapped-response behaviors and decorators.** Open generic pipeline behaviors and
+  handler decorators may use a response template built from their remaining type parameters, for
+  example `IPipelineBehavior<TRequest, Result<TSuccess, TError>>` or
+  `IPipelineBehavior<TRequest, Result<TSuccess>>`. The generator matches each template against the
+  handler's response shape, closes the component with the matched type arguments and skips
+  handlers whose response does not match, keeping the dispatcher reflection-free.
+
 ## [1.7.0] - 2026-12-20
 
 ### Added

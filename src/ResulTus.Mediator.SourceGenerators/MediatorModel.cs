@@ -36,6 +36,7 @@ internal sealed record RequestModel(string Key, string DisplayName, DiagnosticLo
 /// <param name="RequestKey">The fully qualified request type it handles.</param>
 /// <param name="RequestDisplayName">The request type name as a diagnostic shows it.</param>
 /// <param name="ResponseKey">The fully qualified response type it produces.</param>
+/// <param name="ResponseShape">The structural response type used to match open behavior templates.</param>
 /// <param name="HandlerTypeName">The fully qualified handler type.</param>
 /// <param name="HandlerDisplayName">The handler type name as a diagnostic shows it.</param>
 /// <param name="Location">Where the handler is declared.</param>
@@ -43,17 +44,24 @@ internal sealed record HandlerModel(
     string RequestKey,
     string RequestDisplayName,
     string ResponseKey,
+    TypeShape ResponseShape,
     string HandlerTypeName,
     string HandlerDisplayName,
     DiagnosticLocation Location);
 
-/// <summary>One pipeline behavior declared in the compilation.</summary>
+/// <summary>One pipeline behavior or decorator declared in the compilation.</summary>
 /// <param name="IsOpenGeneric">Whether the behavior is generic over request and response.</param>
 /// <param name="SortName">The name used to break order ties deterministically.</param>
 /// <param name="ClosedRequestKey">The request key when the behavior is closed, else <c>null</c>.</param>
 /// <param name="ClosedResponseKey">The response key when the behavior is closed, else <c>null</c>.</param>
 /// <param name="ClosedTypeName">The fully qualified type when the behavior is closed, else <c>null</c>.</param>
 /// <param name="OpenDefinitionName">The type name without generic arguments when the behavior is open, else <c>null</c>.</param>
+/// <param name="OpenArity">The generic arity when the behavior is open, else <c>0</c>.</param>
+/// <param name="ResponseTemplate">
+/// The response type pattern when the behavior is open, else <c>null</c>. Parameter ordinals index
+/// the behavior's type parameters; ordinal 0 is the request and the rest are closed from the
+/// handler response.
+/// </param>
 /// <param name="Order">The value from <c>[PipelineBehavior]</c>, or <c>0</c> without the attribute.</param>
 /// <param name="Location">Where the behavior is declared.</param>
 internal sealed record BehaviorModel(
@@ -63,8 +71,14 @@ internal sealed record BehaviorModel(
     string? ClosedResponseKey,
     string? ClosedTypeName,
     string? OpenDefinitionName,
+    int OpenArity,
+    TypeShape? ResponseTemplate,
     int Order,
     DiagnosticLocation Location);
+
+/// <summary>One behavior or decorator closed for a specific handler.</summary>
+/// <param name="ClosedTypeName">The fully qualified closed behavior or decorator type.</param>
+internal sealed record AppliedBehavior(string ClosedTypeName);
 
 /// <summary>One notification type declared in the compilation.</summary>
 /// <param name="Key">The fully qualified type name used to match handlers.</param>

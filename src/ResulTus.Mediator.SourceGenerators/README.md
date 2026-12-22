@@ -53,11 +53,13 @@ public static class MediatorCountComposition
 }
 ```
 
-The generator closes every handler pipeline and every open generic behavior with the concrete
-request and response types at compile time, so compiler-checked constraints on behaviors are
-honored. Closed and open behaviors run in ascending `[PipelineBehavior(order)]` (lower outermost),
-ties break by full type name ordinal, and a behavior may short-circuit by returning without calling
-`next`.
+The generator closes every handler pipeline and every open generic behavior or decorator at compile
+time. A top-level generic component's first type parameter is the request and its response is a
+template built from the remaining type parameters, so identity `(TRequest, TResponse)` and wrapped
+typed results such as `Result<TSuccess, TError>` both close with the handler's concrete types;
+compiler-checked constraints are honored. Closed and open behaviors run in ascending
+`[PipelineBehavior(order)]` (lower outermost), ties break by full type name ordinal, and a behavior
+may short-circuit by returning without calling `next`.
 
 In a composition root the generator also reads **public** handlers and behaviors from referenced
 assemblies that reference `ResulTus.Mediator` through Roslyn metadata symbols, so each application
@@ -77,7 +79,7 @@ at compile time and registered by `AddResulTusMediator`.
 | --- | --- | --- |
 | `RESULTMED001` | Error | A request type implements `IRequest<TResponse>` with no matching `IRequestHandler<TRequest, TResponse>` in the compilation. |
 | `RESULTMED002` | Error | More than one handler handles the same request type; the message names the request and every duplicate handler. |
-| `RESULTMED003` | Error | Unsupported component shape: a generic handler, or a behavior that is not a closed non-generic type or a top-level generic type whose two type parameters are used verbatim as `(TRequest, TResponse)`. |
+| `RESULTMED003` | Error | Unsupported component shape: a generic handler, a nested generic behavior or decorator, or a generic behavior/decorator whose first type parameter is not the request or whose response template does not bind its remaining type parameters. |
 
 A broken pair produces no dispatcher. Valid handlers still emit; unsupported components are
 reported rather than silently skipped.

@@ -73,7 +73,11 @@ from it. Register any dependency those constructors need before resolving `IMedi
 ## Behaviors
 
 A behavior is a closed `IPipelineBehavior<TRequest, TResponse>` for one request or a top-level
-open generic type with exactly two type parameters used verbatim as `(TRequest, TResponse)`.
+open generic type whose first type parameter is the request and whose response type is built from
+the remaining type parameters: identity `(TRequest, TResponse)`, wrapped typed results such as
+`IPipelineBehavior<TRequest, Result<TSuccess, TError>>` or
+`IPipelineBehavior<TRequest, Result<TSuccess>>`, or a concrete response wrapper. The generator
+matches the template against each handler's response and skips handlers that do not match.
 `[PipelineBehavior(order)]` sets its position: lower orders run outermost, ties break by full type
 name ordinal. A behavior may return without calling `next`, short-circuiting the pipeline; an
 `OperationCanceledException` propagates unchanged and `Result` values flow through untouched.

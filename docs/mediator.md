@@ -85,9 +85,14 @@ builds the pipeline delegates there:
 ## Behaviors
 
 A behavior is either a closed `IPipelineBehavior<TRequest, TResponse>` for one request or a
-top-level open generic type whose two type parameters are used verbatim as `(TRequest, TResponse)`.
-The generator closes open behaviors with the concrete request and response types, so
-compiler-checked constraints on the behavior are honored.
+top-level open generic type whose first type parameter is the request and whose response type is
+built from the remaining type parameters. The identity shape
+`Behavior<TRequest, TResponse> : IPipelineBehavior<TRequest, TResponse>` and wrapped-result shapes
+such as `Behavior<TRequest, TSuccess, TError> : IPipelineBehavior<TRequest, Result<TSuccess, TError>>`
+or `Behavior<TRequest, TSuccess> : IPipelineBehavior<TRequest, Result<TSuccess>>` are supported:
+the generator matches the response template against each handler's closed response type and closes
+the behavior with the matched type arguments. A template that does not match a response is skipped
+for that handler, and compiler-checked constraints on the behavior are honored.
 
 `[PipelineBehavior(order)]` sets the position: lower orders run outermost and ties break by full
 type name ordinal. A behavior receives a next delegate and may return without calling it to
@@ -109,6 +114,23 @@ public sealed class MediatorNameGuardBehavior : IPipelineBehavior<MediatorCreate
 
 An `OperationCanceledException` propagates unchanged; it is never converted into a failure.
 `Result` success and failure values flow through behaviors and dispatch untouched.
+
+A behavior over a wrapped typed result receives the success and error types, so it can validate,
+retry or short-circuit with the typed error while staying reflection-free:
+
+```csharp
+[PipelineBehavior(0)]
+public sealed class MediatorResultGuardBehavior<TRequest, TSuccess>
+    : IPipelineBehavior<TRequest, Result<TSuccess, Error>>
+    where TRequest : IRequest<Result<TSuccess, Error>>
+{
+    public ValueTask<Result<TSuccess, Error>> Handle(
+        TRequest request,
+        RequestHandlerDelegate<TRequest, Result<TSuccess, Error>> next,
+        CancellationToken cancellationToken)
+        => new(Result<TSuccess, Error>.Failure(Error.Validation("BLOCKED", "blocked")));
+}
+```
 
 ## Value-type requests
 
@@ -141,7 +163,7 @@ The generator reports errors instead of deferring problems to runtime:
 | --- | --- |
 | `RESULTMED001` | A request type implements `IRequest<TResponse>` with no matching `IRequestHandler<TRequest, TResponse>`. |
 | `RESULTMED002` | More than one handler handles the same request type; the message names the request and every duplicate handler. |
-| `RESULTMED003` | Unsupported component shape: a generic handler, or a behavior that is not a closed non-generic type or a top-level two-parameter `(TRequest, TResponse)` generic. |
+| `RESULTMED003` | Unsupported component shape: a generic handler, a nested generic behavior or decorator, or a generic behavior/decorator whose first type parameter is not the request or whose response template does not bind its remaining type parameters. |
 
 A request with a duplicate handler produces no dispatcher. The generator is built against
 Roslyn 5.12.0, which is also the minimum compiler: an older compiler does not load it.
@@ -197,7 +219,9 @@ public sealed class MediatorNumbersHandler : IStreamRequestHandler<MediatorNumbe
 A decorator implements `IHandlerDecorator<TRequest, TResponse>` and is opted in with
 `[HandlerDecorator(order)]`. Decorators are resolved from DI and registered with
 `AddResulTusMediator`; they run innermost around the handler, after pipeline behaviors, in ascending
-order with ties broken by full type name. Without the attribute the class is not applied.
+order with ties broken by full type name. Without the attribute the class is not applied. A
+top-level generic decorator supports the same response templates as a pipeline behavior, so
+`IHandlerDecorator<TRequest, Result<TSuccess, TError>>` closes per matching handler.
 
 ```csharp
 [HandlerDecorator(0)]

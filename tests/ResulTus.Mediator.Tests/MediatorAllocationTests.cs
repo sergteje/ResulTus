@@ -82,4 +82,79 @@ public class MediatorAllocationTests
 
         allocated.Should().Be(0, "a synchronously-completing generated pipeline must not allocate");
     }
+
+    /// <summary>
+    /// GIVEN a typed result handler and an open generic behavior over the wrapped response
+    /// WHEN the dispatch is repeated over a warm loop
+    /// THEN it allocates nothing on the heap.
+    /// </summary>
+    [Fact]
+    public void SyncDispatch_WithTypedResultBehavior_ShouldAllocateNothing()
+    {
+        const string Source = """
+            using System.Threading;
+            using System.Threading.Tasks;
+            using ResulTus;
+            using ResulTus.Mediator;
+
+            namespace Sample;
+
+            public sealed record TickTyped(string Value) : IRequest<Result<string, int>>;
+
+            public sealed class TickTypedHandler : IRequestHandler<TickTyped, Result<string, int>>
+            {
+                public ValueTask<Result<string, int>> Handle(TickTyped request, CancellationToken cancellationToken)
+                    => new(Result<string, int>.Success(request.Value));
+            }
+
+            public sealed class TypedPassThroughBehavior<TRequest, TSuccess, TError>
+                : IPipelineBehavior<TRequest, Result<TSuccess, TError>>
+                where TRequest : IRequest<Result<TSuccess, TError>>
+            {
+                public ValueTask<Result<TSuccess, TError>> Handle(
+                    TRequest request,
+                    RequestHandlerDelegate<TRequest, Result<TSuccess, TError>> next,
+                    CancellationToken cancellationToken)
+                    => next(request, cancellationToken);
+            }
+
+            public static class Runner
+            {
+                public static int Run(IMediator mediator, IRequest<Result<string, int>> request)
+                {
+                    var response = mediator.Send<Result<string, int>>(request);
+                    return response.IsCompletedSuccessfully && response.Result.IsSuccess ? 1 : 0;
+                }
+            }
+            """;
+
+        var assembly = MediatorHarness.Run(Source).Emit();
+        var mediator = new DynamicMediator(assembly).Mediator;
+        var request = (IRequest<Result<string, int>>)Activator.CreateInstance(
+            assembly.GetType("Sample.TickTyped", throwOnError: true)!,
+            "x")!;
+        var method = assembly.GetType("Sample.Runner", throwOnError: true)!
+            .GetMethod("Run", BindingFlags.Public | BindingFlags.Static)!;
+        var run = (Func<IMediator, IRequest<Result<string, int>>, int>)Delegate.CreateDelegate(
+            typeof(Func<IMediator, IRequest<Result<string, int>>, int>),
+            method);
+
+        for (var index = 0; index < 100; index++)
+        {
+            _sink += run(mediator, request);
+        }
+
+        var before = GC.GetAllocatedBytesForCurrentThread();
+        for (var index = 0; index < 10_000; index++)
+        {
+            _sink += run(mediator, request);
+        }
+
+        var allocated = GC.GetAllocatedBytesForCurrentThread() - before;
+        GC.KeepAlive(_sink);
+        GC.KeepAlive(mediator);
+        GC.KeepAlive(request);
+
+        allocated.Should().Be(0, "a synchronously-completing typed result pipeline must not allocate");
+    }
 }

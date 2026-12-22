@@ -86,6 +86,77 @@ public class MediatorMultiAssemblyTests
     }
 
     /// <summary>
+    /// GIVEN a referenced library declares a public wrapped-response behavior
+    /// WHEN the composition root emits a typed result handler and dispatches it
+    /// THEN the generator matches and closes the library behavior from metadata with the handler's
+    /// success and error types.
+    /// </summary>
+    [Fact]
+    public async Task CompositionRoot_ShouldCloseReferencedWrappedBehaviorForTypedResult()
+    {
+        const string TypedLibrarySource = """
+            using System.Threading;
+            using System.Threading.Tasks;
+            using ResulTus;
+            using ResulTus.Mediator;
+
+            namespace SampleTypedLibrary;
+
+            public sealed class LibraryTypedBehavior<TRequest, TSuccess, TError>
+                : IPipelineBehavior<TRequest, Result<TSuccess, TError>>
+                where TRequest : IRequest<Result<TSuccess, TError>>
+            {
+                public ValueTask<Result<TSuccess, TError>> Handle(
+                    TRequest request,
+                    RequestHandlerDelegate<TRequest, Result<TSuccess, TError>> next,
+                    CancellationToken cancellationToken)
+                {
+                    Hook.Closed = typeof(TSuccess).Name + ":" + typeof(TError).Name;
+                    return next(request, cancellationToken);
+                }
+            }
+
+            public static class Hook
+            {
+                public static string Closed = string.Empty;
+            }
+            """;
+
+        const string TypedAppSource = """
+            using System.Threading;
+            using System.Threading.Tasks;
+            using ResulTus;
+            using ResulTus.Mediator;
+
+            namespace SampleTypedApplication;
+
+            public sealed record ApplicationTyped(int Value) : IRequest<Result<int, string>>;
+
+            public sealed class ApplicationTypedHandler : IRequestHandler<ApplicationTyped, Result<int, string>>
+            {
+                public ValueTask<Result<int, string>> Handle(ApplicationTyped request, CancellationToken cancellationToken)
+                    => new(Result<int, string>.Success(request.Value + 1));
+            }
+            """;
+
+        var libraryImage = MediatorHarness.EmitLibrary("MediatorTypedLibrary", TypedLibrarySource);
+        var library = MediatorHarness.LoadDynamic("MediatorTypedLibrary", libraryImage);
+        var run = MediatorHarness.Run(TypedAppSource, ("MediatorTypedLibrary", libraryImage));
+        var assembly = run.Emit();
+        var mediator = new DynamicMediator(assembly);
+
+        var result = await mediator.Send(
+            mediator.CreateRequest<Result<int, string>>("SampleTypedApplication.ApplicationTyped", 41),
+            TestContext.Current.CancellationToken);
+
+        result.TryGetValue(out var value).Should().BeTrue();
+        value.Should().Be(42);
+        library.GetType("SampleTypedLibrary.Hook", throwOnError: true)!
+            .GetField("Closed", BindingFlags.Public | BindingFlags.Static)!
+            .GetValue(null).Should().Be("Int32:String");
+    }
+
+    /// <summary>
     /// GIVEN the referenced library declares a public handler
     /// WHEN the application's generated AddResulTusMediator registers into a real container
     /// THEN resolving IMediator and dispatching the library request succeeds.

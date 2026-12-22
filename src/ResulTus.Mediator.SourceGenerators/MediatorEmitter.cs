@@ -8,8 +8,8 @@ namespace ResulTus.Mediator.SourceGenerators;
 /// <summary>One request pipeline the generator emits.</summary>
 /// <param name="Index">The request's stable ordinal, used to name fields.</param>
 /// <param name="Handler">The request's single handler.</param>
-/// <param name="Behaviors">The behaviors closed for the request, outermost first.</param>
-internal sealed record MediatorEntry(int Index, HandlerModel Handler, IReadOnlyList<BehaviorModel> Behaviors);
+/// <param name="Behaviors">The closed behaviors and decorators for the request, outermost first.</param>
+internal sealed record MediatorEntry(int Index, HandlerModel Handler, IReadOnlyList<AppliedBehavior> Behaviors);
 
 /// <summary>One notification pipeline the generator emits.</summary>
 /// <param name="Index">The notification's stable ordinal, used to name fields.</param>
@@ -121,7 +121,7 @@ internal static class MediatorEmitter
 
         for (var position = 0; position < entry.Behaviors.Count; position++)
         {
-            Line(builder, Indent + Indent + "private readonly " + ClosedBehaviorType(entry, position) + " _behavior" + index + "_" + position + ";");
+            Line(builder, Indent + Indent + "private readonly " + entry.Behaviors[position].ClosedTypeName + " _behavior" + index + "_" + position + ";");
         }
 
         var terminal = entry.Behaviors.Count;
@@ -169,7 +169,7 @@ internal static class MediatorEmitter
             Line(builder, Indent + Indent + Indent + "_handler" + index + " = global::Microsoft.Extensions.DependencyInjection.ServiceProviderServiceExtensions.GetRequiredService<" + entry.Handler.HandlerTypeName + ">(services);");
             for (var position = 0; position < entry.Behaviors.Count; position++)
             {
-                Line(builder, Indent + Indent + Indent + "_behavior" + index + "_" + position + " = global::Microsoft.Extensions.DependencyInjection.ServiceProviderServiceExtensions.GetRequiredService<" + ClosedBehaviorType(entry, position) + ">(services);");
+                Line(builder, Indent + Indent + Indent + "_behavior" + index + "_" + position + " = global::Microsoft.Extensions.DependencyInjection.ServiceProviderServiceExtensions.GetRequiredService<" + entry.Behaviors[position].ClosedTypeName + ">(services);");
             }
 
             var terminal = entry.Behaviors.Count;
@@ -448,7 +448,7 @@ internal static class MediatorEmitter
 
             for (var position = 0; position < entry.Behaviors.Count; position++)
             {
-                var closed = ClosedBehaviorType(entry, position);
+                var closed = entry.Behaviors[position].ClosedTypeName;
                 if (seenHandlerServices.Add(closed))
                 {
                     handlerServices.Add(closed);
@@ -530,14 +530,6 @@ internal static class MediatorEmitter
         Line(builder, Indent + Indent + "}");
         Line(builder, Indent + "}");
         Line(builder, "}");
-    }
-
-    private static string ClosedBehaviorType(MediatorEntry entry, int position)
-    {
-        var behavior = entry.Behaviors[position];
-        return behavior.IsOpenGeneric
-            ? behavior.OpenDefinitionName + "<" + entry.Handler.RequestKey + ", " + entry.Handler.ResponseKey + ">"
-            : behavior.ClosedTypeName!;
     }
 
     private static void Line(StringBuilder builder, string text)

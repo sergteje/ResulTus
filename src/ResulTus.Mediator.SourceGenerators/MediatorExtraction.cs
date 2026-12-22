@@ -97,6 +97,7 @@ internal static class MediatorExtraction
                         RenderType(requestType),
                         requestType.ToDisplayString(),
                         RenderType(responseType),
+                        TypeShape.FromSymbol(responseType),
                         RenderType(symbol),
                         symbol.ToDisplayString(),
                         diagnosticLocation);
@@ -174,20 +175,30 @@ internal static class MediatorExtraction
             {
                 if (decorator is null && HasAttribute(symbol, "HandlerDecoratorAttribute") && !symbol.IsAbstract && !symbol.IsStatic && iface.TypeArguments.Length == 2)
                 {
-                    if (IsOpenBehavior(symbol, iface, out var openName))
+                    if (symbol.Arity > 0)
                     {
-                        decorator = new BehaviorModel(
-                            true,
-                            symbol.ToDisplayString(),
-                            null,
-                            null,
-                            null,
-                            openName,
-                            ReadOrder(symbol, "HandlerDecoratorAttribute"),
-                            diagnosticLocation);
+                        if (TryReadOpenPattern(symbol, iface, out var responseTemplate, out var arity))
+                        {
+                            decorator = new BehaviorModel(
+                                true,
+                                symbol.ToDisplayString(),
+                                null,
+                                null,
+                                null,
+                                RenderUnbound(symbol),
+                                arity,
+                                responseTemplate,
+                                ReadOrder(symbol, "HandlerDecoratorAttribute"),
+                                diagnosticLocation);
+                        }
+                        else if (includeUnsupported && unsupported is null)
+                        {
+                            unsupported = new UnsupportedModel(
+                                $"The handler decorator '{symbol.ToDisplayString()}' is not supported; a decorator must be a closed non-generic type or a top-level generic type whose first type parameter is the request and whose response type is built from the remaining type parameters (for example (TRequest, TResponse) or Result<TSuccess, TError>).",
+                                diagnosticLocation);
+                        }
                     }
-                    else if (symbol.Arity == 0
-                        && !ContainsTypeParameter(iface.TypeArguments[0])
+                    else if (!ContainsTypeParameter(iface.TypeArguments[0])
                         && !ContainsTypeParameter(iface.TypeArguments[1]))
                     {
                         decorator = new BehaviorModel(
@@ -197,7 +208,15 @@ internal static class MediatorExtraction
                             RenderType(iface.TypeArguments[1]),
                             RenderType(symbol),
                             null,
+                            0,
+                            null,
                             ReadOrder(symbol, "HandlerDecoratorAttribute"),
+                            diagnosticLocation);
+                    }
+                    else if (includeUnsupported && unsupported is null)
+                    {
+                        unsupported = new UnsupportedModel(
+                            $"The handler decorator '{symbol.ToDisplayString()}' is not supported; a decorator must be a closed non-generic type or a top-level generic type whose first type parameter is the request and whose response type is built from the remaining type parameters (for example (TRequest, TResponse) or Result<TSuccess, TError>).",
                             diagnosticLocation);
                     }
                 }
@@ -206,20 +225,30 @@ internal static class MediatorExtraction
             {
                 if (behavior is null && !symbol.IsAbstract && !symbol.IsStatic && iface.TypeArguments.Length == 2)
                 {
-                    if (IsOpenBehavior(symbol, iface, out var openName))
+                    if (symbol.Arity > 0)
                     {
-                        behavior = new BehaviorModel(
-                            true,
-                            symbol.ToDisplayString(),
-                            null,
-                            null,
-                            null,
-                            openName,
-                            ReadOrder(symbol),
-                            diagnosticLocation);
+                        if (TryReadOpenPattern(symbol, iface, out var responseTemplate, out var arity))
+                        {
+                            behavior = new BehaviorModel(
+                                true,
+                                symbol.ToDisplayString(),
+                                null,
+                                null,
+                                null,
+                                RenderUnbound(symbol),
+                                arity,
+                                responseTemplate,
+                                ReadOrder(symbol),
+                                diagnosticLocation);
+                        }
+                        else if (includeUnsupported && unsupported is null)
+                        {
+                            unsupported = new UnsupportedModel(
+                                $"The pipeline behavior '{symbol.ToDisplayString()}' is not supported; a behavior must be a closed non-generic type or a top-level generic type whose first type parameter is the request and whose response type is built from the remaining type parameters (for example (TRequest, TResponse) or Result<TSuccess, TError>).",
+                                diagnosticLocation);
+                        }
                     }
-                    else if (symbol.Arity == 0
-                        && !ContainsTypeParameter(iface.TypeArguments[0])
+                    else if (!ContainsTypeParameter(iface.TypeArguments[0])
                         && !ContainsTypeParameter(iface.TypeArguments[1]))
                     {
                         behavior = new BehaviorModel(
@@ -229,17 +258,18 @@ internal static class MediatorExtraction
                             RenderType(iface.TypeArguments[1]),
                             RenderType(symbol),
                             null,
+                            0,
+                            null,
                             ReadOrder(symbol),
                             diagnosticLocation);
                     }
                     else if (includeUnsupported
                         && unsupported is null
-                        && (symbol.Arity > 0
-                            || ContainsTypeParameter(iface.TypeArguments[0])
+                        && (ContainsTypeParameter(iface.TypeArguments[0])
                             || ContainsTypeParameter(iface.TypeArguments[1])))
                     {
                         unsupported = new UnsupportedModel(
-                            $"The pipeline behavior '{symbol.ToDisplayString()}' is not supported; a behavior must be a closed non-generic type or a top-level generic type whose two type parameters are used verbatim as (TRequest, TResponse).",
+                            $"The pipeline behavior '{symbol.ToDisplayString()}' is not supported; a behavior must be a closed non-generic type or a top-level generic type whose first type parameter is the request and whose response type is built from the remaining type parameters (for example (TRequest, TResponse) or Result<TSuccess, TError>).",
                             diagnosticLocation);
                     }
                 }
@@ -358,27 +388,83 @@ internal static class MediatorExtraction
         return true;
     }
 
-    private static bool IsOpenBehavior(INamedTypeSymbol symbol, INamedTypeSymbol iface, out string openName)
+    private static bool TryReadOpenPattern(
+        INamedTypeSymbol symbol,
+        INamedTypeSymbol iface,
+        out TypeShape responseTemplate,
+        out int arity)
     {
-        openName = string.Empty;
+        responseTemplate = TypeShape.Parameter(0);
+        arity = symbol.Arity;
 
-        // A top-level open behavior with exactly (TRequest, TResponse) closed verbatim by the
-        // generated code.
-        if (symbol.Arity != 2 || symbol.ContainingType is not null)
+        if (symbol.Arity < 1 || symbol.ContainingType is not null)
         {
             return false;
         }
 
-        if (iface.TypeArguments[0] is not ITypeParameterSymbol first
-            || iface.TypeArguments[1] is not ITypeParameterSymbol second
-            || !SymbolEqualityComparer.Default.Equals(first, symbol.TypeParameters[0])
-            || !SymbolEqualityComparer.Default.Equals(second, symbol.TypeParameters[1]))
+        if (iface.TypeArguments[0] is not ITypeParameterSymbol requestParameter
+            || !SymbolEqualityComparer.Default.Equals(requestParameter, symbol.TypeParameters[0]))
         {
             return false;
         }
 
-        openName = RenderUnbound(symbol);
+        var parameters = new Dictionary<ITypeParameterSymbol, int>(SymbolEqualityComparer.Default);
+        for (var index = 0; index < symbol.TypeParameters.Length; index++)
+        {
+            parameters[symbol.TypeParameters[index]] = index;
+        }
+
+        if (ContainsUnknownTypeParameter(iface.TypeArguments[1], parameters))
+        {
+            return false;
+        }
+
+        var template = TypeShape.FromSymbol(iface.TypeArguments[1], parameters);
+        if (template.ContainsParameter(0))
+        {
+            return false;
+        }
+
+        var used = new bool[symbol.Arity];
+        template.MarkParameters(used);
+        for (var index = 1; index < symbol.Arity; index++)
+        {
+            if (!used[index])
+            {
+                return false;
+            }
+        }
+
+        responseTemplate = template;
         return true;
+    }
+
+    private static bool ContainsUnknownTypeParameter(
+        ITypeSymbol type,
+        IReadOnlyDictionary<ITypeParameterSymbol, int> parameters)
+    {
+        if (type is ITypeParameterSymbol parameter)
+        {
+            return !parameters.ContainsKey(parameter);
+        }
+
+        if (type is IArrayTypeSymbol array)
+        {
+            return ContainsUnknownTypeParameter(array.ElementType, parameters);
+        }
+
+        if (type is INamedTypeSymbol named)
+        {
+            foreach (var argument in named.TypeArguments)
+            {
+                if (ContainsUnknownTypeParameter(argument, parameters))
+                {
+                    return true;
+                }
+            }
+        }
+
+        return false;
     }
 
     private static int ReadOrder(INamedTypeSymbol symbol) => ReadOrder(symbol, "PipelineBehaviorAttribute");
