@@ -19,6 +19,10 @@ defines it, means the public API may still change between minor releases.
 - **Logging typed and ValueTask overloads.** `ResulTus.Logging` adds `Result<TSuccess, TError>`
   overloads taking a `Func<TError, Error>` projector for every verb on synchronous and `Task`
   sources, plus `*ValueTaskAsync` overloads for unit, generic and typed results.
+- **Diagnostics typed and ValueTask overloads.** `ResulTus.Diagnostics` adds
+  `TimedResult<TSuccess, TError>`, `Measure`/`MeasureAsync` typed overloads taking
+  `Func<TError, Error>`, `MeasureValueTaskAsync` for unit/generic/typed operations, and
+  `ResultMetrics.RecordOutcome(bool, ErrorType, TimeSpan)`.
 
 ## [1.7.0] - 2026-12-20
 
