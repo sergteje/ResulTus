@@ -8,10 +8,12 @@
   <img src="https://raw.githubusercontent.com/sergteje/ResulTus/main/assets/branding/logo-light.png" alt="ResulTus - Make every result count." width="420">
 </picture>
 
-This package turns a [ResulTus](https://github.com/sergteje/ResulTus) `Result` or `Result<T>` into an
-ASP.NET Core response. A success becomes `200 OK` carrying the value; a failure becomes a mapped
-status code carrying an RFC 9457 ProblemDetails document that describes the `Error`. MVC controllers
-use `ToActionResult`, Minimal APIs use `ToHttpResult` or the `WithResultMapping()` endpoint filter,
+This package turns a [ResulTus](https://github.com/sergteje/ResulTus) `Result`, `Result<T>` or typed
+`Result<TSuccess, TError>` into an ASP.NET Core response. A success becomes `200 OK` carrying the
+value; a failure becomes a mapped status code carrying an RFC 9457 ProblemDetails document that
+describes the `Error`. MVC controllers use `ToActionResult`, Minimal APIs use `ToHttpResult` or the
+`WithResultMapping()` endpoint filter, typed results project their error through
+`Func<TError, Error>`, the named success-shape helpers cover `204`, `201` with `Location` and `202`,
 and a validation result renders its field errors as the `errors` member RFC 9457 defines.
 
 ## Install
@@ -31,7 +33,8 @@ dotnet add package ResulTus.AspNetCore
 
 ## What you get
 
-Two conversion families, each with a default status mapping and a custom-selector overload:
+Conversion families for the unit, generic and typed tiers, each with a default status mapping and
+custom-selector overloads:
 
 | Source | Method | Returns |
 | --- | --- | --- |
@@ -39,10 +42,17 @@ Two conversion families, each with a default status mapping and a custom-selecto
 | `Result` | `ToActionResult(statusSelector)` | Same, with your `Func<Error, int>` choosing the status |
 | `Result<T>` | `ToActionResult()` | `ActionResult<T>` carrying the value, or ProblemDetails |
 | `Result<T>` | `ToActionResult(statusSelector)` | Same, with your selector |
+| `Result<TSuccess, TError>` | `ToActionResult(errorSelector[, statusSelector])` | `ActionResult<TSuccess>`, or ProblemDetails from the projected error |
 | `Result` | `ToHttpResult()` | `IResult` — `Results.Ok()`, or a problem result |
 | `Result` | `ToHttpResult(statusSelector)` | Same, with your selector |
 | `Result<T>` | `ToHttpResult()` | `IResult` carrying the value, or a problem result |
 | `Result<T>` | `ToHttpResult(statusSelector)` | Same, with your selector |
+| `Result<TSuccess, TError>` | `ToHttpResult(errorSelector[, statusSelector])` | `IResult`, or a problem result from the projected error |
+
+The typed conversions also accept a `Func<TError, ValidationErrors?>` validation selector. The
+named success-shape helpers cover `204 No Content`, `201 Created` with a `Location` header, `202
+Accepted` and ProblemDetails error branches, for both Minimal APIs and MVC; see
+[Success shapes](#success-shapes).
 
 ```csharp
 using Microsoft.AspNetCore.Builder;
@@ -105,6 +115,52 @@ On .NET 10 and later, `ActionResult<T>` implements `IConvertToActionResult` inst
 above does exactly that. When you need an `IActionResult` in hand, the unit-tier
 `Result.ToActionResult` overloads return it directly.
 
+## Typed results
+
+`Result<TSuccess, TError>` converts through an explicit `Func<TError, Error>` projector, so the
+error type keeps its own shape and the projector decides how it maps to the RFC 9457
+`ProblemDetails`. On success the projector is never invoked; on failure it runs once and supplies
+the `code`, `detail` and default status mapping.
+
+```csharp
+using ResulTus;
+using ResulTus.Validation;
+
+public sealed record OrderError(string Code, string? Message, ValidationErrors? Errors = null);
+
+public static class OrderErrorMapping
+{
+    public static Error ToError(this OrderError error) => Error.NotFound(error.Code, error.Message);
+}
+```
+
+The typed overloads also take a `Func<Error, int>` status selector and a
+`Func<TError, ValidationErrors?>` validation selector. When the validation selector returns a
+`ValidationErrors` value, the response is `400 Bad Request` with the RFC 9457 `errors` map; when it
+returns `null`, the conversion falls back to `errorSelector` and the status mapping:
+
+```csharp
+using Microsoft.AspNetCore.Http;
+using Microsoft.AspNetCore.Mvc;
+using ResulTus;
+using ResulTus.AspNetCore;
+using ResulTus.Validation;
+
+Result<int, OrderError> order = Result<int, OrderError>.Success(42);
+IResult ok = order.ToHttpResult(error => error.ToError());
+IResult conflict = Result<int, OrderError>.Failure(new OrderError("duplicate", "already exists"))
+    .ToHttpResult(error => error.ToError(), _ => 409);
+
+Result<int, OrderError> invalid = Result<int, OrderError>.Failure(
+    new OrderError("invalid", null, new ValidationErrors([new ValidationIssue("Name", "required")])));
+IResult validationProblem = invalid.ToHttpResult(error => error.ToError(), error => error.Errors);
+
+ActionResult<int> actionOk = order.ToActionResult(error => error.ToError());
+ActionResult<int> actionConflict = Result<int, OrderError>.Failure(new OrderError("duplicate", "already exists"))
+    .ToActionResult(error => error.ToError(), _ => 409);
+ActionResult<int> actionValidation = invalid.ToActionResult(error => error.ToError(), error => error.Errors);
+```
+
 ## Minimal API filters
 
 A Minimal API handler that returns a `Result` or a `Result<T>` can be converted without calling
@@ -136,21 +192,87 @@ app.Run();
 ```
 
 The registration is closed at compile time, one overload per tier: `WithResultMapping()` handles
-`Result` and `WithResultMapping<T>()` handles `Result<T>`. A filter receives the handler's return
-value as `object`, so recognizing the type at run time would need reflection, and this package is
-AOT-compatible and trimming-safe; pick the overload that matches what the handler returns.
+`Result`, `WithResultMapping<T>()` handles `Result<T>` and
+`WithResultMapping<TSuccess, TError>(errorSelector)` handles `Result<TSuccess, TError>`. A filter
+receives the handler's return value as `object`, so recognizing the type at run time would need
+reflection, and this package is AOT-compatible and trimming-safe; pick the overload that matches
+what the handler returns.
 
 Only the handler's own tier is converted. An `IResult`, a DTO, a string or `null` comes back
-untouched, and so does a result over a different success type, so adding the filter never changes a
-handler that returns something else. The failure path uses the default status mapping, exactly like
-the parameterless `ToHttpResult()`; a handler that needs a custom selector keeps calling
-`ToHttpResult(statusSelector)` itself.
+untouched, and so does a result over a different success or error type, so adding the filter never
+changes a handler that returns something else. The failure path uses the default status mapping,
+exactly like the parameterless `ToHttpResult()`; a handler that needs a custom selector or the
+validation bridge keeps calling the conversion itself.
 
-`Result<TSuccess, TError>` is deliberately outside this surface, not an omission. The error type is
-the policy that decides the status, so a generic filter would have to invent that policy for you;
-[`ResulTus.Validation`](https://github.com/sergteje/ResulTus/blob/main/src/ResulTus.Validation/README.md)
-bridges `Result<TSuccess, ValidationErrors>` through its own explicit `ToHttpResult()` and
-`ToActionResult()`, which remain the supported route for the typed tier.
+The typed registration takes the explicit error projector, because the error type is the policy
+that decides the status:
+
+```csharp
+using Microsoft.AspNetCore.Builder;
+using Microsoft.AspNetCore.Http;
+using ResulTus;
+using ResulTus.AspNetCore;
+
+var builder = WebApplication.CreateBuilder(args);
+var app = builder.Build();
+
+app.MapGet("/orders/{id:int}", (int id) =>
+{
+    return id == 0
+        ? Result<int, OrderError>.Failure(new OrderError("ORDER_NOT_FOUND", "No order with that id"))
+        : Result<int, OrderError>.Success(id);
+})
+.WithResultMapping<int, OrderError>(error => error.ToError());
+
+app.Run();
+```
+
+The `Result<TSuccess, ValidationErrors>` validation bridge remains its own explicit
+`ToHttpResult()` and `ToActionResult()` conversion.
+
+## Success shapes
+
+The default success is `200 OK`. Named helpers cover the other REST success shapes for both
+Minimal APIs and MVC, with the same failure mapping, typed projectors and optional
+`Func<Error, int>` status selector:
+
+| Shape | Minimal API | MVC |
+| --- | --- | --- |
+| `204 No Content` | `ToNoContentHttpResult()` | `ToNoContentActionResult()` |
+| `201 Created` + `Location` | `ToCreatedHttpResult(location)` | `ToCreatedActionResult(location)` |
+| `202 Accepted` | `ToAcceptedHttpResult()` | `ToAcceptedActionResult()` |
+| Error branch | `error.ToProblemHttpResult()` | `error.ToProblemActionResult()` |
+
+```csharp
+using Microsoft.AspNetCore.Http;
+using ResulTus;
+using ResulTus.AspNetCore;
+
+IResult noContent = Result.Success().ToNoContentHttpResult();
+IResult created = Result<int>.Success(7).ToCreatedHttpResult("/orders/7");
+IResult accepted = Result<string>.Success("job-1").ToAcceptedHttpResult();
+IResult conflict = Error.Conflict("DUPLICATE").ToProblemHttpResult();
+
+Result<int, OrderError> typedOrder = Result<int, OrderError>.Success(7);
+IResult typedCreated = typedOrder.ToCreatedHttpResult("/orders/7", error => error.ToError());
+IResult typedAccepted = typedOrder.ToAcceptedHttpResult(error => error.ToError());
+```
+
+```csharp
+using Microsoft.AspNetCore.Mvc;
+using ResulTus;
+using ResulTus.AspNetCore;
+
+IActionResult noContent = Result.Success().ToNoContentActionResult();
+ActionResult<int> created = Result<int>.Success(7).ToCreatedActionResult("/orders/7");
+ActionResult<string> accepted = Result<string>.Success("job-1").ToAcceptedActionResult();
+IActionResult conflict = Error.Conflict("DUPLICATE").ToProblemActionResult();
+```
+
+On success the value is untouched and `location` becomes the `Location` header on `201`; `202`
+carries the value with no `Location`; `204` has an empty body. On failure every helper renders the
+same ProblemDetails response as the base conversion, and a `null` `location` or selector throws
+`ArgumentNullException` before anything is mapped.
 
 ## Status mapping
 

@@ -3,20 +3,56 @@ M: ResulTus.AspNetCore.ResultActionResultExtensions.ToActionResult(ResulTus.Resu
 M: ResulTus.AspNetCore.ResultActionResultExtensions.ToActionResult(ResulTus.Result result, System.Func<ResulTus.Error, System.Int32> statusSelector) -> Microsoft.AspNetCore.Mvc.IActionResult
 M: ResulTus.AspNetCore.ResultActionResultExtensions.ToActionResult(Result<T> result) -> ActionResult<T>
 M: ResulTus.AspNetCore.ResultActionResultExtensions.ToActionResult(Result<T> result, System.Func<ResulTus.Error, System.Int32> statusSelector) -> ActionResult<T>
+M: ResulTus.AspNetCore.ResultActionResultExtensions.ToActionResult(Result<TSuccess, TError> result, Func<TError, ResulTus.Error> errorSelector) -> ActionResult<TSuccess>
+M: ResulTus.AspNetCore.ResultActionResultExtensions.ToActionResult(Result<TSuccess, TError> result, Func<TError, ResulTus.Error> errorSelector, System.Func<ResulTus.Error, System.Int32> statusSelector) -> ActionResult<TSuccess>
+M: ResulTus.AspNetCore.ResultActionResultExtensions.ToActionResult(Result<TSuccess, TError> result, Func<TError, ResulTus.Error> errorSelector, Func<TError, ResulTus.Validation.ValidationErrors> validationSelector) -> ActionResult<TSuccess>
+M: ResulTus.AspNetCore.ResultActionResultExtensions.ToActionResult(Result<TSuccess, TError> result, Func<TError, ResulTus.Error> errorSelector, Func<TError, ResulTus.Validation.ValidationErrors> validationSelector, System.Func<ResulTus.Error, System.Int32> statusSelector) -> ActionResult<TSuccess>
+M: ResulTus.AspNetCore.ResultActionResultExtensions.ToNoContentActionResult(ResulTus.Result result) -> Microsoft.AspNetCore.Mvc.IActionResult
+M: ResulTus.AspNetCore.ResultActionResultExtensions.ToNoContentActionResult(ResulTus.Result result, System.Func<ResulTus.Error, System.Int32> statusSelector) -> Microsoft.AspNetCore.Mvc.IActionResult
+M: ResulTus.AspNetCore.ResultActionResultExtensions.ToCreatedActionResult(Result<T> result, System.String location) -> ActionResult<T>
+M: ResulTus.AspNetCore.ResultActionResultExtensions.ToCreatedActionResult(Result<T> result, System.String location, System.Func<ResulTus.Error, System.Int32> statusSelector) -> ActionResult<T>
+M: ResulTus.AspNetCore.ResultActionResultExtensions.ToCreatedActionResult(Result<TSuccess, TError> result, System.String location, Func<TError, ResulTus.Error> errorSelector) -> ActionResult<TSuccess>
+M: ResulTus.AspNetCore.ResultActionResultExtensions.ToCreatedActionResult(Result<TSuccess, TError> result, System.String location, Func<TError, ResulTus.Error> errorSelector, System.Func<ResulTus.Error, System.Int32> statusSelector) -> ActionResult<TSuccess>
+M: ResulTus.AspNetCore.ResultActionResultExtensions.ToAcceptedActionResult(Result<T> result) -> ActionResult<T>
+M: ResulTus.AspNetCore.ResultActionResultExtensions.ToAcceptedActionResult(Result<T> result, System.Func<ResulTus.Error, System.Int32> statusSelector) -> ActionResult<T>
+M: ResulTus.AspNetCore.ResultActionResultExtensions.ToAcceptedActionResult(Result<TSuccess, TError> result, Func<TError, ResulTus.Error> errorSelector) -> ActionResult<TSuccess>
+M: ResulTus.AspNetCore.ResultActionResultExtensions.ToAcceptedActionResult(Result<TSuccess, TError> result, Func<TError, ResulTus.Error> errorSelector, System.Func<ResulTus.Error, System.Int32> statusSelector) -> ActionResult<TSuccess>
+M: ResulTus.AspNetCore.ResultActionResultExtensions.ToProblemActionResult(ResulTus.Error error) -> Microsoft.AspNetCore.Mvc.IActionResult
+M: ResulTus.AspNetCore.ResultActionResultExtensions.ToProblemActionResult(ResulTus.Error error, System.Func<ResulTus.Error, System.Int32> statusSelector) -> Microsoft.AspNetCore.Mvc.IActionResult
 T: ResulTus.AspNetCore.ResultEndpointFilter
 M: ResulTus.AspNetCore.ResultEndpointFilter.ctor()
 M: ResulTus.AspNetCore.ResultEndpointFilter.InvokeAsync(Microsoft.AspNetCore.Http.EndpointFilterInvocationContext context, Microsoft.AspNetCore.Http.EndpointFilterDelegate next) -> System.Threading.Tasks.ValueTask<System.Object>
+T: ResulTus.AspNetCore.ResultEndpointFilter<TSuccess, TError>
+M: ResulTus.AspNetCore.ResultEndpointFilter<TSuccess, TError>.ctor(Func<TError, ResulTus.Error> errorSelector)
+M: ResulTus.AspNetCore.ResultEndpointFilter<TSuccess, TError>.InvokeAsync(Microsoft.AspNetCore.Http.EndpointFilterInvocationContext context, Microsoft.AspNetCore.Http.EndpointFilterDelegate next) -> System.Threading.Tasks.ValueTask<System.Object>
 T: ResulTus.AspNetCore.ResultEndpointFilter<TSuccess>
 M: ResulTus.AspNetCore.ResultEndpointFilter<TSuccess>.ctor()
 M: ResulTus.AspNetCore.ResultEndpointFilter<TSuccess>.InvokeAsync(Microsoft.AspNetCore.Http.EndpointFilterInvocationContext context, Microsoft.AspNetCore.Http.EndpointFilterDelegate next) -> System.Threading.Tasks.ValueTask<System.Object>
 T: ResulTus.AspNetCore.ResultEndpointFilterExtensions
 M: ResulTus.AspNetCore.ResultEndpointFilterExtensions.WithResultMapping(Microsoft.AspNetCore.Builder.RouteHandlerBuilder builder) -> Microsoft.AspNetCore.Builder.RouteHandlerBuilder
 M: ResulTus.AspNetCore.ResultEndpointFilterExtensions.WithResultMapping(Microsoft.AspNetCore.Builder.RouteHandlerBuilder builder) -> Microsoft.AspNetCore.Builder.RouteHandlerBuilder
+M: ResulTus.AspNetCore.ResultEndpointFilterExtensions.WithResultMapping(Microsoft.AspNetCore.Builder.RouteHandlerBuilder builder, Func<TError, ResulTus.Error> errorSelector) -> Microsoft.AspNetCore.Builder.RouteHandlerBuilder
 T: ResulTus.AspNetCore.ResultHttpResultExtensions
 M: ResulTus.AspNetCore.ResultHttpResultExtensions.ToHttpResult(ResulTus.Result result) -> Microsoft.AspNetCore.Http.IResult
 M: ResulTus.AspNetCore.ResultHttpResultExtensions.ToHttpResult(ResulTus.Result result, System.Func<ResulTus.Error, System.Int32> statusSelector) -> Microsoft.AspNetCore.Http.IResult
 M: ResulTus.AspNetCore.ResultHttpResultExtensions.ToHttpResult(Result<T> result) -> Microsoft.AspNetCore.Http.IResult
 M: ResulTus.AspNetCore.ResultHttpResultExtensions.ToHttpResult(Result<T> result, System.Func<ResulTus.Error, System.Int32> statusSelector) -> Microsoft.AspNetCore.Http.IResult
+M: ResulTus.AspNetCore.ResultHttpResultExtensions.ToHttpResult(Result<TSuccess, TError> result, Func<TError, ResulTus.Error> errorSelector) -> Microsoft.AspNetCore.Http.IResult
+M: ResulTus.AspNetCore.ResultHttpResultExtensions.ToHttpResult(Result<TSuccess, TError> result, Func<TError, ResulTus.Error> errorSelector, System.Func<ResulTus.Error, System.Int32> statusSelector) -> Microsoft.AspNetCore.Http.IResult
+M: ResulTus.AspNetCore.ResultHttpResultExtensions.ToHttpResult(Result<TSuccess, TError> result, Func<TError, ResulTus.Error> errorSelector, Func<TError, ResulTus.Validation.ValidationErrors> validationSelector) -> Microsoft.AspNetCore.Http.IResult
+M: ResulTus.AspNetCore.ResultHttpResultExtensions.ToHttpResult(Result<TSuccess, TError> result, Func<TError, ResulTus.Error> errorSelector, Func<TError, ResulTus.Validation.ValidationErrors> validationSelector, System.Func<ResulTus.Error, System.Int32> statusSelector) -> Microsoft.AspNetCore.Http.IResult
+M: ResulTus.AspNetCore.ResultHttpResultExtensions.ToNoContentHttpResult(ResulTus.Result result) -> Microsoft.AspNetCore.Http.IResult
+M: ResulTus.AspNetCore.ResultHttpResultExtensions.ToNoContentHttpResult(ResulTus.Result result, System.Func<ResulTus.Error, System.Int32> statusSelector) -> Microsoft.AspNetCore.Http.IResult
+M: ResulTus.AspNetCore.ResultHttpResultExtensions.ToCreatedHttpResult(Result<T> result, System.String location) -> Microsoft.AspNetCore.Http.IResult
+M: ResulTus.AspNetCore.ResultHttpResultExtensions.ToCreatedHttpResult(Result<T> result, System.String location, System.Func<ResulTus.Error, System.Int32> statusSelector) -> Microsoft.AspNetCore.Http.IResult
+M: ResulTus.AspNetCore.ResultHttpResultExtensions.ToCreatedHttpResult(Result<TSuccess, TError> result, System.String location, Func<TError, ResulTus.Error> errorSelector) -> Microsoft.AspNetCore.Http.IResult
+M: ResulTus.AspNetCore.ResultHttpResultExtensions.ToCreatedHttpResult(Result<TSuccess, TError> result, System.String location, Func<TError, ResulTus.Error> errorSelector, System.Func<ResulTus.Error, System.Int32> statusSelector) -> Microsoft.AspNetCore.Http.IResult
+M: ResulTus.AspNetCore.ResultHttpResultExtensions.ToAcceptedHttpResult(Result<T> result) -> Microsoft.AspNetCore.Http.IResult
+M: ResulTus.AspNetCore.ResultHttpResultExtensions.ToAcceptedHttpResult(Result<T> result, System.Func<ResulTus.Error, System.Int32> statusSelector) -> Microsoft.AspNetCore.Http.IResult
+M: ResulTus.AspNetCore.ResultHttpResultExtensions.ToAcceptedHttpResult(Result<TSuccess, TError> result, Func<TError, ResulTus.Error> errorSelector) -> Microsoft.AspNetCore.Http.IResult
+M: ResulTus.AspNetCore.ResultHttpResultExtensions.ToAcceptedHttpResult(Result<TSuccess, TError> result, Func<TError, ResulTus.Error> errorSelector, System.Func<ResulTus.Error, System.Int32> statusSelector) -> Microsoft.AspNetCore.Http.IResult
+M: ResulTus.AspNetCore.ResultHttpResultExtensions.ToProblemHttpResult(ResulTus.Error error) -> Microsoft.AspNetCore.Http.IResult
+M: ResulTus.AspNetCore.ResultHttpResultExtensions.ToProblemHttpResult(ResulTus.Error error, System.Func<ResulTus.Error, System.Int32> statusSelector) -> Microsoft.AspNetCore.Http.IResult
 T: ResulTus.AspNetCore.ResultHttpStatus
 M: ResulTus.AspNetCore.ResultHttpStatus.GetStatusCode(ResulTus.Error error) -> System.Int32
 M: ResulTus.AspNetCore.ResultHttpStatus.GetStatusCode(ResulTus.ErrorType type) -> System.Int32

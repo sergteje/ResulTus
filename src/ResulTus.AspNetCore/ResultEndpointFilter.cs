@@ -26,10 +26,13 @@ namespace ResulTus.AspNetCore;
 /// <c>ToHttpResult(statusSelector)</c> itself.
 /// </para>
 /// <para>
-/// A <see cref="Result{TSuccess,TError}"/> is deliberately not converted here: the error type
-/// carries the policy that maps it to a status, and <c>ResulTus.Validation</c> bridges
-/// <c>Result&lt;TSuccess, ValidationErrors&gt;</c> through its own explicit conversion. Attach this
-/// filter with <c>WithResultMapping()</c> on the route handler; the caller never names this type.
+/// <see cref="Result{TSuccess,TError}"/> is converted by its own closed filter,
+/// <see cref="ResultEndpointFilter{TSuccess,TError}"/>, which takes the explicit
+/// <see cref="Func{T,TResult}"/> projector from the typed error to an <see cref="Error"/>;
+/// attach it with <c>WithResultMapping&lt;TSuccess, TError&gt;(errorSelector)</c>. The
+/// <c>ResulTus.Validation</c> bridge for <c>Result&lt;TSuccess, ValidationErrors&gt;</c> remains
+/// its own explicit conversion. Attach this filter with <c>WithResultMapping()</c> on the route
+/// handler; the caller never names this type.
 /// </para>
 /// </remarks>
 public sealed class ResultEndpointFilter : IEndpointFilter
@@ -75,9 +78,10 @@ public sealed class ResultEndpointFilter : IEndpointFilter
 /// uses.
 /// </para>
 /// <para>
-/// A <see cref="Result{TSuccess,TError}"/> is deliberately out of scope: the error type is the policy
-/// that maps it to a status, and <c>ResulTus.Validation</c> bridges
-/// <c>Result&lt;TSuccess, ValidationErrors&gt;</c> through its own explicit conversion.
+/// <see cref="Result{TSuccess,TError}"/> is converted by its own closed filter,
+/// <see cref="ResultEndpointFilter{TSuccess,TError}"/>, which takes the explicit projector from the
+/// typed error to an <see cref="Error"/>; the <c>ResulTus.Validation</c> bridge for
+/// <c>Result&lt;TSuccess, ValidationErrors&gt;</c> remains its own explicit conversion.
 /// </para>
 /// </remarks>
 public sealed class ResultEndpointFilter<TSuccess> : IEndpointFilter
@@ -101,5 +105,68 @@ public sealed class ResultEndpointFilter<TSuccess> : IEndpointFilter
         var value = await next(context).ConfigureAwait(false);
 
         return value is Result<TSuccess> result ? result.ToHttpResult() : value;
+    }
+}
+
+/// <summary>
+/// Converts a <see cref="Result{TSuccess,TError}"/> returned by a Minimal API handler into the same
+/// <see cref="IResult"/> the package's typed <c>ToHttpResult(errorSelector)</c> conversion
+/// produces.
+/// </summary>
+/// <typeparam name="TSuccess">The success type of the result this filter converts.</typeparam>
+/// <typeparam name="TError">The typed error type this filter projects.</typeparam>
+/// <remarks>
+/// <para>
+/// Both types are closed at registration time, so no reflection is needed to recognize the result
+/// and the assembly stays AOT-compatible. The error projector is supplied once at registration,
+/// which makes the error-to-HTTP policy explicit. Attach it with
+/// <c>WithResultMapping&lt;TSuccess, TError&gt;(errorSelector)</c> on the route handler; the caller
+/// never names this type.
+/// </para>
+/// <para>
+/// Only <see cref="Result{TSuccess,TError}"/> is converted: a result over another success or error
+/// type, an <see cref="IResult"/>, a DTO, a string or <c>null</c> is returned untouched, so a
+/// handler that returns something else behaves exactly as it did without the filter. The failure
+/// path uses the default <c>ErrorType</c> to status mapping, the same one the parameterless
+/// <c>ToHttpResult()</c> uses; a handler that needs a custom selector or the validation bridge
+/// keeps calling the conversion itself.
+/// </para>
+/// </remarks>
+public sealed class ResultEndpointFilter<TSuccess, TError> : IEndpointFilter
+{
+    private readonly Func<TError, Error> _errorSelector;
+
+    /// <summary>
+    /// Initializes a new filter that converts a <see cref="Result{TSuccess,TError}"/> using the
+    /// given error projector.
+    /// </summary>
+    /// <param name="errorSelector">Projects the typed error to an <see cref="Error"/> on failure.</param>
+    /// <exception cref="ArgumentNullException"><paramref name="errorSelector"/> is <c>null</c>.</exception>
+    public ResultEndpointFilter(Func<TError, Error> errorSelector)
+    {
+        ArgumentNullException.ThrowIfNull(errorSelector);
+
+        _errorSelector = errorSelector;
+    }
+
+    /// <summary>
+    /// Converts a <see cref="Result{TSuccess,TError}"/> returned by the next filter or the handler,
+    /// and returns every other value untouched.
+    /// </summary>
+    /// <param name="context">The invocation context of the current request.</param>
+    /// <param name="next">The next filter in the pipeline, or the handler itself when this is the last one.</param>
+    /// <returns>
+    /// The <see cref="IResult"/> the typed result converts to, or the value <paramref name="next"/>
+    /// produced when it is not a <see cref="Result{TSuccess,TError}"/>.
+    /// </returns>
+    /// <exception cref="ArgumentNullException"><paramref name="context"/> or <paramref name="next"/> is <c>null</c>.</exception>
+    public async ValueTask<object?> InvokeAsync(EndpointFilterInvocationContext context, EndpointFilterDelegate next)
+    {
+        ArgumentNullException.ThrowIfNull(context);
+        ArgumentNullException.ThrowIfNull(next);
+
+        var value = await next(context).ConfigureAwait(false);
+
+        return value is Result<TSuccess, TError> result ? result.ToHttpResult(_errorSelector) : value;
     }
 }
