@@ -9,6 +9,11 @@ M: ResulTus.Diagnostics.ResultDiagnosticsExtensions.Measure(System.Func<ResulTus
 M: ResulTus.Diagnostics.ResultDiagnosticsExtensions.Measure(Func<Result<T>> operation, System.String operationName) -> TimedResult<T>
 M: ResulTus.Diagnostics.ResultDiagnosticsExtensions.MeasureAsync(System.Func<System.Threading.Tasks.Task<ResulTus.Result>> operation, System.String operationName) -> System.Threading.Tasks.Task<ResulTus.Diagnostics.TimedUnitResult>
 M: ResulTus.Diagnostics.ResultDiagnosticsExtensions.MeasureAsync(Func<Task<Result<T>>> operation, System.String operationName) -> Task<TimedResult<T>>
+M: ResulTus.Diagnostics.ResultDiagnosticsExtensions.Measure(Func<Result<TSuccess, TError>> operation, System.String operationName, Func<TError, ResulTus.Error> errorSelector) -> TimedResult<TSuccess, TError>
+M: ResulTus.Diagnostics.ResultDiagnosticsExtensions.MeasureAsync(Func<Task<Result<TSuccess, TError>>> operation, System.String operationName, Func<TError, ResulTus.Error> errorSelector) -> Task<TimedResult<TSuccess, TError>>
+M: ResulTus.Diagnostics.ResultDiagnosticsExtensions.MeasureValueTaskAsync(System.Func<System.Threading.Tasks.ValueTask<ResulTus.Result>> operation, System.String operationName) -> System.Threading.Tasks.ValueTask<ResulTus.Diagnostics.TimedUnitResult>
+M: ResulTus.Diagnostics.ResultDiagnosticsExtensions.MeasureValueTaskAsync(Func<ValueTask<Result<T>>> operation, System.String operationName) -> ValueTask<TimedResult<T>>
+M: ResulTus.Diagnostics.ResultDiagnosticsExtensions.MeasureValueTaskAsync(Func<ValueTask<Result<TSuccess, TError>>> operation, System.String operationName, Func<TError, ResulTus.Error> errorSelector) -> ValueTask<TimedResult<TSuccess, TError>>
 T: ResulTus.Diagnostics.ResultMetrics
 F: System.String ResulTus.Diagnostics.ResultMetrics.MeterName
 F: System.String ResulTus.Diagnostics.ResultMetrics.OutcomeCounterName
@@ -21,6 +26,7 @@ P: System.Diagnostics.Metrics.Meter ResulTus.Diagnostics.ResultMetrics.Meter { g
 P: System.Diagnostics.Metrics.Counter<System.Int64> ResulTus.Diagnostics.ResultMetrics.OutcomeCounter { get; }
 P: System.Diagnostics.Metrics.Histogram<System.Double> ResulTus.Diagnostics.ResultMetrics.DurationHistogram { get; }
 M: ResulTus.Diagnostics.ResultMetrics.Record(System.Boolean isSuccess, ResulTus.Error error, System.TimeSpan elapsed) -> System.Void
+M: ResulTus.Diagnostics.ResultMetrics.RecordOutcome(System.Boolean isSuccess, ResulTus.ErrorType errorType, System.TimeSpan elapsed) -> System.Void
 T: ResulTus.Diagnostics.ResultOperationCompleted
 M: ResulTus.Diagnostics.ResultOperationCompleted.ctor(System.String OperationName, System.TimeSpan Elapsed, System.Boolean IsSuccess, ResulTus.ErrorType ErrorType, System.String ErrorCode)
 P: System.String ResulTus.Diagnostics.ResultOperationCompleted.OperationName { get; set; }
@@ -56,6 +62,17 @@ M: ResulTus.Diagnostics.TimedResult<T>.GetHashCode() -> System.Int32
 M: ResulTus.Diagnostics.TimedResult<T>.Equals(System.Object obj) -> System.Boolean
 M: ResulTus.Diagnostics.TimedResult<T>.Equals(ResulTus.Diagnostics.TimedResult<T> other) -> System.Boolean
 M: ResulTus.Diagnostics.TimedResult<T>.Deconstruct(out Result<T> Result, out System.TimeSpan Elapsed) -> System.Void
+T: ResulTus.Diagnostics.TimedResult<TSuccess, TError>
+M: ResulTus.Diagnostics.TimedResult<TSuccess, TError>.ctor(Result<TSuccess, TError> Result, System.TimeSpan Elapsed)
+P: Result<TSuccess, TError> ResulTus.Diagnostics.TimedResult<TSuccess, TError>.Result { get; set; }
+P: System.TimeSpan ResulTus.Diagnostics.TimedResult<TSuccess, TError>.Elapsed { get; set; }
+M: ResulTus.Diagnostics.TimedResult<TSuccess, TError>.ToString() -> System.String
+O: ResulTus.Diagnostics.TimedResult<TSuccess, TError>.op_Inequality(ResulTus.Diagnostics.TimedResult<TSuccess, TError> left, ResulTus.Diagnostics.TimedResult<TSuccess, TError> right) -> System.Boolean
+O: ResulTus.Diagnostics.TimedResult<TSuccess, TError>.op_Equality(ResulTus.Diagnostics.TimedResult<TSuccess, TError> left, ResulTus.Diagnostics.TimedResult<TSuccess, TError> right) -> System.Boolean
+M: ResulTus.Diagnostics.TimedResult<TSuccess, TError>.GetHashCode() -> System.Int32
+M: ResulTus.Diagnostics.TimedResult<TSuccess, TError>.Equals(System.Object obj) -> System.Boolean
+M: ResulTus.Diagnostics.TimedResult<TSuccess, TError>.Equals(ResulTus.Diagnostics.TimedResult<TSuccess, TError> other) -> System.Boolean
+M: ResulTus.Diagnostics.TimedResult<TSuccess, TError>.Deconstruct(out Result<TSuccess, TError> Result, out System.TimeSpan Elapsed) -> System.Void
 T: ResulTus.Diagnostics.TimedUnitResult
 M: ResulTus.Diagnostics.TimedUnitResult.ctor(ResulTus.Result Result, System.TimeSpan Elapsed)
 P: ResulTus.Result ResulTus.Diagnostics.TimedUnitResult.Result { get; set; }

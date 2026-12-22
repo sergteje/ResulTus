@@ -127,6 +127,22 @@ public static class ResultMetrics
     /// </param>
     /// <param name="elapsed">How long the operation took; recorded on the histogram as seconds.</param>
     public static void Record(bool isSuccess, Error error, TimeSpan elapsed)
+        => RecordOutcome(isSuccess, isSuccess ? ErrorType.None : error.Type, elapsed);
+
+    /// <summary>
+    /// Records one result on both instruments from its outcome and error type alone.
+    /// </summary>
+    /// <remarks>
+    /// This is the overload for a caller whose typed error has no <see cref="Error"/> value to
+    /// project, or who only knows the <see cref="ErrorType"/>. On a success
+    /// <paramref name="errorType"/> is ignored; on a failure it selects the bounded error-type tag.
+    /// It is named differently from <see cref="Record(bool, Error, TimeSpan)"/> so existing
+    /// <c>Record(isSuccess, default, elapsed)</c> calls do not become ambiguous.
+    /// </remarks>
+    /// <param name="isSuccess">Whether the result was a success.</param>
+    /// <param name="errorType">The failure category; ignored on a success.</param>
+    /// <param name="elapsed">How long the operation took; recorded on the histogram as seconds.</param>
+    public static void RecordOutcome(bool isSuccess, ErrorType errorType, TimeSpan elapsed)
     {
         var seconds = elapsed.TotalSeconds;
 
@@ -139,7 +155,7 @@ public static class ResultMetrics
 
         // ErrorType is a contiguous byte enum and Error has no public constructor, so an Error's
         // type is always a name this table already holds.
-        var errorTypeTag = ErrorTypeTags[(byte)error.Type];
+        var errorTypeTag = ErrorTypeTags[(byte)errorType];
         OutcomeCounter.Add(1, FailureTag, errorTypeTag);
         DurationHistogram.Record(seconds, FailureTag, errorTypeTag);
     }

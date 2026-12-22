@@ -10,9 +10,11 @@
 
 This package writes [ResulTus](https://github.com/sergteje/ResulTus) outcomes through the standard
 `ILogger` as **named fields, not a rendered string**, so a provider reads `ErrorCode` instead of
-parsing it back out of text. It extends `Result` and `Result<T>` (and their task-returning forms)
-from the `ResulTus.Logging` namespace. Every method returns the result it was given, so a log call
-composes inside a chain without changing the chain's value.
+parsing it back out of text. It extends `Result`, `Result<T>`, the typed
+`Result<TSuccess, TError>` tier and their `Task`/`ValueTask` forms from the `ResulTus.Logging`
+namespace. Every method returns the result it was given, so a log call composes inside a chain
+without changing the chain's value. The typed tier takes a `Func<TError, Error>` projector before
+logging; it is never invoked on success.
 
 ## Install
 
@@ -34,7 +36,7 @@ The entry handed to the logger is an `IReadOnlyList<KeyValuePair<string, object?
 
 | Field | Present when |
 | --- | --- |
-| `ResultType` | Always — `"Result"` for the unit tier, the success type's name (`Int32`, …) for the generic tier |
+| `ResultType` | Always — `"Result"` for the unit tier, the success type's name (`Int32`, …) for the generic and typed tiers |
 | `IsSuccess` | Always |
 | `ErrorType` | Failure only |
 | `ErrorCode` | Failure only |
@@ -113,6 +115,42 @@ ILogger logger = NullLogger.Instance;
 Task<Result<int>> task = Task.FromResult(Result<int>.Success(42));
 
 Result<int> value = await task.LogSuccessAsync(logger);   // writes at Debug
+```
+
+### Typed results and ValueTask
+
+The typed `Result<TSuccess, TError>` tier exposes the same verbs with an extra
+`Func<TError, Error> errorSelector` parameter. On failure the projected `Error` supplies the
+structured `ErrorType`, `ErrorCode` and `ErrorMessage` fields; on success the selector is never
+invoked. Every method returns the typed result it was given.
+
+```csharp
+using ResulTus;
+using ResulTus.Logging;
+
+public sealed record RequestLogError(string Code, string? Message);
+
+Result<string, RequestLogError> typed = Result<string, RequestLogError>.Failure(
+    new RequestLogError("USER_NOT_FOUND", "No user"));
+
+Result<string, RequestLogError> logged = typed.LogAll(
+    logger,
+    error => Error.NotFound(error.Code, error.Message));
+```
+
+`ValueTask<Result>`, `ValueTask<Result<T>>` and `ValueTask<Result<TSuccess, TError>>` sources have
+the same verbs as `...ValueTaskAsync` (`LogSuccessValueTaskAsync`, `LogFailureValueTaskAsync`,
+`LogAllValueTaskAsync`, and so on). Each awaits the value task exactly once, logs through the
+matching synchronous overload and returns the awaited result; typed overloads take the same error
+selector.
+
+```csharp
+using System.Threading.Tasks;
+using ResulTus;
+using ResulTus.Logging;
+
+ValueTask<Result<int>> pending = ValueTask.FromResult(Result<int>.Success(42));
+Result<int> observed = await pending.LogAllValueTaskAsync(logger);
 ```
 
 ## Related packages

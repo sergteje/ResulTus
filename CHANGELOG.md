@@ -18,6 +18,13 @@ defines it, means the public API may still change between minor releases.
   `IPipelineBehavior<TRequest, Result<TSuccess>>`. The generator matches each template against the
   handler's response shape, closes the component with the matched type arguments and skips
   handlers whose response does not match, keeping the dispatcher reflection-free.
+- **Logging typed and ValueTask overloads.** `ResulTus.Logging` adds `Result<TSuccess, TError>`
+  overloads taking a `Func<TError, Error>` projector for every verb on synchronous and `Task`
+  sources, plus `*ValueTaskAsync` overloads for unit, generic and typed results.
+- **Diagnostics typed and ValueTask overloads.** `ResulTus.Diagnostics` adds
+  `TimedResult<TSuccess, TError>`, `Measure`/`MeasureAsync` typed overloads taking
+  `Func<TError, Error>`, `MeasureValueTaskAsync` for unit/generic/typed operations, and
+  `ResultMetrics.RecordOutcome(bool, ErrorType, TimeSpan)`.
 
 ## [1.7.0] - 2026-12-20
 

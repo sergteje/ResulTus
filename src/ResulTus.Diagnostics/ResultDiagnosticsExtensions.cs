@@ -26,7 +26,7 @@ namespace ResulTus.Diagnostics;
 /// Every measured call also records the outcome counter and the duration histogram published by
 /// <see cref="ResultMetrics"/>, tagged with the outcome and, on a failure, the error's type — never
 /// with its code, whose cardinality is unbounded. One call therefore feeds spans, events and
-/// metrics at once, and <see cref="ResultMetrics.Record"/> is the same measurement for a caller who
+/// metrics at once, and <c>ResultMetrics.Record</c> is the same measurement for a caller who
 /// already has a result in hand.
 /// </para>
 /// <para>
@@ -193,6 +193,234 @@ public static class ResultDiagnosticsExtensions
             RecordException(activity, exception, startedAt, operationName);
             throw;
         }
+    }
+
+    /// <summary>
+    /// Runs a typed-result operation, times it and publishes its start, its outcome and an
+    /// <see cref="Activity"/>.
+    /// </summary>
+    /// <typeparam name="TSuccess">The success value's type.</typeparam>
+    /// <typeparam name="TError">The typed error's type.</typeparam>
+    /// <param name="operation">The operation to run exactly once.</param>
+    /// <param name="operationName">The name given to the activity and reported in both events.</param>
+    /// <param name="errorSelector">
+    /// Projects a typed error to an <see cref="Error"/> for the activity, event and metrics; never
+    /// invoked on success or when the operation throws.
+    /// </param>
+    /// <returns>The typed result the operation returned, together with the elapsed time.</returns>
+    /// <exception cref="ArgumentNullException">
+    /// <paramref name="operation"/>, <paramref name="operationName"/> or
+    /// <paramref name="errorSelector"/> is <c>null</c>.
+    /// </exception>
+    public static TimedResult<TSuccess, TError> Measure<TSuccess, TError>(
+        this Func<Result<TSuccess, TError>> operation,
+        string operationName,
+        Func<TError, Error> errorSelector)
+    {
+        ArgumentNullException.ThrowIfNull(operation);
+        ArgumentNullException.ThrowIfNull(operationName);
+        ArgumentNullException.ThrowIfNull(errorSelector);
+
+        WriteStarted(operationName);
+        using var activity = StartActivity(operationName);
+        var startedAt = Stopwatch.GetTimestamp();
+
+        try
+        {
+            var result = operation();
+            var elapsed = Stopwatch.GetElapsedTime(startedAt);
+            var error = ProjectFailure(result, errorSelector);
+
+            RecordOutcome(activity, result.IsSuccess, error, elapsed, operationName);
+            return new TimedResult<TSuccess, TError>(result, elapsed);
+        }
+        catch (Exception exception)
+        {
+            RecordException(activity, exception, startedAt, operationName);
+            throw;
+        }
+    }
+
+    /// <summary>
+    /// Awaits a typed-result operation, times it and publishes its start, its outcome and an
+    /// <see cref="Activity"/>.
+    /// </summary>
+    /// <typeparam name="TSuccess">The success value's type.</typeparam>
+    /// <typeparam name="TError">The typed error's type.</typeparam>
+    /// <param name="operation">The operation to await exactly once.</param>
+    /// <param name="operationName">The name given to the activity and reported in both events.</param>
+    /// <param name="errorSelector">
+    /// Projects a typed error to an <see cref="Error"/> for the activity, event and metrics; never
+    /// invoked on success or when the operation throws.
+    /// </param>
+    /// <returns>The awaited typed result, together with the elapsed time.</returns>
+    /// <exception cref="ArgumentNullException">
+    /// <paramref name="operation"/>, <paramref name="operationName"/> or
+    /// <paramref name="errorSelector"/> is <c>null</c>.
+    /// </exception>
+    public static async Task<TimedResult<TSuccess, TError>> MeasureAsync<TSuccess, TError>(
+        this Func<Task<Result<TSuccess, TError>>> operation,
+        string operationName,
+        Func<TError, Error> errorSelector)
+    {
+        ArgumentNullException.ThrowIfNull(operation);
+        ArgumentNullException.ThrowIfNull(operationName);
+        ArgumentNullException.ThrowIfNull(errorSelector);
+
+        WriteStarted(operationName);
+        using var activity = StartActivity(operationName);
+        var startedAt = Stopwatch.GetTimestamp();
+
+        try
+        {
+            var result = await operation().ConfigureAwait(false);
+            var elapsed = Stopwatch.GetElapsedTime(startedAt);
+            var error = ProjectFailure(result, errorSelector);
+
+            RecordOutcome(activity, result.IsSuccess, error, elapsed, operationName);
+            return new TimedResult<TSuccess, TError>(result, elapsed);
+        }
+        catch (Exception exception)
+        {
+            RecordException(activity, exception, startedAt, operationName);
+            throw;
+        }
+    }
+
+    /// <summary>
+    /// Awaits a <see cref="ValueTask{TResult}"/> unit-result operation, times it and publishes its
+    /// start, its outcome and an <see cref="Activity"/>.
+    /// </summary>
+    /// <param name="operation">The operation to await exactly once.</param>
+    /// <param name="operationName">The name given to the activity and reported in both events.</param>
+    /// <returns>The awaited result, together with the elapsed time.</returns>
+    /// <exception cref="ArgumentNullException">
+    /// <paramref name="operation"/> or <paramref name="operationName"/> is <c>null</c>.
+    /// </exception>
+    public static async ValueTask<TimedUnitResult> MeasureValueTaskAsync(
+        this Func<ValueTask<Result>> operation,
+        string operationName)
+    {
+        ArgumentNullException.ThrowIfNull(operation);
+        ArgumentNullException.ThrowIfNull(operationName);
+
+        WriteStarted(operationName);
+        using var activity = StartActivity(operationName);
+        var startedAt = Stopwatch.GetTimestamp();
+
+        try
+        {
+            var result = await operation().ConfigureAwait(false);
+            var elapsed = Stopwatch.GetElapsedTime(startedAt);
+
+            result.TryGetError(out var error);
+            RecordOutcome(activity, result.IsSuccess, error, elapsed, operationName);
+
+            return new TimedUnitResult(result, elapsed);
+        }
+        catch (Exception exception)
+        {
+            RecordException(activity, exception, startedAt, operationName);
+            throw;
+        }
+    }
+
+    /// <summary>
+    /// Awaits a <see cref="ValueTask{TResult}"/> generic-result operation, times it and publishes
+    /// its start, its outcome and an <see cref="Activity"/>.
+    /// </summary>
+    /// <typeparam name="T">The success value's type.</typeparam>
+    /// <param name="operation">The operation to await exactly once.</param>
+    /// <param name="operationName">The name given to the activity and reported in both events.</param>
+    /// <returns>The awaited result, together with the elapsed time.</returns>
+    /// <exception cref="ArgumentNullException">
+    /// <paramref name="operation"/> or <paramref name="operationName"/> is <c>null</c>.
+    /// </exception>
+    public static async ValueTask<TimedResult<T>> MeasureValueTaskAsync<T>(
+        this Func<ValueTask<Result<T>>> operation,
+        string operationName)
+    {
+        ArgumentNullException.ThrowIfNull(operation);
+        ArgumentNullException.ThrowIfNull(operationName);
+
+        WriteStarted(operationName);
+        using var activity = StartActivity(operationName);
+        var startedAt = Stopwatch.GetTimestamp();
+
+        try
+        {
+            var result = await operation().ConfigureAwait(false);
+            var elapsed = Stopwatch.GetElapsedTime(startedAt);
+
+            result.TryGetValue(out _, out var error);
+            RecordOutcome(activity, result.IsSuccess, error, elapsed, operationName);
+
+            return new TimedResult<T>(result, elapsed);
+        }
+        catch (Exception exception)
+        {
+            RecordException(activity, exception, startedAt, operationName);
+            throw;
+        }
+    }
+
+    /// <summary>
+    /// Awaits a <see cref="ValueTask{TResult}"/> typed-result operation, times it and publishes its
+    /// start, its outcome and an <see cref="Activity"/>.
+    /// </summary>
+    /// <typeparam name="TSuccess">The success value's type.</typeparam>
+    /// <typeparam name="TError">The typed error's type.</typeparam>
+    /// <param name="operation">The operation to await exactly once.</param>
+    /// <param name="operationName">The name given to the activity and reported in both events.</param>
+    /// <param name="errorSelector">
+    /// Projects a typed error to an <see cref="Error"/> for the activity, event and metrics; never
+    /// invoked on success or when the operation throws.
+    /// </param>
+    /// <returns>The awaited typed result, together with the elapsed time.</returns>
+    /// <exception cref="ArgumentNullException">
+    /// <paramref name="operation"/>, <paramref name="operationName"/> or
+    /// <paramref name="errorSelector"/> is <c>null</c>.
+    /// </exception>
+    public static async ValueTask<TimedResult<TSuccess, TError>> MeasureValueTaskAsync<TSuccess, TError>(
+        this Func<ValueTask<Result<TSuccess, TError>>> operation,
+        string operationName,
+        Func<TError, Error> errorSelector)
+    {
+        ArgumentNullException.ThrowIfNull(operation);
+        ArgumentNullException.ThrowIfNull(operationName);
+        ArgumentNullException.ThrowIfNull(errorSelector);
+
+        WriteStarted(operationName);
+        using var activity = StartActivity(operationName);
+        var startedAt = Stopwatch.GetTimestamp();
+
+        try
+        {
+            var result = await operation().ConfigureAwait(false);
+            var elapsed = Stopwatch.GetElapsedTime(startedAt);
+            var error = ProjectFailure(result, errorSelector);
+
+            RecordOutcome(activity, result.IsSuccess, error, elapsed, operationName);
+            return new TimedResult<TSuccess, TError>(result, elapsed);
+        }
+        catch (Exception exception)
+        {
+            RecordException(activity, exception, startedAt, operationName);
+            throw;
+        }
+    }
+
+    private static Error ProjectFailure<TSuccess, TError>(
+        Result<TSuccess, TError> result,
+        Func<TError, Error> errorSelector)
+    {
+        if (result.IsSuccess)
+        {
+            return default;
+        }
+
+        result.TryGetError(out var error);
+        return errorSelector(error!);
     }
 
     private static Activity? StartActivity(string operationName)
