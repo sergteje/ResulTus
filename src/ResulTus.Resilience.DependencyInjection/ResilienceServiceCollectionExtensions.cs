@@ -34,6 +34,31 @@ public static class ResilienceServiceCollectionExtensions
     }
 
     /// <summary>
+    /// Registers the default <see cref="ResiliencePolicy"/> singleton built by
+    /// <paramref name="factory"/> when the policy is first resolved. Existing registrations are not
+    /// replaced and <paramref name="factory"/> is not invoked.
+    /// </summary>
+    /// <param name="services">The service collection to register into.</param>
+    /// <param name="factory">Builds the policy from the resolving service provider.</param>
+    /// <returns>The same <paramref name="services"/> instance, for chaining.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="services"/> or <paramref name="factory"/> is <c>null</c>.</exception>
+    /// <remarks>
+    /// The factory runs once, when the singleton is first resolved, and receives the service
+    /// provider so the caller can resolve its own options or settings without this package
+    /// referencing a configuration or options abstraction.
+    /// </remarks>
+    public static IServiceCollection AddResiliencePolicy(
+        this IServiceCollection services,
+        Func<IServiceProvider, ResiliencePolicy> factory)
+    {
+        ArgumentNullException.ThrowIfNull(services);
+        ArgumentNullException.ThrowIfNull(factory);
+
+        services.TryAddSingleton<ResiliencePolicy>(factory);
+        return services;
+    }
+
+    /// <summary>
     /// Registers a named <see cref="ResiliencePolicy"/> keyed singleton built by
     /// <paramref name="configure"/>. Resolve it with
     /// <c>GetRequiredKeyedService&lt;ResiliencePolicy&gt;(name)</c>.
@@ -56,6 +81,35 @@ public static class ResilienceServiceCollectionExtensions
         var builder = new ResiliencePolicyBuilder();
         configure(builder);
         services.TryAddKeyedSingleton<ResiliencePolicy>(policyName, builder.Build());
+        return services;
+    }
+
+    /// <summary>
+    /// Registers a named <see cref="ResiliencePolicy"/> keyed singleton built by
+    /// <paramref name="factory"/> when the policy is first resolved. Existing registrations for the
+    /// same name are not replaced and <paramref name="factory"/> is not invoked.
+    /// </summary>
+    /// <param name="services">The service collection to register into.</param>
+    /// <param name="name">The policy key; must not be blank.</param>
+    /// <param name="factory">Builds the policy from the resolving service provider.</param>
+    /// <returns>The same <paramref name="services"/> instance, for chaining.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="services"/> or <paramref name="factory"/> is <c>null</c>.</exception>
+    /// <exception cref="ArgumentException"><paramref name="name"/> is null or whitespace.</exception>
+    /// <remarks>
+    /// The factory runs once per key, when the singleton is first resolved, and receives the
+    /// service provider so the caller can resolve its own options or settings without this package
+    /// referencing a configuration or options abstraction.
+    /// </remarks>
+    public static IServiceCollection AddResiliencePolicy(
+        this IServiceCollection services,
+        string name,
+        Func<IServiceProvider, ResiliencePolicy> factory)
+    {
+        ArgumentNullException.ThrowIfNull(services);
+        var policyName = ValidateName(name);
+        ArgumentNullException.ThrowIfNull(factory);
+
+        services.TryAddKeyedSingleton<ResiliencePolicy>(policyName, (provider, _) => factory(provider));
         return services;
     }
 
