@@ -120,7 +120,7 @@ public class SuccessShapeTests
             Result<int, AppError>.Success(7).ToCreatedHttpResult(
                 "/items/7",
                 _ => throw new InvalidOperationException("projector must not run"),
-                _ => throw new InvalidOperationException("selector must not run")));
+                (Func<Error, int>)(_ => throw new InvalidOperationException("selector must not run"))));
         withSelector.Response.StatusCode.Should().Be(201);
 
         var observed = default(Error);
@@ -230,7 +230,7 @@ public class SuccessShapeTests
         var withSelector = await HttpResponseProbe.ExecuteAsync(
             Result<string, AppError>.Success("job").ToAcceptedHttpResult(
                 _ => throw new InvalidOperationException("projector must not run"),
-                _ => throw new InvalidOperationException("selector must not run")));
+                (Func<Error, int>)(_ => throw new InvalidOperationException("selector must not run"))));
         withSelector.Response.StatusCode.Should().Be(202);
 
         var observed = default(Error);
@@ -388,7 +388,7 @@ public class SuccessShapeTests
         var withSelector = Result<int, AppError>.Success(7).ToCreatedActionResult(
             "/items/7",
             _ => throw new InvalidOperationException("projector must not run"),
-            _ => throw new InvalidOperationException("selector must not run"));
+            (Func<Error, int>)(_ => throw new InvalidOperationException("selector must not run")));
         withSelector.Result.Should().BeOfType<CreatedResult>();
 
         var observed = default(Error);
@@ -486,7 +486,7 @@ public class SuccessShapeTests
 
         var withSelector = Result<string, AppError>.Success("job").ToAcceptedActionResult(
             _ => throw new InvalidOperationException("projector must not run"),
-            _ => throw new InvalidOperationException("selector must not run"));
+            (Func<Error, int>)(_ => throw new InvalidOperationException("selector must not run")));
         withSelector.Result.Should().BeOfType<AcceptedResult>();
 
         var observed = default(Error);
