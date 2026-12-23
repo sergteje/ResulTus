@@ -4,6 +4,8 @@ All notable changes to `ResulTus.Mapper` are documented in this file.
 
 ## [Unreleased]
 
+## [1.0.0] - 2026-12-23
+
 ### Changed
 
 - `MapPropertyAttribute` accepts dotted source property paths (for example

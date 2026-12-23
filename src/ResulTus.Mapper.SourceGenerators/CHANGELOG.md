@@ -4,6 +4,8 @@ All notable changes to `ResulTus.Mapper.SourceGenerators` are documented in this
 
 ## [Unreleased]
 
+## [1.0.0] - 2026-12-23
+
 ### Added
 
 - Convention flattening of nested source properties up to four segments for target properties and

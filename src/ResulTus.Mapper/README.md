@@ -66,7 +66,7 @@ as `[MapProperty("Customer.Address.City", "City")]`.
 - `ResulTus.Mapper` has no package dependencies; `ResulTus.Mapper.SourceGenerators` carries the
   Roslyn component.
 - `Option<T>` and `Either<TLeft, TRight>` mapping works when the consumer references
-  `ResulTus.Union`; attributed `[Union]` hierarchies use a converter or manual code in 0.1.0.
+  `ResulTus.Union`; attributed `[Union]` hierarchies use a converter or manual code.
 - Supported collections: arrays, `List<T>`, `IList<T>`, `ICollection<T>`, `IEnumerable<T>`,
   `IReadOnlyList<T>`, `IReadOnlyCollection<T>`, `HashSet<T>`, `ISet<T>` and `IReadOnlySet<T>`;
   dictionary targets are `Dictionary<TKey, TValue>`, `IDictionary<TKey, TValue>` and

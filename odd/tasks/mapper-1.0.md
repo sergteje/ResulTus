@@ -34,10 +34,19 @@ both Release workflows succeed.
 
 | ID | Spec | Route | Status | Commit |
 | -- | ---- | ----- | ------ | ------ |
-| T1 | S1, S3 | inline | pending | |
-| T2 | S2, S4 | inline | pending | |
+| T1 | S1, S3 | inline | done | this commit |
+| T2 | S2, S4 | inline | done | this commit |
 
 ## Log
 
 **L1 - Owner request (2026-12-23).** "Sube y después M3" — upload/merge the Mapper slices and
 then close Mapper at 1.0.
+
+**L2 - Closure evidence (2026-12-23).** Slices M1.1–M2 merged via PRs #70–#74 (main `4f1c8d7`).
+`ResulTus.Mapper` and `ResulTus.Mapper.SourceGenerators` move to `<Version>1.0.0</Version>` with
+`ResulTus.Mapper` baseline `0.1.0`; package changelogs moved to `[1.0.0] - 2026-12-23`; AotSmoke now
+maps flattening, dictionary/set, enum→string, public fields and nullable top-level source and
+passed its assertions; READMEs/docs/ECOSYSTEM lose pre-1.0 wording. Verification: Release build 0
+warnings/0 errors; full solution tests green (exit 0); SnippetGate 42 documents/241 blocks; DocFX 0
+warnings/0 errors; local pack produced both 1.0.0 nupkg/snupkg; ApiCompat snapshots unchanged.
+Release tags: `ResulTus.Mapper-v1.0.0` and `ResulTus.Mapper.SourceGenerators-v1.0.0`.
