@@ -56,9 +56,9 @@ describer with a compiled snippet; `docs/testing.md` gains an async-assertions s
 
 | ID | Spec | Route | Status | Commit |
 | -- | ---- | ----- | ------ | ------ |
-| T1 | S1, S2, S3 | inline | pending | |
-| T2 | S4 | inline | pending | |
-| T3 | S4, S5 | inline | pending | |
+| T1 | S1, S2, S3 | inline | done | d4ebe68 |
+| T2 | S4 | inline | done | d4ebe68 |
+| T3 | S4, S5 | inline | done | this commit |
 
 ## Log
 
@@ -66,3 +66,13 @@ describer with a compiled snippet; `docs/testing.md` gains an async-assertions s
 next item after `Validation.FluentValidation` `ValidateAll` is `ResulTus.Testing`
 `ShouldSucceedAsync`/`ShouldFailAsync` for `ValueTask<Result<...>>` and `Task<Result<...>>`, plus an
 optional describer for `TError`, so Arquitectura tests assert `ValueTask` handlers directly.
+
+**L2 - RED/GREEN and verification evidence (2026-12-23).** Test-first: the new async assertion and
+describer tests were written first and failed RED as missing-API compile errors (CS1061); the
+implementation made the focused suite GREEN 30/30 on net8/9/10/11. Release build 0 warnings/0
+errors; full solution tests green (exit 0); ApiCompat snapshot regenerated with the 15 new
+`ResulTus.Testing` surface lines; `ResulTus.Testing` module coverage 98.57% lines (138/140,
+gate >=90%); SnippetGate 42 documents/233 blocks; DocFX 0 warnings/0 errors. The describer lives on
+`ShouldSucceed` (typed tier, sync/Task/ValueTask) because that is the assertion whose failure
+message renders the typed error; `ShouldFail`'s wrong-outcome message prints no error, so it keeps
+its parameterless form.
