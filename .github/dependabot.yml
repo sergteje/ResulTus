@@ -20,6 +20,15 @@ updates:
     ignore:
       - dependency-name: "*"
         update-types: ["version-update:semver-major"]
+      # Microsoft.CodeAnalysis.CSharp must match the Roslyn compiler that ships with the
+      # SDK selected by global.json: analyzers and source generators compiled against a
+      # newer Roslyn cannot be loaded by the SDK compiler (CS9057), and the companion
+      # Workspaces packages stay on the older Roslyn line (NU1608). Bump it deliberately
+      # together with the SDK, not through routine Dependabot PRs.
+      - dependency-name: "Microsoft.CodeAnalysis.CSharp"
+        update-types:
+          - "version-update:semver-minor"
+          - "version-update:semver-patch"
 
   - package-ecosystem: "github-actions"
     directory: "/"
