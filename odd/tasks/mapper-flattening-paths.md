@@ -67,9 +67,9 @@ package changelogs and the root `CHANGELOG.md` record the additive change under 
 
 | ID | Spec | Route | Status | Commit |
 | -- | ---- | ----- | ------ | ------ |
-| T1 | S1, S2, S3, S4 | inline | pending | |
-| T2 | S5 | inline | pending | |
-| T3 | S5, S6 | inline | pending | |
+| T1 | S1, S2, S3, S4 | inline | done | 56d062b |
+| T2 | S5 | inline | done | 56d062b |
+| T3 | S5, S6 | inline | done | this commit |
 
 ## Log
 
@@ -78,3 +78,15 @@ depender de mapster o peor aún de automapper)" → "Adelante" → "Ojo cero ref
 hace falta usar span<T> etc se usa". Start the Mapper improvement plan with M1.1: convention
 flattening, dotted `[MapProperty]` source paths and ambiguity diagnostics, keeping generated code
 reflection-free and allocation-lean.
+
+**L2 - RED/GREEN and verification evidence (2026-12-23).** Tests were written before the generator
+change; run against the base commit in a scratch worktree they failed RED 7/70 (flattening
+convention/paths, explicit paths, nullable value intermediates, cycle flattening, ambiguity and
+generated null-conditional text), while the new implementation made the focused suite GREEN 70/70
+on net8/9/10/11. Release build 0 warnings/0 errors; full solution tests green (exit 0); ApiCompat
+snapshots unchanged; `ResulTus.Mapper` module coverage 100% lines (64/64); SnippetGate 42
+documents/241 blocks; DocFX 0 warnings/0 errors. Generated flattening uses `?.` for nullable
+intermediates and a single `is T value` pattern for value leaves so the path is read once; no
+reflection, `Activator`, `GetType`, `typeof` or LINQ appears in the emitted code. `RESULTMAP007` was
+added to the generator diagnostics and analyzer release notes; existing `RESULTMAP001`–`006`
+behavior and tests stayed unchanged.

@@ -123,13 +123,90 @@ string summary = $"{dto.Number}|{dto.ShippingAddress?.City}|{dto.Lines[0].Sku}";
 - A mapping method returning a nullable target type keeps the nullability of the constructed target;
   nullable value targets such as `Point?` are supported.
 
+## Flattening and source paths
+
+When a target writable property or constructor parameter has no exact-name source property, the
+generator looks for a unique source property path of up to four segments whose concatenated names
+equal the target name (`Customer.Name` → `CustomerName`, `Customer.Address.City` →
+`CustomerAddressCity`). An exact-name source property always wins, `[MapIgnoreSource]` on a
+top-level member excludes every flattened path through it, and two paths that flatten to the same
+name report `RESULTMAP007`. `[MapProperty]` accepts the same dotted path as an explicit source,
+which also resolves an otherwise ambiguous name.
+
+Flattened access is null-safe: when an intermediate segment is nullable the generated expression
+uses `?.`, a nullable leaf maps `null`, and a value leaf behind a nullable chain evaluates the path
+once and maps the target default when the chain is `null`. The generated code stays plain C# with
+no reflection.
+
+```csharp
+using ResulTus.Mapper;
+
+public sealed class InvoiceAddress
+{
+    public string City { get; set; } = "";
+    public string Zip { get; set; } = "";
+}
+
+public sealed class InvoiceCustomer
+{
+    public string Name { get; set; } = "";
+    public InvoiceAddress? Address { get; set; }
+}
+
+public sealed class Invoice
+{
+    public InvoiceCustomer? Customer { get; set; }
+    public string Label { get; set; } = "";
+}
+
+public sealed class InvoiceDto
+{
+    public string? CustomerName { get; set; }
+    public string? CustomerAddressCity { get; set; }
+    public string Label { get; set; } = "";
+}
+
+public sealed class InvoiceSummaryDto
+{
+    public string? CityLabel { get; set; }
+    public string Label { get; set; } = "";
+}
+
+[Mapper]
+public partial class InvoiceMapper
+{
+    public partial InvoiceDto ToDto(Invoice source);
+
+    [MapProperty("Customer.Address.City", "CityLabel")]
+    public partial InvoiceSummaryDto ToSummary(Invoice source);
+}
+```
+
+```csharp
+using ResulTus.Mapper;
+
+var invoice = new Invoice
+{
+    Customer = new InvoiceCustomer
+    {
+        Name = "Ann",
+        Address = new InvoiceAddress { City = "Madrid", Zip = "28001" },
+    },
+    Label = "INV-1",
+};
+
+var invoiceDto = new InvoiceMapper().ToDto(invoice);
+var invoiceSummary = new InvoiceMapper().ToSummary(invoice);
+string invoiceText = $"{invoiceDto.CustomerName}|{invoiceDto.CustomerAddressCity}|{invoiceSummary.CityLabel}";
+```
+
 ## Declarative configuration
 
 Configuration attributes apply to a mapping method:
 
 | Attribute | Effect |
 | --- | --- |
-| `[MapProperty("Source", "Target")]` | Maps a target writable property or constructor parameter from the named source property instead of the same-named one. Repeatable. |
+| `[MapProperty("Source", "Target")]` | Maps a target writable property or constructor parameter from the named source property or dotted source path (`Customer.Address.City`) instead of the same-named one. Repeatable. |
 | `[MapIgnoreSource("Member")]` | Excludes a source member from convention matching; a target property with the same name stays at its default value. |
 | `[MapIgnoreTarget("Member")]` | Skips a writable target property without requiring a source member. |
 | `[MapCondition("TargetProperty", "ConditionProperty")]` | Assigns the target writable property only when the named readable `bool` source property is true; otherwise the target keeps `default`. |
@@ -298,6 +375,7 @@ manual code for those types.
 | `RESULTMAP004` | Unsupported member conversion (no implicit conversion, converter, collection mapping or object mapping). |
 | `RESULTMAP005` | Target construction failure or unmapped target member. |
 | `RESULTMAP006` | Invalid or ambiguous `[MapConverter]` method. |
+| `RESULTMAP007` | Two or more flattened source paths match the same target member; map it explicitly with `[MapProperty]` or skip it with `[MapIgnoreTarget]`. |
 
 All diagnostics are errors; a mapper with any diagnostic emits no generated source. Generated code
 contains no reflection calls, no `Activator`, no `typeof` and no runtime type discovery.
@@ -312,6 +390,9 @@ contains no reflection calls, no `Activator`, no `typeof` and no runtime type di
   a copy is required.
 - Dictionaries and unsupported collection target types are rejected with `RESULTMAP004`; map through
   a converter or a DTO shape built from supported collections.
+- Convention flattening inspects at most four segments and does not descend into scalars, enums,
+  collections, `Option` or `Either`; paths beyond that depth or through those types need
+  `[MapProperty]` or an intermediate nested target type.
 - No performance claim is made in 0.1.0; benchmarks are a follow-up.
 
 MIT licensed. Source: [`sergteje/ResulTus`](https://github.com/sergteje/ResulTus).

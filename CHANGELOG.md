@@ -10,6 +10,10 @@ defines it, means the public API may still change between minor releases.
 
 ### Added
 
+- **Mapper flattening and source paths.** `ResulTus.Mapper.SourceGenerators` flattens nested source
+  property paths up to four segments for target properties and constructor parameters, accepts
+  dotted `[MapProperty]` source paths, generates null-safe `?.` access and reports `RESULTMAP007`
+  for ambiguous flattened paths.
 - **Resilience DI policy factory registration.**
   `ResulTus.Resilience.DependencyInjection` adds `AddResiliencePolicy(factory)` and
   `AddResiliencePolicy(name, factory)` over `Func<IServiceProvider, ResiliencePolicy>` so a
