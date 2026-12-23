@@ -309,16 +309,24 @@ var mappedOrder = smokeMapper.ToDto(new SmokeOrder
     Note = Option<string>.Some("gift"),
     IncludeSecret = false,
     Secret = "hidden",
+    Status = SmokeStatus.Open,
+    Numbers = [3],
+    Counts = new Dictionary<string, int> { ["a"] = 4 },
 });
 if (mappedOrder.Id != 7
     || mappedOrder.Customer?.Name != "Ann"
+    || mappedOrder.CustomerName != "Ann"
     || mappedOrder.Lines.Count != 1
     || mappedOrder.Lines[0].Sku != "A"
     || mappedOrder.Lines[0].Quantity != 2
     || !mappedOrder.Count.IsSome
     || mappedOrder.Count.GetValueOrDefault() != 3
     || mappedOrder.Note.GetValueOrDefault() != "gift"
-    || mappedOrder.Secret is not null)
+    || mappedOrder.Secret is not null
+    || mappedOrder.StatusText != "Open"
+    || mappedOrder.Numbers.Count != 1
+    || !mappedOrder.Numbers.Contains(3)
+    || mappedOrder.Counts["a"] != 4)
 {
     Fail("mapper mapping path");
 }
@@ -334,12 +342,22 @@ var mappedWithoutCustomer = smokeMapper.ToDto(new SmokeOrder
     Secret = "visible",
 });
 if (mappedWithoutCustomer.Customer is not null
+    || mappedWithoutCustomer.CustomerName is not null
     || mappedWithoutCustomer.Lines.Count != 0
     || mappedWithoutCustomer.Count.IsSome
     || mappedWithoutCustomer.Note.IsSome
-    || mappedWithoutCustomer.Secret != "visible")
+    || mappedWithoutCustomer.Secret != "visible"
+    || mappedWithoutCustomer.Numbers.Count != 0
+    || mappedWithoutCustomer.Counts.Count != 0)
 {
     Fail("mapper conditional and null path");
+}
+
+var mappedCustomer = smokeMapper.ToCustomerDto(new SmokeCustomer { Name = "Ann" });
+if (smokeMapper.ToCustomerDto(null) is not null
+    || mappedCustomer?.Name != "Ann")
+{
+    Fail("mapper nullable source path");
 }
 
 Console.WriteLine("aot-smoke: all assertions passed");
@@ -523,7 +541,7 @@ public sealed class SmokeLine
     public string Sku { get; set; } = "";
 
     /// <summary>Gets or sets the quantity.</summary>
-    public int Quantity { get; set; }
+    public int Quantity;
 }
 
 /// <summary>The order line DTO produced by the generated mapper.</summary>
@@ -533,7 +551,7 @@ public sealed class SmokeLineDto
     public string Sku { get; set; } = "";
 
     /// <summary>Gets or sets the quantity.</summary>
-    public int Quantity { get; set; }
+    public int Quantity;
 }
 
 /// <summary>An order entity mapped by the generated mapper.</summary>
@@ -559,6 +577,15 @@ public sealed class SmokeOrder
 
     /// <summary>Gets or sets the secret value.</summary>
     public string Secret { get; set; } = "";
+
+    /// <summary>Gets or sets the status (field mapped through enum/string).</summary>
+    public SmokeStatus Status = SmokeStatus.Open;
+
+    /// <summary>Gets or sets the numbers mapped to a set.</summary>
+    public List<int> Numbers { get; set; } = [];
+
+    /// <summary>Gets or sets the counts mapped to a read-only dictionary.</summary>
+    public Dictionary<string, int> Counts { get; set; } = [];
 }
 
 /// <summary>The order DTO produced by the generated mapper.</summary>
@@ -566,6 +593,18 @@ public sealed class SmokeOrderDto
 {
     /// <summary>Gets or sets the order id.</summary>
     public int Id { get; set; }
+
+    /// <summary>Gets or sets the flattened customer name.</summary>
+    public string? CustomerName { get; set; }
+
+    /// <summary>Gets or sets the status text.</summary>
+    public string StatusText { get; set; } = "";
+
+    /// <summary>Gets or sets the numbers as a set.</summary>
+    public HashSet<int> Numbers { get; set; } = [];
+
+    /// <summary>Gets or sets the counts as a read-only dictionary.</summary>
+    public IReadOnlyDictionary<string, int> Counts { get; set; } = new Dictionary<string, int>();
 
     /// <summary>Gets or sets the optional customer.</summary>
     public SmokeCustomerDto? Customer { get; set; }
@@ -591,5 +630,21 @@ public partial class SmokeOrderMapper
     /// <param name="source">The order to map.</param>
     /// <returns>The mapped DTO.</returns>
     [MapCondition("Secret", "IncludeSecret")]
+    [MapProperty("Status", "StatusText")]
     public partial SmokeOrderDto ToDto(SmokeOrder source);
+
+    /// <summary>Maps an optional customer, returning null for a null source.</summary>
+    /// <param name="source">The customer to map, or null.</param>
+    /// <returns>The mapped customer, or null.</returns>
+    public partial SmokeCustomerDto? ToCustomerDto(SmokeCustomer? source);
+}
+
+/// <summary>Order status mapped through enum/string conversion in the AOT smoke.</summary>
+public enum SmokeStatus
+{
+    /// <summary>Order is open.</summary>
+    Open,
+
+    /// <summary>Order is closed.</summary>
+    Closed,
 }

@@ -71,7 +71,7 @@ compilation changes.
 
 ## Limitations
 
-- `[Union]`-attributed hierarchies are not structurally mapped in 0.1.0; use a `[MapConverter]`.
+- `[Union]`-attributed hierarchies are not structurally mapped; use a `[MapConverter]`.
 - Unsupported collection or dictionary target types report `RESULTMAP004`; supported collection
   targets are arrays, `List<T>`, `IList<T>`, `ICollection<T>`, `IEnumerable<T>`,
   `IReadOnlyList<T>`, `IReadOnlyCollection<T>`, `HashSet<T>`, `ISet<T>` and `IReadOnlySet<T>`,

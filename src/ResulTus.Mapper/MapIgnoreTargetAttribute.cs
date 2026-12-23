@@ -3,7 +3,7 @@
 namespace ResulTus.Mapper;
 
 /// <summary>
-/// Skips a writable target property on a mapping method without requiring a source member.
+/// Skips a writable target property or field on a mapping method without requiring a source member.
 /// </summary>
 [AttributeUsage(AttributeTargets.Method, Inherited = false, AllowMultiple = true)]
 public sealed class MapIgnoreTargetAttribute : Attribute
@@ -11,7 +11,7 @@ public sealed class MapIgnoreTargetAttribute : Attribute
     /// <summary>
     /// Initializes the attribute with the target member name.
     /// </summary>
-    /// <param name="member">The target property name; must not be blank.</param>
+    /// <param name="member">The target member name; must not be blank.</param>
     /// <exception cref="ArgumentException"><paramref name="member"/> is null or whitespace.</exception>
     public MapIgnoreTargetAttribute(string member)
     {

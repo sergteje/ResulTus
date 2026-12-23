@@ -3,8 +3,8 @@
 namespace ResulTus.Mapper;
 
 /// <summary>
-/// Assigns a target property only when a boolean source property is true; otherwise the target
-/// property keeps its default value.
+/// Assigns a target property or field only when a boolean source member is true; otherwise the
+/// target member keeps its default value.
 /// </summary>
 [AttributeUsage(AttributeTargets.Method, Inherited = false, AllowMultiple = true)]
 public sealed class MapConditionAttribute : Attribute
@@ -12,8 +12,8 @@ public sealed class MapConditionAttribute : Attribute
     /// <summary>
     /// Initializes the attribute with the target property and the condition property names.
     /// </summary>
-    /// <param name="target">The target writable property name; must not be blank.</param>
-    /// <param name="condition">The boolean source property name; must not be blank.</param>
+    /// <param name="target">The target writable member name; must not be blank.</param>
+    /// <param name="condition">The boolean source member name; must not be blank.</param>
     /// <exception cref="ArgumentException"><paramref name="target"/> or <paramref name="condition"/> is null or whitespace.</exception>
     public MapConditionAttribute(string target, string condition)
     {
@@ -31,7 +31,7 @@ public sealed class MapConditionAttribute : Attribute
         Condition = condition;
     }
 
-    /// <summary>Gets the target writable property name.</summary>
+    /// <summary>Gets the target writable member name.</summary>
     public string Target { get; }
 
     /// <summary>Gets the boolean source property name.</summary>

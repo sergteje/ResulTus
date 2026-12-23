@@ -378,7 +378,7 @@ var searchDto = new SearchMapper().ToDto(new SearchQueryResult
 bool hasBest = searchDto.Best.IsSome;
 ```
 
-Attributed `[Union]` hierarchies are not structurally mapped in 0.1.0; use a `[MapConverter]` or
+Attributed `[Union]` hierarchies are not structurally mapped; use a `[MapConverter]` or
 manual code for those types.
 
 ## Diagnostics
