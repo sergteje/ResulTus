@@ -10,6 +10,8 @@ All notable changes to `ResulTus.Mapper` are documented in this file.
   `Customer.Address.City`) handled by `ResulTus.Mapper.SourceGenerators`.
 - Documentation covers the dictionary and set mapping supplied by
   `ResulTus.Mapper.SourceGenerators`.
+- Documentation covers public field mapping, `init`/`required` targets and nullable top-level
+  source handling supplied by `ResulTus.Mapper.SourceGenerators`.
 
 ## [0.1.0] - 2026-12-22
 

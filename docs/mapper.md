@@ -100,16 +100,18 @@ string summary = $"{dto.Number}|{dto.ShippingAddress?.City}|{dto.Lines[0].Sku}";
 
 ## Convention mapping
 
-- Source and target readable instance properties are matched by exact ordinal name; inherited
-  properties are included, and an interface source contributes its interface properties.
+- Source and target readable instance properties and public instance fields are matched by exact
+  ordinal name; inherited members are included, and an interface source contributes its interface
+  properties. Properties take precedence when a property and a field share a name.
 - A target is built with an accessible parameterless constructor and an object initializer, or else
-  with an accessible constructor whose every parameter maps from a source property (property names
-  match constructor parameter names; `[MapProperty]` also works on constructor parameters). Properties
-  already assigned through the constructor are not set again. Struct targets use their parameterless
-  constructor.
-- Writable target properties and constructor parameters without a mapped source member produce
-  `RESULTMAP005`; read-only target properties are ignored. Source members without a target are
-  ignored.
+  with an accessible constructor whose every parameter maps from a source member (member names
+  match constructor parameter names; `[MapProperty]` also works on constructor parameters).
+  Properties and public fields already assigned through the constructor are not set again; `init`
+  and `required` members are assigned through the object initializer. Struct targets use their
+  parameterless constructor.
+- Writable target properties, public writable fields and constructor parameters without a mapped
+  source member produce `RESULTMAP005`; read-only target members are ignored. Source members without
+  a target are ignored.
 - Same types (ignoring reference nullability) and implicit conversions map directly.
 - Nested object pairs get one private helper per type pair; the helper is reused when the pair
   recurses, so cyclic graphs compile and map. A nullable source nested object maps to `null` when the
@@ -125,8 +127,10 @@ string summary = $"{dto.Number}|{dto.ShippingAddress?.City}|{dto.Lines[0].Sku}";
   `KeyValuePair<TKey, TValue>`; keys and values convert through the same conversion pipeline,
   source enumeration order is preserved, and nullable sources map to `null` when the target is
   nullable. A non-dictionary source targeting a dictionary reports `RESULTMAP004`.
-- A top-level reference source throws `ArgumentNullException` when `null`. A top-level `Nullable<T>`
-  source parameter is not supported (`RESULTMAP002`).
+- A top-level reference source throws `ArgumentNullException` when `null`, unless the source
+  parameter is nullable and the target return type is nullable: then `null` returns `default`
+  (`null`) and non-null sources map normally. A top-level `Nullable<T>` source parameter is not
+  supported (`RESULTMAP002`).
 - A mapping method returning a nullable target type keeps the nullability of the constructed target;
   nullable value targets such as `Point?` are supported.
 
@@ -213,10 +217,10 @@ Configuration attributes apply to a mapping method:
 
 | Attribute | Effect |
 | --- | --- |
-| `[MapProperty("Source", "Target")]` | Maps a target writable property or constructor parameter from the named source property or dotted source path (`Customer.Address.City`) instead of the same-named one. Repeatable. |
-| `[MapIgnoreSource("Member")]` | Excludes a source member from convention matching; a target property with the same name stays at its default value. |
-| `[MapIgnoreTarget("Member")]` | Skips a writable target property without requiring a source member. |
-| `[MapCondition("TargetProperty", "ConditionProperty")]` | Assigns the target writable property only when the named readable `bool` source property is true; otherwise the target keeps `default`. |
+| `[MapProperty("Source", "Target")]` | Maps a target writable property, public field or constructor parameter from the named source member or dotted source path (`Customer.Address.City`) instead of the same-named one. Repeatable. |
+| `[MapIgnoreSource("Member")]` | Excludes a source member from convention matching; a target member with the same name stays at its default value. |
+| `[MapIgnoreTarget("Member")]` | Skips a writable target property or field without requiring a source member. |
+| `[MapCondition("TargetProperty", "ConditionProperty")]` | Assigns the target writable member only when the named readable `bool` source member is true; otherwise the target keeps `default`. |
 | `[MapConverter]` | Marks a helper method on the mapper class as a custom conversion for its parameter→return type pair. |
 
 `[MapConverter]` helpers may be static or instance methods; they must be non-generic with one

@@ -71,6 +71,8 @@ as `[MapProperty("Customer.Address.City", "City")]`.
   `IReadOnlyList<T>`, `IReadOnlyCollection<T>`, `HashSet<T>`, `ISet<T>` and `IReadOnlySet<T>`;
   dictionary targets are `Dictionary<TKey, TValue>`, `IDictionary<TKey, TValue>` and
   `IReadOnlyDictionary<TKey, TValue>`.
+- Readable/writable public instance fields map alongside properties, including `init`/`required`
+  targets; a nullable reference source maps to `null` when the target is nullable.
 - Convention flattening composes up to four nested source property names and accesses nullable
   intermediates with `?.`; ambiguous flattened names report `RESULTMAP007`.
 - No performance claim is made in 0.1.0; benchmarks are a follow-up.

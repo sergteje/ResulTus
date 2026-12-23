@@ -583,12 +583,22 @@ internal static class MapperExtraction
 
             var body = new StringBuilder();
             var effectiveSource = sourceType;
+            var handleNullSource = IsNullableReference(sourceType) && IsNullableType(targetType);
             if (sourceType.IsReferenceType)
             {
-                body.Append("        global::System.ArgumentNullException.ThrowIfNull(")
-                    .Append(parameterName)
-                    .Append(");\n");
-                effectiveSource = sourceType.WithNullableAnnotation(NullableAnnotation.NotAnnotated);
+                if (handleNullSource)
+                {
+                    body.Append("        if (").Append(parameterName)
+                        .Append(" is null)\n        {\n            return default(")
+                        .Append(TypeName(targetType)).Append(");\n        }\n\n");
+                }
+                else
+                {
+                    body.Append("        global::System.ArgumentNullException.ThrowIfNull(")
+                        .Append(parameterName)
+                        .Append(");\n");
+                    effectiveSource = sourceType.WithNullableAnnotation(NullableAnnotation.NotAnnotated);
+                }
             }
 
             var sourceCore = NormalizeCore(effectiveSource);
@@ -733,7 +743,7 @@ internal static class MapperExtraction
 
             var targetNamed = (INamedTypeSymbol)targetType;
             var writableProperties = GetWritableTargetProperties(targetType);
-            var writableByName = new Dictionary<string, IPropertySymbol>(StringComparer.Ordinal);
+            var writableByName = new Dictionary<string, MappableMember>(StringComparer.Ordinal);
             foreach (var property in writableProperties)
             {
                 writableByName[property.Name] = property;
@@ -797,7 +807,7 @@ internal static class MapperExtraction
                 }
             }
 
-            var mappedProperties = new List<IPropertySymbol>();
+            var mappedProperties = new List<MappableMember>();
             foreach (var property in writableProperties)
             {
                 if (!constructorParameterNames.Contains(property.Name))
@@ -854,7 +864,7 @@ internal static class MapperExtraction
                 mappedPropertyNames.Add(property.Name);
             }
 
-            var activeConditions = new Dictionary<string, IPropertySymbol>(StringComparer.Ordinal);
+            var activeConditions = new Dictionary<string, MappableMember>(StringComparer.Ordinal);
             foreach (var spec in config.Conditions)
             {
                 if (!mappedPropertyNames.Contains(spec.Target) || config.IgnoreTargetNames.Contains(spec.Target))
@@ -1118,7 +1128,7 @@ internal static class MapperExtraction
             var ancestors = new HashSet<ITypeSymbol>(SymbolEqualityComparer.Default);
             foreach (var property in directProperties)
             {
-                var path = new List<IPropertySymbol> { property };
+                var path = new List<MappableMember> { property };
                 CollectFlattened(property.Type, path, ancestors, map);
             }
 
@@ -1127,7 +1137,7 @@ internal static class MapperExtraction
 
         private void CollectFlattened(
             ITypeSymbol type,
-            List<IPropertySymbol> path,
+            List<MappableMember> path,
             HashSet<ITypeSymbol> ancestors,
             SourceMemberMap map)
         {
@@ -1165,7 +1175,7 @@ internal static class MapperExtraction
             ancestors.Remove(core);
         }
 
-        private static string FlattenedName(List<IPropertySymbol> path)
+        private static string FlattenedName(List<MappableMember> path)
         {
             var builder = new StringBuilder();
             foreach (var segment in path)
@@ -1179,7 +1189,7 @@ internal static class MapperExtraction
         private bool TryResolveExplicitPath(ITypeSymbol sourceType, string sourcePath, out SourcePath path)
         {
             path = null!;
-            var segments = new List<IPropertySymbol>();
+            var segments = new List<MappableMember>();
             var lookupType = NormalizeCore(sourceType);
             foreach (var part in sourcePath.Split('.'))
             {
@@ -1188,7 +1198,7 @@ internal static class MapperExtraction
                     return false;
                 }
 
-                IPropertySymbol? found = null;
+                MappableMember? found = null;
                 foreach (var property in GetReadableSourceProperties(lookupType))
                 {
                     if (string.Equals(property.Name, part, StringComparison.Ordinal))
@@ -1655,8 +1665,7 @@ internal static class MapperExtraction
             foreach (var property in GetReadableSourceProperties(NormalizeCore(type)))
             {
                 if (property.Name == "Count"
-                    && property.Type.SpecialType == SpecialType.System_Int32
-                    && property.GetMethod is not null)
+                    && property.Type.SpecialType == SpecialType.System_Int32)
                 {
                     return sourceExpression + ".Count";
                 }
@@ -1797,32 +1806,48 @@ internal static class MapperExtraction
             return unit.Name;
         }
 
-        private List<IPropertySymbol> GetReadableSourceProperties(ITypeSymbol type)
+        private List<MappableMember> GetReadableSourceProperties(ITypeSymbol type)
         {
-            var properties = new List<IPropertySymbol>();
+            var properties = new List<MappableMember>();
             var seen = new HashSet<string>(StringComparer.Ordinal);
 
             void AddFrom(INamedTypeSymbol named)
             {
                 foreach (var member in named.GetMembers())
                 {
-                    if (member is not IPropertySymbol property
-                        || property.IsStatic
-                        || property.IsIndexer
-                        || property.GetMethod is null)
+                    if (member is IPropertySymbol property)
                     {
+                        if (property.IsStatic
+                            || property.IsIndexer
+                            || property.GetMethod is null
+                            || !_compilation.IsSymbolAccessibleWithin(property.GetMethod, _mapper)
+                            || !_compilation.IsSymbolAccessibleWithin(property, _mapper))
+                        {
+                            continue;
+                        }
+
+                        if (seen.Add(property.Name))
+                        {
+                            properties.Add(new MappableMember(property.Name, property.Type));
+                        }
+
                         continue;
                     }
 
-                    if (!_compilation.IsSymbolAccessibleWithin(property.GetMethod, _mapper)
-                        || !_compilation.IsSymbolAccessibleWithin(property, _mapper))
+                    if (member is IFieldSymbol field)
                     {
-                        continue;
-                    }
+                        if (field.IsStatic
+                            || field.IsConst
+                            || field.IsImplicitlyDeclared
+                            || !_compilation.IsSymbolAccessibleWithin(field, _mapper))
+                        {
+                            continue;
+                        }
 
-                    if (seen.Add(property.Name))
-                    {
-                        properties.Add(property);
+                        if (seen.Add(field.Name))
+                        {
+                            properties.Add(new MappableMember(field.Name, field.Type));
+                        }
                     }
                 }
             }
@@ -1844,32 +1869,50 @@ internal static class MapperExtraction
             return properties;
         }
 
-        private List<IPropertySymbol> GetWritableTargetProperties(ITypeSymbol type)
+        private List<MappableMember> GetWritableTargetProperties(ITypeSymbol type)
         {
-            var properties = new List<IPropertySymbol>();
+            var properties = new List<MappableMember>();
             var seen = new HashSet<string>(StringComparer.Ordinal);
 
             for (var current = type as INamedTypeSymbol; current is not null; current = current.BaseType)
             {
                 foreach (var member in current.GetMembers())
                 {
-                    if (member is not IPropertySymbol property
-                        || property.IsStatic
-                        || property.IsIndexer
-                        || property.SetMethod is null)
+                    if (member is IPropertySymbol property)
                     {
+                        if (property.IsStatic
+                            || property.IsIndexer
+                            || property.SetMethod is null
+                            || !_compilation.IsSymbolAccessibleWithin(property.SetMethod, _mapper)
+                            || !_compilation.IsSymbolAccessibleWithin(property, _mapper))
+                        {
+                            continue;
+                        }
+
+                        if (seen.Add(property.Name))
+                        {
+                            properties.Add(new MappableMember(property.Name, property.Type));
+                        }
+
                         continue;
                     }
 
-                    if (!_compilation.IsSymbolAccessibleWithin(property.SetMethod, _mapper)
-                        || !_compilation.IsSymbolAccessibleWithin(property, _mapper))
+                    if (member is IFieldSymbol field)
                     {
-                        continue;
-                    }
+                        if (field.IsStatic
+                            || field.IsConst
+                            || field.IsReadOnly
+                            || field.IsImplicitlyDeclared
+                            || field.IsFixedSizeBuffer
+                            || !_compilation.IsSymbolAccessibleWithin(field, _mapper))
+                        {
+                            continue;
+                        }
 
-                    if (seen.Add(property.Name))
-                    {
-                        properties.Add(property);
+                        if (seen.Add(field.Name))
+                        {
+                            properties.Add(new MappableMember(field.Name, field.Type));
+                        }
                     }
                 }
             }
@@ -2205,7 +2248,7 @@ internal static class MapperExtraction
 
         private string TypeName(ITypeSymbol type) => type.ToDisplayString(TypeFormat);
 
-        private static string MemberExpression(string sourceExpression, IPropertySymbol property)
+        private static string MemberExpression(string sourceExpression, MappableMember property)
             => sourceExpression + "." + MemberAccess(property.Name);
 
         private static string MemberAccess(string name)
@@ -2289,6 +2332,19 @@ internal static class MapperExtraction
                     && Conditions.Count == 0;
         }
 
+        private sealed class MappableMember
+        {
+            internal MappableMember(string name, ITypeSymbol type)
+            {
+                Name = name;
+                Type = type;
+            }
+
+            internal string Name { get; }
+
+            internal ITypeSymbol Type { get; }
+        }
+
         private sealed class SourceMemberMap
         {
             internal Dictionary<string, SourcePath> Direct { get; } = new(StringComparer.Ordinal);
@@ -2298,7 +2354,7 @@ internal static class MapperExtraction
 
         private sealed class SourcePath
         {
-            internal SourcePath(IReadOnlyList<IPropertySymbol> segments)
+            internal SourcePath(IReadOnlyList<MappableMember> segments)
             {
                 Segments = segments;
                 var builder = new StringBuilder();
@@ -2315,11 +2371,11 @@ internal static class MapperExtraction
                 DisplayName = builder.ToString();
             }
 
-            internal IReadOnlyList<IPropertySymbol> Segments { get; }
+            internal IReadOnlyList<MappableMember> Segments { get; }
 
             internal string DisplayName { get; }
 
-            internal IPropertySymbol Leaf => Segments[Segments.Count - 1];
+            internal MappableMember Leaf => Segments[Segments.Count - 1];
         }
 
         private sealed class MapPropertySpec

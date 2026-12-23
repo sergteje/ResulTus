@@ -17,6 +17,11 @@ All notable changes to `ResulTus.Mapper.SourceGenerators` are documented in this
   pipeline.
 - Set targets `HashSet<T>`, `ISet<T>` and `IReadOnlySet<T>`; collection and dictionary
   generation now uses loop helpers with pre-sized capacity instead of LINQ/delegates.
+- Public instance fields participate as source and target members alongside properties, including
+  flattening, explicit paths, conditions and inheritance; `init`/`required` targets are set in the
+  object initializer.
+- Nullable reference top-level source parameters with nullable target return types return `default`
+  (`null`) for a null source while non-nullable targets keep `ArgumentNullException`.
 
 ## [0.1.0] - 2026-12-22
 
