@@ -17,6 +17,10 @@ public class ContractAsyncAndBridgeTests
 
     private sealed record AsyncDiRequest : IRequest<Result<int, AppError>>;
 
+    private sealed record AsyncResultRequest : IRequest<Result<int>>;
+
+    private sealed record AsyncTypedRequest : IRequest<Result<int, ValidationErrors>>;
+
     private sealed record AppError(string Code, ValidationErrors? Errors = null);
 
     private sealed class SyncCreateValidation : IContractValidator<CreateThing>
@@ -98,6 +102,30 @@ public class ContractAsyncAndBridgeTests
                 Result<AsyncDiRequest, ValidationErrors>.Failure(
                     new ValidationErrors([new ValidationIssue("Name", "invalid async", "DI_ASYNC")])));
         }
+    }
+
+    private sealed class AsyncResultValidator : IContractAsyncValidator<AsyncResultRequest>
+    {
+        private readonly ValidationErrors _errors;
+
+        internal AsyncResultValidator(ValidationErrors errors) => _errors = errors;
+
+        public ValueTask<Result<AsyncResultRequest, ValidationErrors>> ValidateAsync(
+            AsyncResultRequest instance,
+            CancellationToken cancellationToken)
+            => new(Result<AsyncResultRequest, ValidationErrors>.Failure(_errors));
+    }
+
+    private sealed class AsyncTypedValidator : IContractAsyncValidator<AsyncTypedRequest>
+    {
+        private readonly ValidationErrors _errors;
+
+        internal AsyncTypedValidator(ValidationErrors errors) => _errors = errors;
+
+        public ValueTask<Result<AsyncTypedRequest, ValidationErrors>> ValidateAsync(
+            AsyncTypedRequest instance,
+            CancellationToken cancellationToken)
+            => new(Result<AsyncTypedRequest, ValidationErrors>.Failure(_errors));
     }
 
     private sealed class NotAValidator
@@ -240,6 +268,62 @@ public class ContractAsyncAndBridgeTests
         syncError!.Code.Should().Be("DI");
         asyncResult.TryGetError(out var asyncError).Should().BeTrue();
         asyncError!.Code.Should().Be("DI_ASYNC");
+    }
+
+    /// <summary>
+    /// GIVEN async validators registered through the result helpers and a DI validator registered
+    /// through the generic response helper
+    /// WHEN the behaviors handle invalid requests
+    /// THEN every helper MUST register its validator and mapper and short-circuit the handler.
+    /// </summary>
+    [Fact]
+    public async Task AsyncResultHelpersAndGenericDiRegistration_ShouldMapFailures()
+    {
+        var errors = new ValidationErrors([new ValidationIssue("Name", "required", "Contract.Required")]);
+        var dependency = new RuleDependency();
+        var services = new ServiceCollection();
+        services.AddSingleton(dependency);
+        services.AddContractResultValidation<AsyncResultRequest, int>(
+            new AsyncResultValidator(errors),
+            "ASYNC_CODE");
+        services.AddContractTypedResultValidation<AsyncTypedRequest, int>(
+            new AsyncTypedValidator(errors));
+        services.AddContractValidation<DiRequest, Result<int, AppError>, DiValidator>(
+            validationErrors => Result<int, AppError>.Failure(new AppError("DI_GENERIC", validationErrors)));
+
+        using var provider = services.BuildServiceProvider();
+        var resultBehavior = new ContractValidationBehavior<AsyncResultRequest, Result<int>>(provider);
+        var typedBehavior = new ContractValidationBehavior<AsyncTypedRequest, Result<int, ValidationErrors>>(provider);
+        var genericBehavior = new ContractValidationBehavior<DiRequest, Result<int, AppError>>(provider);
+        var nextCalls = 0;
+        RequestHandlerDelegate<AsyncResultRequest, Result<int>> resultNext = (_, _) =>
+        {
+            nextCalls++;
+            return new ValueTask<Result<int>>(Result<int>.Success(1));
+        };
+        RequestHandlerDelegate<AsyncTypedRequest, Result<int, ValidationErrors>> typedNext = (_, _) =>
+        {
+            nextCalls++;
+            return new ValueTask<Result<int, ValidationErrors>>(Result<int, ValidationErrors>.Success(1));
+        };
+        RequestHandlerDelegate<DiRequest, Result<int, AppError>> genericNext = (_, _) =>
+        {
+            nextCalls++;
+            return new ValueTask<Result<int, AppError>>(Result<int, AppError>.Success(1));
+        };
+
+        var result = await resultBehavior.Handle(new AsyncResultRequest(), resultNext, CancellationToken.None);
+        var typed = await typedBehavior.Handle(new AsyncTypedRequest(), typedNext, CancellationToken.None);
+        var generic = await genericBehavior.Handle(new DiRequest(), genericNext, CancellationToken.None);
+
+        nextCalls.Should().Be(0);
+        result.TryGetError(out var resultError).Should().BeTrue();
+        resultError!.Code.Should().Be("ASYNC_CODE");
+        typed.TryGetError(out var typedError).Should().BeTrue();
+        typedError.Should().BeSameAs(errors);
+        generic.TryGetError(out var genericError).Should().BeTrue();
+        genericError!.Code.Should().Be("DI_GENERIC");
+        genericError.Errors.Should().NotBeNull();
     }
 
     /// <summary>

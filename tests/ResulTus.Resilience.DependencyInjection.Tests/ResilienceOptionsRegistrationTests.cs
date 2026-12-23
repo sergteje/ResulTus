@@ -17,6 +17,10 @@ public class ResilienceOptionsRegistrationTests
 
     private sealed record FactoryRequest;
 
+    private sealed record ConfiguredRequest;
+
+    private sealed record OptionsRequest;
+
     /// <summary>
     /// GIVEN default, named and per-request registrations using options, IOptions and
     /// configuration sections
@@ -83,6 +87,38 @@ public class ResilienceOptionsRegistrationTests
         }, TestContext.Current.CancellationToken);
         namedCalls.Should().Be(1);
         namedResult.GetValueOrDefault().Should().Be("ok");
+    }
+
+    /// <summary>
+    /// GIVEN the remaining options, IOptions and section overloads
+    /// WHEN each registration is resolved
+    /// THEN each MUST register a usable default, named or per-request policy singleton.
+    /// </summary>
+    [Fact]
+    public void OptionsRegistrations_ShouldCoverEveryOverload()
+    {
+        var configuration = new ConfigurationBuilder()
+            .AddInMemoryCollection(new Dictionary<string, string?>
+            {
+                ["resilience:RetryMaxAttempts"] = "1",
+            })
+            .Build();
+
+        var services = new ServiceCollection();
+        services.AddResiliencePolicy(Options.Create(new ResilienceOptions { Timeout = TimeSpan.FromSeconds(1) }));
+        services.AddResiliencePolicy(configuration.GetSection("resilience"));
+        services.AddResiliencePolicy("namedOptions", new ResilienceOptions { RetryMaxAttempts = 1 });
+        services.AddResiliencePolicy("namedSection", configuration.GetSection("resilience"));
+        services.AddResiliencePolicy<ConfiguredRequest>(builder => builder.Retry(maxAttempts: 1));
+        services.AddResiliencePolicy<OptionsRequest>(Options.Create(new ResilienceOptions { RetryMaxAttempts = 1 }));
+
+        using var provider = services.BuildServiceProvider();
+
+        provider.GetRequiredService<ResiliencePolicy>().Should().NotBeNull();
+        provider.GetRequiredKeyedService<ResiliencePolicy>("namedOptions").Should().NotBeNull();
+        provider.GetRequiredKeyedService<ResiliencePolicy>("namedSection").Should().NotBeNull();
+        provider.GetRequiredKeyedService<ResiliencePolicy>(typeof(ConfiguredRequest)).Should().NotBeNull();
+        provider.GetRequiredKeyedService<ResiliencePolicy>(typeof(OptionsRequest)).Should().NotBeNull();
     }
 
     /// <summary>

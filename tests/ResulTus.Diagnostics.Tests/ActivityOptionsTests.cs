@@ -109,6 +109,68 @@ public class ActivityOptionsTests
     }
 
     /// <summary>
+    /// GIVEN options without tags
+    /// WHEN every measure family (sync, Task and ValueTask) runs a success and a throwing
+    /// operation
+    /// THEN every overload MUST return or rethrow as appropriate and publish the requested kind
+    /// when a listener is active.
+    /// </summary>
+    [Fact]
+    public async Task OptionsOverloads_ShouldCoverEveryFamilyOnSuccessAndThrow()
+    {
+        using var collector = new ActivityCollector();
+        var options = new ResultDiagnosticsOptions { ActivityKind = ActivityKind.Server };
+        Func<Result> unit = () => Result.Success();
+        Func<Task<Result>> taskUnit = () => Task.FromResult(Result.Success());
+        Func<ValueTask<Result>> valueTaskUnit = () => ValueTask.FromResult(Result.Success());
+        Func<Result<int>> generic = () => Result<int>.Success(1);
+        Func<Task<Result<int>>> taskGeneric = () => Task.FromResult(Result<int>.Success(2));
+        Func<ValueTask<Result<int>>> valueTaskGeneric = () => ValueTask.FromResult(Result<int>.Success(3));
+        Func<Result<int, string>> typed = () => Result<int, string>.Success(4);
+        Func<Task<Result<int, string>>> taskTyped = () => Task.FromResult(Result<int, string>.Success(5));
+        Func<ValueTask<Result<int, string>>> valueTaskTyped = () => ValueTask.FromResult(Result<int, string>.Success(6));
+
+        unit.Measure("u", options).Result.IsSuccess.Should().BeTrue();
+        generic.Measure("g", options).Result.TryGetValue(out var genericValue).Should().BeTrue();
+        genericValue.Should().Be(1);
+        typed.Measure("t", error => Error.Failure(error), options).Result.TryGetValue(out var typedValue).Should().BeTrue();
+        typedValue.Should().Be(4);
+        (await taskUnit.MeasureAsync("au", options)).Result.IsSuccess.Should().BeTrue();
+        (await taskGeneric.MeasureAsync("ag", options)).Result.TryGetValue(out var taskGenericValue).Should().BeTrue();
+        taskGenericValue.Should().Be(2);
+        (await taskTyped.MeasureAsync("at", error => Error.Failure(error), options)).Result.TryGetValue(out var taskTypedValue).Should().BeTrue();
+        taskTypedValue.Should().Be(5);
+        (await valueTaskUnit.MeasureValueTaskAsync("vu", options)).Result.IsSuccess.Should().BeTrue();
+        (await valueTaskGeneric.MeasureValueTaskAsync("vg", options)).Result.TryGetValue(out var valueTaskGenericValue).Should().BeTrue();
+        valueTaskGenericValue.Should().Be(3);
+        (await valueTaskTyped.MeasureValueTaskAsync("vt", error => Error.Failure(error), options)).Result.TryGetValue(out var valueTaskTypedValue).Should().BeTrue();
+        valueTaskTypedValue.Should().Be(6);
+
+        Func<Result> failUnit = () => throw new InvalidOperationException("u");
+        Func<Result<int>> failGeneric = () => throw new InvalidOperationException("g");
+        Func<Result<int, string>> failTyped = () => throw new InvalidOperationException("t");
+        Func<Task<Result>> failTaskUnit = () => Task.FromException<Result>(new InvalidOperationException("au"));
+        Func<Task<Result<int>>> failTaskGeneric = () => Task.FromException<Result<int>>(new InvalidOperationException("ag"));
+        Func<Task<Result<int, string>>> failTaskTyped = () => Task.FromException<Result<int, string>>(new InvalidOperationException("at"));
+        Func<ValueTask<Result>> failValueTaskUnit = () => ValueTask.FromException<Result>(new InvalidOperationException("vu"));
+        Func<ValueTask<Result<int>>> failValueTaskGeneric = () => ValueTask.FromException<Result<int>>(new InvalidOperationException("vg"));
+        Func<ValueTask<Result<int, string>>> failValueTaskTyped = () => ValueTask.FromException<Result<int, string>>(new InvalidOperationException("vt"));
+
+        FluentActions.Invoking(() => failUnit.Measure("u", options)).Should().Throw<InvalidOperationException>();
+        FluentActions.Invoking(() => failGeneric.Measure("g", options)).Should().Throw<InvalidOperationException>();
+        FluentActions.Invoking(() => failTyped.Measure("t", _ => Error.Failure("x"), options)).Should().Throw<InvalidOperationException>();
+        await FluentActions.Awaiting(() => failTaskUnit.MeasureAsync("au", options)).Should().ThrowAsync<InvalidOperationException>();
+        await FluentActions.Awaiting(() => failTaskGeneric.MeasureAsync("ag", options)).Should().ThrowAsync<InvalidOperationException>();
+        await FluentActions.Awaiting(() => failTaskTyped.MeasureAsync("at", _ => Error.Failure("x"), options)).Should().ThrowAsync<InvalidOperationException>();
+        await FluentActions.Awaiting(() => failValueTaskUnit.MeasureValueTaskAsync("vu", options).AsTask()).Should().ThrowAsync<InvalidOperationException>();
+        await FluentActions.Awaiting(() => failValueTaskGeneric.MeasureValueTaskAsync("vg", options).AsTask()).Should().ThrowAsync<InvalidOperationException>();
+        await FluentActions.Awaiting(() => failValueTaskTyped.MeasureValueTaskAsync("vt", _ => Error.Failure("x"), options).AsTask()).Should().ThrowAsync<InvalidOperationException>();
+
+        collector.Activities.Should().HaveCount(18);
+        collector.Activities.Should().OnlyContain(activity => activity.Kind == ActivityKind.Server);
+    }
+
+    /// <summary>
     /// GIVEN null options
     /// WHEN any measure overload runs, even on a success
     /// THEN it MUST throw <see cref="ArgumentNullException"/> naming the options argument.
