@@ -22,6 +22,9 @@ All notable changes to `ResulTus.Mapper.SourceGenerators` are documented in this
   object initializer.
 - Nullable reference top-level source parameters with nullable target return types return `default`
   (`null`) for a null source while non-nullable targets keep `ArgumentNullException`.
+- Built-in `enum` → `string` (`ToString`, nullable `?.ToString`) and `string` → `enum`
+  (`Enum.Parse<TEnum>`, nullable string guarding `null` to `default`) conversions, including
+  collection/dictionary elements.
 
 ## [0.1.0] - 2026-12-22
 

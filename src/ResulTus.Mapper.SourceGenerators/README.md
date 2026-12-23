@@ -81,6 +81,8 @@ compilation changes.
 - Readable/writable public instance fields map alongside properties; `init`/`required` targets are
   assigned in the initializer, and a nullable reference source with a nullable target returns
   `default` for `null`.
+- Enum/string conversions use `ToString()` and `Enum.Parse<TEnum>` (nullable variants included);
+  invalid names and non-enum targets keep the existing conversion diagnostics/runtime behavior.
 - No performance claim is made in 0.1.0; benchmarks are a follow-up.
 
 ## Related packages

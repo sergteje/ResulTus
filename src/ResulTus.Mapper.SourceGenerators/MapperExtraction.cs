@@ -1324,6 +1324,20 @@ internal static class MapperExtraction
                     : sourceExpression;
             }
 
+            var enumSourceCore = NormalizeCore(sourceType);
+            var enumTargetCore = NormalizeCore(targetType);
+            if (enumSourceCore.TypeKind == TypeKind.Enum
+                && enumTargetCore.SpecialType == SpecialType.System_String)
+            {
+                return ConvertEnumToString(sourceType, targetType, sourceExpression);
+            }
+
+            if (enumSourceCore.SpecialType == SpecialType.System_String
+                && enumTargetCore.TypeKind == TypeKind.Enum)
+            {
+                return ConvertStringToEnum(sourceType, targetType, sourceExpression);
+            }
+
             var isOptionSource = TryGetOptionPayload(sourceType, out var optionPayload);
             var isOptionTarget = TryGetOptionPayload(targetType, out var targetOptionPayload);
             if (isOptionSource || isOptionTarget)
@@ -1540,6 +1554,46 @@ internal static class MapperExtraction
 
             var wrapped = Convert(sourceType, targetOptionPayload, sourceExpression, location);
             return wrapped is null ? null : optionTypeName + ".Some(" + wrapped + ")";
+        }
+
+        private static string ConvertEnumToString(
+            ITypeSymbol sourceType,
+            ITypeSymbol targetType,
+            string sourceExpression)
+        {
+            if (IsNullableValueType(sourceType))
+            {
+                var call = "(" + sourceExpression + ")?.ToString()";
+                return IsNullableType(targetType)
+                    ? call
+                    : "(" + call + ")!";
+            }
+
+            return "(" + sourceExpression + ").ToString()";
+        }
+
+        private string ConvertStringToEnum(
+            ITypeSymbol sourceType,
+            ITypeSymbol targetType,
+            string sourceExpression)
+        {
+            var targetCore = NormalizeCore(targetType);
+            var parse = "global::System.Enum.Parse<" + TypeName(targetCore) + ">(" + sourceExpression + ")";
+            if (!IsNullableReference(sourceType))
+            {
+                return IsNullableValueType(targetType)
+                    ? "((" + TypeName(targetType) + ")(" + parse + "))"
+                    : parse;
+            }
+
+            var parseNonNull = "global::System.Enum.Parse<" + TypeName(targetCore) + ">(("
+                + sourceExpression + "!))";
+            var converted = IsNullableType(targetType)
+                ? "((" + TypeName(targetType) + ")(" + parseNonNull + "))"
+                : parseNonNull;
+            var targetDisplay = TypeName(targetType);
+            return "((" + sourceExpression + ") is null ? default(" + targetDisplay + ") : "
+                + converted + ")";
         }
 
         private string? ConvertCollection(

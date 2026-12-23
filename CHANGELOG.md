@@ -10,6 +10,9 @@ defines it, means the public API may still change between minor releases.
 
 ### Added
 
+- **Mapper enum and string conversions.** `ResulTus.Mapper.SourceGenerators` adds built-in
+  `enum` → `string` (`ToString`) and `string` → `enum` (`Enum.Parse<TEnum>`) conversions with
+  nullable variants.
 - **Mapper public fields and nullable source.** `ResulTus.Mapper.SourceGenerators` maps public
   instance fields alongside properties (including flattening, dotted paths, conditions and
   inheritance), handles `init`/`required` targets, and returns `null` for a nullable reference
