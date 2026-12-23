@@ -33,8 +33,8 @@
     <!-- Mapster 10 is MIT. AutoMapper is omitted: MIT lines are < 15.1.4 and carry unresolved
          high-severity NuGet advisories; the patched 15.1.4+ line is RPL-1.5/commercial. -->
     <PackageVersion Include="Mapster" Version="10.0.16" />
-    <PackageVersion Include="WolverineFx" Version="7.2.0" />
-    <PackageVersion Include="WolverineFx.RuntimeCompilation" Version="7.2.0" />
+    <PackageVersion Include="WolverineFx" Version="7.4.2" />
+    <PackageVersion Include="WolverineFx.RuntimeCompilation" Version="7.4.2" />
     <PackageVersion Include="Microsoft.CodeAnalysis.CSharp" Version="5.12.0" />
   </ItemGroup>
 </Project>
