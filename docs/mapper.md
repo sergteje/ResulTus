@@ -113,6 +113,11 @@ string summary = $"{dto.Number}|{dto.ShippingAddress?.City}|{dto.Lines[0].Sku}";
   source member produce `RESULTMAP005`; read-only target members are ignored. Source members without
   a target are ignored.
 - Same types (ignoring reference nullability) and implicit conversions map directly.
+- Enums map to `string` through `ToString()` (nullable enums keep `null` through `?.ToString()`),
+  and strings map to enums through `global::System.Enum.Parse<TEnum>` (nullable strings map `null`
+  to `default` of the target; invalid names throw `ArgumentException`). Collection and dictionary
+  elements use the same conversions; use `[MapConverter]` for custom formats or case-insensitive
+  parsing.
 - Nested object pairs get one private helper per type pair; the helper is reused when the pair
   recurses, so cyclic graphs compile and map. A nullable source nested object maps to `null` when the
   target member is nullable; otherwise it is passed through.

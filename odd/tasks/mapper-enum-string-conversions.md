@@ -39,11 +39,20 @@ conversions; root `CHANGELOG.md` records the additive change.
 
 | ID | Spec | Route | Status | Commit |
 | -- | ---- | ----- | ------ | ------ |
-| T1 | S1, S2, S3 | inline | pending | |
-| T2 | S4 | inline | pending | |
-| T3 | S4, S5 | inline | pending | |
+| T1 | S1, S2, S3 | inline | done | 4a4854d |
+| T2 | S4 | inline | done | 4a4854d |
+| T3 | S4, S5 | inline | done | this commit |
 
 ## Log
 
 **L1 - Owner request (2026-12-23).** "Adelante" — continue the Mapper plan with M1.4: built-in
 `enum ↔ string` conversions including nullable variants.
+
+**L2 - RED/GREEN and verification evidence (2026-12-23).** Test-first: the enum/string tests
+failed RED 2/81 before the implementation; the implementation made the focused suite GREEN 81/81 on
+net8/9/10/11. Release build 0 warnings/0 errors; full solution tests green (exit 0); SnippetGate 42
+documents/241 blocks; DocFX 0 warnings/0 errors; ApiCompat snapshots unchanged. Enum → string uses
+`ToString()` (nullable enum `?.ToString()`), string → enum uses generic
+`global::System.Enum.Parse<TEnum>` with nullable-string null guards; collection/dictionary element
+conversions reuse the same path. The existing enum→string `RESULTMAP004` diagnostic test now pins
+enum→`DateTime` instead.

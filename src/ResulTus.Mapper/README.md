@@ -73,6 +73,8 @@ as `[MapProperty("Customer.Address.City", "City")]`.
   `IReadOnlyDictionary<TKey, TValue>`.
 - Readable/writable public instance fields map alongside properties, including `init`/`required`
   targets; a nullable reference source maps to `null` when the target is nullable.
+- Enums map to strings with `ToString()` and strings to enums with `Enum.Parse<TEnum>`; nullable
+  strings map `null` to `default` and invalid names throw.
 - Convention flattening composes up to four nested source property names and accesses nullable
   intermediates with `?.`; ambiguous flattened names report `RESULTMAP007`.
 - No performance claim is made in 0.1.0; benchmarks are a follow-up.
