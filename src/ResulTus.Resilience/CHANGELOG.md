@@ -4,6 +4,13 @@ All notable changes to `ResulTus.Resilience` are documented in this file.
 
 ## [Unreleased]
 
+### Added
+
+- `OnRetry(Action<RetryAttempt>)` on `ResiliencePolicyBuilder` and the `RetryAttempt` readonly
+  record struct, reporting the failed attempt, next attempt, maximum attempts, computed delay and
+  the failed `Error` (null for typed executions without projecting `TError`) once per retry before
+  the delay.
+
 ## [0.1.0] - 2026-12-21
 
 ### Added

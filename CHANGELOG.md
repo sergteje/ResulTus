@@ -10,6 +10,10 @@ defines it, means the public API may still change between minor releases.
 
 ### Added
 
+- **Resilience `OnRetry` hook.** `ResulTus.Resilience` adds
+  `ResiliencePolicyBuilder.OnRetry(Action<RetryAttempt>)` and `RetryAttempt` so consumers observe
+  every retry's failed attempt, next attempt, maximum, delay and failed `Error` (null for typed
+  executions) before the delay runs.
 - **Testing async assertions.** `ResulTus.Testing` adds `ShouldSucceedAsync`/`ShouldFailAsync` for
   `Task<Result<...>>` and `ValueTask<Result<...>>` receivers on every tier, plus a typed-error
   describer overload for `ShouldSucceed`.

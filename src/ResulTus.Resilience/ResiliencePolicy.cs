@@ -40,6 +40,7 @@ public sealed class ResiliencePolicy
     private readonly TimeSpan _hedgeDelay;
     private readonly FixedWindowRateLimiter? _rateLimiter;
     private readonly string? _telemetryName;
+    private readonly Action<RetryAttempt>? _onRetry;
 
     internal ResiliencePolicy(
         Func<Error, bool> isTransient,
@@ -53,7 +54,8 @@ public sealed class ResiliencePolicy
         int hedgeMaxAttempts,
         TimeSpan hedgeDelay,
         FixedWindowRateLimiter? rateLimiter,
-        string? telemetryName)
+        string? telemetryName,
+        Action<RetryAttempt>? onRetry)
     {
         _isTransient = isTransient;
         _timeProvider = timeProvider;
@@ -67,6 +69,7 @@ public sealed class ResiliencePolicy
         _hedgeDelay = hedgeDelay;
         _rateLimiter = rateLimiter;
         _telemetryName = telemetryName;
+        _onRetry = onRetry;
     }
 
     /// <summary>
@@ -293,6 +296,7 @@ public sealed class ResiliencePolicy
             }
 
             var delay = ComputeDelay(attempt);
+            _onRetry?.Invoke(new RetryAttempt(attempt, _retryMaxAttempts, delay, error));
             if (delay > TimeSpan.Zero)
             {
                 await Task.Delay(delay, _timeProvider, cancellationToken).ConfigureAwait(false);
@@ -436,6 +440,7 @@ public sealed class ResiliencePolicy
             }
 
             var delay = ComputeDelay(attempt);
+            _onRetry?.Invoke(new RetryAttempt(attempt, _retryMaxAttempts, delay));
             if (delay > TimeSpan.Zero)
             {
                 await Task.Delay(delay, _timeProvider, cancellationToken).ConfigureAwait(false);

@@ -66,6 +66,31 @@ the first). After attempt `n` fails transiently and attempts remain, the policy 
 and non-transient failures are never retried. Defaults: 100 ms base delay, factor 2, 30 s cap (or
 `baseDelay` when larger). Invalid options fail fast when configured.
 
+### Observing retries
+
+`OnRetry(Action<RetryAttempt>)` registers a callback that runs once per retry after a transient
+failure with attempts remaining and before the delay. `RetryAttempt` carries `Attempt` (the 1-based
+attempt that just failed), `NextAttempt`, `MaxAttempts`, `Delay` and `Error`. For the unit and
+`Result<T>` tiers `Error` is the failed error; for typed `Result<TSuccess, TError>` executions
+`Error` is `null` and no projection runs. It is not invoked on success, for non-transient
+failures, after the final attempt, for rate-limit or open-circuit rejections, or when the operation
+throws or is canceled. Exceptions thrown by the callback propagate unchanged and the delay is not
+awaited; calling `OnRetry` again replaces the callback.
+
+```csharp
+using ResulTus;
+using ResulTus.Resilience;
+
+var retries = new List<RetryAttempt>();
+var observedPolicy = new ResiliencePolicyBuilder()
+    .Retry(maxAttempts: 3, baseDelay: TimeSpan.FromMilliseconds(100))
+    .OnRetry(retries.Add)
+    .Build();
+
+Result<string> observedOutcome = await observedPolicy.ExecuteAsync(_ =>
+    Task.FromResult(Result<string>.Failure(Error.Timeout("UPSTREAM_TIMEOUT"))));
+```
+
 ### Transient classification
 
 `WithTransientClassifier(Func<Error, bool>)` decides which failures are retried and count against
