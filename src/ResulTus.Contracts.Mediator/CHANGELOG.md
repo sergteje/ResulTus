@@ -4,6 +4,21 @@ All notable changes to `ResulTus.Contracts.Mediator` are documented in this file
 
 ## [Unreleased]
 
+## [0.2.0] - 2026-12-23
+
+### Added
+
+- `ContractValidationBehavior` resolves `IContractAsyncValidator<TRequest>` and forwards the
+  pipeline cancellation token; async validator registration overloads for
+  `AddContractValidation`, `AddContractResultValidation` and `AddContractTypedResultValidation`.
+- Generic typed-result failure bridge
+  `AddContractTypedResultValidation<TRequest, TSuccess, TError>(validator, Func<ValidationErrors, TError>)`
+  for sync and async validators, so application-owned errors (such as a request error) need no
+  per-request mapper.
+- DI-constructed validator registration overloads
+  `AddContractValidation<TRequest, TResponse, TValidator>` and
+  `AddContractTypedResultValidation<TRequest, TSuccess, TError, TValidator>`.
+
 ## [0.1.0] - 2026-12-21
 
 ### Added

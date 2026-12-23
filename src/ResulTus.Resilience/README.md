@@ -19,8 +19,9 @@ dotnet add package ResulTus.Resilience
 
 [`ResulTus`](https://github.com/sergteje/ResulTus/blob/main/src/ResulTus/README.md) — the result
 and error types. The core package adds no Polly or `Microsoft.Extensions.*` reference; the optional
-DI package references only `Microsoft.Extensions.DependencyInjection.Abstractions`. `TimeProvider`
-and `System.Diagnostics` ship with .NET 8+.
+DI package references `Microsoft.Extensions.DependencyInjection.Abstractions` plus the
+configuration/options abstractions used by its binding overloads. `TimeProvider` and
+`System.Diagnostics` ship with .NET 8+.
 
 ## Policies
 
@@ -53,6 +54,12 @@ var outcome = await policy.ExecuteAsync(async cancellationToken =>
   non-transient failure, after the final attempt, for rate-limit or open-circuit rejections, or
   when the operation throws or is canceled; callback exceptions propagate unchanged. Calling
   `OnRetry` again replaces the callback.
+- `OnRetry<TError>(Action<RetryAttempt<TError>>)`: typed observer for typed executions whose
+  `TError` matches, carrying the failed typed error; other tiers and non-matching typed executions
+  keep the untyped observer.
+- `Configure(ResilienceOptions)`: applies the non-null values of a `ResilienceOptions` instance;
+  every property maps to the matching builder setting and invalid values throw the same
+  `ArgumentOutOfRangeException` as the builder.
 - `Timeout(timeout)`: per-attempt timeout. Each retry gets a fresh timeout; a timeout becomes
   `ResilienceErrors.Timeout()` (`Resilience.Timeout`).
 - `CircuitBreaker(failureThreshold, openDuration)`: opens after consecutive transient failures,

@@ -161,13 +161,13 @@ Release tags remain a separate owner-approved step after merge.
 
 | ID | Spec | Route | Status | Commit |
 | -- | ---- | ----- | ------ | ------ |
-| T1 | S1, S2, S3 | inline | pending | |
-| T2 | S4 | inline | pending | |
-| T3 | S5 | inline | pending | |
-| T4 | S6, S7, S8 | inline | pending | |
-| T5 | S9, S10, S11 | inline | pending | |
-| T6 | S12, S13 | inline | pending | |
-| T7 | S14, S15 | inline | pending | |
+| T1 | S1, S2, S3 | inline | done | 41d6066 |
+| T2 | S4 | inline | done | 12a6628 |
+| T3 | S5 | inline | done | 95c283d |
+| T4 | S6, S7, S8 | inline | done | bfa4cc8 |
+| T5 | S9, S10, S11 | inline | done | a52d150 |
+| T6 | S12, S13 | inline | done | ff4f587 |
+| T7 | S14, S15 | inline | done | this commit |
 
 ## Log
 
@@ -178,3 +178,19 @@ lo hacemos en una sola PR del tirón". After the gap map, the owner confirmed th
 "Dejamos para luego fluentvalidations, comienza con el resto" and:
 
 > Sí: Contracts entra solo con el bridge genérico + reglas async/DI, y Arquitectura sigue con FluentValidation. No perseguir paridad completa con FluentValidation.
+
+**L2 - Implementation and verification evidence (2026-12-23).** Feature branch
+`feat/arquitectura-adoption-gaps`; work-unit commits 41d6066 (AspNetCore), 12a6628
+(Diagnostics), 95c283d (Mediator.SourceGenerators), bfa4cc8 (SourceGenerators + Analyzers),
+a52d150 (Resilience + DI) and ff4f587 (Contracts*). Decisions recorded during implementation:
+Contracts DI rules use an explicit `ContractRuleAttribute.Inject = true` (existing rules without a
+parameterless constructor remain `RESULTCONTRACT005`); async contracts generate
+`IContractAsyncValidator<T>` only; nested contracts requiring injected rules report
+`RESULTCONTRACT008`; Resilience typed and untyped `OnRetry` slots are independent; configuration
+section overloads are annotated with `RequiresUnreferencedCode`/`RequiresDynamicCode` because
+configuration binding uses reflection. P3 packages and FluentValidation parity remain out of scope.
+Verification: Release build 0 warnings/0 errors; full solution `dotnet test` exit 0; SnippetGate
+42 documents/241 blocks; DocFX 0 warnings/0 errors; AotSmoke all assertions passed; local
+`dotnet pack` produced 1.9.0/1.8.0/1.0.0/0.2.0 packages for every changed package; ApiCompat
+snapshots updated for AspNetCore, Diagnostics, Resilience, Resilience.DependencyInjection,
+Contracts and Contracts.Mediator.

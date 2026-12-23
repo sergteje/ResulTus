@@ -169,7 +169,12 @@ carries `[ResultErrors]` is reported, not silently ignored. The annotated type a
 that encloses it must be `partial`. A declaration the generator cannot complete — a missing
 `[ResultErrors]`, a non-partial or non-static method, a wrong return type, an `out`
 parameter, `ErrorType.None`, or a method that already has a body — is reported as
-`RESULTGEN001`, an error naming the offending member and the reason.
+`RESULTGEN001`, an error naming the offending member and the reason. Templates are also validated
+against the factory parameters (`RESULTGEN002`), duplicate codes on differently named factories in
+one `[ResultErrors]` type are `RESULTGEN003`, and overloads declaring different codes for one method
+name are `RESULTGEN004`. Each generated factory also exposes a `<MethodName>Code` constant on the
+`[ResultErrors]` type, and `RESULT009` in `ResulTus.Analyzers` flags direct `Error.X("CODE", ...)`
+calls in consumer code so codes stay in generated factories.
 
 ## Validation
 
@@ -295,9 +300,9 @@ Result<Customer, ValidationErrors> combinedValueTask =
 
 ## Build-time analyzers
 
-`ResulTus.Analyzers` ships six diagnostics whose ids are part of the public contract, so a
-consumer can suppress or escalate a rule by id. Together with `RESULTGEN001` from the source
-generator, they turn result misuse into a build-time finding instead of a runtime surprise.
+`ResulTus.Analyzers` ships nine diagnostics whose ids are part of the public contract, so a
+consumer can suppress or escalate a rule by id. Together with `RESULTGEN001`-`RESULTGEN004` from the
+source generators, they turn result misuse into a build-time finding instead of a runtime surprise.
 
 | Id | Title | Severity | What it reports |
 | --- | --- | --- | --- |
@@ -309,7 +314,10 @@ generator, they turn result misuse into a build-time finding instead of a runtim
 | `RESULT006` | Ensure predicate is constant | Warning | An `Ensure` guard whose predicate is a lambda returning a constant `true` or `false`, so it cannot depend on the value it guards. |
 | `RESULT007` | Async result is not awaited | Warning | A `Task<Result<...>>` or `ValueTask<Result<...>>` produced as an expression statement and then dropped, so nothing observes the outcome and an exception inside it becomes an unobserved task exception. Assigning the task, discarding it with `_ =`, awaiting it, returning it or passing it to another call do not report. |
 | `RESULT008` | Awaited result is discarded | Warning | An `await` used as a whole expression statement whose awaited value is a `Result`, so the failure is lost after the work ran. Assigning the awaited value, returning it, passing it as an argument, using it in a condition or discarding it with `_ = await` do not report. |
+| `RESULT009` | Error created inline | Warning | A direct call to a code-carrying `ResulTus.Error` factory (`Failure`, `Validation`, `NotFound`, `Conflict`, `Unauthorized`, `Forbidden`, `Timeout`, `Cancelled`, `Unexpected`). Use a generated `[ResultErrors]` factory; `Error.FromException` and `Error.None` do not report. |
 
 The severity levels are the shipped defaults; `RESULT004` is `Info` because a redundant
-`Bind` is noise, not a lost outcome. The source generator adds `RESULTGEN001` (Error) when a
-`[ErrorFactory]` declaration cannot be generated.
+`Bind` is noise, not a lost outcome. The source generators add `RESULTGEN001` (Error) when a
+`[ErrorFactory]` declaration cannot be generated, `RESULTGEN002`-`RESULTGEN004` for template and
+duplicate/conflicting code problems, and `RESULTCONTRACT001`-`RESULTCONTRACT008` for contract
+declarations.

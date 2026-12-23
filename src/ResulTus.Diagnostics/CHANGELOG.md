@@ -4,6 +4,13 @@ All notable changes to `ResulTus.Diagnostics` are documented in this file.
 
 ## [Unreleased]
 
+## [1.9.0] - 2026-12-23
+
+### Added
+
+- `ResultDiagnosticsOptions` with `ActivityKind` and custom tags, plus overloads for `Measure`,
+  `MeasureAsync` and `MeasureValueTaskAsync` across the unit, generic and typed tiers.
+
 ## [1.8.0] - 2026-12-22
 
 ### Added

@@ -92,7 +92,9 @@ such as `Behavior<TRequest, TSuccess, TError> : IPipelineBehavior<TRequest, Resu
 or `Behavior<TRequest, TSuccess> : IPipelineBehavior<TRequest, Result<TSuccess>>` are supported:
 the generator matches the response template against each handler's closed response type and closes
 the behavior with the matched type arguments. A template that does not match a response is skipped
-for that handler, and compiler-checked constraints on the behavior are honored.
+for that handler, and generic constraints on the behavior (`class`, `struct`, `unmanaged`, `notnull`,
+`new()` and base/interface constraints) are evaluated against the closed handler so a non-applicable
+behavior or decorator is skipped instead of emitted.
 
 `[PipelineBehavior(order)]` sets the position: lower orders run outermost and ties break by full
 type name ordinal. A behavior receives a next delegate and may return without calling it to

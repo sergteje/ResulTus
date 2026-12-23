@@ -6,8 +6,10 @@
 The incremental generator behind `[Contract]` in
 [`ResulTus.Contracts`](https://github.com/sergteje/ResulTus/blob/main/src/ResulTus.Contracts/README.md).
 For each attributed type it emits a same-namespace `<Type>Validator` implementing
-`IContractValidator<Type>`, with `public static readonly <Type>Validator Instance`. No reflection
-runs at runtime.
+`IContractValidator<Type>`, with `public static readonly <Type>Validator Instance`. A contract with
+an `IAsyncContractRule<T>` instead implements `IContractAsyncValidator<Type>` with
+`ValidateAsync(instance, cancellationToken)`; a rule marked `Inject = true` is passed through the
+generated validator constructor instead of a static `Instance`. No reflection runs at runtime.
 
 ## Install
 
@@ -52,9 +54,10 @@ properties and collections of them are validated automatically with `Property.Ch
 | `RESULTCONTRACT002` | Error | Length rule requires a non-negative value on a string, array or countable collection; MinLength <= MaxLength. |
 | `RESULTCONTRACT003` | Error | Range rule requires a numeric property, minimum <= maximum and bounds that fit the type. |
 | `RESULTCONTRACT004` | Error | Compare rule requires an existing accessible other property of the same type and `IComparable` for ordering. |
-| `RESULTCONTRACT005` | Error | Rule type must be accessible, non-abstract, non-generic, have a parameterless constructor and implement `IContractRule<TProperty>`. |
+| `RESULTCONTRACT005` | Error | Rule type must be accessible, non-abstract, non-generic, implement `IContractRule<TProperty>` or `IAsyncContractRule<TProperty>`, and have a parameterless constructor (or, with `Inject = true`, be a class with an accessible constructor). |
 | `RESULTCONTRACT006` | Error | Generated `<Type>Validator` name collides with an existing type. |
 | `RESULTCONTRACT007` | Error | A validation attribute is on a property that is not public or internal. |
+| `RESULTCONTRACT008` | Error | A nested contract declares injected rules; injected rules are not supported inside composition. |
 
 ## Related packages
 

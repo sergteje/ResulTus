@@ -84,7 +84,7 @@ Default codes are `Contract.Required`, `Contract.MinLength`, `Contract.MaxLength
 | `[ContractMinLength(n)]` / `[ContractMaxLength(n)]` | string, array, countable collection | `Length` for strings/arrays, `Count` for collections; skipped when the value is null. |
 | `[ContractRange(min, max)]` | numeric (`sbyte`..`ulong`, `float`, `double`, `decimal`, nullable) | inclusive bounds; nullable values are checked only when present. |
 | `[ContractCompare(other, comparison)]` | property vs another property | `Equal`/`NotEqual` use `EqualityComparer<T>.Default`; ordering uses `Comparer<T>.Default.Compare`. |
-| `[ContractRule(typeof(Rule))]` | any property | instantiates the rule once and calls `IContractRule<T>.TryValidate`. |
+| `[ContractRule(typeof(Rule))]` | any property | instantiates the rule once and calls `IContractRule<T>.TryValidate`; an `IAsyncContractRule<T>` instead makes the contract generate an async validator. `Inject = true` resolves the rule from DI through the validator constructor. |
 
 ## Cross-property comparisons
 
@@ -142,6 +142,14 @@ The rule type is instantiated once in a static field of the validator. A null me
 the rule falls back to the attribute `Message` or `"The value is invalid."`; `Code` defaults to
 `Contract.Rule`.
 
+A rule implementing `IAsyncContractRule<T>` returns `ValueTask<ContractRuleOutcome>` and receives
+the caller's `CancellationToken`; a contract with at least one async rule generates an
+`IContractAsyncValidator<T>` whose `ValidateAsync(instance, cancellationToken)` runs built-in,
+synchronous and asynchronous rules (including nested async contracts). Mark a rule type with
+`Inject = true` to resolve it from dependency injection through the generated validator
+constructor; the rule type must be a class registered in the container, the validator exposes no
+static `Instance`, and a nested contract declaring injected rules reports `RESULTCONTRACT008`.
+
 ## Composition and collections
 
 A property whose type is another `[Contract]` is validated automatically; a collection whose
@@ -191,9 +199,10 @@ not detected.
 | `RESULTCONTRACT002` | Length rule needs a non-negative value on a string, array or countable collection; MinLength <= MaxLength. |
 | `RESULTCONTRACT003` | Range rule needs a numeric property, minimum <= maximum and bounds that fit the type. |
 | `RESULTCONTRACT004` | Compare rule needs an existing accessible same-type property; ordering needs `IComparable`. |
-| `RESULTCONTRACT005` | Rule type must be accessible, non-abstract, non-generic, parameterless and implement `IContractRule<TProperty>`. |
+| `RESULTCONTRACT005` | Rule type must be accessible, non-abstract, non-generic, implement `IContractRule<TProperty>` or `IAsyncContractRule<TProperty>`, and have a parameterless constructor (or, with `Inject = true`, be a class with an accessible constructor). |
 | `RESULTCONTRACT006` | Generated `<Type>Validator` name collides with an existing type. |
 | `RESULTCONTRACT007` | Validation attribute on a property that is not public or internal. |
+| `RESULTCONTRACT008` | Nested contract declares injected rules; injected rules are not supported inside composition. |
 
 ## Limitations and AOT
 
@@ -202,16 +211,23 @@ not detected.
 - `[ContractRange]` takes `int` bounds; fractional ranges are not supported in 0.1.0.
 - Validators allocate the issue list on each call; validation is not a zero-allocation path.
 - The generated validators, rule instantiations and nested calls are direct code, so they run under
-  trimming and Native AOT without reflection.
+  trimming and Native AOT without reflection. DI-injected rules rely on the consumer's container to
+  construct them and are not supported on nested contracts.
+- FluentValidation parity (rules such as `When`/`Must`, localization and messages) is intentionally
+  out of scope; use `ResulTus.Validation.FluentValidation` for that surface.
 
 ## Mediator integration
 
 `ResulTus.Contracts` stays independent of Mediator. The optional
 `ResulTus.Contracts.Mediator` package adds an open generic `ContractValidationBehavior<TRequest,
 TResponse>` that the mediator source generator discovers automatically and runs outermost (order
-`-1000`). When a request has a registered `IContractValidator<TRequest>`, the behavior validates
-before the handler and short-circuits invalid requests with the mapped failure response; requests
-without a validator pass through unchanged.
+`-1000`). When a request has a registered `IContractValidator<TRequest>` or
+`IContractAsyncValidator<TRequest>`, the behavior validates before the handler (awaiting an async
+validator with the pipeline token) and short-circuits invalid requests with the mapped failure
+response; requests without a validator pass through unchanged. The generic typed-result bridge
+`AddContractTypedResultValidation<TRequest, TSuccess, TError>(validator, errorFactory)` lets the
+application supply its own error type, such as a request error built from a validation error
+factory, without adding a package dependency on that error type.
 
 ```csharp
 using System.Threading;

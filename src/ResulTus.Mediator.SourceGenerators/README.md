@@ -56,8 +56,10 @@ public static class MediatorCountComposition
 The generator closes every handler pipeline and every open generic behavior or decorator at compile
 time. A top-level generic component's first type parameter is the request and its response is a
 template built from the remaining type parameters, so identity `(TRequest, TResponse)` and wrapped
-typed results such as `Result<TSuccess, TError>` both close with the handler's concrete types;
-compiler-checked constraints are honored. Closed and open behaviors run in ascending
+typed results such as `Result<TSuccess, TError>` both close with the handler's concrete types.
+Generic constraints are evaluated against the closed handler (`class`, `struct`, `unmanaged`,
+`notnull`, `new()` and base/interface constraints); a behavior or decorator whose constraints the
+handler does not satisfy is skipped. Closed and open behaviors run in ascending
 `[PipelineBehavior(order)]` (lower outermost), ties break by full type name ordinal, and a behavior
 may short-circuit by returning without calling `next`.
 

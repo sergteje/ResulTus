@@ -120,7 +120,11 @@ a per-call event name string. On success the completed payload carries `ErrorTyp
 
 The same call starts an `Activity` of kind `Internal` named after the operation. It always sets the
 `resul_tus.success` tag; on failure it also sets `resul_tus.error_type` and `resul_tus.error_code`
-and an error status carrying the error message, or the code when there is no message. Opt in to
+and an error status carrying the error message, or the code when there is no message. Every
+`Measure`, `MeasureAsync` and `MeasureValueTaskAsync` family also has an overload accepting
+`ResultDiagnosticsOptions`, which sets the activity kind (for example `ActivityKind.Server`) and
+custom tags such as `mediator.request`; custom tags reach only the activity, the reserved
+`resul_tus.*` tags overwrite collisions and metrics keep their bounded cardinality. Opt in to
 spans by registering an `ActivityListener` that matches `ResultDiagnostics.SourceName`:
 
 ```csharp

@@ -4,6 +4,16 @@ All notable changes to `ResulTus.Contracts.SourceGenerators` are documented in t
 
 ## [Unreleased]
 
+## [0.2.0] - 2026-12-23
+
+### Added
+
+- Async rule support: contracts with an `IAsyncContractRule<T>` generate an
+  `IContractAsyncValidator<T>` with `ValidateAsync(instance, cancellationToken)` running built-in,
+  sync and async rules, including nested async contracts.
+- Constructor-injected rules (`[ContractRule(typeof(Rule), Inject = true)]`) resolved from DI.
+- `RESULTCONTRACT008` for a nested contract that requires injected rules.
+
 ## [0.1.0] - 2026-12-21
 
 ### Added

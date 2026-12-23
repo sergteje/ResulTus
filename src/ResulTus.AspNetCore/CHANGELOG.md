@@ -4,6 +4,17 @@ All notable changes to `ResulTus.AspNetCore` are documented in this file.
 
 ## [Unreleased]
 
+## [1.9.0] - 2026-12-23
+
+### Added
+
+- `validationSelector` overloads on `ToNoContentHttpResult`, `ToCreatedHttpResult` and
+  `ToAcceptedHttpResult` (and the MVC `*ActionResult` equivalents), rendering the RFC 9457
+  `errors` map on validation failures while keeping 204/201/202 on success.
+- `Func<TSuccess, string>` `locationFactory` overloads on `ToCreatedHttpResult` and
+  `ToCreatedActionResult`, including typed, validation-selector and status-selector combinations.
+- `ToProblemHttpResult(this ValidationErrors)` and `ToProblemActionResult(this ValidationErrors)`.
+
 ## [1.8.0] - 2026-12-22
 
 ### Added

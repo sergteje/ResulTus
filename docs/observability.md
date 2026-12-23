@@ -207,7 +207,10 @@ the cost the opt-in design exists to avoid. On completion, `ErrorType` is `Error
 
 The same call starts an `Activity` of kind `Internal`. On a failure it sets three tags — `resul_tus.success`
 (`false`), `resul_tus.error_type`, and `resul_tus.error_code` — and an error status carrying the message or the
-code. Opt in to sampling by registering an `ActivityListener` that matches `ResultDiagnostics.SourceName`:
+code. Every measure family has an overload accepting `ResultDiagnosticsOptions`, which sets the activity kind
+(for example `ActivityKind.Server`) and custom tags such as `mediator.request`; the custom tags reach only the
+activity, the reserved `resul_tus.*` tags overwrite collisions and metrics stay bounded. Opt in to sampling by
+registering an `ActivityListener` that matches `ResultDiagnostics.SourceName`:
 
 ```csharp
 using var listener = new ActivityListener
