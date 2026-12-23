@@ -40,8 +40,8 @@ Those four facts are a trade, stated openly: the 32 B default tier and its array
 | [`ResulTus.HttpClient`](src/ResulTus.HttpClient/README.md) | Turns HTTP responses, ProblemDetails documents and transport failures into `Result<TSuccess, HttpClientError>`. |
 | [`ResulTus.Validation`](src/ResulTus.Validation/README.md) | Structured `ValidationErrors`/`ValidationIssue` and DataAnnotations validation. |
 | [`ResulTus.Validation.FluentValidation`](src/ResulTus.Validation.FluentValidation/README.md) | Runs an `IValidator<T>` and returns a `Result<T, ValidationErrors>` carrying every failure. |
-| [`ResulTus.Analyzers`](src/ResulTus.Analyzers/README.md) | Roslyn analyzers (`RESULT001`–`RESULT008`) that turn result misuse into build-time diagnostics. |
-| [`ResulTus.SourceGenerators`](src/ResulTus.SourceGenerators/README.md) | The `[ErrorFactory]` source generator (`RESULTGEN001`). |
+| [`ResulTus.Analyzers`](src/ResulTus.Analyzers/README.md) | Roslyn analyzers (`RESULT001`-`RESULT009`) that turn result misuse into build-time diagnostics. |
+| [`ResulTus.SourceGenerators`](src/ResulTus.SourceGenerators/README.md) | The `[ErrorFactory]` source generator (`RESULTGEN001`-`RESULTGEN004`). |
 | [`ResulTus.Mediator`](src/ResulTus.Mediator/README.md) | A reflection-free, compile-time mediator with `Result`-friendly `ValueTask` dispatch for `IMediator`, handlers and pipeline behaviors. |
 | [`ResulTus.Mediator.SourceGenerators`](src/ResulTus.Mediator.SourceGenerators/README.md) | Closes the mediator pipeline at compile time and emits the DI registration (`RESULTMED001`–`RESULTMED003`). |
 | [`ResulTus.Testing`](src/ResulTus.Testing/README.md) | Framework-agnostic result assertions for tests (`ShouldSucceed`, `ShouldFail`). |
@@ -250,7 +250,7 @@ Each differentiator is a verifiable fact, traceable to a file in `src/`.
 
 ### Analyzers that catch result misuse at build time
 
-`ResulTus.Analyzers` ships six rules whose ids are part of the public contract (`src/ResulTus.Analyzers/DiagnosticDescriptors.cs`):
+`ResulTus.Analyzers` ships nine rules whose ids are part of the public contract (`src/ResulTus.Analyzers/DiagnosticDescriptors.cs`):
 
 | Id | Title | Severity |
 | --- | --- | --- |
@@ -262,6 +262,7 @@ Each differentiator is a verifiable fact, traceable to a file in `src/`.
 | `RESULT006` | Ensure predicate is constant | Warning |
 | `RESULT007` | Async result is not awaited | Warning |
 | `RESULT008` | Awaited result is discarded | Warning |
+| `RESULT009` | Error created inline | Warning |
 
 ### A source generator for error factories
 
@@ -280,7 +281,7 @@ public static partial class UserErrors
 
 The message template is rendered as an interpolated string, so the emitted body is `Error.NotFound("USER_NOT_FOUND", $"User {id} not found")` (with the `global::` qualifiers the emitter writes omitted for readability).
 
-A declaration the generator cannot emit is reported as `RESULTGEN001`, an error naming the offending member and the reason.
+A declaration the generator cannot emit is reported as `RESULTGEN001`, an error naming the offending member and the reason. Message templates are validated against the factory parameters (`RESULTGEN002`), duplicate codes across differently named factories report `RESULTGEN003`, conflicting codes on overloads report `RESULTGEN004`, and each factory also exposes a `<MethodName>Code` constant. `RESULT009` flags inline `Error.X("CODE", ...)` calls.
 
 ### Structured logging, not rendered strings
 

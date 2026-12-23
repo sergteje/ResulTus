@@ -64,12 +64,12 @@ basadas en programación funcional:
 | Paquete | Responsabilidad | Estado |
 | --- | --- | --- |
 | `ResulTus.Mediator` | Requests/handlers, behaviors, notifications, streaming, decorators y agregación multi-ensamblado | **Publicado (1.7.0)** |
-| `ResulTus.Mediator.SourceGenerators` | Dispatchers, pipelines cerrados, registro DI, diagnósticos `RESULTMED001`–`RESULTMED004` | **Publicado (1.7.0)** |
+| `ResulTus.Mediator.SourceGenerators` | Dispatchers, pipelines cerrados, registro DI, diagnósticos `RESULTMED001`–`RESULTMED004` | **Publicado (1.9.0)** |
 | `ResulTus.Validation` | `ValidationErrors`/`ValidationIssue`, validación DataAnnotations | Existente (1.7.0) |
 | `ResulTus.Validation.FluentValidation` | Adaptador `IValidator<T>` → `Result<T, ValidationErrors>` | Existente (1.7.0) |
-| `ResulTus.Contracts` | Contratos y validación declarativa generada | Existente (0.1.0) |
-| `ResulTus.Contracts.SourceGenerators` | Generador de validadores `[Contract]` con diagnósticos | Existente (0.1.0) |
-| `ResulTus.Contracts.Mediator` | Integración opcional Contracts + Mediator | Existente (0.1.0) |
+| `ResulTus.Contracts` | Contratos y validación declarativa generada | Existente (0.2.0) |
+| `ResulTus.Contracts.SourceGenerators` | Generador de validadores `[Contract]` con diagnósticos | Existente (0.2.0) |
+| `ResulTus.Contracts.Mediator` | Integración opcional Contracts + Mediator | Existente (0.2.0) |
 | `ResulTus.Workflow` | Pipelines funcionales y compensaciones | Existente (0.1.0) |
 | `ResulTus.Events` | Integración de Domain Events | Futuro |
 
@@ -77,12 +77,12 @@ basadas en programación funcional:
 
 | Paquete | Responsabilidad | Estado |
 | --- | --- | --- |
-| `ResulTus.AspNetCore` | Integración con ASP.NET Core | Existente (1.7.0) |
+| `ResulTus.AspNetCore` | Integración con ASP.NET Core | Existente (1.9.0) |
 | `ResulTus.HttpClient` | Operaciones HTTP integradas con Result | Existente (1.7.0) |
 | `ResulTus.Logging` | Logging estructurado | Existente (1.7.0) |
-| `ResulTus.Diagnostics` | Diagnósticos y métricas | Existente (1.7.0) |
-| `ResulTus.Resilience` | Retry, backoff, timeout, circuit breaker, hedging, rate limiting, telemetría | Existente (0.1.0) |
-| `ResulTus.Resilience.DependencyInjection` | Registro DI de políticas Resilience | Existente (0.1.0) |
+| `ResulTus.Diagnostics` | Diagnósticos y métricas | Existente (1.9.0) |
+| `ResulTus.Resilience` | Retry, backoff, timeout, circuit breaker, hedging, rate limiting, telemetría | Existente (1.0.0) |
+| `ResulTus.Resilience.DependencyInjection` | Registro DI de políticas Resilience | Existente (1.0.0) |
 | `ResulTus.Messaging` | Abstracciones y adaptadores de mensajería | Futuro |
 | `ResulTus.Transactions` | Composición transaccional | Futuro |
 | `ResulTus.Caching` | Integración de caché con Result | Futuro |
@@ -95,8 +95,8 @@ owner: reemplazar Polly y similares en sus proyectos propios.
 
 | Paquete | Responsabilidad | Estado |
 | --- | --- | --- |
-| `ResulTus.Analyzers` | Diagnósticos y reglas de uso | Existente (1.7.0) |
-| `ResulTus.SourceGenerators` | Generadores de código (`[ErrorFactory]`) | Existente (1.7.0) |
+| `ResulTus.Analyzers` | Diagnósticos y reglas de uso | Existente (1.8.0) |
+| `ResulTus.SourceGenerators` | Generadores de código (`[ErrorFactory]`) | Existente (1.8.0) |
 | `ResulTus.Testing` | Assertions y herramientas de pruebas | Existente (1.7.0) |
 | `ResulTus.Mapper` | Mapping mediante generación de código | Existente (1.0.0) |
 | `ResulTus.Mapper.SourceGenerators` | Generador incremental de mappers y diagnósticos | Existente (1.0.0) |

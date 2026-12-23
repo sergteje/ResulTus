@@ -40,8 +40,8 @@ Esos cuatro hechos son un intercambio, declarado abiertamente: el tier por defec
 | [`ResulTus.HttpClient`](src/ResulTus.HttpClient/README.md) | Convierte respuestas HTTP, documentos ProblemDetails y fallos de transporte en `Result<TSuccess, HttpClientError>`. |
 | [`ResulTus.Validation`](src/ResulTus.Validation/README.md) | `ValidationErrors`/`ValidationIssue` estructurados y validación con DataAnnotations. |
 | [`ResulTus.Validation.FluentValidation`](src/ResulTus.Validation.FluentValidation/README.md) | Ejecuta un `IValidator<T>` y devuelve un `Result<T, ValidationErrors>` con todos los fallos. |
-| [`ResulTus.Analyzers`](src/ResulTus.Analyzers/README.md) | Analizadores de Roslyn (`RESULT001`–`RESULT008`) que convierten el mal uso de resultados en diagnósticos de compilación. |
-| [`ResulTus.SourceGenerators`](src/ResulTus.SourceGenerators/README.md) | El generador de código `[ErrorFactory]` (`RESULTGEN001`). |
+| [`ResulTus.Analyzers`](src/ResulTus.Analyzers/README.md) | Analizadores de Roslyn (`RESULT001`-`RESULT009`) que convierten el mal uso de resultados en diagnósticos de compilación. |
+| [`ResulTus.SourceGenerators`](src/ResulTus.SourceGenerators/README.md) | El generador de código `[ErrorFactory]` (`RESULTGEN001`-`RESULTGEN004`). |
 | [`ResulTus.Mediator`](src/ResulTus.Mediator/README.md) | Un mediador sin reflexión, con dispatch `ValueTask` compatible con `Result` para `IMediator`, handlers y behaviors de pipeline. |
 | [`ResulTus.Mediator.SourceGenerators`](src/ResulTus.Mediator.SourceGenerators/README.md) | Cierra el pipeline del mediador en compilación y genera el registro de DI (`RESULTMED001`–`RESULTMED003`). |
 | [`ResulTus.Testing`](src/ResulTus.Testing/README.md) | Aserciones de resultados para tests, independientes del framework (`ShouldSucceed`, `ShouldFail`). |
@@ -251,7 +251,7 @@ Cada diferenciador es un hecho verificable, trazable a un archivo de `src/`.
 
 ### Analizadores que detectan el mal uso de resultados en tiempo de compilación
 
-`ResulTus.Analyzers` incluye seis reglas cuyos identificadores forman parte del contrato público (`src/ResulTus.Analyzers/DiagnosticDescriptors.cs`):
+`ResulTus.Analyzers` incluye nueve reglas cuyos identificadores forman parte del contrato público (`src/ResulTus.Analyzers/DiagnosticDescriptors.cs`):
 
 | Id | Título | Severidad |
 | --- | --- | --- |
@@ -263,6 +263,7 @@ Cada diferenciador es un hecho verificable, trazable a un archivo de `src/`.
 | `RESULT006` | Ensure predicate is constant | Warning |
 | `RESULT007` | Async result is not awaited | Warning |
 | `RESULT008` | Awaited result is discarded | Warning |
+| `RESULT009` | Error created inline | Warning |
 
 ### Un generador de código para fábricas de errores
 
@@ -281,7 +282,7 @@ public static partial class UserErrors
 
 La plantilla del mensaje se renderiza como cadena interpolada, así que el cuerpo emitido es `Error.NotFound("USER_NOT_FOUND", $"User {id} not found")` (con los calificadores `global::` que escribe el emisor omitidos por legibilidad).
 
-Una declaración que el generador no puede emitir se reporta como `RESULTGEN001`, un error que nombra el miembro problemático y el motivo.
+Una declaración que el generador no puede emitir se reporta como `RESULTGEN001`, un error que nombra el miembro problemático y el motivo. Las plantillas de mensaje se validan contra los parámetros de la fábrica (`RESULTGEN002`), los códigos duplicados entre fábricas con distinto nombre reportan `RESULTGEN003`, los códigos distintos en sobrecargas reportan `RESULTGEN004`, y cada fábrica expone una constante `<MethodName>Code`. `RESULT009` señala llamadas inline `Error.X("CODE", ...)`.
 
 ### Logging estructurado, no cadenas renderizadas
 

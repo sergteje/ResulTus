@@ -4,6 +4,14 @@ All notable changes to `ResulTus.Mediator.SourceGenerators` are documented in th
 
 ## [Unreleased]
 
+## [1.9.0] - 2026-12-23
+
+### Added
+
+- Constraint-aware closure: open generic behaviors and decorators evaluate generic constraints
+  (`class`, `struct`, `unmanaged`, `notnull`, `new()`, base/interface constraints) against the
+  closed handler and are skipped when they do not apply.
+
 ## [1.8.0] - 2026-12-22
 
 ### Added

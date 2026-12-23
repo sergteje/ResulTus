@@ -24,6 +24,10 @@
     <PackageVersion Include="Microsoft.Extensions.Logging.Abstractions" Version="10.0.16" />
     <PackageVersion Include="Microsoft.Extensions.DependencyInjection.Abstractions" Version="10.0.16" />
     <PackageVersion Include="Microsoft.Extensions.DependencyInjection" Version="10.0.16" />
+    <PackageVersion Include="Microsoft.Extensions.Configuration" Version="10.0.16" />
+    <PackageVersion Include="Microsoft.Extensions.Configuration.Abstractions" Version="10.0.16" />
+    <PackageVersion Include="Microsoft.Extensions.Configuration.Binder" Version="10.0.16" />
+    <PackageVersion Include="Microsoft.Extensions.Options" Version="10.0.16" />
     <!-- MediatR 12.5.0 is the last Apache-2.0 release; 13+ moved to RPL-1.5/commercial. -->
     <PackageVersion Include="MediatR" Version="12.5.0" />
     <!-- Mapster 10 is MIT. AutoMapper is omitted: MIT lines are < 15.1.4 and carry unresolved

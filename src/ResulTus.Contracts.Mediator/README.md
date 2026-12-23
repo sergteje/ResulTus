@@ -7,8 +7,9 @@ Optional bridge between [`ResulTus.Contracts`](https://github.com/sergteje/Resul
 and [`ResulTus.Mediator`](https://github.com/sergteje/ResulTus/blob/main/src/ResulTus.Mediator/README.md).
 It ships an open generic `ContractValidationBehavior<TRequest, TResponse>` that the mediator source
 generator discovers automatically and runs outermost (order `-1000`): when a request has a
-registered `IContractValidator<TRequest>`, validation runs before the handler and an invalid
-request short-circuits with the mapped failure response.
+registered `IContractValidator<TRequest>` or `IContractAsyncValidator<TRequest>`, validation runs
+before the handler and an invalid request short-circuits with the mapped failure response. An
+asynchronous validator is awaited with the pipeline cancellation token and takes precedence.
 
 `ResulTus.Contracts` stays independent of Mediator; only consumers that reference this package pay
 for the integration.
@@ -83,15 +84,24 @@ var contractResult = await contractMediator.Send(new ContractMediatorForm { Name
 | `AddContractValidation<TRequest, TResponse>(validator, failureFactory)` | any `TResponse` | calls `failureFactory(ValidationErrors)`. |
 | `AddContractResultValidation<TRequest, TSuccess>(validator, errorCode = "Validation.Failed")` | `Result<TSuccess>` | `Failure(errors.ToError(errorCode))`. |
 | `AddContractTypedResultValidation<TRequest, TSuccess>(validator)` | `Result<TSuccess, ValidationErrors>` | `Failure(errors)`, preserving every issue. |
+| `AddContractTypedResultValidation<TRequest, TSuccess, TError>(validator, errorFactory)` | `Result<TSuccess, TError>` | `Failure(errorFactory(errors))`, so application errors such as a request error need no per-request mapper. |
+| `AddContractValidation<TRequest, TResponse, TValidator>(failureFactory)` | any `TResponse` | Resolves the generated validator type through DI (for `Inject = true` rules) and maps with `failureFactory`. |
+| `AddContractTypedResultValidation<TRequest, TSuccess, TError, TValidator>(errorFactory)` | `Result<TSuccess, TError>` | Same DI-constructed validator type with `Failure(errorFactory(errors))`. |
 
-Each helper registers `IContractValidator<TRequest>` (the generated validator singleton) and an
-`IContractValidationFailureMapper<TRequest, TResponse>`.
+Each helper registers the validator (instance or DI-constructed type) as `IContractValidator<TRequest>`
+or `IContractAsyncValidator<TRequest>` and an `IContractValidationFailureMapper<TRequest, TResponse>`.
+The generic `errorFactory` overloads are the bridge for application-owned errors: keep
+`RequestError` and any `CommonErrors` factory in the application and pass a factory such as
+`errors => new RequestError(CommonErrors.ValidationError(), errors)`.
 
 ## Behaviour
 
 - Requests without a registered validator pass through to the next behavior or handler unchanged.
-- Requests with a validator run it once; a valid request calls `next`, an invalid request returns the
-  mapped failure without calling `next`.
+- Requests with a validator run it once (an `IContractAsyncValidator<TRequest>` is awaited with the
+  cancellation token); a valid request calls `next`, an invalid request returns the mapped failure
+  without calling `next`.
+- Registration overloads accepting a validator instance are available for both
+  `IContractValidator<TRequest>` and `IContractAsyncValidator<TRequest>`.
 - A registered validator without a registered mapper fails at mediator construction with a clear
   `InvalidOperationException` naming the request and response types.
 - Order `-1000` runs validation before behaviors with the default order `0`; add a behavior with a

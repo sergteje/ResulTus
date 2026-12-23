@@ -4,6 +4,16 @@ All notable changes to `ResulTus.Resilience` are documented in this file.
 
 ## [Unreleased]
 
+## [1.0.0] - 2026-12-23
+
+### Added
+
+- `RetryAttempt<TError>` and `ResiliencePolicyBuilder.OnRetry<TError>(Action<RetryAttempt<TError>>)`
+  so typed `Result<TSuccess, TError>` executions receive the failed typed error.
+- `ResilienceOptions` and `ResiliencePolicyBuilder.Configure(ResilienceOptions)` for options or
+  configuration binding.
+- Stable 1.0.0 release.
+
 ## [0.2.0] - 2026-12-23
 
 ### Added

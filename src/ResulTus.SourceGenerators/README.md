@@ -36,8 +36,8 @@ Roslyn 5.12 or later.
 
 ## What you get
 
-`ErrorFactoryGenerator` and one diagnostic, `RESULTGEN001` (Error), reported when a
-`[ErrorFactory]` declaration cannot be generated.
+`ErrorFactoryGenerator`, the cross-factory validation of `[ResultErrors]`, and the generated
+`<MethodName>Code` constants for each factory.
 
 Declare the error as a `static partial` method that returns `Error` on a `partial` type marked
 `[ResultErrors]`:
@@ -87,12 +87,27 @@ A declaration that breaks any of those rules is reported as `RESULTGEN001`, an e
 offending member and the reason, never silently skipped. A method carrying `[ErrorFactory]` on a
 type without `[ResultErrors]` is reported the same way, because `[ResultErrors]` is the opt-in.
 
+Message templates are validated against the factory parameters: a placeholder that is not a
+parameter is reported as `RESULTGEN002`. Inside one `[ResultErrors]` type, a duplicate error code
+across differently named factories is `RESULTGEN003`, and overloads of one method declaring
+different codes are `RESULTGEN004`. Valid factories generate a `<MethodName>Code` constant per
+method name (for example `UserErrors.NotFoundCode`), usable without repeating string literals.
+
+## Diagnostics
+
+| Id | Severity | Meaning |
+| --- | --- | --- |
+| `RESULTGEN001` | Error | Error factory declaration cannot be generated. |
+| `RESULTGEN002` | Error | Error factory message template is invalid (unknown placeholder or unbalanced braces). |
+| `RESULTGEN003` | Error | Error code is declared more than once on the same `[ResultErrors]` type. |
+| `RESULTGEN004` | Error | Overloaded factories with the same name declare different codes. |
+
 ## Related packages
 
 - [`ResulTus`](https://github.com/sergteje/ResulTus/blob/main/src/ResulTus/README.md) — required
   dependency: the result types, `Error` and both attributes.
 - [`ResulTus.Analyzers`](https://github.com/sergteje/ResulTus/blob/main/src/ResulTus.Analyzers/README.md)
-  — the `RESULT001`–`RESULT008` build-time rules.
+  — the `RESULT001`–`RESULT009` build-time rules.
 - [All ResulTus packages](https://github.com/sergteje/ResulTus#packages) — the full package table.
 
 ## Learn more

@@ -41,6 +41,8 @@ public sealed class ResiliencePolicy
     private readonly FixedWindowRateLimiter? _rateLimiter;
     private readonly string? _telemetryName;
     private readonly Action<RetryAttempt>? _onRetry;
+    private readonly Type? _typedRetryErrorType;
+    private readonly Action<int, int, TimeSpan, object?>? _typedOnRetry;
 
     internal ResiliencePolicy(
         Func<Error, bool> isTransient,
@@ -55,7 +57,9 @@ public sealed class ResiliencePolicy
         TimeSpan hedgeDelay,
         FixedWindowRateLimiter? rateLimiter,
         string? telemetryName,
-        Action<RetryAttempt>? onRetry)
+        Action<RetryAttempt>? onRetry,
+        Type? typedRetryErrorType,
+        Action<int, int, TimeSpan, object?>? typedOnRetry)
     {
         _isTransient = isTransient;
         _timeProvider = timeProvider;
@@ -70,6 +74,8 @@ public sealed class ResiliencePolicy
         _rateLimiter = rateLimiter;
         _telemetryName = telemetryName;
         _onRetry = onRetry;
+        _typedRetryErrorType = typedRetryErrorType;
+        _typedOnRetry = typedOnRetry;
     }
 
     /// <summary>
@@ -440,12 +446,23 @@ public sealed class ResiliencePolicy
             }
 
             var delay = ComputeDelay(attempt);
-            _onRetry?.Invoke(new RetryAttempt(attempt, _retryMaxAttempts, delay));
+            NotifyTypedRetry(attempt, delay, error!);
             if (delay > TimeSpan.Zero)
             {
                 await Task.Delay(delay, _timeProvider, cancellationToken).ConfigureAwait(false);
             }
         }
+    }
+
+    private void NotifyTypedRetry<TError>(int attempt, TimeSpan delay, TError error)
+    {
+        if (_typedOnRetry is not null && _typedRetryErrorType == typeof(TError))
+        {
+            _typedOnRetry(attempt, _retryMaxAttempts, delay, error);
+            return;
+        }
+
+        _onRetry?.Invoke(new RetryAttempt(attempt, _retryMaxAttempts, delay));
     }
 
     private ValueTask<Result<T>> ExecuteAttemptAsync<T>(

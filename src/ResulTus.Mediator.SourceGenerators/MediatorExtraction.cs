@@ -98,6 +98,7 @@ internal static class MediatorExtraction
                         requestType.ToDisplayString(),
                         RenderType(responseType),
                         TypeShape.FromSymbol(responseType),
+                        ConstraintFacts.Build(requestType, responseType),
                         RenderType(symbol),
                         symbol.ToDisplayString(),
                         diagnosticLocation);
@@ -177,7 +178,7 @@ internal static class MediatorExtraction
                 {
                     if (symbol.Arity > 0)
                     {
-                        if (TryReadOpenPattern(symbol, iface, out var responseTemplate, out var arity))
+                        if (TryReadOpenPattern(symbol, iface, out var responseTemplate, out var arity, out var constraints))
                         {
                             decorator = new BehaviorModel(
                                 true,
@@ -188,6 +189,7 @@ internal static class MediatorExtraction
                                 RenderUnbound(symbol),
                                 arity,
                                 responseTemplate,
+                                constraints,
                                 ReadOrder(symbol, "HandlerDecoratorAttribute"),
                                 diagnosticLocation);
                         }
@@ -210,6 +212,7 @@ internal static class MediatorExtraction
                             null,
                             0,
                             null,
+                            BehaviorConstraints.None,
                             ReadOrder(symbol, "HandlerDecoratorAttribute"),
                             diagnosticLocation);
                     }
@@ -227,7 +230,7 @@ internal static class MediatorExtraction
                 {
                     if (symbol.Arity > 0)
                     {
-                        if (TryReadOpenPattern(symbol, iface, out var responseTemplate, out var arity))
+                        if (TryReadOpenPattern(symbol, iface, out var responseTemplate, out var arity, out var constraints))
                         {
                             behavior = new BehaviorModel(
                                 true,
@@ -238,6 +241,7 @@ internal static class MediatorExtraction
                                 RenderUnbound(symbol),
                                 arity,
                                 responseTemplate,
+                                constraints,
                                 ReadOrder(symbol),
                                 diagnosticLocation);
                         }
@@ -260,6 +264,7 @@ internal static class MediatorExtraction
                             null,
                             0,
                             null,
+                            BehaviorConstraints.None,
                             ReadOrder(symbol),
                             diagnosticLocation);
                     }
@@ -392,10 +397,12 @@ internal static class MediatorExtraction
         INamedTypeSymbol symbol,
         INamedTypeSymbol iface,
         out TypeShape responseTemplate,
-        out int arity)
+        out int arity,
+        out BehaviorConstraints constraints)
     {
         responseTemplate = TypeShape.Parameter(0);
         arity = symbol.Arity;
+        constraints = BehaviorConstraints.None;
 
         if (symbol.Arity < 1 || symbol.ContainingType is not null)
         {
@@ -436,6 +443,7 @@ internal static class MediatorExtraction
         }
 
         responseTemplate = template;
+        constraints = ConstraintFacts.BuildConstraints(symbol, parameters);
         return true;
     }
 

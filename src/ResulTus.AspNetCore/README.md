@@ -274,6 +274,14 @@ carries the value with no `Location`; `204` has an empty body. On failure every 
 same ProblemDetails response as the base conversion, and a `null` `location` or selector throws
 `ArgumentNullException` before anything is mapped.
 
+Typed `Result<TSuccess, TError>` results can pass a `validationSelector` to `ToNoContentHttpResult`,
+`ToCreatedHttpResult` and `ToAcceptedHttpResult` (and the MVC `*ActionResult` equivalents): a
+non-null `ValidationErrors` renders the `400` `errors` map on failure while success keeps the
+named status. `ToCreatedHttpResult` and `ToCreatedActionResult` also accept a
+`Func<TSuccess, string>` `locationFactory` for a value-driven `Location`; a factory that returns
+`null` throws `InvalidOperationException`. `validationErrors.ToProblemHttpResult()` and
+`ToProblemActionResult()` render a `ValidationErrors` directly.
+
 ## Status mapping
 
 `ResultHttpStatus.GetStatusCode` is the default, total mapping:

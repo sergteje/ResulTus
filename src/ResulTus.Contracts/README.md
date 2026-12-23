@@ -31,8 +31,10 @@ generated validators use. The package does not reference FluentValidation or Res
 | `ContractMinLengthAttribute` / `ContractMaxLengthAttribute` | String, array or countable collection length bounds. |
 | `ContractRangeAttribute` | Inclusive numeric bounds. |
 | `ContractCompareAttribute` + `ContractComparison` | Equality or ordering against another property. |
-| `ContractRuleAttribute` + `IContractRule<T>` | Custom rule type instantiated once per validator. |
-| `IContractValidator<T>` | `Result<T, ValidationErrors> Validate(T instance)`. |
+| `ContractRuleAttribute` + `IContractRule<T>` | Custom synchronous rule type instantiated once per validator; set `Inject = true` to resolve the rule from DI through the generated validator constructor. |
+| `IAsyncContractRule<T>` + `ContractRuleOutcome` | Custom asynchronous rule receiving a `CancellationToken` and returning `Valid`/`Invalid(message)`. |
+| `IContractValidator<T>` | `Result<T, ValidationErrors> Validate(T instance)` for contracts without async rules. |
+| `IContractAsyncValidator<T>` | `ValueTask<Result<T, ValidationErrors>> ValidateAsync(T instance, CancellationToken cancellationToken)` generated when a contract declares async rules. |
 
 ## Usage
 
@@ -62,6 +64,12 @@ code. The defaults are `Contract.Required`, `Contract.MinLength`, `Contract.MaxL
 `Contract.Range`, `Contract.Compare` and `Contract.Rule`, and each attribute accepts `Message` and
 `Code` overrides.
 
+A contract with at least one `IAsyncContractRule<T>` generates an `IContractAsyncValidator<T>`
+whose `ValidateAsync(instance, cancellationToken)` runs every built-in, synchronous and asynchronous
+rule and propagates cancellation. A rule marked `Inject = true` is resolved from dependency
+injection through the generated validator constructor; nested contracts that require injected rules
+report `RESULTCONTRACT008`.
+
 ## Composition
 
 A property whose type is another `[Contract]` (or a collection of one) is validated automatically,
@@ -79,7 +87,7 @@ values are skipped; nullable and value-struct contracts are supported.
 ## Related packages
 
 - [`ResulTus.Contracts.SourceGenerators`](https://github.com/sergteje/ResulTus/blob/main/src/ResulTus.Contracts.SourceGenerators/README.md)
-  — the `[Contract]` generator (`RESULTCONTRACT001`-`RESULTCONTRACT007`).
+  — the `[Contract]` generator (`RESULTCONTRACT001`-`RESULTCONTRACT008`).
 - [`ResulTus.Validation`](https://github.com/sergteje/ResulTus/blob/main/src/ResulTus.Validation/README.md)
   — `ValidationErrors` and `ValidationIssue`.
 - [All ResulTus packages](https://github.com/sergteje/ResulTus#packages) — the full package table.

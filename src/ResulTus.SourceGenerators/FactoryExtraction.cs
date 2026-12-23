@@ -167,6 +167,13 @@ internal static class FactoryExtraction
                 FirstLocation(method));
         }
 
+        var messageTemplate = attribute.ConstructorArguments[2].Value as string;
+        var templateError = ValidateTemplate(messageTemplate, method);
+        if (templateError is not null)
+        {
+            return FactoryCandidate.Unusable(templateError, FirstLocation(method), "RESULTGEN002");
+        }
+
         var shape = new FactoryShape(
             RenderNamespace(containingType.ContainingNamespace!),
             chain.ToImmutableArray(),
@@ -175,9 +182,87 @@ internal static class FactoryExtraction
             RenderParameters(method),
             code,
             typeMember,
-            attribute.ConstructorArguments[2].Value as string);
+            messageTemplate);
 
         return FactoryCandidate.Generated(FactoryEmitter.Emit(shape));
+    }
+
+    private static string? ValidateTemplate(string? template, IMethodSymbol method)
+    {
+        if (template is null)
+        {
+            return null;
+        }
+
+        var index = 0;
+        while (index < template.Length)
+        {
+            var current = template[index];
+            if (current == '{')
+            {
+                if (index + 1 < template.Length && template[index + 1] == '{')
+                {
+                    index += 2;
+                    continue;
+                }
+
+                var close = template.IndexOf('}', index + 1);
+                if (close < 0)
+                {
+                    return $"The message template of '{method.Name}' has an unclosed placeholder. Write '{{{{' for a literal brace.";
+                }
+
+                var inner = template.Substring(index + 1, close - index - 1);
+                var expression = inner;
+                var separator = expression.IndexOfAny(new[] { ':', ',' });
+                if (separator >= 0)
+                {
+                    expression = expression.Substring(0, separator);
+                }
+
+                expression = expression.Trim();
+                if (expression.StartsWith("@", StringComparison.Ordinal))
+                {
+                    expression = expression.Substring(1);
+                }
+
+                if (!HasParameter(method, expression))
+                {
+                    return $"The message template of '{method.Name}' uses the placeholder '{{{expression}}}', which is not a parameter of the factory.";
+                }
+
+                index = close + 1;
+                continue;
+            }
+
+            if (current == '}')
+            {
+                if (index + 1 < template.Length && template[index + 1] == '}')
+                {
+                    index += 2;
+                    continue;
+                }
+
+                return $"The message template of '{method.Name}' has an unmatched '}}'. Write '}}}}' for a literal brace.";
+            }
+
+            index++;
+        }
+
+        return null;
+    }
+
+    private static bool HasParameter(IMethodSymbol method, string name)
+    {
+        foreach (var parameter in method.Parameters)
+        {
+            if (string.Equals(parameter.Name, name, StringComparison.Ordinal))
+            {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     private static bool HasOutParameter(IMethodSymbol method)
@@ -220,12 +305,12 @@ internal static class FactoryExtraction
     /// <c>[ResultErrors]</c> is only valid on a class or a struct — which is what makes the cast to
     /// <see cref="TypeDeclarationSyntax"/> safe.
     /// </remarks>
-    private static TypeDeclarationSyntax GetDeclaration(
+    internal static TypeDeclarationSyntax GetDeclaration(
         INamedTypeSymbol type,
         CancellationToken cancellationToken)
         => (TypeDeclarationSyntax)type.DeclaringSyntaxReferences[0].GetSyntax(cancellationToken);
 
-    private static bool IsPartial(TypeDeclarationSyntax declaration)
+    internal static bool IsPartial(TypeDeclarationSyntax declaration)
     {
         foreach (var modifier in declaration.Modifiers)
         {
@@ -244,7 +329,7 @@ internal static class FactoryExtraction
     /// </summary>
     /// <param name="declaration">The type's declaration.</param>
     /// <returns>The header, without a body.</returns>
-    private static string RenderDeclaration(TypeDeclarationSyntax declaration)
+    internal static string RenderDeclaration(TypeDeclarationSyntax declaration)
     {
         var builder = new StringBuilder();
 
@@ -283,7 +368,7 @@ internal static class FactoryExtraction
         }
     }
 
-    private static string? RenderNamespace(INamespaceSymbol containingNamespace)
+    internal static string? RenderNamespace(INamespaceSymbol containingNamespace)
     {
         if (containingNamespace.IsGlobalNamespace)
         {

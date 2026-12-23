@@ -77,6 +77,12 @@ failures, after the final attempt, for rate-limit or open-circuit rejections, or
 throws or is canceled. Exceptions thrown by the callback propagate unchanged and the delay is not
 awaited; calling `OnRetry` again replaces the callback.
 
+`OnRetry<TError>(Action<RetryAttempt<TError>>)` registers a typed observer for typed executions
+whose `TError` matches; it receives `RetryAttempt<TError>` with the failed typed error, while other
+tiers and non-matching typed executions keep using the untyped observer. `Configure(ResilienceOptions)`
+applies a nullable-options object to the builder (and is the same mapping used by the DI options
+and configuration-section overloads).
+
 ```csharp
 using ResulTus;
 using ResulTus.Resilience;
@@ -225,8 +231,9 @@ var observedOutcome = await observedPolicy.ExecuteAsync(async cancellationToken 
 ## Dependency injection
 
 The optional `ResulTus.Resilience.DependencyInjection` package registers policies in
-`Microsoft.Extensions.DependencyInjection`; it references only the Microsoft DI abstractions and no
-Polly. `Microsoft.Extensions.Resilience` is not referenced because it pulls Polly.
+`Microsoft.Extensions.DependencyInjection`; it references the dependency-injection and
+configuration/options abstractions needed by its options binding overloads, and no Polly.
+`Microsoft.Extensions.Resilience` is not referenced because it pulls Polly.
 
 ```csharp
 using Microsoft.Extensions.DependencyInjection;
@@ -248,8 +255,13 @@ var httpPolicy = diProvider.GetRequiredKeyedService<ResiliencePolicy>("http");
 
 `AddResiliencePolicy(factory)` and `AddResiliencePolicy(name, factory)` accept a
 `Func<IServiceProvider, ResiliencePolicy>` and build the singleton lazily on first resolution,
-passing the resolving provider so the composition root can read its own settings without the
-package referencing `IConfiguration` or options abstractions. An earlier registration wins and a
+passing the resolving provider. `AddResiliencePolicy` also accepts `ResilienceOptions`,
+`IOptions<ResilienceOptions>` and `IConfigurationSection` for the default and named policies; the
+configuration-section overload is annotated with `RequiresUnreferencedCode`/`RequiresDynamicCode`
+because configuration binding uses reflection and dynamic code. `AddResiliencePolicy<TRequest>(...)`
+registers a keyed singleton under `typeof(TRequest)` so each request type owns its circuit breaker
+and rate limiter instead of sharing one policy; resolve it with
+`GetRequiredKeyedService<ResiliencePolicy>(typeof(TRequest))`. An earlier registration wins and a
 suppressed factory never runs.
 
 ```csharp
@@ -289,11 +301,13 @@ var mediatorPolicy = settingsProvider.GetRequiredKeyedService<ResiliencePolicy>(
 
 ## Limitations
 
-- 0.1.0 covers retry, exponential backoff, per-attempt timeout, circuit breaker, hedging,
+- 1.0.0 covers retry, exponential backoff, per-attempt timeout, circuit breaker, hedging,
   fixed-window rate limiting, in-box telemetry and optional DI registration; concurrency limiting,
   bulkhead isolation and telemetry exporters are out of scope.
 - Only errors matching the transient classifier are retried or counted by the breaker.
-- No performance claim is made in 0.1.0; execution uses the async state machine plus the configured
+- No performance claim is made in 1.0.0; execution uses the async state machine plus the configured
   timers, rate limiter, circuit state and optional telemetry.
+- A default or named policy is a singleton and shares its circuit breaker and rate limiter state;
+  use the per-request registration when unrelated requests must not share it.
 
 MIT licensed. Source: [`sergteje/ResulTus`](https://github.com/sergteje/ResulTus).

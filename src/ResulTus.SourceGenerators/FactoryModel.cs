@@ -61,12 +61,18 @@ internal sealed record FactoryShape(
 /// <param name="Path">The file the diagnostic points at, or <c>null</c> for no source tree.</param>
 /// <param name="SourceSpan">The absolute text span inside that file.</param>
 /// <param name="LineSpan">The same span as line and column positions.</param>
+/// <param name="Code">The diagnostic id to report.</param>
 /// <remarks>
 /// The raw <see cref="Location"/> is decomposed because incremental pipelines cache by comparing
 /// their output values: a <c>Location</c> compares by reference and would invalidate the cache on
 /// every keystroke, while the three pieces here compare by value.
 /// </remarks>
-internal sealed record FactoryDiagnostic(string Message, string? Path, TextSpan SourceSpan, LinePositionSpan LineSpan);
+internal sealed record FactoryDiagnostic(
+    string Message,
+    string? Path,
+    TextSpan SourceSpan,
+    LinePositionSpan LineSpan,
+    string Code = "RESULTGEN001");
 
 /// <summary>
 /// The outcome of reading one <c>[ErrorFactory]</c> declaration.
@@ -91,15 +97,17 @@ internal sealed record FactoryCandidate(FactoryModel? Model, FactoryDiagnostic? 
     /// </summary>
     /// <param name="message">The reason, which names the offending member.</param>
     /// <param name="location">Where to report it.</param>
+    /// <param name="code">The diagnostic id to report.</param>
     /// <returns>The candidate.</returns>
-    internal static FactoryCandidate Unusable(string message, Location location)
+    internal static FactoryCandidate Unusable(string message, Location location, string code = "RESULTGEN001")
     {
         var lineSpan = location.GetLineSpan();
         return new(null, new FactoryDiagnostic(
             message,
             location.SourceTree?.FilePath,
             location.SourceSpan,
-            lineSpan.Span));
+            lineSpan.Span,
+            code));
     }
 
     /// <summary>

@@ -37,6 +37,7 @@ internal sealed record RequestModel(string Key, string DisplayName, DiagnosticLo
 /// <param name="RequestDisplayName">The request type name as a diagnostic shows it.</param>
 /// <param name="ResponseKey">The fully qualified response type it produces.</param>
 /// <param name="ResponseShape">The structural response type used to match open behavior templates.</param>
+/// <param name="Facts">The request/response type facts used to evaluate generic constraints.</param>
 /// <param name="HandlerTypeName">The fully qualified handler type.</param>
 /// <param name="HandlerDisplayName">The handler type name as a diagnostic shows it.</param>
 /// <param name="Location">Where the handler is declared.</param>
@@ -45,6 +46,7 @@ internal sealed record HandlerModel(
     string RequestDisplayName,
     string ResponseKey,
     TypeShape ResponseShape,
+    FactSet Facts,
     string HandlerTypeName,
     string HandlerDisplayName,
     DiagnosticLocation Location);
@@ -62,6 +64,7 @@ internal sealed record HandlerModel(
 /// the behavior's type parameters; ordinal 0 is the request and the rest are closed from the
 /// handler response.
 /// </param>
+/// <param name="Constraints">The generic constraints of an open behavior's type parameters.</param>
 /// <param name="Order">The value from <c>[PipelineBehavior]</c>, or <c>0</c> without the attribute.</param>
 /// <param name="Location">Where the behavior is declared.</param>
 internal sealed record BehaviorModel(
@@ -73,6 +76,7 @@ internal sealed record BehaviorModel(
     string? OpenDefinitionName,
     int OpenArity,
     TypeShape? ResponseTemplate,
+    BehaviorConstraints Constraints,
     int Order,
     DiagnosticLocation Location);
 

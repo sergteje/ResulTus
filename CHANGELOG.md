@@ -10,6 +10,15 @@ defines it, means the public API may still change between minor releases.
 
 ### Added
 
+- **Arquitectura adoption gaps.** `ResulTus.AspNetCore` 1.9.0 adds validation-selector overloads on
+  the 204/201/202 helpers, value-driven `Location` factories and `ValidationErrors` problem
+  helpers; `ResulTus.Diagnostics` 1.9.0 adds custom activity tags and `ActivityKind`;
+  `ResulTus.Mediator.SourceGenerators` 1.9.0 evaluates generic constraints when closing open
+  behaviors; `ResulTus.SourceGenerators` 1.8.0 validates `[ResultErrors]` templates and duplicate
+  codes and emits error code constants; `ResulTus.Analyzers` 1.8.0 adds `RESULT009` for inline
+  `Error` factories; `ResulTus.Resilience` and its DI package reach 1.0.0 with typed `OnRetry`,
+  options/configuration binding and per-request policies; `ResulTus.Contracts*` 0.2.0 adds async
+  and DI rules plus a generic typed-result failure bridge.
 - **Mapper benchmarks.** `tests/ResulTus.Benchmarks` adds measured flat, nested+collection,
   flattening and dictionary mapping comparisons against Mapster 10.0.16 and hand-written code, with
   two confirmed runs recorded in `docs/performance.md`; Mapster is benchmark-only.

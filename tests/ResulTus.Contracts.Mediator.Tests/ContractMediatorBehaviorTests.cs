@@ -157,7 +157,7 @@ public class ContractMediatorBehaviorTests
                 null!, plainValidator, errors => Result<string>.Failure(errors.ToError())))
             .Should().Throw<ArgumentNullException>();
         FluentActions.Invoking(() => services.AddContractValidation<PlainRequest, Result<string>>(
-                null!, errors => Result<string>.Failure(errors.ToError())))
+                (IContractValidator<PlainRequest>)null!, errors => Result<string>.Failure(errors.ToError())))
             .Should().Throw<ArgumentNullException>();
         FluentActions.Invoking(() => services.AddContractValidation<PlainRequest, Result<string>>(
                 plainValidator, null!))
@@ -167,7 +167,7 @@ public class ContractMediatorBehaviorTests
                 null!, resultValidator, "X"))
             .Should().Throw<ArgumentNullException>();
         FluentActions.Invoking(() => services.AddContractResultValidation<ResultRequest, int>(
-                null!, "X"))
+                (IContractValidator<ResultRequest>)null!, "X"))
             .Should().Throw<ArgumentNullException>();
         FluentActions.Invoking(() => services.AddContractResultValidation<ResultRequest, int>(
                 resultValidator, null!))
@@ -176,7 +176,8 @@ public class ContractMediatorBehaviorTests
         FluentActions.Invoking(() => ContractValidationServiceCollectionExtensions.AddContractTypedResultValidation<TypedRequest, int>(
                 null!, typedValidator))
             .Should().Throw<ArgumentNullException>();
-        FluentActions.Invoking(() => services.AddContractTypedResultValidation<TypedRequest, int>(null!))
+        FluentActions.Invoking(() => services.AddContractTypedResultValidation<TypedRequest, int>(
+                (IContractValidator<TypedRequest>)null!))
             .Should().Throw<ArgumentNullException>();
     }
 

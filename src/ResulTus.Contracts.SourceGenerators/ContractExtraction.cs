@@ -24,6 +24,8 @@ internal static class ContractExtraction
     private const string CompareAttributeName = "ResulTus.Contracts.ContractCompareAttribute";
     private const string RuleAttributeName = "ResulTus.Contracts.ContractRuleAttribute";
     private const string RuleInterfaceMetadataName = "ResulTus.Contracts.IContractRule`1";
+    private const string AsyncRuleInterfaceMetadataName = "ResulTus.Contracts.IAsyncContractRule`1";
+    private const string AsyncValidatorInterfaceName = "global::ResulTus.Contracts.IContractAsyncValidator";
 
     private static readonly SymbolDisplayFormat TypeFormat = SymbolDisplayFormat.FullyQualifiedFormat
         .WithMiscellaneousOptions(SymbolDisplayMiscellaneousOptions.EscapeKeywordIdentifiers);
@@ -73,7 +75,12 @@ internal static class ContractExtraction
         var accessibility = contract.DeclaredAccessibility == Accessibility.Public ? "public" : "internal";
         var resultType = "global::ResulTus.Result<" + contractTypeName
             + ", global::ResulTus.Validation.ValidationErrors>";
+        var requirements = AnalyzeContract(contract, compilation, new HashSet<INamedTypeSymbol>(SymbolEqualityComparer.Default));
+        var hasAsyncRules = requirements.RequiresAsync;
+        var hasDiRules = HasInjectedRules(contract);
         var fields = new StringBuilder();
+        var ctorParameters = new StringBuilder();
+        var ctorAssignments = new StringBuilder();
         var body = new StringBuilder();
         var nextId = 0;
         var nextRule = 0;
@@ -90,15 +97,26 @@ internal static class ContractExtraction
             string validatorTypeName,
             string innerExpression,
             string prefixExpression,
-            int id)
+            int id,
+            bool awaitNested)
         {
             var suffix = id.ToString(CultureInfo.InvariantCulture);
             var resultVariable = "__result" + suffix;
             var errorsVariable = "__errors" + suffix;
             var issueVariable = "__issue" + suffix;
 
-            Emit(indent, "var " + resultVariable + " = " + validatorTypeName + ".Instance.Validate("
-                + innerExpression + ");");
+            if (awaitNested)
+            {
+                Emit(indent, "var " + resultVariable + " = await " + validatorTypeName
+                    + ".Instance.ValidateAsync(" + innerExpression
+                    + ", cancellationToken).ConfigureAwait(false);");
+            }
+            else
+            {
+                Emit(indent, "var " + resultVariable + " = " + validatorTypeName + ".Instance.Validate("
+                    + innerExpression + ");");
+            }
+
             Emit(indent, "if (" + resultVariable + ".TryGetError(out var " + errorsVariable + ") && "
                 + errorsVariable + " is not null)");
             Emit(indent, "{");
@@ -172,6 +190,28 @@ internal static class ContractExtraction
             if (!hasValidationAttribute && directContract is null && elementContract is null)
             {
                 continue;
+            }
+
+            var directRequirements = directContract is null
+                ? default((bool RequiresAsync, bool RequiresInjection))
+                : AnalyzeContract(directContract, compilation, new HashSet<INamedTypeSymbol>(SymbolEqualityComparer.Default));
+            if (directContract is not null && directRequirements.RequiresInjection)
+            {
+                diagnostics.Add(CreateDiagnostic(
+                    "RESULTCONTRACT008",
+                    $"The nested contract '{directContract.ToDisplayString()}' on '{contract.ToDisplayString()}.{property.Name}' requires dependency-injected rules, which are not supported in nested contracts.",
+                    propertyLocation));
+            }
+
+            var elementRequirements = elementContract is null
+                ? default((bool RequiresAsync, bool RequiresInjection))
+                : AnalyzeContract(elementContract, compilation, new HashSet<INamedTypeSymbol>(SymbolEqualityComparer.Default));
+            if (elementContract is not null && elementRequirements.RequiresInjection)
+            {
+                diagnostics.Add(CreateDiagnostic(
+                    "RESULTCONTRACT008",
+                    $"The nested contract '{elementContract.ToDisplayString()}' on '{contract.ToDisplayString()}.{property.Name}' requires dependency-injected rules, which are not supported in nested contracts.",
+                    propertyLocation));
             }
 
             var propertyId = nextId++;
@@ -455,7 +495,8 @@ internal static class ContractExtraction
                 var ruleType = ruleAttribute.ConstructorArguments.Length > 0
                     ? ruleAttribute.ConstructorArguments[0].Value as INamedTypeSymbol
                     : null;
-                var invalidReason = ValidateRuleType(ruleType, property.Type, compilation);
+                var inject = ReadInject(ruleAttribute);
+                var invalidReason = ValidateRuleType(ruleType, property.Type, compilation, inject);
                 if (invalidReason is not null)
                 {
                     diagnostics.Add(CreateDiagnostic(
@@ -469,9 +510,34 @@ internal static class ContractExtraction
                 var ruleSuffix = ruleIndex.ToString(CultureInfo.InvariantCulture);
                 var ruleTypeName = ruleType!.ToDisplayString(TypeFormat);
                 var propertyTypeName = property.Type.ToDisplayString(TypeFormat);
-                fields.Append("    private static readonly global::ResulTus.Contracts.IContractRule<")
-                    .Append(propertyTypeName).Append("> __rule").Append(ruleSuffix)
-                    .Append(" = new ").Append(ruleTypeName).Append("();\n");
+                var isAsyncRule = ImplementsRuleInterface(
+                    ruleType,
+                    AsyncRuleInterfaceMetadataName,
+                    property.Type,
+                    compilation);
+                var ruleInterface = isAsyncRule
+                    ? "global::ResulTus.Contracts.IAsyncContractRule<"
+                    : "global::ResulTus.Contracts.IContractRule<";
+
+                if (inject)
+                {
+                    fields.Append("    private readonly ").Append(ruleInterface)
+                        .Append(propertyTypeName).Append("> __rule").Append(ruleSuffix).Append(";\n");
+                    if (ctorParameters.Length > 0)
+                    {
+                        ctorParameters.Append(", ");
+                    }
+
+                    ctorParameters.Append(ruleTypeName).Append(" rule").Append(ruleSuffix);
+                    ctorAssignments.Append("        __rule").Append(ruleSuffix)
+                        .Append(" = rule").Append(ruleSuffix).Append(";\n");
+                }
+                else
+                {
+                    fields.Append("    private static readonly ").Append(ruleInterface)
+                        .Append(propertyTypeName).Append("> __rule").Append(ruleSuffix)
+                        .Append(" = new ").Append(ruleTypeName).Append("();\n");
+                }
 
                 var metadata = ReadMetadata(ruleAttribute);
                 var fallbackMessage = metadata.Message ?? "The value is invalid.";
@@ -481,13 +547,28 @@ internal static class ContractExtraction
                 var argument = valueVariable + (NeedsNullForgiving(property.Type) ? "!" : "");
 
                 Emit(12, "{");
-                Emit(16, "if (!__rule" + ruleSuffix + ".TryValidate(" + argument + ", out var __message"
-                    + ruleIdSuffix + "))");
-                Emit(16, "{");
-                Emit(20, "__issues.Add(new global::ResulTus.Validation.ValidationIssue("
-                    + Literal(property.Name) + ", __message" + ruleIdSuffix + " ?? "
-                    + Literal(fallbackMessage) + ", " + Literal(code) + "));");
-                Emit(16, "}");
+                if (isAsyncRule)
+                {
+                    Emit(16, "var __outcome" + ruleIdSuffix + " = await __rule" + ruleSuffix
+                        + ".TryValidateAsync(" + argument + ", cancellationToken).ConfigureAwait(false);");
+                    Emit(16, "if (!__outcome" + ruleIdSuffix + ".IsValid)");
+                    Emit(16, "{");
+                    Emit(20, "__issues.Add(new global::ResulTus.Validation.ValidationIssue("
+                        + Literal(property.Name) + ", __outcome" + ruleIdSuffix + ".ErrorMessage ?? "
+                        + Literal(fallbackMessage) + ", " + Literal(code) + "));");
+                    Emit(16, "}");
+                }
+                else
+                {
+                    Emit(16, "if (!__rule" + ruleSuffix + ".TryValidate(" + argument + ", out var __message"
+                        + ruleIdSuffix + "))");
+                    Emit(16, "{");
+                    Emit(20, "__issues.Add(new global::ResulTus.Validation.ValidationIssue("
+                        + Literal(property.Name) + ", __message" + ruleIdSuffix + " ?? "
+                        + Literal(fallbackMessage) + ", " + Literal(code) + "));");
+                    Emit(16, "}");
+                }
+
                 Emit(12, "}");
             }
 
@@ -506,14 +587,21 @@ internal static class ContractExtraction
                         validatorTypeName,
                         "__inner" + nestedSuffix,
                         Literal(property.Name),
-                        nestedId);
+                        nestedId,
+                        directRequirements.RequiresAsync);
                     Emit(16, "}");
                     Emit(12, "}");
                 }
                 else
                 {
                     Emit(12, "{");
-                    EmitNestedValidation(16, validatorTypeName, valueVariable, Literal(property.Name), nestedId);
+                    EmitNestedValidation(
+                        16,
+                        validatorTypeName,
+                        valueVariable,
+                        Literal(property.Name),
+                        nestedId,
+                        directRequirements.RequiresAsync);
                     Emit(12, "}");
                 }
             }
@@ -556,7 +644,8 @@ internal static class ContractExtraction
                         validatorTypeName,
                         "__inner" + collectionSuffix,
                         prefixVariable,
-                        collectionId);
+                        collectionId,
+                        elementRequirements.RequiresAsync);
                     Emit(baseIndent + 4, "}");
                 }
                 else
@@ -566,7 +655,8 @@ internal static class ContractExtraction
                         validatorTypeName,
                         elementVariable,
                         prefixVariable,
-                        collectionId);
+                        collectionId,
+                        elementRequirements.RequiresAsync);
                 }
 
                 Emit(baseIndent + 4, indexVariable + "++;");
@@ -598,18 +688,44 @@ internal static class ContractExtraction
             source.Append("namespace ").Append(namespaceName).Append(";\n\n");
         }
 
-        source.Append(accessibility).Append(" sealed class ").Append(validatorName)
-            .Append(" : global::ResulTus.Contracts.IContractValidator<").Append(contractTypeName).Append(">\n{\n");
-        source.Append("    public static readonly ").Append(validatorName).Append(" Instance = new ")
-            .Append(validatorName).Append("();\n\n");
+        source.Append(accessibility).Append(" sealed class ").Append(validatorName).Append(" : ");
+        if (hasAsyncRules)
+        {
+            source.Append(AsyncValidatorInterfaceName).Append('<').Append(contractTypeName).Append(">\n{\n");
+        }
+        else
+        {
+            source.Append("global::ResulTus.Contracts.IContractValidator<").Append(contractTypeName).Append(">\n{\n");
+        }
+
+        if (!hasDiRules)
+        {
+            source.Append("    public static readonly ").Append(validatorName).Append(" Instance = new ")
+                .Append(validatorName).Append("();\n\n");
+        }
 
         if (fields.Length > 0)
         {
             source.Append(fields).Append('\n');
         }
 
-        source.Append("    public ").Append(resultType).Append(" Validate(").Append(contractTypeName)
-            .Append(" instance)\n    {\n");
+        if (hasDiRules)
+        {
+            source.Append("    public ").Append(validatorName).Append('(').Append(ctorParameters)
+                .Append(")\n    {\n").Append(ctorAssignments).Append("    }\n\n");
+        }
+
+        if (hasAsyncRules)
+        {
+            source.Append("    public async global::System.Threading.Tasks.ValueTask<").Append(resultType)
+                .Append("> ValidateAsync(").Append(contractTypeName)
+                .Append(" instance, global::System.Threading.CancellationToken cancellationToken)\n    {\n");
+        }
+        else
+        {
+            source.Append("    public ").Append(resultType).Append(" Validate(").Append(contractTypeName)
+                .Append(" instance)\n    {\n");
+        }
         if (!contract.IsValueType)
         {
             source.Append("        global::System.ArgumentNullException.ThrowIfNull(instance);\n");
@@ -704,10 +820,150 @@ internal static class ContractExtraction
         _ => "The value is invalid.",
     };
 
+    private static (bool RequiresAsync, bool RequiresInjection) AnalyzeContract(
+        INamedTypeSymbol contract,
+        Compilation compilation,
+        HashSet<INamedTypeSymbol> visiting)
+    {
+        if (!visiting.Add(contract))
+        {
+            return (false, false);
+        }
+
+        var requiresAsync = false;
+        var requiresInjection = false;
+        try
+        {
+            foreach (var property in contract.GetMembers().OfType<IPropertySymbol>())
+            {
+                if (property.IsStatic || property.IsIndexer || !IsAccessible(property.DeclaredAccessibility))
+                {
+                    continue;
+                }
+
+                foreach (var ruleAttribute in property.GetAttributes().Where(a => IsAttribute(a, RuleAttributeName)))
+                {
+                    var ruleType = ruleAttribute.ConstructorArguments.Length > 0
+                        ? ruleAttribute.ConstructorArguments[0].Value as INamedTypeSymbol
+                        : null;
+                    if (ruleType is null)
+                    {
+                        continue;
+                    }
+
+                    if (ImplementsRuleInterface(ruleType, AsyncRuleInterfaceMetadataName, property.Type, compilation))
+                    {
+                        requiresAsync = true;
+                    }
+
+                    if (ReadInject(ruleAttribute))
+                    {
+                        requiresInjection = true;
+                    }
+                }
+
+                var unwrappedPropertyType = UnwrapNullable(property.Type);
+                var directContract = IsContractType(unwrappedPropertyType)
+                    && IsValidContractShape((INamedTypeSymbol)unwrappedPropertyType)
+                    ? (INamedTypeSymbol)unwrappedPropertyType
+                    : null;
+
+                var elementType = directContract is null ? GetEnumerableElementType(property.Type) : null;
+                var unwrappedElementType = elementType is null ? null : UnwrapNullable(elementType);
+                var elementContract = unwrappedElementType is not null
+                    && IsContractType(unwrappedElementType)
+                    && IsValidContractShape((INamedTypeSymbol)unwrappedElementType)
+                    ? (INamedTypeSymbol)unwrappedElementType
+                    : null;
+
+                var nestedContract = directContract ?? elementContract;
+                if (nestedContract is not null)
+                {
+                    var nested = AnalyzeContract(nestedContract, compilation, visiting);
+                    requiresAsync |= nested.RequiresAsync;
+                    requiresInjection |= nested.RequiresInjection;
+                }
+            }
+        }
+        finally
+        {
+            visiting.Remove(contract);
+        }
+
+        return (requiresAsync, requiresInjection);
+    }
+
+    private static bool HasInjectedRules(INamedTypeSymbol contract)
+    {
+        foreach (var property in contract.GetMembers().OfType<IPropertySymbol>())
+        {
+            if (property.IsStatic
+                || property.IsIndexer
+                || !IsAccessible(property.DeclaredAccessibility))
+            {
+                continue;
+            }
+
+            foreach (var ruleAttribute in property.GetAttributes().Where(a => IsAttribute(a, RuleAttributeName)))
+            {
+                if (ReadInject(ruleAttribute))
+                {
+                    return true;
+                }
+            }
+        }
+
+        return false;
+    }
+
+    private static bool ReadInject(AttributeData attribute)
+    {
+        foreach (var argument in attribute.NamedArguments)
+        {
+            if (argument.Key == "Inject" && argument.Value.Value is bool value)
+            {
+                return value;
+            }
+        }
+
+        return false;
+    }
+
+    private static bool ImplementsRuleInterface(
+        INamedTypeSymbol ruleType,
+        string metadataName,
+        ITypeSymbol propertyType,
+        Compilation compilation)
+    {
+        var ruleInterface = compilation.GetTypeByMetadataName(metadataName);
+        if (ruleInterface is null)
+        {
+            return false;
+        }
+
+        foreach (var implemented in ruleType.AllInterfaces)
+        {
+            if (!SymbolEqualityComparer.Default.Equals(implemented.OriginalDefinition, ruleInterface))
+            {
+                continue;
+            }
+
+            var argument = implemented.TypeArguments[0];
+            if (SymbolEqualityComparer.Default.Equals(argument, propertyType)
+                || compilation.ClassifyConversion(propertyType, argument).IsImplicit)
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
     private static string? ValidateRuleType(
         INamedTypeSymbol? ruleType,
         ITypeSymbol propertyType,
-        Compilation compilation)
+        Compilation compilation,
+        bool inject)
     {
         if (ruleType is null)
         {
@@ -726,41 +982,41 @@ internal static class ContractExtraction
             return $"'{ruleType.ToDisplayString()}' must not be generic.";
         }
 
+        if (inject && ruleType.TypeKind != TypeKind.Class)
+        {
+            return $"'{ruleType.ToDisplayString()}' must be a class when Inject is true.";
+        }
+
         if (!compilation.IsSymbolAccessibleWithin(ruleType, compilation.Assembly))
         {
             return $"'{ruleType.ToDisplayString()}' is not accessible from the generated validator.";
         }
 
-        if (ruleType.TypeKind == TypeKind.Class
-            && !ruleType.InstanceConstructors.Any(ctor =>
+        if (ruleType.TypeKind == TypeKind.Class)
+        {
+            if (inject)
+            {
+                if (!ruleType.InstanceConstructors.Any(ctor =>
+                        compilation.IsSymbolAccessibleWithin(ctor, compilation.Assembly)))
+                {
+                    return $"'{ruleType.ToDisplayString()}' must have an accessible constructor when Inject is true.";
+                }
+            }
+            else if (!ruleType.InstanceConstructors.Any(ctor =>
                 ctor.Parameters.Length == 0
                 && compilation.IsSymbolAccessibleWithin(ctor, compilation.Assembly)))
-        {
-            return $"'{ruleType.ToDisplayString()}' must have an accessible parameterless constructor.";
-        }
-
-        var ruleInterface = compilation.GetTypeByMetadataName(RuleInterfaceMetadataName);
-        if (ruleInterface is null)
-        {
-            return $"the '{RuleInterfaceMetadataName}' interface is not available in this compilation.";
-        }
-
-        foreach (var implemented in ruleType.AllInterfaces)
-        {
-            if (!SymbolEqualityComparer.Default.Equals(implemented.OriginalDefinition, ruleInterface))
             {
-                continue;
-            }
-
-            var argument = implemented.TypeArguments[0];
-            if (SymbolEqualityComparer.Default.Equals(argument, propertyType)
-                || compilation.ClassifyConversion(propertyType, argument).IsImplicit)
-            {
-                return null;
+                return $"'{ruleType.ToDisplayString()}' must have an accessible parameterless constructor.";
             }
         }
 
-        return $"'{ruleType.ToDisplayString()}' must implement 'IContractRule<{propertyType.ToDisplayString()}>'.";
+        if (ImplementsRuleInterface(ruleType, RuleInterfaceMetadataName, propertyType, compilation)
+            || ImplementsRuleInterface(ruleType, AsyncRuleInterfaceMetadataName, propertyType, compilation))
+        {
+            return null;
+        }
+
+        return $"'{ruleType.ToDisplayString()}' must implement 'IContractRule<{propertyType.ToDisplayString()}>' or 'IAsyncContractRule<{propertyType.ToDisplayString()}>'.";
     }
 
     private static bool IsValidContractShape(INamedTypeSymbol type)

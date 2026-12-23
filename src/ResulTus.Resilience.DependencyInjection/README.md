@@ -5,8 +5,9 @@
 
 Registers [`ResulTus.Resilience`](https://github.com/sergteje/ResulTus/blob/main/src/ResulTus.Resilience/README.md)
 policies in `Microsoft.Extensions.DependencyInjection` so application services receive them from DI
-instead of rebuilding them. Only `Microsoft.Extensions.DependencyInjection.Abstractions` is
-referenced; no Polly or `Microsoft.Extensions.Resilience` dependency is added.
+instead of rebuilding them. It references the dependency-injection abstractions plus the
+configuration/options abstractions used by its binding overloads; no Polly or
+`Microsoft.Extensions.Resilience` dependency is added.
 
 ## Install
 
@@ -46,6 +47,10 @@ ResiliencePolicy httpPolicy = provider.GetRequiredKeyedService<ResiliencePolicy>
 | `AddResiliencePolicy(name, policy)` | An existing policy instance as the keyed singleton for `name`. |
 | `AddResiliencePolicy(factory)` | The default `ResiliencePolicy` singleton built lazily by `Func<IServiceProvider, ResiliencePolicy>` on first resolution. |
 | `AddResiliencePolicy(name, factory)` | A keyed `ResiliencePolicy` singleton for `name` built lazily by the factory on first resolution. |
+| `AddResiliencePolicy(options)` / `(name, options)` | Builds the policy from `ResilienceOptions` through `ResiliencePolicyBuilder.Configure`. |
+| `AddResiliencePolicy(IOptions<ResilienceOptions>)` / `(name, IOptions<ResilienceOptions>)` | Same, reading `options.Value`. |
+| `AddResiliencePolicy(IConfigurationSection)` / `(name, IConfigurationSection)` | Binds the section to `ResilienceOptions` and builds the policy; annotated for trimming/Native AOT because configuration binding uses reflection and dynamic code. |
+| `AddResiliencePolicy<TRequest>(configure)` / `(factory)` / `(options)` / `(IOptions<ResilienceOptions>)` / `(IConfigurationSection)` | Registers a policy keyed by `typeof(TRequest)` so each request type owns its circuit breaker and rate limiter; resolve it with `GetRequiredKeyedService<ResiliencePolicy>(typeof(TRequest))`. |
 
 Registration uses `TryAdd` semantics: an earlier registration for the same service or key wins, so
 application defaults are never silently overridden and a suppressed factory never runs. Names must
@@ -58,9 +63,9 @@ Resolve the default policy with `GetRequiredService<ResiliencePolicy>()` and nam
 ## Registering from your own factory or options
 
 The factory overloads receive the resolving `IServiceProvider`, so the composition root can read
-its own settings or options while this package keeps referencing only the DI abstractions — no
-`IConfiguration` or options dependency is added. The factory runs once, when the singleton is
-first resolved:
+its own settings while the built-in `ResilienceOptions`/`IOptions<ResilienceOptions>`/
+`IConfigurationSection` overloads cover the common binding cases. A factory runs once, when the
+singleton is first resolved:
 
 ```csharp
 public sealed record MediatorResilienceSettings(int MaxAttempts, TimeSpan BaseDelay);
@@ -88,8 +93,10 @@ ResiliencePolicy mediatorPolicy = settingsProvider.GetRequiredKeyedService<Resil
 ## Limitations
 
 - Policies are singletons; circuit breaker and rate limiter state is shared through the policy
-  instance as intended.
-- Named policies use keyed DI services from .NET 8+, so the consumer must target .NET 8 or later.
+  instance as intended. Use `AddResiliencePolicy<TRequest>` when unrelated request types must not
+  share that state.
+- Named and per-request policies use keyed DI services from .NET 8+, so the consumer must target
+  .NET 8 or later.
 
 ## Related packages
 

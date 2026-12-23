@@ -6,7 +6,7 @@ using Microsoft.CodeAnalysis;
 namespace ResulTus.Analyzers;
 
 /// <summary>
-/// The eight diagnostics this package ships. A consumer suppresses or escalates a rule by id, so the
+/// The nine diagnostics this package ships. A consumer suppresses or escalates a rule by id, so the
 /// ids are part of the public contract and a test pins them.
 /// </summary>
 public static class DiagnosticDescriptors
@@ -104,6 +104,17 @@ public static class DiagnosticDescriptors
         isEnabledByDefault: true);
 
     /// <summary>
+    /// Gets the descriptor for an error created inline instead of through a generated factory.
+    /// </summary>
+    public static DiagnosticDescriptor InlineErrorFactory { get; } = new(
+        id: "RESULT009",
+        title: "Error created inline",
+        messageFormat: "Calling 'Error.{0}' directly bypasses the generated error factories; declare an [ErrorFactory] method on a [ResultErrors] type instead",
+        category: UsageCategory,
+        defaultSeverity: DiagnosticSeverity.Warning,
+        isEnabledByDefault: true);
+
+    /// <summary>
     /// Gets every descriptor, in id order.
     /// </summary>
     public static ImmutableArray<DiagnosticDescriptor> All { get; } = ImmutableArray.Create(
@@ -114,5 +125,6 @@ public static class DiagnosticDescriptors
         NestedResult,
         ConstantEnsure,
         UnawaitedResult,
-        DiscardedAwait);
+        DiscardedAwait,
+        InlineErrorFactory);
 }

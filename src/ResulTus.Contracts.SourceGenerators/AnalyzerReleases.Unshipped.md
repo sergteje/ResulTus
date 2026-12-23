@@ -12,3 +12,4 @@ RESULTCONTRACT004 | ResulTus.Contracts | Error | Unsupported compare rule
 RESULTCONTRACT005 | ResulTus.Contracts | Error | Unsupported contract rule type
 RESULTCONTRACT006 | ResulTus.Contracts | Error | Generated validator name collides with existing type
 RESULTCONTRACT007 | ResulTus.Contracts | Error | Validated property is not accessible to the generated validator
+RESULTCONTRACT008 | ResulTus.Contracts | Error | Nested contract requires injected rules

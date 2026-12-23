@@ -4,6 +4,18 @@ All notable changes to `ResulTus.Resilience.DependencyInjection` are documented 
 
 ## [Unreleased]
 
+## [1.0.0] - 2026-12-23
+
+### Added
+
+- `ResilienceOptions`, `IOptions<ResilienceOptions>` and `IConfigurationSection` overloads for the
+  default, named and per-request registrations.
+- Per-request scoping: `AddResiliencePolicy<TRequest>` overloads register a keyed singleton under
+  `typeof(TRequest)` so each request type owns its circuit breaker and rate limiter.
+- Optional dependency references on `Microsoft.Extensions.Configuration.Abstractions`,
+  `Microsoft.Extensions.Configuration.Binder` and `Microsoft.Extensions.Options`.
+- Stable 1.0.0 release.
+
 ## [0.2.0] - 2026-12-23
 
 ### Added

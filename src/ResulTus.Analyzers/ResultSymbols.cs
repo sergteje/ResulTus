@@ -26,6 +26,9 @@ internal static class ResultSymbols
     /// <summary>The metadata name of <c>ResulTus.Result&lt;TSuccess, TError&gt;</c>.</summary>
     internal const string PairResultMetadataName = "Result`2";
 
+    /// <summary>The metadata name of <c>ResulTus.Error</c>.</summary>
+    internal const string ErrorMetadataName = "Error";
+
     /// <summary>The namespace of the awaitables that can carry a result.</summary>
     internal const string TasksNamespace = "System.Threading.Tasks";
 
@@ -104,6 +107,45 @@ internal static class ResultSymbols
         // Task<TResult> and ValueTask<TResult> always declare exactly one type argument.
         return IsResultType(named.TypeArguments[0]);
     }
+
+    /// <summary>
+    /// Determines whether <paramref name="type"/> is <c>ResulTus.Error</c>.
+    /// </summary>
+    /// <param name="type">The type to test; may be <c>null</c>.</param>
+    /// <returns><c>true</c> when the type is <c>ResulTus.Error</c>.</returns>
+    internal static bool IsErrorType(ITypeSymbol? type)
+    {
+        if (type is not INamedTypeSymbol named)
+        {
+            return false;
+        }
+
+        var definition = named.OriginalDefinition;
+        return definition.ContainingNamespace!.ToDisplayString() == Namespace
+            && definition.MetadataName == ErrorMetadataName;
+    }
+
+    /// <summary>
+    /// Determines whether <paramref name="method"/> is one of the <c>ResulTus.Error</c> static
+    /// factories that take an error code as their first argument.
+    /// </summary>
+    /// <param name="method">The method to test; may be <c>null</c>.</param>
+    /// <returns><c>true</c> when the method creates an error from a code.</returns>
+    internal static bool IsErrorCodeFactory(IMethodSymbol? method)
+        => method is { IsStatic: true }
+            && IsErrorType(method.ContainingType)
+            && method.Parameters.Length > 0
+            && method.Parameters[0].Type.SpecialType == SpecialType.System_String
+            && method.Name is
+                "Failure" or
+                "Validation" or
+                "NotFound" or
+                "Conflict" or
+                "Unauthorized" or
+                "Forbidden" or
+                "Timeout" or
+                "Cancelled" or
+                "Unexpected";
 
     /// <summary>
     /// Determines whether <paramref name="method"/> is declared by <c>ResultExtensions</c>.
