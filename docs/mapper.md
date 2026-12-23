@@ -410,6 +410,9 @@ contains no reflection calls, no `Activator`, no `typeof` and no runtime type di
 - Convention flattening inspects at most four segments and does not descend into scalars, enums,
   collections, `Option` or `Either`; paths beyond that depth or through those types need
   `[MapProperty]` or an intermediate nested target type.
-- No performance claim is made in 0.1.0; benchmarks are a follow-up.
+- Measured benchmarks compare generated mapping against Mapster 10.0.16 and hand-written code
+  (`docs/performance.md` Mapper section); the generated mapper matches hand-written allocation and
+  is 1.3x–2.6x faster than Mapster across the measured shapes. Mapster is a benchmark-only
+  reference.
 
 MIT licensed. Source: [`sergteje/ResulTus`](https://github.com/sergteje/ResulTus).

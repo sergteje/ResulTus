@@ -537,6 +537,45 @@ allocates **432 B** per `InvokeAsync`. The single-run means point the same way (
 127.03–146.44 ns and 920.96 ns), but five rows are flagged multimodal and no repeat was taken, so they
 are recorded as descriptive observations, not wins under §2.
 
+### Mapper — ResulTus.Mapper vs Mapster 10.0.16 vs hand-written — measured 2026-12-23
+
+`MapperBenchmark` maps four representative shapes through the generated `ResulTus.Mapper` methods,
+Mapster 10.0.16 (`Adapt<T>`), and equivalent hand-written code: flat DTO, nested object + list,
+convention flattening (`Customer.Name` → `CustomerName`, `Customer.Address.City` →
+`CustomerAddressCity`) and `Dictionary<string, LineSource>` → `Dictionary<string, LineDto>`. Mapster
+is warmed in `GlobalSetup` so its first-call compilation is outside the measurement; every mapped
+object is stored in a sink field and a short value is returned so allocations cannot be eliminated.
+AutoMapper is omitted: every MIT release line is below 15.1.4 and carries unresolved high-severity
+NuGet advisories, while the patched 15.1.4+ line is RPL-1.5/commercial (the same licensing boundary
+that keeps MediatR pinned at 12.5.0). Mapster is a benchmark-only reference; no shipped package
+gains a dependency.
+
+BenchmarkDotNet 0.15.8, `DefaultJob`, `MemoryDiagnoser`, Intel Core i7-6700 3.40GHz (Skylake, 8
+logical / 4 physical cores), Windows 10 22H2, .NET SDK 11.0.101 / runtime 10.0.16, X64 RyuJIT
+x86-64-v3. **Two runs** on the same machine/SDK:
+
+| Method | Run 1 Mean | Run 2 Mean | Gen0 | Allocated |
+| --- | ---: | ---: | ---: | ---: |
+| Flat_ResulTus | 9.36 ns | 11.50 ns | 0.0134 | 56 B |
+| Flat_Mapster | 18.96 ns | 18.91 ns | 0.0134 | 56 B |
+| Flat_HandWritten | 10.65 ns | 10.71 ns | 0.0134 | 56 B |
+| Order_ResulTus | 72.83 ns | 73.47 ns | 0.0918 | 384 B |
+| Order_Mapster | 96.49 ns | 92.90 ns | 0.0918 | 384 B |
+| Order_HandWritten | 69.68 ns | 69.84 ns | 0.0918 | 384 B |
+| Flatten_ResulTus | 10.86 ns | 10.52 ns | 0.0115 | 48 B |
+| Flatten_Mapster | 20.04 ns | 20.04 ns | 0.0115 | 48 B |
+| Flatten_HandWritten | 10.00 ns | 9.82 ns | 0.0115 | 48 B |
+| Dictionary_ResulTus | 105.62 ns | 105.83 ns | 0.1090 | 456 B |
+| Dictionary_Mapster | 270.16 ns | 261.98 ns | 0.1545 | 648 B |
+| Dictionary_HandWritten | 102.46 ns | 101.86 ns | 0.1090 | 456 B |
+
+**Readout.** The generated mapper matches the hand-written mapping on allocation in every shape
+(56 B / 384 B / 48 B / 456 B) and stays within roughly 0–12% of its mean across the two runs — the
+flat sign flipped between runs, so that gap is not resolvable on this hardware. Against Mapster the
+generated mapper was faster in both runs on every shape (about 1.3x on nested+collection, 1.6x–2.0x
+on flat, 1.9x on flattening and 2.5x–2.6x on dictionaries) and the dictionary row allocates **192 B
+less** per operation (456 B vs 648 B). No row carries a multimodal warning.
+
 ## 5. Reproduction
 
 ```bash
@@ -577,6 +616,7 @@ Measured 2026-10-29, Intel Core i7-6700, .NET SDK 10.0.403, post-B1 (`Error` 24 
 | Logging — satellite baseline | **Measured, not compared** | Disabled failure logging allocates 0 B; enabled logging allocates 64 B (§4.9) |
 | Validation — satellite baseline | **Measured, not compared** | `ToDictionary` allocates 31,624 B over 1,000 issues; `ToError` allocates 80 B (§4.10) |
 | Mediator dispatch — vs MediatR 12.5.0 / Wolverine 7.2.0 | **Allocation win; speed descriptive pending repeat** | 0 B on every ResulTus row vs 224 B (MediatR) and 432 B (Wolverine); one run with multimodal warnings, no second pass (Mediator dispatch section) |
+| Mapper — vs Mapster 10.0.16 / hand-written | **Tie with hand-written on allocation/time; faster than Mapster** | Two confirmed runs: identical allocations to hand-written (Mapster +192 B on dictionaries); ResulTus 1.3x–2.6x faster than Mapster on every shape (Mapper section) |
 
 **The north star is met on allocation, met on the generic tier's size, and not met on the default tier's size — that last one is now a written decision, not an open issue.** The allocation result now has its head-to-head: §4.6 measures the failure path from a unique, uncached message, and the answer is ResulTus **0 B**, `ZeroResult` **32 B**, `ErrorOr` **88 B**, `FluentResults` **272 B**, and `CSharpFunctionalExtensions` **0 B**. The pre-2026-11-06 claim that every competitor allocates one object per failure was **wrong for `CSharpFunctionalExtensions`**: its error is a plain `string`, so it allocates nothing once the message exists. ResulTus ties it on allocation and differentiates on payload — `Code`, `Message` and `Type` inline for the same 0 B. The default `Result<T>` is 2x the competitors' size on purpose: it is the ergonomic tier, and it is the only one of the five that keeps a rich error stored inline — and §4.4 is the price of that decision stated as a number.
 
@@ -596,6 +636,7 @@ Measured 2026-10-29, Intel Core i7-6700, .NET SDK 10.0.403, post-B1 (`Error` 24 
 | **Indexed materializer allocation on the failure path** | **Accepted by the owner 2026-11-07 as a documented structural difference.** The array and read-only-list `Sequence`/`Traverse` overloads allocate their output array before the first failure is known: a 1,000-element source that fails at index 0 costs **4,024 B**, against **32 B** for the `IEnumerable<T>` path. The advantage of the enumerable path exists only for early failures — a failure halfway through has already grown that path's `List<T>` and `ToArray()` to the same order of allocation. Accepted because a materializer cannot return its result without allocating it, and both alternatives buy that early-failure saving with cost on the success path, which is the path that always runs. No behavior change; allocation on success is the output array itself. |
 | **Mediator dispatch time vs MediatR/Wolverine** | **Repeat pending (owner deferred 2026-12-20).** The single 2026-12-20 run points 5x–36x faster with 0 B against 224 B / 432 B, but five rows carry `MultimodalDistribution` warnings and a second pass was not taken; by §2 the speed means stay descriptive. The 0 B allocation result stands on its own. |
 | **Indexed `Partition` time on lists** | **Documented structural difference 2026-11-07.** P1/T5 cut `Partition` allocation from 12,480 B to 4,048 B on both sources and made the list overload ~30% slower (4.456 and 4.557 µs against 3.150 and 3.409 µs, reproduced, intervals not overlapping). The allocation floor is the mandatory §2 rule; the time cost is the accepted price, measured in §4.7. |
+| **Mapper vs AutoMapper** | **Not measured by policy 2026-12-23.** Every MIT AutoMapper line is below 15.1.4 and carries unresolved high-severity advisories; 15.1.4+ is RPL-1.5/commercial. Mapster 10.0.16 (MIT) and hand-written code cover the comparison; revisit only if a license-compatible patched line appears. |
 
 Every gap in this table must eventually resolve to one of: **fixed**, **noise-floor tie**, or **documented structural difference**. "We are close enough" is not a resolution.
 
@@ -605,3 +646,4 @@ Every gap in this table must eventually resolve to one of: **fixed**, **noise-fl
 - A new benchmark row must be added to this document in the same commit that adds the benchmark.
 - **A benchmark run measures only the rows the change affects.** Filter to the specific benchmarks (`--filter "*Class.Method*"`) and run the whole suite only when the owner explicitly asks for a full run. An unfiltered run is minutes of measurement that answers nothing about the change under review.
 - This charter is the authority. If a benchmark contradicts it, the charter wins and the benchmark is suspect.
+- Mapper rows reproduce with `dotnet run -c Release --project tests/ResulTus.Benchmarks -- --filter "*MapperBenchmark*"`; the benchmark project carries Mapster 10.0.16 only as a reference.

@@ -77,7 +77,10 @@ as `[MapProperty("Customer.Address.City", "City")]`.
   strings map `null` to `default` and invalid names throw.
 - Convention flattening composes up to four nested source property names and accesses nullable
   intermediates with `?.`; ambiguous flattened names report `RESULTMAP007`.
-- No performance claim is made in 0.1.0; benchmarks are a follow-up.
+- Measured benchmarks compare generated mapping against Mapster 10.0.16 and hand-written code
+  (`docs/performance.md` Mapper section); the generated mapper matches hand-written allocation and
+  is 1.3x–2.6x faster than Mapster across the measured shapes. Mapster is a benchmark-only
+  reference.
 
 ## Related packages
 
