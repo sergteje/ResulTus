@@ -4,6 +4,8 @@ All notable changes to `ResulTus.Resilience` are documented in this file.
 
 ## [Unreleased]
 
+## [0.2.0] - 2026-12-23
+
 ### Added
 
 - `OnRetry(Action<RetryAttempt>)` on `ResiliencePolicyBuilder` and the `RetryAttempt` readonly

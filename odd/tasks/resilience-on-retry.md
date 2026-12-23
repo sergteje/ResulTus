@@ -77,3 +77,8 @@ with `Attempt` (1-based failed attempt), `MaxAttempts`, `Delay`, `NextAttempt` a
 call is forced); the callback runs after failure classification and before the delay so consumers
 see the exact delay the policy will wait, and callback exceptions propagate without scheduling a
 delay.
+
+**L3 - Release preparation (2026-12-23).** Owner approved publishing the new package.
+`ResulTus.Resilience` moves to `<Version>0.2.0</Version>` with the package changelog section
+`[0.2.0] - 2026-12-23`; local `dotnet pack` produced the `0.2.0` nupkg/snupkg; release tag
+`ResulTus.Resilience-v0.2.0`.
