@@ -2,6 +2,7 @@
 
 using System;
 using System.Runtime.CompilerServices;
+using System.Threading.Tasks;
 
 namespace ResulTus.Testing;
 
@@ -114,6 +115,275 @@ public static class ResultAssertions
             ? throw new ResultAssertionException("Expected a failed typed result but the result was successful.")
             : error!;
     }
+
+    /// <summary>
+    /// Asserts that a typed <see cref="Result{TSuccess,TError}"/> is successful, rendering the typed
+    /// error through <paramref name="describe"/> in the failure message.
+    /// </summary>
+    /// <typeparam name="TSuccess">The type of the success value.</typeparam>
+    /// <typeparam name="TError">The type of the error value.</typeparam>
+    /// <param name="result">The result under test.</param>
+    /// <param name="describe">Renders the typed error for the failure message.</param>
+    /// <returns>The success value.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="describe"/> is <c>null</c>.</exception>
+    /// <exception cref="ResultAssertionException">The result is a failure.</exception>
+    /// <remarks><paramref name="describe"/> is never invoked on success.</remarks>
+    public static TSuccess ShouldSucceed<TSuccess, TError>(
+        this Result<TSuccess, TError> result,
+        Func<TError, string> describe)
+    {
+        ArgumentNullException.ThrowIfNull(describe);
+
+        result.Deconstruct(out var isSuccess, out var value, out var error);
+
+        return isSuccess
+            ? value!
+            : throw new ResultAssertionException(
+                $"Expected a successful typed result but found a failure: {describe(error!)}.");
+    }
+
+    /// <summary>
+    /// Asserts that a unit <see cref="Result"/> carried by a <see cref="Task{TResult}"/> is
+    /// successful.
+    /// </summary>
+    /// <param name="resultTask">The task carrying the result under test.</param>
+    /// <returns>The awaited result, so further assertions can chain.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="resultTask"/> is <c>null</c>.</exception>
+    /// <exception cref="ResultAssertionException">The awaited result is a failure.</exception>
+    /// <remarks>A faulted or cancelled task propagates its own exception unchanged.</remarks>
+    public static async Task<Result> ShouldSucceedAsync(this Task<Result> resultTask)
+    {
+        ArgumentNullException.ThrowIfNull(resultTask);
+
+        return (await resultTask.ConfigureAwait(false)).ShouldSucceed();
+    }
+
+    /// <summary>
+    /// Asserts that a unit <see cref="Result"/> carried by a <see cref="Task{TResult}"/> is a
+    /// failure.
+    /// </summary>
+    /// <param name="resultTask">The task carrying the result under test.</param>
+    /// <returns>The <see cref="Error"/> the awaited result carries.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="resultTask"/> is <c>null</c>.</exception>
+    /// <exception cref="ResultAssertionException">The awaited result is successful.</exception>
+    /// <remarks>A faulted or cancelled task propagates its own exception unchanged.</remarks>
+    public static async Task<Error> ShouldFailAsync(this Task<Result> resultTask)
+    {
+        ArgumentNullException.ThrowIfNull(resultTask);
+
+        return (await resultTask.ConfigureAwait(false)).ShouldFail();
+    }
+
+    /// <summary>
+    /// Asserts that a <see cref="Result{T}"/> carried by a <see cref="Task{TResult}"/> is successful.
+    /// </summary>
+    /// <typeparam name="T">The type of the success value.</typeparam>
+    /// <param name="resultTask">The task carrying the result under test.</param>
+    /// <returns>The awaited success value.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="resultTask"/> is <c>null</c>.</exception>
+    /// <exception cref="ResultAssertionException">The awaited result is a failure.</exception>
+    /// <remarks>A faulted or cancelled task propagates its own exception unchanged.</remarks>
+    public static async Task<T> ShouldSucceedAsync<T>(this Task<Result<T>> resultTask)
+    {
+        ArgumentNullException.ThrowIfNull(resultTask);
+
+        return (await resultTask.ConfigureAwait(false)).ShouldSucceed();
+    }
+
+    /// <summary>
+    /// Asserts that a <see cref="Result{T}"/> carried by a <see cref="Task{TResult}"/> is a failure.
+    /// </summary>
+    /// <typeparam name="T">The type of the success value.</typeparam>
+    /// <param name="resultTask">The task carrying the result under test.</param>
+    /// <returns>The <see cref="Error"/> the awaited result carries.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="resultTask"/> is <c>null</c>.</exception>
+    /// <exception cref="ResultAssertionException">The awaited result is successful.</exception>
+    /// <remarks>A faulted or cancelled task propagates its own exception unchanged.</remarks>
+    public static async Task<Error> ShouldFailAsync<T>(this Task<Result<T>> resultTask)
+    {
+        ArgumentNullException.ThrowIfNull(resultTask);
+
+        return (await resultTask.ConfigureAwait(false)).ShouldFail();
+    }
+
+    /// <summary>
+    /// Asserts that a typed <see cref="Result{TSuccess,TError}"/> carried by a
+    /// <see cref="Task{TResult}"/> is successful.
+    /// </summary>
+    /// <typeparam name="TSuccess">The type of the success value.</typeparam>
+    /// <typeparam name="TError">The type of the error value.</typeparam>
+    /// <param name="resultTask">The task carrying the result under test.</param>
+    /// <returns>The awaited success value.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="resultTask"/> is <c>null</c>.</exception>
+    /// <exception cref="ResultAssertionException">The awaited result is a failure.</exception>
+    /// <remarks>A faulted or cancelled task propagates its own exception unchanged.</remarks>
+    public static async Task<TSuccess> ShouldSucceedAsync<TSuccess, TError>(this Task<Result<TSuccess, TError>> resultTask)
+    {
+        ArgumentNullException.ThrowIfNull(resultTask);
+
+        return (await resultTask.ConfigureAwait(false)).ShouldSucceed();
+    }
+
+    /// <summary>
+    /// Asserts that a typed <see cref="Result{TSuccess,TError}"/> carried by a
+    /// <see cref="Task{TResult}"/> is successful, rendering the typed error through
+    /// <paramref name="describe"/> in the failure message.
+    /// </summary>
+    /// <typeparam name="TSuccess">The type of the success value.</typeparam>
+    /// <typeparam name="TError">The type of the error value.</typeparam>
+    /// <param name="resultTask">The task carrying the result under test.</param>
+    /// <param name="describe">Renders the typed error for the failure message.</param>
+    /// <returns>The awaited success value.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="resultTask"/> or <paramref name="describe"/> is <c>null</c>.</exception>
+    /// <exception cref="ResultAssertionException">The awaited result is a failure.</exception>
+    /// <remarks><paramref name="describe"/> is never invoked on success; a faulted or cancelled task propagates its own exception unchanged.</remarks>
+    public static async Task<TSuccess> ShouldSucceedAsync<TSuccess, TError>(
+        this Task<Result<TSuccess, TError>> resultTask,
+        Func<TError, string> describe)
+    {
+        ArgumentNullException.ThrowIfNull(resultTask);
+        ArgumentNullException.ThrowIfNull(describe);
+
+        return (await resultTask.ConfigureAwait(false)).ShouldSucceed(describe);
+    }
+
+    /// <summary>
+    /// Asserts that a typed <see cref="Result{TSuccess,TError}"/> carried by a
+    /// <see cref="Task{TResult}"/> is a failure.
+    /// </summary>
+    /// <typeparam name="TSuccess">The type of the success value.</typeparam>
+    /// <typeparam name="TError">The type of the error value.</typeparam>
+    /// <param name="resultTask">The task carrying the result under test.</param>
+    /// <returns>The typed error value the awaited result carries.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="resultTask"/> is <c>null</c>.</exception>
+    /// <exception cref="ResultAssertionException">The awaited result is successful.</exception>
+    /// <remarks>A faulted or cancelled task propagates its own exception unchanged.</remarks>
+    public static async Task<TError> ShouldFailAsync<TSuccess, TError>(this Task<Result<TSuccess, TError>> resultTask)
+    {
+        ArgumentNullException.ThrowIfNull(resultTask);
+
+        return (await resultTask.ConfigureAwait(false)).ShouldFail();
+    }
+
+    /// <summary>
+    /// Asserts that a unit <see cref="Result"/> carried by a <see cref="ValueTask{TResult}"/> is
+    /// successful.
+    /// </summary>
+    /// <param name="resultTask">The value task carrying the result under test; awaited exactly once.</param>
+    /// <returns>The awaited result, so further assertions can chain.</returns>
+    /// <exception cref="ResultAssertionException">The awaited result is a failure.</exception>
+    /// <remarks>
+    /// A <see cref="ValueTask{TResult}"/> cannot be null, and a defaulted value task behaves like
+    /// the defaulted result it carries. A faulted or cancelled value task propagates its own
+    /// exception unchanged.
+    /// </remarks>
+    public static async ValueTask<Result> ShouldSucceedAsync(this ValueTask<Result> resultTask)
+        => (await resultTask.ConfigureAwait(false)).ShouldSucceed();
+
+    /// <summary>
+    /// Asserts that a unit <see cref="Result"/> carried by a <see cref="ValueTask{TResult}"/> is a
+    /// failure.
+    /// </summary>
+    /// <param name="resultTask">The value task carrying the result under test; awaited exactly once.</param>
+    /// <returns>The <see cref="Error"/> the awaited result carries.</returns>
+    /// <exception cref="ResultAssertionException">The awaited result is successful.</exception>
+    /// <remarks>
+    /// A <see cref="ValueTask{TResult}"/> cannot be null, and a defaulted value task behaves like
+    /// the defaulted result it carries. A faulted or cancelled value task propagates its own
+    /// exception unchanged.
+    /// </remarks>
+    public static async ValueTask<Error> ShouldFailAsync(this ValueTask<Result> resultTask)
+        => (await resultTask.ConfigureAwait(false)).ShouldFail();
+
+    /// <summary>
+    /// Asserts that a <see cref="Result{T}"/> carried by a <see cref="ValueTask{TResult}"/> is
+    /// successful.
+    /// </summary>
+    /// <typeparam name="T">The type of the success value.</typeparam>
+    /// <param name="resultTask">The value task carrying the result under test; awaited exactly once.</param>
+    /// <returns>The awaited success value.</returns>
+    /// <exception cref="ResultAssertionException">The awaited result is a failure.</exception>
+    /// <remarks>
+    /// A <see cref="ValueTask{TResult}"/> cannot be null, and a defaulted value task behaves like
+    /// the defaulted result it carries. A faulted or cancelled value task propagates its own
+    /// exception unchanged.
+    /// </remarks>
+    public static async ValueTask<T> ShouldSucceedAsync<T>(this ValueTask<Result<T>> resultTask)
+        => (await resultTask.ConfigureAwait(false)).ShouldSucceed();
+
+    /// <summary>
+    /// Asserts that a <see cref="Result{T}"/> carried by a <see cref="ValueTask{TResult}"/> is a
+    /// failure.
+    /// </summary>
+    /// <typeparam name="T">The type of the success value.</typeparam>
+    /// <param name="resultTask">The value task carrying the result under test; awaited exactly once.</param>
+    /// <returns>The <see cref="Error"/> the awaited result carries.</returns>
+    /// <exception cref="ResultAssertionException">The awaited result is successful.</exception>
+    /// <remarks>
+    /// A <see cref="ValueTask{TResult}"/> cannot be null, and a defaulted value task behaves like
+    /// the defaulted result it carries. A faulted or cancelled value task propagates its own
+    /// exception unchanged.
+    /// </remarks>
+    public static async ValueTask<Error> ShouldFailAsync<T>(this ValueTask<Result<T>> resultTask)
+        => (await resultTask.ConfigureAwait(false)).ShouldFail();
+
+    /// <summary>
+    /// Asserts that a typed <see cref="Result{TSuccess,TError}"/> carried by a
+    /// <see cref="ValueTask{TResult}"/> is successful.
+    /// </summary>
+    /// <typeparam name="TSuccess">The type of the success value.</typeparam>
+    /// <typeparam name="TError">The type of the error value.</typeparam>
+    /// <param name="resultTask">The value task carrying the result under test; awaited exactly once.</param>
+    /// <returns>The awaited success value.</returns>
+    /// <exception cref="ResultAssertionException">The awaited result is a failure.</exception>
+    /// <remarks>
+    /// A <see cref="ValueTask{TResult}"/> cannot be null, and a defaulted value task behaves like
+    /// the defaulted result it carries. A faulted or cancelled value task propagates its own
+    /// exception unchanged.
+    /// </remarks>
+    public static async ValueTask<TSuccess> ShouldSucceedAsync<TSuccess, TError>(
+        this ValueTask<Result<TSuccess, TError>> resultTask)
+        => (await resultTask.ConfigureAwait(false)).ShouldSucceed();
+
+    /// <summary>
+    /// Asserts that a typed <see cref="Result{TSuccess,TError}"/> carried by a
+    /// <see cref="ValueTask{TResult}"/> is successful, rendering the typed error through
+    /// <paramref name="describe"/> in the failure message.
+    /// </summary>
+    /// <typeparam name="TSuccess">The type of the success value.</typeparam>
+    /// <typeparam name="TError">The type of the error value.</typeparam>
+    /// <param name="resultTask">The value task carrying the result under test; awaited exactly once.</param>
+    /// <param name="describe">Renders the typed error for the failure message.</param>
+    /// <returns>The awaited success value.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="describe"/> is <c>null</c>.</exception>
+    /// <exception cref="ResultAssertionException">The awaited result is a failure.</exception>
+    /// <remarks><paramref name="describe"/> is never invoked on success; a faulted or cancelled value task propagates its own exception unchanged.</remarks>
+    public static async ValueTask<TSuccess> ShouldSucceedAsync<TSuccess, TError>(
+        this ValueTask<Result<TSuccess, TError>> resultTask,
+        Func<TError, string> describe)
+    {
+        ArgumentNullException.ThrowIfNull(describe);
+
+        return (await resultTask.ConfigureAwait(false)).ShouldSucceed(describe);
+    }
+
+    /// <summary>
+    /// Asserts that a typed <see cref="Result{TSuccess,TError}"/> carried by a
+    /// <see cref="ValueTask{TResult}"/> is a failure.
+    /// </summary>
+    /// <typeparam name="TSuccess">The type of the success value.</typeparam>
+    /// <typeparam name="TError">The type of the error value.</typeparam>
+    /// <param name="resultTask">The value task carrying the result under test; awaited exactly once.</param>
+    /// <returns>The typed error value the awaited result carries.</returns>
+    /// <exception cref="ResultAssertionException">The awaited result is successful.</exception>
+    /// <remarks>
+    /// A <see cref="ValueTask{TResult}"/> cannot be null, and a defaulted value task behaves like
+    /// the defaulted result it carries. A faulted or cancelled value task propagates its own
+    /// exception unchanged.
+    /// </remarks>
+    public static async ValueTask<TError> ShouldFailAsync<TSuccess, TError>(
+        this ValueTask<Result<TSuccess, TError>> resultTask)
+        => (await resultTask.ConfigureAwait(false)).ShouldFail();
 
     private static string Describe(Error error)
         => error.Message is null

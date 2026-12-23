@@ -51,6 +51,34 @@ The failure message for `Result<T>` and the unit tier names the error's type and
 the typed tier it prints the error value's `ToString()`. A success value that failed the
 assertion is never included in the message — it is data the test did not choose to print.
 
+## Awaiting the result
+
+`ShouldSucceedAsync` and `ShouldFailAsync` take a `Task<Result<...>>` or a `ValueTask<Result<...>>`,
+await it once and apply the same assertion, returning the same payload. A `null` `Task` receiver
+throws `ArgumentNullException`, and a faulted or cancelled receiver propagates its own exception.
+The typed tier accepts a describer that renders the typed error inside the failure message, and the
+describer never runs on success.
+
+```csharp
+using ResulTus;
+using ResulTus.Testing;
+
+ValueTask<Result<int, string>> pending = new(Result<int, string>.Success(42));
+int value = await pending.ShouldSucceedAsync();                // 42
+```
+
+```csharp
+public sealed record ApiError(int Code, string Message);
+```
+
+```csharp
+using ResulTus;
+using ResulTus.Testing;
+
+Result<int, ApiError> failed = Result<int, ApiError>.Failure(new ApiError(404, "missing"));
+_ = failed.ShouldSucceed(error => $"{error.Code} ({error.Message})");
+```
+
 ## Contributing and test conventions
 
 These helpers are the assertion surface, not a testing methodology. The repository's

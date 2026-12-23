@@ -64,6 +64,49 @@ error's type, code and message. For the typed tier the message prints the error 
 `ToString()`. A success value is never written into a message: it is data the test did not choose
 to print.
 
+## Awaiting the result
+
+Every tier also has `ShouldSucceedAsync` and `ShouldFailAsync` over a `Task<Result<...>>` and a
+`ValueTask<Result<...>>` receiver. Each awaits its receiver once and applies the same assertion,
+returning the same payload, so a handler test asserts the awaited result directly:
+
+| Tier | `ShouldSucceedAsync()` returns | `ShouldFailAsync()` returns |
+| --- | --- | --- |
+| `Result` | the awaited `Result` | the `Error` |
+| `Result<T>` | the success value `T` | the `Error` |
+| `Result<TSuccess, TError>` | the success value `TSuccess` | the typed error `TError` |
+
+```csharp
+using ResulTus;
+using ResulTus.Testing;
+
+ValueTask<Result<int, string>> pending = new(Result<int, string>.Success(42));
+int value = await pending.ShouldSucceedAsync();                // 42
+
+Task<Result> saved = Task.FromResult(Result.Failure(Error.Conflict("LOCKED")));
+Error conflict = await saved.ShouldFailAsync();                // the LOCKED error
+```
+
+A `null` `Task` receiver throws `ArgumentNullException`; a faulted or cancelled receiver propagates
+its own exception instead of becoming an assertion failure, and a `ValueTask` receiver cannot be
+null.
+
+The typed tier's failure message can be rendered by a describer. `ShouldSucceed(result, describe)`
+and the same overload on awaited receivers replace the default `ToString()` rendering of the typed
+error; the describer never runs on success:
+
+```csharp
+public sealed record ApiError(int Code, string Message);
+```
+
+```csharp
+using ResulTus;
+using ResulTus.Testing;
+
+Result<int, ApiError> failed = Result<int, ApiError>.Failure(new ApiError(404, "missing"));
+_ = failed.ShouldSucceed(error => $"{error.Code} ({error.Message})");
+```
+
 ## Related packages
 
 - [`ResulTus`](https://github.com/sergteje/ResulTus/blob/main/src/ResulTus/README.md) — required
