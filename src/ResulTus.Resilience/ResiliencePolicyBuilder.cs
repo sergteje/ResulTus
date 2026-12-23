@@ -26,6 +26,7 @@ public sealed class ResiliencePolicyBuilder
     private int _rateQueueLimit;
     private bool _rateConfigured;
     private string? _telemetryName;
+    private Action<RetryAttempt>? _onRetry;
 
     /// <summary>
     /// Configures retry with exponential backoff.
@@ -69,6 +70,28 @@ public sealed class ResiliencePolicyBuilder
         _retryBaseDelay = resolvedBaseDelay;
         _retryBackoffFactor = backoffFactor;
         _retryMaxDelay = resolvedMaxDelay;
+        return this;
+    }
+
+    /// <summary>
+    /// Registers a callback that observes each retry before its delay runs. Calling this method
+    /// again replaces the previous callback.
+    /// </summary>
+    /// <param name="onRetry">
+    /// Receives the failed attempt, maximum attempts, computed delay and, for the unit and
+    /// <see cref="Result{T}"/> tiers, the failed <see cref="Error"/>.
+    /// </param>
+    /// <returns>The same builder, for chaining.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="onRetry"/> is <c>null</c>.</exception>
+    /// <remarks>
+    /// The callback is not invoked on success, for non-transient failures, after the final attempt,
+    /// for rate-limit or open-circuit rejections, or when the operation throws or is canceled.
+    /// Exceptions thrown by the callback propagate unchanged and the delay is not awaited.
+    /// </remarks>
+    public ResiliencePolicyBuilder OnRetry(Action<RetryAttempt> onRetry)
+    {
+        ArgumentNullException.ThrowIfNull(onRetry);
+        _onRetry = onRetry;
         return this;
     }
 
@@ -235,5 +258,6 @@ public sealed class ResiliencePolicyBuilder
             _hedgeMaxAttempts,
             _hedgeDelay,
             _rateConfigured ? new FixedWindowRateLimiter(_ratePermitLimit, _rateWindow, _rateQueueLimit, _timeProvider) : null,
-            _telemetryName);
+            _telemetryName,
+            _onRetry);
 }

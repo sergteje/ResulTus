@@ -16,6 +16,7 @@ M: ResulTus.Resilience.ResiliencePolicy.ExecuteValueTaskAsync(Func<System.Thread
 T: ResulTus.Resilience.ResiliencePolicyBuilder
 M: ResulTus.Resilience.ResiliencePolicyBuilder.ctor()
 M: ResulTus.Resilience.ResiliencePolicyBuilder.Retry(System.Int32 maxAttempts, System.Nullable<System.TimeSpan> baseDelay, System.Double backoffFactor, System.Nullable<System.TimeSpan> maxDelay) -> ResulTus.Resilience.ResiliencePolicyBuilder
+M: ResulTus.Resilience.ResiliencePolicyBuilder.OnRetry(System.Action<ResulTus.Resilience.RetryAttempt> onRetry) -> ResulTus.Resilience.ResiliencePolicyBuilder
 M: ResulTus.Resilience.ResiliencePolicyBuilder.Timeout(System.TimeSpan timeout) -> ResulTus.Resilience.ResiliencePolicyBuilder
 M: ResulTus.Resilience.ResiliencePolicyBuilder.CircuitBreaker(System.Int32 failureThreshold, System.TimeSpan openDuration) -> ResulTus.Resilience.ResiliencePolicyBuilder
 M: ResulTus.Resilience.ResiliencePolicyBuilder.Hedge(System.Int32 maxHedgedAttempts, System.TimeSpan hedgeDelay) -> ResulTus.Resilience.ResiliencePolicyBuilder
@@ -24,3 +25,17 @@ M: ResulTus.Resilience.ResiliencePolicyBuilder.WithTelemetry(System.String polic
 M: ResulTus.Resilience.ResiliencePolicyBuilder.WithTransientClassifier(System.Func<ResulTus.Error, System.Boolean> classifier) -> ResulTus.Resilience.ResiliencePolicyBuilder
 M: ResulTus.Resilience.ResiliencePolicyBuilder.WithTimeProvider(System.TimeProvider timeProvider) -> ResulTus.Resilience.ResiliencePolicyBuilder
 M: ResulTus.Resilience.ResiliencePolicyBuilder.Build() -> ResulTus.Resilience.ResiliencePolicy
+T: ResulTus.Resilience.RetryAttempt
+M: ResulTus.Resilience.RetryAttempt.ctor(System.Int32 Attempt, System.Int32 MaxAttempts, System.TimeSpan Delay, System.Nullable<ResulTus.Error> Error)
+P: System.Int32 ResulTus.Resilience.RetryAttempt.Attempt { get; set; }
+P: System.Int32 ResulTus.Resilience.RetryAttempt.MaxAttempts { get; set; }
+P: System.TimeSpan ResulTus.Resilience.RetryAttempt.Delay { get; set; }
+P: System.Nullable<ResulTus.Error> ResulTus.Resilience.RetryAttempt.Error { get; set; }
+P: System.Int32 ResulTus.Resilience.RetryAttempt.NextAttempt { get; }
+M: ResulTus.Resilience.RetryAttempt.ToString() -> System.String
+O: ResulTus.Resilience.RetryAttempt.op_Inequality(ResulTus.Resilience.RetryAttempt left, ResulTus.Resilience.RetryAttempt right) -> System.Boolean
+O: ResulTus.Resilience.RetryAttempt.op_Equality(ResulTus.Resilience.RetryAttempt left, ResulTus.Resilience.RetryAttempt right) -> System.Boolean
+M: ResulTus.Resilience.RetryAttempt.GetHashCode() -> System.Int32
+M: ResulTus.Resilience.RetryAttempt.Equals(System.Object obj) -> System.Boolean
+M: ResulTus.Resilience.RetryAttempt.Equals(ResulTus.Resilience.RetryAttempt other) -> System.Boolean
+M: ResulTus.Resilience.RetryAttempt.Deconstruct(out System.Int32 Attempt, out System.Int32 MaxAttempts, out System.TimeSpan Delay, out System.Nullable<ResulTus.Error> Error) -> System.Void
