@@ -4,6 +4,8 @@ All notable changes to `ResulTus.Testing` are documented in this file.
 
 ## [Unreleased]
 
+## [1.8.0] - 2026-12-23
+
 ### Added
 
 - Awaited assertion helpers for every tier: `ShouldSucceedAsync`/`ShouldFailAsync` over

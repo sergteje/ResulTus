@@ -76,3 +76,8 @@ gate >=90%); SnippetGate 42 documents/233 blocks; DocFX 0 warnings/0 errors. The
 `ShouldSucceed` (typed tier, sync/Task/ValueTask) because that is the assertion whose failure
 message renders the typed error; `ShouldFail`'s wrong-outcome message prints no error, so it keeps
 its parameterless form.
+
+**L3 - Release preparation (2026-12-23).** Owner approved publishing the new package.
+`ResulTus.Testing` moves to `<Version>1.8.0</Version>` with baseline `1.7.0` and the package
+changelog section `[1.8.0] - 2026-12-23`; local `dotnet pack` produced the `1.8.0` nupkg/snupkg;
+release tag `ResulTus.Testing-v1.8.0`.
