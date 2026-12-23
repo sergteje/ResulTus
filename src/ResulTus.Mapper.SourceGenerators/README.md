@@ -78,6 +78,9 @@ compilation changes.
   and dictionary targets are `Dictionary<TKey, TValue>`, `IDictionary<TKey, TValue>` and
   `IReadOnlyDictionary<TKey, TValue>`. Collection and dictionary helpers use generated loops with
   pre-sized capacity instead of LINQ or delegates.
+- Readable/writable public instance fields map alongside properties; `init`/`required` targets are
+  assigned in the initializer, and a nullable reference source with a nullable target returns
+  `default` for `null`.
 - No performance claim is made in 0.1.0; benchmarks are a follow-up.
 
 ## Related packages
