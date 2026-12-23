@@ -87,7 +87,7 @@ public class MapperDiagnosticTests
     /// <summary>GIVEN unsupported member conversions THEN RESULTMAP004 is reported.</summary>
     [Theory]
     [InlineData("public sealed class S { public int Code { get; set; } } public sealed class T { public System.Guid Code { get; set; } } [Mapper] public partial class Bad { public partial T Map(S source); }")]
-    [InlineData("public enum Color { Red } public sealed class S { public Color Color { get; set; } } public sealed class T { public string Color { get; set; } = \"\"; } [Mapper] public partial class Bad { public partial T Map(S source); }")]
+    [InlineData("public enum Color { Red } public sealed class S { public Color Color { get; set; } } public sealed class T { public System.DateTime Color { get; set; } } [Mapper] public partial class Bad { public partial T Map(S source); }")]
     [InlineData("public sealed class S { public System.Collections.Generic.List<int> Values { get; set; } = []; } public sealed class T { public System.Collections.Generic.Queue<int> Values { get; set; } = new(); } [Mapper] public partial class Bad { public partial T Map(S source); }")]
     [InlineData("public sealed class S { public int Values { get; set; } } public sealed class T { public System.Collections.Generic.List<int> Values { get; set; } = []; } [Mapper] public partial class Bad { public partial T Map(S source); }")]
     [InlineData("[Mapper] public partial class Bad { public partial System.Guid Map(int source); }")]
