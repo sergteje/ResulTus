@@ -34,3 +34,4 @@ BenchmarkRunner.Run<ArrayTraversalBenchmark>(config);
 BenchmarkRunner.Run<GenericTierTraversalBenchmark>(config);
 BenchmarkRunner.Run<HttpClientMacroBenchmark>(config);
 BenchmarkRunner.Run<MediatorDispatchBenchmark>(config);
+BenchmarkRunner.Run<MapperBenchmark>(config);
