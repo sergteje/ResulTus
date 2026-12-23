@@ -52,6 +52,9 @@ internal static class MapperExtraction
         private readonly List<ConverterInfo> _converters = new();
         private readonly Dictionary<string, MappingUnit> _helpers = new(StringComparer.Ordinal);
         private readonly List<MappingUnit> _helperOrder = new();
+        private readonly Dictionary<string, string> _collectionHelpers = new(StringComparer.Ordinal);
+        private readonly List<string> _collectionHelperOrder = new();
+        private int _collectionHelperCounter;
         private int _variableCounter;
 
         internal MapperExtractor(
@@ -178,6 +181,12 @@ internal static class MapperExtraction
             {
                 source.Append('\n');
                 source.Append(RenderHelper(unit, unit.Body!));
+            }
+
+            foreach (var helper in _collectionHelperOrder)
+            {
+                source.Append('\n');
+                source.Append(helper);
             }
 
             source.Append("}\n");
@@ -1354,6 +1363,28 @@ internal static class MapperExtraction
                     + rightVariable + " => " + eitherName + ".Right(" + rightExpression + "))";
             }
 
+            if (TryGetDictionaryTarget(targetType, out var targetKey, out var targetValue))
+            {
+                if (!TryGetDictionarySource(sourceType, out var sourceKey, out var sourceValue))
+                {
+                    Report(
+                        MapperDiagnosticIds.Conversion,
+                        $"Cannot map '{TypeName(sourceType)}' to '{TypeName(targetType)}': the target is a dictionary and the source is not a dictionary or sequence of key/value pairs.",
+                        location);
+                    return null;
+                }
+
+                return ConvertDictionary(
+                    sourceType,
+                    targetType,
+                    sourceKey,
+                    sourceValue,
+                    targetKey,
+                    targetValue,
+                    sourceExpression,
+                    location);
+            }
+
             var isTargetCollection = TryGetTargetCollection(targetType, out var targetKind, out var targetElement);
             var isSourceCollection = TryGetSourceElementType(sourceType, out var sourceElement);
             if (isTargetCollection || isSourceCollection)
@@ -1510,7 +1541,7 @@ internal static class MapperExtraction
             string sourceExpression,
             Location location)
         {
-            var itemVariable = NextVariable("item");
+            var itemVariable = "item";
             var itemExpression = Convert(sourceElement, targetElement, itemVariable, location);
             if (itemExpression is null)
             {
@@ -1519,21 +1550,200 @@ internal static class MapperExtraction
 
             var sourceNullable = IsNullableType(sourceType);
             var targetNullable = IsNullableType(targetType);
-            var selectSource = sourceNullable ? "(" + sourceExpression + "!)" : sourceExpression;
-            var select = "global::System.Linq.Enumerable.Select(" + selectSource + ", "
-                + itemVariable + " => " + itemExpression + ")";
-            var collectionExpression = targetKind == CollectionTargetKind.Array
-                ? "global::System.Linq.Enumerable.ToArray(" + select + ")"
-                : "global::System.Linq.Enumerable.ToList(" + select + ")";
+            var nullPreserving = sourceNullable && targetNullable;
+            var helperSourceType = nullPreserving ? sourceType : StripNullability(sourceType);
+            var helperKey = TypeName(helperSourceType) + "->" + TypeName(targetType) + ":" + targetKind;
+            var helperName = GetOrCreateCollectionHelper(
+                helperKey,
+                name => BuildCollectionHelper(
+                    name,
+                    helperSourceType,
+                    targetType,
+                    targetKind,
+                    targetElement,
+                    itemExpression,
+                    nullPreserving));
 
-            if (sourceNullable && targetNullable)
+            var argument = sourceNullable && !targetNullable
+                ? "(" + sourceExpression + "!)"
+                : sourceExpression;
+            return helperName + "(" + argument + ")";
+        }
+
+        private string GetOrCreateCollectionHelper(string key, Func<string, string> buildMethod)
+        {
+            if (_collectionHelpers.TryGetValue(key, out var existing))
             {
-                var targetDisplay = TypeName(targetType);
-                return "(" + sourceExpression + ") is null ? default(" + targetDisplay + ") : ("
-                    + targetDisplay + ")(" + collectionExpression + ")";
+                return existing;
             }
 
-            return collectionExpression;
+            var name = "__MapCollection" + _collectionHelperCounter.ToString(CultureInfo.InvariantCulture);
+            _collectionHelperCounter++;
+            _collectionHelpers[key] = name;
+            _collectionHelperOrder.Add(buildMethod(name));
+            return name;
+        }
+
+        private string BuildCollectionHelper(
+            string name,
+            ITypeSymbol sourceType,
+            ITypeSymbol targetType,
+            CollectionTargetKind targetKind,
+            ITypeSymbol targetElement,
+            string itemExpression,
+            bool nullPreserving)
+        {
+            var targetDisplay = TypeName(targetType);
+            var sourceDisplay = TypeName(sourceType);
+            var elementDisplay = TypeName(targetElement);
+            var countExpression = TryGetSourceCountExpression(sourceType, "source");
+            var builder = new StringBuilder();
+            builder.Append("    private ").Append(targetDisplay).Append(' ').Append(name)
+                .Append('(').Append(sourceDisplay).Append(" source)\n");
+            builder.Append("    {\n");
+            if (nullPreserving)
+            {
+                builder.Append("        if (source is null)\n        {\n            return null;\n        }\n\n");
+            }
+
+            if (targetKind == CollectionTargetKind.Array)
+            {
+                if (countExpression is not null)
+                {
+                    builder.Append("        var __result = new ").Append(elementDisplay)
+                        .Append('[').Append(countExpression).Append("];\n");
+                    builder.Append("        var __index = 0;\n");
+                    builder.Append("        foreach (var item in source)\n        {\n");
+                    builder.Append("            __result[__index++] = ").Append(itemExpression).Append(";\n");
+                    builder.Append("        }\n\n");
+                    builder.Append("        return __result;\n");
+                }
+                else
+                {
+                    builder.Append("        var __buffer = new global::System.Collections.Generic.List<")
+                        .Append(elementDisplay).Append(">();\n");
+                    builder.Append("        foreach (var item in source)\n        {\n");
+                    builder.Append("            __buffer.Add(").Append(itemExpression).Append(");\n");
+                    builder.Append("        }\n\n");
+                    builder.Append("        return __buffer.ToArray();\n");
+                }
+            }
+            else
+            {
+                var concrete = targetKind == CollectionTargetKind.Set
+                    ? "global::System.Collections.Generic.HashSet<" + elementDisplay + ">"
+                    : "global::System.Collections.Generic.List<" + elementDisplay + ">";
+                builder.Append("        var __result = new ").Append(concrete)
+                    .Append('(').Append(countExpression ?? "0").Append(");\n");
+                builder.Append("        foreach (var item in source)\n        {\n");
+                builder.Append("            __result.Add(").Append(itemExpression).Append(");\n");
+                builder.Append("        }\n\n");
+                builder.Append("        return __result;\n");
+            }
+
+            builder.Append("    }\n");
+            return builder.ToString();
+        }
+
+        private string? TryGetSourceCountExpression(ITypeSymbol type, string sourceExpression)
+        {
+            if (type is IArrayTypeSymbol)
+            {
+                return sourceExpression + ".Length";
+            }
+
+            foreach (var property in GetReadableSourceProperties(NormalizeCore(type)))
+            {
+                if (property.Name == "Count"
+                    && property.Type.SpecialType == SpecialType.System_Int32
+                    && property.GetMethod is not null)
+                {
+                    return sourceExpression + ".Count";
+                }
+            }
+
+            return null;
+        }
+
+        private string? ConvertDictionary(
+            ITypeSymbol sourceType,
+            ITypeSymbol targetType,
+            ITypeSymbol sourceKey,
+            ITypeSymbol sourceValue,
+            ITypeSymbol targetKey,
+            ITypeSymbol targetValue,
+            string sourceExpression,
+            Location location)
+        {
+            var itemVariable = "item";
+            var keyExpression = Convert(sourceKey, targetKey, itemVariable + ".Key", location);
+            if (keyExpression is null)
+            {
+                return null;
+            }
+
+            var valueExpression = Convert(sourceValue, targetValue, itemVariable + ".Value", location);
+            if (valueExpression is null)
+            {
+                return null;
+            }
+
+            var sourceNullable = IsNullableType(sourceType);
+            var targetNullable = IsNullableType(targetType);
+            var nullPreserving = sourceNullable && targetNullable;
+            var helperSourceType = nullPreserving ? sourceType : StripNullability(sourceType);
+            var helperKey = "dict:" + TypeName(helperSourceType) + "->" + TypeName(targetType);
+            var helperName = GetOrCreateCollectionHelper(
+                helperKey,
+                name => BuildDictionaryHelper(
+                    name,
+                    helperSourceType,
+                    targetType,
+                    targetKey,
+                    targetValue,
+                    keyExpression,
+                    valueExpression,
+                    nullPreserving));
+
+            var argument = sourceNullable && !targetNullable
+                ? "(" + sourceExpression + "!)"
+                : sourceExpression;
+            return helperName + "(" + argument + ")";
+        }
+
+        private string BuildDictionaryHelper(
+            string name,
+            ITypeSymbol sourceType,
+            ITypeSymbol targetType,
+            ITypeSymbol targetKey,
+            ITypeSymbol targetValue,
+            string keyExpression,
+            string valueExpression,
+            bool nullPreserving)
+        {
+            var sourceDisplay = TypeName(sourceType);
+            var targetDisplay = TypeName(targetType);
+            var countExpression = TryGetSourceCountExpression(sourceType, "source") ?? "0";
+            var dictionaryDisplay = "global::System.Collections.Generic.Dictionary<"
+                + TypeName(targetKey) + ", " + TypeName(targetValue) + ">";
+            var builder = new StringBuilder();
+            builder.Append("    private ").Append(targetDisplay).Append(' ').Append(name)
+                .Append('(').Append(sourceDisplay).Append(" source)\n");
+            builder.Append("    {\n");
+            if (nullPreserving)
+            {
+                builder.Append("        if (source is null)\n        {\n            return null;\n        }\n\n");
+            }
+
+            builder.Append("        var __result = new ").Append(dictionaryDisplay)
+                .Append('(').Append(countExpression).Append(");\n");
+            builder.Append("        foreach (var item in source)\n        {\n");
+            builder.Append("            __result[").Append(keyExpression).Append("] = ")
+                .Append(valueExpression).Append(";\n");
+            builder.Append("        }\n\n");
+            builder.Append("        return __result;\n");
+            builder.Append("    }\n");
+            return builder.ToString();
         }
 
         private string? InvokeConverter(
@@ -1835,10 +2045,95 @@ internal static class MapperExtraction
                     elementType = named.TypeArguments[0];
                     return true;
                 }
+
+                if (name == "HashSet"
+                    || name == "ISet"
+                    || name == "IReadOnlySet")
+                {
+                    kind = CollectionTargetKind.Set;
+                    elementType = named.TypeArguments[0];
+                    return true;
+                }
             }
 
             return false;
         }
+
+        private static bool TryGetDictionaryTarget(
+            ITypeSymbol type,
+            out ITypeSymbol keyType,
+            out ITypeSymbol valueType)
+        {
+            keyType = null!;
+            valueType = null!;
+            var core = NormalizeCore(type);
+            if (core is INamedTypeSymbol named
+                && named.Arity == 2
+                && named.ContainingNamespace is not null
+                && named.ContainingNamespace.ToDisplayString() == "System.Collections.Generic"
+                && (named.Name == "Dictionary"
+                    || named.Name == "IDictionary"
+                    || named.Name == "IReadOnlyDictionary"))
+            {
+                keyType = named.TypeArguments[0];
+                valueType = named.TypeArguments[1];
+                return true;
+            }
+
+            return false;
+        }
+
+        private static bool TryGetDictionarySource(
+            ITypeSymbol type,
+            out ITypeSymbol keyType,
+            out ITypeSymbol valueType)
+        {
+            keyType = null!;
+            valueType = null!;
+            var core = NormalizeCore(type);
+            if (core is INamedTypeSymbol named)
+            {
+                if (named.Arity == 2
+                    && named.ContainingNamespace is not null
+                    && named.ContainingNamespace.ToDisplayString() == "System.Collections.Generic"
+                    && (named.Name == "Dictionary" || IsDictionaryInterface(named)))
+                {
+                    keyType = named.TypeArguments[0];
+                    valueType = named.TypeArguments[1];
+                    return true;
+                }
+
+                foreach (var candidate in named.AllInterfaces)
+                {
+                    if (IsDictionaryInterface(candidate))
+                    {
+                        keyType = candidate.TypeArguments[0];
+                        valueType = candidate.TypeArguments[1];
+                        return true;
+                    }
+                }
+            }
+
+            if (TryGetSourceElementType(core, out var element)
+                && element is INamedTypeSymbol pair
+                && pair.Arity == 2
+                && pair.Name == "KeyValuePair"
+                && pair.ContainingNamespace is not null
+                && pair.ContainingNamespace.ToDisplayString() == "System.Collections.Generic")
+            {
+                keyType = pair.TypeArguments[0];
+                valueType = pair.TypeArguments[1];
+                return true;
+            }
+
+            return false;
+        }
+
+        private static bool IsDictionaryInterface(INamedTypeSymbol named)
+            => named.Arity == 2
+                && named.ContainingNamespace is not null
+                && named.ContainingNamespace.ToDisplayString() == "System.Collections.Generic"
+                && (named.Name == "IDictionary" || named.Name == "IReadOnlyDictionary");
 
         private static bool TryGetOptionPayload(ITypeSymbol type, out ITypeSymbol payload)
         {
@@ -2126,6 +2421,7 @@ internal static class MapperExtraction
         {
             Array,
             List,
+            Set,
         }
     }
 }

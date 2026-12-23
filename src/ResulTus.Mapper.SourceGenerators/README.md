@@ -46,9 +46,9 @@ var dto = new CustomerMapper().ToDto(new Customer { Id = 1, Name = "Ann" });
 ```
 
 The generator matches source and target properties by name, flattens nested source properties
-(up to four segments) and accepts dotted `[MapProperty]` source paths, maps nested objects and
-collections, supports positional record constructors, and produces one private helper per nested
-type pair so recursive object graphs compile. `[MapProperty]`, `[MapIgnoreSource]`,
+(up to four segments) and accepts dotted `[MapProperty]` source paths, maps nested objects,
+collections, sets and dictionaries, supports positional record constructors, and produces one
+private helper per nested type pair so recursive object graphs compile. `[MapProperty]`, `[MapIgnoreSource]`,
 `[MapIgnoreTarget]`, `[MapCondition]` and `[MapConverter]` configure members; `Option<T>` and
 `Either<TLeft, TRight>` from `ResulTus.Union` map structurally when the consumer references the
 Union package.
@@ -72,9 +72,12 @@ compilation changes.
 ## Limitations
 
 - `[Union]`-attributed hierarchies are not structurally mapped in 0.1.0; use a `[MapConverter]`.
-- Unsupported collection target types report `RESULTMAP004`; supported targets are arrays,
-  `List<T>`, `IList<T>`, `ICollection<T>`, `IEnumerable<T>`, `IReadOnlyList<T>` and
-  `IReadOnlyCollection<T>`.
+- Unsupported collection or dictionary target types report `RESULTMAP004`; supported collection
+  targets are arrays, `List<T>`, `IList<T>`, `ICollection<T>`, `IEnumerable<T>`,
+  `IReadOnlyList<T>`, `IReadOnlyCollection<T>`, `HashSet<T>`, `ISet<T>` and `IReadOnlySet<T>`,
+  and dictionary targets are `Dictionary<TKey, TValue>`, `IDictionary<TKey, TValue>` and
+  `IReadOnlyDictionary<TKey, TValue>`. Collection and dictionary helpers use generated loops with
+  pre-sized capacity instead of LINQ or delegates.
 - No performance claim is made in 0.1.0; benchmarks are a follow-up.
 
 ## Related packages
