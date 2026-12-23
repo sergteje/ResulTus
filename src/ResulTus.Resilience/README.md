@@ -46,6 +46,13 @@ var outcome = await policy.ExecuteAsync(async cancellationToken =>
 - `Retry(maxAttempts, baseDelay, backoffFactor, maxDelay)`: total attempts, exponential delay
   `min(maxDelay, baseDelay * backoffFactor^(n - 1))`, no delay after the last attempt. Defaults:
   100 ms base, factor 2, max 30 s (or `baseDelay` when larger).
+- `OnRetry(Action<RetryAttempt>)`: called once per retry after a transient failure and before the
+  delay, with `Attempt` (the 1-based failed attempt), `NextAttempt`, `MaxAttempts`, `Delay` and
+  `Error`. For unit and `Result<T>` the `Error` is the failed one; for typed
+  `Result<TSuccess, TError>` it is `null` and no projection runs. It never runs on success, for a
+  non-transient failure, after the final attempt, for rate-limit or open-circuit rejections, or
+  when the operation throws or is canceled; callback exceptions propagate unchanged. Calling
+  `OnRetry` again replaces the callback.
 - `Timeout(timeout)`: per-attempt timeout. Each retry gets a fresh timeout; a timeout becomes
   `ResilienceErrors.Timeout()` (`Resilience.Timeout`).
 - `CircuitBreaker(failureThreshold, openDuration)`: opens after consecutive transient failures,
@@ -68,6 +75,20 @@ var outcome = await policy.ExecuteAsync(async cancellationToken =>
 Register policies in DI with the optional
 [`ResulTus.Resilience.DependencyInjection`](https://github.com/sergteje/ResulTus/blob/main/src/ResulTus.Resilience.DependencyInjection/README.md)
 package (`AddResiliencePolicy`), which references only the DI abstractions and no Polly.
+
+```csharp
+using ResulTus;
+using ResulTus.Resilience;
+
+var retries = new List<RetryAttempt>();
+var policyWithLogging = new ResiliencePolicyBuilder()
+    .Retry(maxAttempts: 3, baseDelay: TimeSpan.FromMilliseconds(100))
+    .OnRetry(retries.Add)
+    .Build();
+
+Result<string> outcomeWithLogging = await policyWithLogging.ExecuteAsync(_ =>
+    Task.FromResult(Result<string>.Failure(Error.Timeout("UPSTREAM_TIMEOUT"))));
+```
 
 ## Typed results and ValueTask
 

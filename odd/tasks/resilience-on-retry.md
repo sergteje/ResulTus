@@ -56,12 +56,24 @@ the root `CHANGELOG.md` record the additive change under `[Unreleased]`.
 
 | ID | Spec | Route | Status | Commit |
 | -- | ---- | ----- | ------ | ------ |
-| T1 | S1, S2, S3 | inline | pending | |
-| T2 | S4 | inline | pending | |
-| T3 | S4, S5 | inline | pending | |
+| T1 | S1, S2, S3 | inline | done | 43f99d2 |
+| T2 | S4 | inline | done | 43f99d2 |
+| T3 | S4, S5 | inline | done | this commit |
 
 ## Log
 
 **L1 - Owner request (2026-12-23).** "Venga siguiente pues" — continue the proposal order with
 `ResulTus.Resilience` `OnRetry` for `ResilienceBehavior` in Arquitectura, so retries can be logged
 with attempt, maximum, delay and the failed outcome without projecting `TError` to `Error`.
+
+**L2 - RED/GREEN and verification evidence (2026-12-23).** Test-first: the new OnRetry tests were
+written first and failed RED as missing-API compile errors (CS0246/CS1061); the implementation made
+the focused suite GREEN 59/59 on net8/9/10/11. Release build 0 warnings/0 errors; full solution
+tests green (exit 0); ApiCompat snapshot regenerated with the 15 new `ResulTus.Resilience` surface
+lines; `ResulTus.Resilience` module coverage 97.36% lines (1034/1062, gate >=90%); SnippetGate 42
+documents/235 blocks; DocFX 0 warnings/0 errors. Design: `RetryAttempt` is a readonly record struct
+with `Attempt` (1-based failed attempt), `MaxAttempts`, `Delay`, `NextAttempt` and nullable `Error`
+(populated for unit/`Result<T>`, null for typed executions so no projection or `policyErrorFactory`
+call is forced); the callback runs after failure classification and before the delay so consumers
+see the exact delay the policy will wait, and callback exceptions propagate without scheduling a
+delay.
