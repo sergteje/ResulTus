@@ -3,7 +3,8 @@
 namespace ResulTus.Mapper;
 
 /// <summary>
-/// Maps a target member from a differently named source member on a mapping method.
+/// Maps a target member from a differently named source member or dotted source property path on a
+/// mapping method.
 /// </summary>
 [AttributeUsage(AttributeTargets.Method, Inherited = false, AllowMultiple = true)]
 public sealed class MapPropertyAttribute : Attribute
@@ -11,7 +12,7 @@ public sealed class MapPropertyAttribute : Attribute
     /// <summary>
     /// Initializes the attribute with the source and target member names.
     /// </summary>
-    /// <param name="source">The source member name; must not be blank.</param>
+    /// <param name="source">The source member name or dotted source property path; must not be blank.</param>
     /// <param name="target">The target member or constructor parameter name; must not be blank.</param>
     /// <exception cref="ArgumentException"><paramref name="source"/> or <paramref name="target"/> is null or whitespace.</exception>
     public MapPropertyAttribute(string source, string target)

@@ -46,14 +46,16 @@ var dto = new UserMapper().ToDto(new User { Id = 1, FullName = "Ann", Secret = "
 
 `Secret` stays at its default value because the source member is ignored; mapping methods return
 the constructed target directly and throw `ArgumentNullException` for a null top-level reference
-source.
+source. Nested source properties flatten by convention (`Customer.Address.City` →
+`CustomerAddressCity`, up to four segments), and `[MapProperty]` accepts dotted source paths such
+as `[MapProperty("Customer.Address.City", "City")]`.
 
 ## Attributes
 
 | Attribute | Target | Purpose |
 | --- | --- | --- |
 | `[Mapper]` | `partial class` | Marks the class whose partial mapping methods the generator implements. |
-| `[MapProperty("Source", "Target")]` | mapping method | Overrides the source member for a target property or constructor parameter. |
+| `[MapProperty("Source", "Target")]` | mapping method | Overrides the source member or dotted source path for a target property or constructor parameter. |
 | `[MapIgnoreSource("Member")]` | mapping method | Excludes a source property from convention matching. |
 | `[MapIgnoreTarget("Member")]` | mapping method | Skips a writable target property without requiring a source member. |
 | `[MapCondition("Target", "Condition")]` | mapping method | Assigns a target property only when the boolean source condition is true. |
@@ -67,6 +69,8 @@ source.
   `ResulTus.Union`; attributed `[Union]` hierarchies use a converter or manual code in 0.1.0.
 - Supported collections: arrays, `List<T>`, `IList<T>`, `ICollection<T>`, `IEnumerable<T>`,
   `IReadOnlyList<T>` and `IReadOnlyCollection<T>`.
+- Convention flattening composes up to four nested source property names and accesses nullable
+  intermediates with `?.`; ambiguous flattened names report `RESULTMAP007`.
 - No performance claim is made in 0.1.0; benchmarks are a follow-up.
 
 ## Related packages
