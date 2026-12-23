@@ -241,6 +241,12 @@ public sealed class MediatorGenerator : IIncrementalGenerator
             arguments[index] = bindings[index]!.Rendered;
         }
 
+        if (!behavior.Constraints.IsSatisfiedBy(handler.Facts, arguments))
+        {
+            closedType = string.Empty;
+            return false;
+        }
+
         closedType = behavior.OpenDefinitionName + "<" + string.Join(", ", arguments) + ">";
         return true;
     }
