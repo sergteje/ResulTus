@@ -29,11 +29,37 @@ public sealed class ErrorFactoryGenerator : IIncrementalGenerator
 {
     private const string ErrorFactoryAttribute = "ResulTus.ErrorFactoryAttribute";
 
+    private const string ResultErrorsAttribute = "ResulTus.ResultErrorsAttribute";
+
     private const string UnusableDeclarationId = "RESULTGEN001";
 
     private static readonly DiagnosticDescriptor UnusableDeclaration = new(
         id: UnusableDeclarationId,
         title: "Error factory declaration cannot be generated",
+        messageFormat: "{0}",
+        category: "ResulTus.SourceGenerators",
+        defaultSeverity: DiagnosticSeverity.Error,
+        isEnabledByDefault: true);
+
+    private static readonly DiagnosticDescriptor InvalidTemplate = new(
+        id: "RESULTGEN002",
+        title: "Error factory message template is invalid",
+        messageFormat: "{0}",
+        category: "ResulTus.SourceGenerators",
+        defaultSeverity: DiagnosticSeverity.Error,
+        isEnabledByDefault: true);
+
+    private static readonly DiagnosticDescriptor DuplicateCode = new(
+        id: "RESULTGEN003",
+        title: "Error code is declared more than once",
+        messageFormat: "{0}",
+        category: "ResulTus.SourceGenerators",
+        defaultSeverity: DiagnosticSeverity.Error,
+        isEnabledByDefault: true);
+
+    private static readonly DiagnosticDescriptor ConflictingOverloadCode = new(
+        id: "RESULTGEN004",
+        title: "Overloaded error factories declare different codes",
         messageFormat: "{0}",
         category: "ResulTus.SourceGenerators",
         defaultSeverity: DiagnosticSeverity.Error,
@@ -56,14 +82,7 @@ public sealed class ErrorFactoryGenerator : IIncrementalGenerator
                 return;
             }
 
-            var location = Location.Create(
-                diagnostic.Path ?? string.Empty,
-                diagnostic.SourceSpan,
-                diagnostic.LineSpan);
-            productionContext.ReportDiagnostic(Diagnostic.Create(
-                UnusableDeclaration,
-                location,
-                diagnostic.Message));
+            ReportDiagnostic(productionContext, diagnostic);
         });
 
         var emitted = candidates.Select(
@@ -77,5 +96,49 @@ public sealed class ErrorFactoryGenerator : IIncrementalGenerator
                     SourceText.From(model.SourceText, System.Text.Encoding.UTF8));
             }
         });
+
+        var codeTypes = context.SyntaxProvider
+            .ForAttributeWithMetadataName(
+                ResultErrorsAttribute,
+                static (node, _) => node is TypeDeclarationSyntax,
+                static (attributeContext, cancellationToken)
+                    => ErrorCodesExtraction.Extract(attributeContext, cancellationToken))
+            .Where(static candidate => candidate is not null)
+            .Select(static (candidate, _) => candidate!);
+
+        context.RegisterSourceOutput(codeTypes, static (productionContext, candidate) =>
+        {
+            foreach (var diagnostic in candidate.Diagnostics)
+            {
+                ReportDiagnostic(productionContext, diagnostic);
+            }
+
+            if (candidate.Model is not null)
+            {
+                productionContext.AddSource(
+                    candidate.Model.HintName,
+                    SourceText.From(candidate.Model.SourceText, System.Text.Encoding.UTF8));
+            }
+        });
     }
+
+    private static void ReportDiagnostic(SourceProductionContext productionContext, FactoryDiagnostic diagnostic)
+    {
+        var location = Location.Create(
+            diagnostic.Path ?? string.Empty,
+            diagnostic.SourceSpan,
+            diagnostic.LineSpan);
+        productionContext.ReportDiagnostic(Diagnostic.Create(
+            DescriptorFor(diagnostic.Code),
+            location,
+            diagnostic.Message));
+    }
+
+    private static DiagnosticDescriptor DescriptorFor(string code) => code switch
+    {
+        "RESULTGEN002" => InvalidTemplate,
+        "RESULTGEN003" => DuplicateCode,
+        "RESULTGEN004" => ConflictingOverloadCode,
+        _ => UnusableDeclaration,
+    };
 }

@@ -25,15 +25,15 @@ public class ErrorFactoryGenerationTests
     /// <summary>
     /// GIVEN a type marked <c>[ResultErrors]</c> with one annotated partial method
     /// WHEN the generator runs
-    /// THEN it MUST produce exactly one file, and the completed compilation MUST compile, because
-    /// the generated part is what turns the declaration into a method.
+    /// THEN it MUST produce the factory file and the code constants file, and the completed
+    /// compilation MUST compile, because the generated part turns the declaration into a method.
     /// </summary>
     [Fact]
-    public void DeclaredFactory_ShouldProduceOneCompilingFile()
+    public void DeclaredFactory_ShouldProduceCompilingFactoryAndConstantsFiles()
     {
         var run = GeneratorHarness.Run(NotFoundSource);
 
-        run.Sources.Should().ContainSingle();
+        run.Sources.Should().HaveCount(2);
         run.ShouldCompile();
     }
 

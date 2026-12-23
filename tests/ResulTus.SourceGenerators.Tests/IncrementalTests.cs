@@ -57,10 +57,11 @@ public class IncrementalTests
     }
 
     /// <summary>
-    /// GIVEN two overloads of the same factory name
+    /// GIVEN two overloads of the same factory name and code
     /// WHEN the generator runs
-    /// THEN it MUST produce one file per overload with distinct hint names, because the hint name
-    /// carries a hash of the full signature rather than only the method name.
+    /// THEN it MUST produce one factory file per overload plus the constants file, with distinct
+    /// hint names, because the hint name carries a hash of the full signature rather than only the
+    /// method name.
     /// </summary>
     [Fact]
     public void Overloads_ShouldProduceDistinctFiles()
@@ -74,17 +75,17 @@ public class IncrementalTests
             [ResultErrors]
             public static partial class Errors
             {
-                [ErrorFactory("BY_ID", ErrorType.NotFound, "id {id}")]
+                [ErrorFactory("MISSING", ErrorType.NotFound, "id {id}")]
                 public static partial Error Missing(Guid id);
 
-                [ErrorFactory("BY_CODE", ErrorType.NotFound, "code {code}")]
+                [ErrorFactory("MISSING", ErrorType.NotFound, "code {code}")]
                 public static partial Error Missing(string code);
             }
             """;
 
         var run = GeneratorHarness.Run(Source);
 
-        run.Sources.Should().HaveCount(2);
+        run.Sources.Should().HaveCount(3);
         run.Sources.Select(source => source.HintName).Should().OnlyHaveUniqueItems();
         run.ShouldCompile();
     }
