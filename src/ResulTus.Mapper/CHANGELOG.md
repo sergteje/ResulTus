@@ -8,6 +8,8 @@ All notable changes to `ResulTus.Mapper` are documented in this file.
 
 - `MapPropertyAttribute` accepts dotted source property paths (for example
   `Customer.Address.City`) handled by `ResulTus.Mapper.SourceGenerators`.
+- Documentation covers the dictionary and set mapping supplied by
+  `ResulTus.Mapper.SourceGenerators`.
 
 ## [0.1.0] - 2026-12-22
 

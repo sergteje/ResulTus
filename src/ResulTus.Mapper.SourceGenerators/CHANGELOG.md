@@ -12,6 +12,11 @@ All notable changes to `ResulTus.Mapper.SourceGenerators` are documented in this
 - Dotted source paths in `[MapProperty]` (for example `Customer.Address.City`).
 - `RESULTMAP007` diagnostic for ambiguous flattened source paths; explicit dotted paths resolve the
   ambiguity.
+- Dictionary mapping for `Dictionary`, `IDictionary` and `IReadOnlyDictionary` targets from
+  dictionary or `KeyValuePair` sequence sources, with key/value conversion through the existing
+  pipeline.
+- Set targets `HashSet<T>`, `ISet<T>` and `IReadOnlySet<T>`; collection and dictionary
+  generation now uses loop helpers with pre-sized capacity instead of LINQ/delegates.
 
 ## [0.1.0] - 2026-12-22
 

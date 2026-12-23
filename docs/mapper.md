@@ -114,10 +114,17 @@ string summary = $"{dto.Number}|{dto.ShippingAddress?.City}|{dto.Lines[0].Sku}";
 - Nested object pairs get one private helper per type pair; the helper is reused when the pair
   recurses, so cyclic graphs compile and map. A nullable source nested object maps to `null` when the
   target member is nullable; otherwise it is passed through.
-- Collections map arrays and `IEnumerable<T>` sources (excluding `string`) to arrays, `List<T>`,
-  `IList<T>`, `ICollection<T>`, `IEnumerable<T>`, `IReadOnlyList<T>` and `IReadOnlyCollection<T>`.
-  Elements convert recursively and nullable source collections map to `null` when the target
-  collection is nullable.
+- Collections map arrays and `IEnumerable<T>` sources (excluding `string` and dictionaries) to
+  arrays, `List<T>`, `IList<T>`, `ICollection<T>`, `IEnumerable<T>`, `IReadOnlyList<T>`,
+  `IReadOnlyCollection<T>`, `HashSet<T>`, `ISet<T>` and `IReadOnlySet<T>`. Elements convert
+  recursively and nullable source collections map to `null` when the target collection is nullable.
+  Generated helpers use loops with pre-sized capacity when `Length`/`Count` is available and do not
+  use LINQ or delegates.
+- Dictionaries map `Dictionary<TKey, TValue>`, `IDictionary<TKey, TValue>` and
+  `IReadOnlyDictionary<TKey, TValue>` targets from dictionary sources or sequences of
+  `KeyValuePair<TKey, TValue>`; keys and values convert through the same conversion pipeline,
+  source enumeration order is preserved, and nullable sources map to `null` when the target is
+  nullable. A non-dictionary source targeting a dictionary reports `RESULTMAP004`.
 - A top-level reference source throws `ArgumentNullException` when `null`. A top-level `Nullable<T>`
   source parameter is not supported (`RESULTMAP002`).
 - A mapping method returning a nullable target type keeps the nullability of the constructed target;
@@ -388,8 +395,9 @@ contains no reflection calls, no `Activator`, no `typeof` and no runtime type di
 - The state/target type stays fixed per method; there is no async mapping or runtime configuration.
 - Same-typed reference properties and collections are copied by reference; use a `[MapConverter]` if
   a copy is required.
-- Dictionaries and unsupported collection target types are rejected with `RESULTMAP004`; map through
-  a converter or a DTO shape built from supported collections.
+- Unsupported collection or dictionary target types (for example `Queue<T>` or
+  `SortedDictionary<TKey, TValue>`) are rejected with `RESULTMAP004`; map through a converter or a
+  supported DTO shape.
 - Convention flattening inspects at most four segments and does not descend into scalars, enums,
   collections, `Option` or `Either`; paths beyond that depth or through those types need
   `[MapProperty]` or an intermediate nested target type.
