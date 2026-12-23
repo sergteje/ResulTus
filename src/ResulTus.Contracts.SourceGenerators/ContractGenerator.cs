@@ -72,6 +72,14 @@ public sealed class ContractGenerator : IIncrementalGenerator
         defaultSeverity: DiagnosticSeverity.Error,
         isEnabledByDefault: true);
 
+    private static readonly DiagnosticDescriptor NestedContractInjection = new(
+        id: "RESULTCONTRACT008",
+        title: "Nested contract requires injected rules",
+        messageFormat: "{0}",
+        category: "ResulTus.Contracts",
+        defaultSeverity: DiagnosticSeverity.Error,
+        isEnabledByDefault: true);
+
     /// <inheritdoc />
     public void Initialize(IncrementalGeneratorInitializationContext context)
     {
@@ -119,6 +127,7 @@ public sealed class ContractGenerator : IIncrementalGenerator
         "RESULTCONTRACT004" => InvalidCompareRule,
         "RESULTCONTRACT005" => InvalidCustomRule,
         "RESULTCONTRACT006" => ValidatorNameCollision,
-        _ => InaccessibleProperty,
+        "RESULTCONTRACT007" => InaccessibleProperty,
+        _ => NestedContractInjection,
     };
 }

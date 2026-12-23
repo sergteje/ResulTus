@@ -7,7 +7,9 @@ namespace ResulTus.Contracts;
 /// </summary>
 /// <remarks>
 /// The rule type is instantiated once per generated validator through its parameterless
-/// constructor, with no reflection at validation time.
+/// constructor, with no reflection at validation time. Set <see cref="Inject"/> to have the rule
+/// resolved from dependency injection through the generated validator constructor instead; the rule
+/// type must be registered in the service container.
 /// </remarks>
 [AttributeUsage(AttributeTargets.Property, Inherited = false, AllowMultiple = true)]
 public sealed class ContractRuleAttribute : Attribute
@@ -29,4 +31,11 @@ public sealed class ContractRuleAttribute : Attribute
 
     /// <summary>Gets or sets the machine-readable issue code; defaults to <c>Contract.Rule</c>.</summary>
     public string? Code { get; set; }
+
+    /// <summary>
+    /// Gets or sets a value indicating whether the rule is resolved from dependency injection
+    /// instead of being instantiated through a parameterless constructor. The rule type must be a
+    /// non-abstract class registered in the service container.
+    /// </summary>
+    public bool Inject { get; set; }
 }

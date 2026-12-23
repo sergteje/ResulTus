@@ -7,25 +7,27 @@ using ResulTus.Validation;
 namespace ResulTus.Contracts.Mediator;
 
 /// <summary>
-/// Validates requests that have an <see cref="IContractValidator{T}"/> registered, short-circuiting
-/// the handler with the mapped failure response when validation fails.
+/// Validates requests that have an <see cref="IContractValidator{T}"/> or an
+/// <see cref="IContractAsyncValidator{T}"/> registered, short-circuiting the handler with the mapped
+/// failure response when validation fails.
 /// </summary>
 /// <typeparam name="TRequest">The request type.</typeparam>
 /// <typeparam name="TResponse">The response type.</typeparam>
 /// <remarks>
 /// The open generic behavior is discovered automatically by the ResulTus.Mediator source generator
 /// in consumers that reference this package, and it runs outermost (order <c>-1000</c>). Requests
-/// without a registered <see cref="IContractValidator{T}"/> pass through to the next pipeline step,
-/// so generic mediator applications with mixed requests need no per-request behavior wiring.
-/// Register a request and its failure mapping with
-/// <see cref="ContractValidationServiceCollectionExtensions.AddContractValidation{TRequest, TResponse}"/>
-/// or one of its result helpers.
+/// without a registered contract validator pass through to the next pipeline step, so generic
+/// mediator applications with mixed requests need no per-request behavior wiring. When an
+/// asynchronous validator is registered it takes precedence over a synchronous one and receives the
+/// pipeline cancellation token. Register a request and its failure mapping with
+/// <c>AddContractValidation</c> or one of its overloads.
 /// </remarks>
 [PipelineBehavior(-1000)]
 public sealed class ContractValidationBehavior<TRequest, TResponse> : IPipelineBehavior<TRequest, TResponse>
     where TRequest : IRequest<TResponse>
 {
     private readonly IContractValidator<TRequest>? _validator;
+    private readonly IContractAsyncValidator<TRequest>? _asyncValidator;
     private readonly IContractValidationFailureMapper<TRequest, TResponse>? _mapper;
 
     /// <summary>
@@ -43,7 +45,8 @@ public sealed class ContractValidationBehavior<TRequest, TResponse> : IPipelineB
         ArgumentNullException.ThrowIfNull(services);
 
         _validator = services.GetService<IContractValidator<TRequest>>();
-        if (_validator is null)
+        _asyncValidator = services.GetService<IContractAsyncValidator<TRequest>>();
+        if (_validator is null && _asyncValidator is null)
         {
             return;
         }
@@ -62,6 +65,11 @@ public sealed class ContractValidationBehavior<TRequest, TResponse> : IPipelineB
         RequestHandlerDelegate<TRequest, TResponse> next,
         CancellationToken cancellationToken)
     {
+        if (_asyncValidator is not null && _mapper is not null)
+        {
+            return HandleAsync(_asyncValidator, _mapper, request, next, cancellationToken);
+        }
+
         if (_validator is not null && _mapper is not null)
         {
             var result = _validator.Validate(request);
@@ -72,5 +80,21 @@ public sealed class ContractValidationBehavior<TRequest, TResponse> : IPipelineB
         }
 
         return next(request, cancellationToken);
+    }
+
+    private static async ValueTask<TResponse> HandleAsync(
+        IContractAsyncValidator<TRequest> validator,
+        IContractValidationFailureMapper<TRequest, TResponse> mapper,
+        TRequest request,
+        RequestHandlerDelegate<TRequest, TResponse> next,
+        CancellationToken cancellationToken)
+    {
+        var result = await validator.ValidateAsync(request, cancellationToken).ConfigureAwait(false);
+        if (result.TryGetError(out var errors) && errors is not null)
+        {
+            return mapper.Map(errors);
+        }
+
+        return await next(request, cancellationToken).ConfigureAwait(false);
     }
 }
