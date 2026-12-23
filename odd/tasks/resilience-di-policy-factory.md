@@ -76,3 +76,8 @@ SnippetGate 42 documents/239 blocks; DocFX 0 warnings/0 errors. Registration use
 `TryAddSingleton`/`TryAddKeyedSingleton` factory overloads so the policy is built lazily on first
 resolution with the resolving provider, existing registrations win and a suppressed factory never
 runs; the package still references only the DI abstractions.
+
+**L3 - Release preparation (2026-12-23).** Owner requested uploading and preparing the release.
+`ResulTus.Resilience.DependencyInjection` moves to `<Version>0.2.0</Version>` with the package
+changelog section `[0.2.0] - 2026-12-23`; local `dotnet pack` produced the `0.2.0` nupkg/snupkg;
+release tag `ResulTus.Resilience.DependencyInjection-v0.2.0`.

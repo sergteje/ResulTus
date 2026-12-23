@@ -4,6 +4,8 @@ All notable changes to `ResulTus.Resilience.DependencyInjection` are documented 
 
 ## [Unreleased]
 
+## [0.2.0] - 2026-12-23
+
 ### Added
 
 - `AddResiliencePolicy(factory)` and `AddResiliencePolicy(name, factory)` overloads taking a
