@@ -62,6 +62,14 @@ public sealed class MapperGenerator : IIncrementalGenerator
         defaultSeverity: DiagnosticSeverity.Error,
         isEnabledByDefault: true);
 
+    private static readonly DiagnosticDescriptor AmbiguousFlatten = new(
+        id: MapperDiagnosticIds.AmbiguousFlatten,
+        title: "Ambiguous flattened source member",
+        messageFormat: "{0}",
+        category: "ResulTus.Mapper",
+        defaultSeverity: DiagnosticSeverity.Error,
+        isEnabledByDefault: true);
+
     /// <inheritdoc />
     public void Initialize(IncrementalGeneratorInitializationContext context)
     {
@@ -107,6 +115,7 @@ public sealed class MapperGenerator : IIncrementalGenerator
         MapperDiagnosticIds.Configuration => Configuration,
         MapperDiagnosticIds.Conversion => Conversion,
         MapperDiagnosticIds.Target => Target,
-        _ => Converter,
+        MapperDiagnosticIds.Converter => Converter,
+        _ => AmbiguousFlatten,
     };
 }

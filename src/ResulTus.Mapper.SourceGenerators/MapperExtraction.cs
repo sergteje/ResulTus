@@ -38,6 +38,7 @@ internal static class MapperExtraction
 
     private sealed class MapperExtractor
     {
+        private const int MaxFlattenSegments = 4;
         private static readonly SymbolDisplayFormat TypeFormat = SymbolDisplayFormat.FullyQualifiedFormat
             .WithMiscellaneousOptions(
                 SymbolDisplayMiscellaneousOptions.EscapeKeywordIdentifiers
@@ -681,17 +682,12 @@ internal static class MapperExtraction
             Location location)
         {
             var diagnosticsBefore = _diagnostics.Count;
-            var sourceProperties = GetReadableSourceProperties(sourceType);
-            var sourceByName = new Dictionary<string, IPropertySymbol>(StringComparer.Ordinal);
-            foreach (var property in sourceProperties)
-            {
-                sourceByName[property.Name] = property;
-            }
+            var sourceMembers = BuildSourceMemberMap(sourceType);
 
             var ignoredSource = new HashSet<string>(StringComparer.Ordinal);
             foreach (var spec in config.IgnoreSources)
             {
-                if (!sourceByName.ContainsKey(spec.Name))
+                if (!sourceMembers.Direct.ContainsKey(spec.Name))
                 {
                     Report(
                         MapperDiagnosticIds.Configuration,
@@ -703,21 +699,26 @@ internal static class MapperExtraction
                 ignoredSource.Add(spec.Name);
             }
 
+            var explicitPaths = new Dictionary<string, SourcePath>(StringComparer.Ordinal);
             foreach (var spec in config.Properties)
             {
-                if (!sourceByName.ContainsKey(spec.Source))
+                if (!TryResolveExplicitPath(sourceType, spec.Source, out var explicitPath))
                 {
                     Report(
                         MapperDiagnosticIds.Configuration,
-                        $"The '[MapProperty]' source member '{spec.Source}' is not a readable property of '{TypeName(sourceType)}'.",
+                        $"The '[MapProperty]' source member '{spec.Source}' is not a readable property path of '{TypeName(sourceType)}'.",
                         spec.Location);
                 }
-                else if (ignoredSource.Contains(spec.Source))
+                else if (ignoredSource.Contains(explicitPath.Segments[0].Name))
                 {
                     Report(
                         MapperDiagnosticIds.Configuration,
                         $"The '[MapProperty]' source member '{spec.Source}' is excluded by '[MapIgnoreSource]'.",
                         spec.Location);
+                }
+                else
+                {
+                    explicitPaths[spec.Target] = explicitPath;
                 }
             }
 
@@ -756,7 +757,7 @@ internal static class MapperExtraction
 
                 foreach (var constructor in constructorCandidates)
                 {
-                    if (ParametersCanMap(constructor, sourceByName, ignoredSource, config))
+                    if (ParametersCanMap(constructor, sourceMembers, explicitPaths, ignoredSource, config))
                     {
                         selectedConstructor = constructor;
                         break;
@@ -856,7 +857,7 @@ internal static class MapperExtraction
                     continue;
                 }
 
-                if (!sourceByName.TryGetValue(spec.Condition, out var conditionProperty))
+                if (!sourceMembers.Direct.TryGetValue(spec.Condition, out var conditionPath))
                 {
                     Report(
                         MapperDiagnosticIds.Configuration,
@@ -865,6 +866,7 @@ internal static class MapperExtraction
                     continue;
                 }
 
+                var conditionProperty = conditionPath.Leaf;
                 if (conditionProperty.Type.SpecialType != SpecialType.System_Boolean)
                 {
                     Report(
@@ -887,12 +889,17 @@ internal static class MapperExtraction
             {
                 foreach (var parameter in selectedConstructor.Parameters)
                 {
-                    var sourceProperty = ResolveSourceProperty(
-                        parameter.Name,
-                        config,
-                        sourceByName,
-                        ignoredSource);
-                    if (sourceProperty is null)
+                    SourcePath? sourcePath;
+                    if (config.PropertiesByTarget.ContainsKey(parameter.Name))
+                    {
+                        explicitPaths.TryGetValue(parameter.Name, out sourcePath);
+                    }
+                    else if (!TryResolveConventionPath(sourceMembers, parameter.Name, ignoredSource, out sourcePath, out _))
+                    {
+                        sourcePath = null;
+                    }
+
+                    if (sourcePath is null)
                     {
                         Report(
                             MapperDiagnosticIds.Target,
@@ -901,11 +908,7 @@ internal static class MapperExtraction
                         return null;
                     }
 
-                    var converted = Convert(
-                        sourceProperty.Type,
-                        parameter.Type,
-                        MemberExpression(sourceExpression, sourceProperty),
-                        location);
+                    var converted = ConvertSourcePath(sourcePath, parameter.Type, sourceExpression, location);
                     if (converted is null)
                     {
                         return null;
@@ -923,22 +926,49 @@ internal static class MapperExtraction
                     continue;
                 }
 
-                IPropertySymbol? sourceProperty = null;
-                if (config.PropertiesByTarget.TryGetValue(property.Name, out var explicitMapping))
+                SourcePath? sourcePath;
+                if (config.PropertiesByTarget.ContainsKey(property.Name))
                 {
-                    sourceByName.TryGetValue(explicitMapping.Source, out sourceProperty);
+                    if (!explicitPaths.TryGetValue(property.Name, out sourcePath))
+                    {
+                        return null;
+                    }
                 }
-                else if (sourceByName.TryGetValue(property.Name, out var sameName))
+                else if (sourceMembers.Direct.ContainsKey(property.Name))
                 {
                     if (ignoredSource.Contains(property.Name))
                     {
                         continue;
                     }
 
-                    sourceProperty = sameName;
+                    sourcePath = sourceMembers.Direct[property.Name];
+                }
+                else if (!TryResolveConventionPath(
+                    sourceMembers,
+                    property.Name,
+                    ignoredSource,
+                    out sourcePath,
+                    out var ambiguousCandidates))
+                {
+                    if (ambiguousCandidates is not null)
+                    {
+                        Report(
+                            MapperDiagnosticIds.AmbiguousFlatten,
+                            $"The target member '{property.Name}' of '{TypeName(targetType)}' matches multiple flattened source paths on '{TypeName(sourceType)}': {DescribePaths(ambiguousCandidates)}. Map it explicitly with '[MapProperty]' or skip it with '[MapIgnoreTarget]'.",
+                            location);
+                    }
+                    else
+                    {
+                        Report(
+                            MapperDiagnosticIds.Target,
+                            $"The target member '{property.Name}' of '{TypeName(targetType)}' has no matching source property on '{TypeName(sourceType)}'; map it with '[MapProperty]' or skip it with '[MapIgnoreTarget]'.",
+                            location);
+                    }
+
+                    return null;
                 }
 
-                if (sourceProperty is null)
+                if (sourcePath is null)
                 {
                     Report(
                         MapperDiagnosticIds.Target,
@@ -947,11 +977,7 @@ internal static class MapperExtraction
                     return null;
                 }
 
-                var converted = Convert(
-                    sourceProperty.Type,
-                    property.Type,
-                    MemberExpression(sourceExpression, sourceProperty),
-                    location);
+                var converted = ConvertSourcePath(sourcePath, property.Type, sourceExpression, location);
                 if (converted is null)
                 {
                     return null;
@@ -959,12 +985,7 @@ internal static class MapperExtraction
 
                 if (activeConditions.TryGetValue(property.Name, out var conditionProperty))
                 {
-                    var targetDisplay = TypeName(property.Type);
-                    var defaultExpression = "(default(" + targetDisplay + "))"
-                        + (property.Type.IsReferenceType
-                            && property.Type.NullableAnnotation != NullableAnnotation.Annotated
-                            ? "!"
-                            : string.Empty);
+                    var defaultExpression = DefaultValueExpression(property.Type);
                     converted = "(" + MemberExpression(sourceExpression, conditionProperty) + " ? "
                         + converted + " : " + defaultExpression + ")";
                 }
@@ -991,54 +1012,269 @@ internal static class MapperExtraction
             return "new " + targetDisplayName + initializer;
         }
 
-        private static IPropertySymbol? ResolveSourceProperty(
-            string targetName,
-            MethodConfig config,
-            Dictionary<string, IPropertySymbol> sourceByName,
-            HashSet<string> ignoredSource)
-        {
-            if (config.PropertiesByTarget.TryGetValue(targetName, out var spec))
-            {
-                if (ignoredSource.Contains(spec.Source))
-                {
-                    return null;
-                }
-
-                sourceByName.TryGetValue(spec.Source, out var mapped);
-                return mapped;
-            }
-
-            if (ignoredSource.Contains(targetName))
-            {
-                return null;
-            }
-
-            sourceByName.TryGetValue(targetName, out var property);
-            return property;
-        }
-
-        private static bool ParametersCanMap(
+        private bool ParametersCanMap(
             IMethodSymbol constructor,
-            Dictionary<string, IPropertySymbol> sourceByName,
+            SourceMemberMap sourceMembers,
+            Dictionary<string, SourcePath> explicitPaths,
             HashSet<string> ignoredSource,
             MethodConfig config)
         {
             foreach (var parameter in constructor.Parameters)
             {
-                if (config.PropertiesByTarget.TryGetValue(parameter.Name, out var spec))
+                if (config.PropertiesByTarget.ContainsKey(parameter.Name))
                 {
-                    if (!sourceByName.ContainsKey(spec.Source) || ignoredSource.Contains(spec.Source))
+                    if (!explicitPaths.ContainsKey(parameter.Name))
                     {
                         return false;
                     }
                 }
-                else if (!sourceByName.ContainsKey(parameter.Name) || ignoredSource.Contains(parameter.Name))
+                else if (!TryResolveConventionPath(sourceMembers, parameter.Name, ignoredSource, out _, out _))
                 {
                     return false;
                 }
             }
 
             return true;
+        }
+
+        private static bool TryResolveConventionPath(
+            SourceMemberMap sourceMembers,
+            string targetName,
+            HashSet<string> ignoredSource,
+            out SourcePath? path,
+            out List<SourcePath>? ambiguousCandidates)
+        {
+            path = null;
+            ambiguousCandidates = null;
+
+            if (sourceMembers.Direct.TryGetValue(targetName, out var direct))
+            {
+                if (!ignoredSource.Contains(targetName))
+                {
+                    path = direct;
+                    return true;
+                }
+
+                return false;
+            }
+
+            if (!sourceMembers.Flattened.TryGetValue(targetName, out var candidates))
+            {
+                return false;
+            }
+
+            SourcePath? unique = null;
+            var count = 0;
+            foreach (var candidate in candidates)
+            {
+                if (ignoredSource.Contains(candidate.Segments[0].Name))
+                {
+                    continue;
+                }
+
+                unique = candidate;
+                count++;
+            }
+
+            if (count == 1)
+            {
+                path = unique;
+                return true;
+            }
+
+            if (count > 1)
+            {
+                ambiguousCandidates = new List<SourcePath>();
+                foreach (var candidate in candidates)
+                {
+                    if (!ignoredSource.Contains(candidate.Segments[0].Name))
+                    {
+                        ambiguousCandidates.Add(candidate);
+                    }
+                }
+            }
+
+            return false;
+        }
+
+        private SourceMemberMap BuildSourceMemberMap(ITypeSymbol sourceType)
+        {
+            var map = new SourceMemberMap();
+            var directProperties = GetReadableSourceProperties(sourceType);
+            foreach (var property in directProperties)
+            {
+                map.Direct[property.Name] = new SourcePath(new[] { property });
+            }
+
+            var ancestors = new HashSet<ITypeSymbol>(SymbolEqualityComparer.Default);
+            foreach (var property in directProperties)
+            {
+                var path = new List<IPropertySymbol> { property };
+                CollectFlattened(property.Type, path, ancestors, map);
+            }
+
+            return map;
+        }
+
+        private void CollectFlattened(
+            ITypeSymbol type,
+            List<IPropertySymbol> path,
+            HashSet<ITypeSymbol> ancestors,
+            SourceMemberMap map)
+        {
+            if (path.Count >= MaxFlattenSegments)
+            {
+                return;
+            }
+
+            var core = NormalizeCore(type);
+            if (!IsObjectType(core, allowInterface: true))
+            {
+                return;
+            }
+
+            if (!ancestors.Add(core))
+            {
+                return;
+            }
+
+            foreach (var nested in GetReadableSourceProperties(core))
+            {
+                path.Add(nested);
+                var flattenedName = FlattenedName(path);
+                if (!map.Flattened.TryGetValue(flattenedName, out var candidates))
+                {
+                    candidates = new List<SourcePath>();
+                    map.Flattened[flattenedName] = candidates;
+                }
+
+                candidates.Add(new SourcePath(path.ToArray()));
+                CollectFlattened(nested.Type, path, ancestors, map);
+                path.RemoveAt(path.Count - 1);
+            }
+
+            ancestors.Remove(core);
+        }
+
+        private static string FlattenedName(List<IPropertySymbol> path)
+        {
+            var builder = new StringBuilder();
+            foreach (var segment in path)
+            {
+                builder.Append(segment.Name);
+            }
+
+            return builder.ToString();
+        }
+
+        private bool TryResolveExplicitPath(ITypeSymbol sourceType, string sourcePath, out SourcePath path)
+        {
+            path = null!;
+            var segments = new List<IPropertySymbol>();
+            var lookupType = NormalizeCore(sourceType);
+            foreach (var part in sourcePath.Split('.'))
+            {
+                if (part.Length == 0)
+                {
+                    return false;
+                }
+
+                IPropertySymbol? found = null;
+                foreach (var property in GetReadableSourceProperties(lookupType))
+                {
+                    if (string.Equals(property.Name, part, StringComparison.Ordinal))
+                    {
+                        found = property;
+                        break;
+                    }
+                }
+
+                if (found is null)
+                {
+                    return false;
+                }
+
+                segments.Add(found);
+                lookupType = NormalizeCore(found.Type);
+            }
+
+            if (segments.Count == 0)
+            {
+                return false;
+            }
+
+            path = new SourcePath(segments);
+            return true;
+        }
+
+        private string? ConvertSourcePath(
+            SourcePath path,
+            ITypeSymbol targetType,
+            string sourceExpression,
+            Location location)
+        {
+            var segments = path.Segments;
+            var expression = new StringBuilder(sourceExpression);
+            var nullableIntermediate = false;
+            for (var index = 0; index < segments.Count; index++)
+            {
+                var conditional = index > 0 && IsNullableType(segments[index - 1].Type);
+                expression.Append(conditional ? "?." : ".");
+                expression.Append(MemberAccess(segments[index].Name));
+
+                if (index < segments.Count - 1 && IsNullableType(segments[index].Type))
+                {
+                    nullableIntermediate = true;
+                }
+            }
+
+            var pathExpression = expression.ToString();
+            var leafType = path.Leaf.Type;
+            if (!nullableIntermediate)
+            {
+                return Convert(leafType, targetType, pathExpression, location);
+            }
+
+            if (leafType.IsValueType)
+            {
+                var leafCore = NormalizeCore(leafType);
+                var targetCore = NormalizeCore(targetType);
+                var variable = NextVariable("flattened");
+                var converted = Convert(leafCore, targetCore, variable, location);
+                if (converted is null)
+                {
+                    return null;
+                }
+
+                var targetDisplay = TypeName(targetType);
+                return "(" + pathExpression + " is " + TypeName(leafCore) + " " + variable
+                    + " ? (" + targetDisplay + ")(" + converted + ") : "
+                    + DefaultValueExpression(targetType) + ")";
+            }
+
+            var nullableLeafType = leafType.WithNullableAnnotation(NullableAnnotation.Annotated);
+            return Convert(nullableLeafType, targetType, pathExpression, location);
+        }
+
+        private string DefaultValueExpression(ITypeSymbol type)
+        {
+            var display = TypeName(type);
+            return "(default(" + display + "))"
+                + (type.IsReferenceType && type.NullableAnnotation != NullableAnnotation.Annotated
+                    ? "!"
+                    : string.Empty);
+        }
+
+        private static string DescribePaths(List<SourcePath> candidates)
+        {
+            var names = new List<string>(candidates.Count);
+            foreach (var candidate in candidates)
+            {
+                names.Add(candidate.DisplayName);
+            }
+
+            names.Sort(StringComparer.Ordinal);
+            return string.Join(", ", names);
         }
 
         private string? Convert(
@@ -1756,6 +1992,39 @@ internal static class MapperExtraction
                     && IgnoreSources.Count == 0
                     && IgnoreTargets.Count == 0
                     && Conditions.Count == 0;
+        }
+
+        private sealed class SourceMemberMap
+        {
+            internal Dictionary<string, SourcePath> Direct { get; } = new(StringComparer.Ordinal);
+
+            internal Dictionary<string, List<SourcePath>> Flattened { get; } = new(StringComparer.Ordinal);
+        }
+
+        private sealed class SourcePath
+        {
+            internal SourcePath(IReadOnlyList<IPropertySymbol> segments)
+            {
+                Segments = segments;
+                var builder = new StringBuilder();
+                for (var index = 0; index < segments.Count; index++)
+                {
+                    if (index > 0)
+                    {
+                        builder.Append('.');
+                    }
+
+                    builder.Append(segments[index].Name);
+                }
+
+                DisplayName = builder.ToString();
+            }
+
+            internal IReadOnlyList<IPropertySymbol> Segments { get; }
+
+            internal string DisplayName { get; }
+
+            internal IPropertySymbol Leaf => Segments[Segments.Count - 1];
         }
 
         private sealed class MapPropertySpec

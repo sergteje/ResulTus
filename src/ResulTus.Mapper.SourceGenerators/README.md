@@ -6,7 +6,7 @@
 `ResulTus.Mapper.SourceGenerators` is the Roslyn incremental generator that implements the
 `partial` mapping methods declared on classes marked with `[Mapper]` from
 [`ResulTus.Mapper`](https://github.com/sergteje/ResulTus/blob/main/src/ResulTus.Mapper/README.md).
-It emits plain C# with no runtime reflection and reports `RESULTMAP001`–`RESULTMAP006` diagnostics.
+It emits plain C# with no runtime reflection and reports `RESULTMAP001`–`RESULTMAP007` diagnostics.
 
 ## Install
 
@@ -45,11 +45,13 @@ public partial class CustomerMapper
 var dto = new CustomerMapper().ToDto(new Customer { Id = 1, Name = "Ann" });
 ```
 
-The generator matches source and target properties by name, maps nested objects and collections,
-supports positional record constructors, and produces one private helper per nested type pair so
-recursive object graphs compile. `[MapProperty]`, `[MapIgnoreSource]`, `[MapIgnoreTarget]`,
-`[MapCondition]` and `[MapConverter]` configure members; `Option<T>` and `Either<TLeft, TRight>` from
-`ResulTus.Union` map structurally when the consumer references the Union package.
+The generator matches source and target properties by name, flattens nested source properties
+(up to four segments) and accepts dotted `[MapProperty]` source paths, maps nested objects and
+collections, supports positional record constructors, and produces one private helper per nested
+type pair so recursive object graphs compile. `[MapProperty]`, `[MapIgnoreSource]`,
+`[MapIgnoreTarget]`, `[MapCondition]` and `[MapConverter]` configure members; `Option<T>` and
+`Either<TLeft, TRight>` from `ResulTus.Union` map structurally when the consumer references the
+Union package.
 
 ## Diagnostics
 
@@ -61,6 +63,7 @@ recursive object graphs compile. `[MapProperty]`, `[MapIgnoreSource]`, `[MapIgno
 | `RESULTMAP004` | Error | Unsupported member conversion. |
 | `RESULTMAP005` | Error | Target construction failure or unmapped target member. |
 | `RESULTMAP006` | Error | Invalid or ambiguous converter method. |
+| `RESULTMAP007` | Error | Ambiguous flattened source member; map it explicitly with `[MapProperty]` or skip it with `[MapIgnoreTarget]`. |
 
 A mapper with any diagnostic produces no generated source. The pipeline is incremental: the extracted
 model holds rendered text and structural values, so an unchanged mapper is cached when unrelated

@@ -4,6 +4,15 @@ All notable changes to `ResulTus.Mapper.SourceGenerators` are documented in this
 
 ## [Unreleased]
 
+### Added
+
+- Convention flattening of nested source properties up to four segments for target properties and
+  constructor parameters, with exact-name precedence, null-conditional access for nullable
+  intermediates and single-evaluation value extraction.
+- Dotted source paths in `[MapProperty]` (for example `Customer.Address.City`).
+- `RESULTMAP007` diagnostic for ambiguous flattened source paths; explicit dotted paths resolve the
+  ambiguity.
+
 ## [0.1.0] - 2026-12-22
 
 ### Added
