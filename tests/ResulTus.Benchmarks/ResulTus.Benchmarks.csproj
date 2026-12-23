@@ -33,6 +33,7 @@
     <PackageReference Include="FluentResults" />
     <PackageReference Include="ErrorOr" />
     <PackageReference Include="CSharpFunctionalExtensions" />
+    <PackageReference Include="Microsoft.CodeAnalysis.CSharp" />
     <PackageReference Include="ZeroResult" />
     <PackageReference Include="Microsoft.Extensions.DependencyInjection" />
     <PackageReference Include="MediatR" />
