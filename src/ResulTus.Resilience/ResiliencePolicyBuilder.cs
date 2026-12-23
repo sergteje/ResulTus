@@ -27,6 +27,8 @@ public sealed class ResiliencePolicyBuilder
     private bool _rateConfigured;
     private string? _telemetryName;
     private Action<RetryAttempt>? _onRetry;
+    private Type? _typedRetryErrorType;
+    private Action<int, int, TimeSpan, object?>? _typedOnRetry;
 
     /// <summary>
     /// Configures retry with exponential backoff.
@@ -92,6 +94,89 @@ public sealed class ResiliencePolicyBuilder
     {
         ArgumentNullException.ThrowIfNull(onRetry);
         _onRetry = onRetry;
+        return this;
+    }
+
+    /// <summary>
+    /// Registers a typed retry observer that receives the failed typed error for
+    /// <see cref="Result{TSuccess,TError}"/> executions whose <typeparamref name="TError"/> matches.
+    /// Calling this method again replaces the previous typed observer.
+    /// </summary>
+    /// <typeparam name="TError">The typed error's type.</typeparam>
+    /// <param name="onRetry">Receives the failed attempt, maximum attempts, computed delay and typed error.</param>
+    /// <returns>The same builder, for chaining.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="onRetry"/> is <c>null</c>.</exception>
+    /// <remarks>
+    /// A typed execution whose error type matches invokes only this typed observer; other tiers and
+    /// typed executions with another error type keep using the untyped <see cref="OnRetry(Action{RetryAttempt})"/>
+    /// observer. The callback is not invoked on success, for non-transient failures, after the final
+    /// attempt, for rate-limit or open-circuit rejections, or when the operation throws or is
+    /// canceled. Exceptions thrown by the callback propagate unchanged and the delay is not awaited.
+    /// </remarks>
+    public ResiliencePolicyBuilder OnRetry<TError>(Action<RetryAttempt<TError>> onRetry)
+    {
+        ArgumentNullException.ThrowIfNull(onRetry);
+        _typedRetryErrorType = typeof(TError);
+        _typedOnRetry = (attempt, maxAttempts, delay, error) =>
+            onRetry(new RetryAttempt<TError>(attempt, maxAttempts, delay, (TError)error!));
+        return this;
+    }
+
+    /// <summary>
+    /// Applies the non-null values of <paramref name="options"/> to this builder.
+    /// </summary>
+    /// <param name="options">The configuration values to apply; every property is optional.</param>
+    /// <returns>The same builder, for chaining.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="options"/> is <c>null</c>.</exception>
+    /// <exception cref="ArgumentOutOfRangeException">A configured value is out of range.</exception>
+    public ResiliencePolicyBuilder Configure(ResilienceOptions options)
+    {
+        ArgumentNullException.ThrowIfNull(options);
+
+        if (options.RetryMaxAttempts.HasValue
+            || options.RetryBaseDelay.HasValue
+            || options.RetryBackoffFactor.HasValue
+            || options.RetryMaxDelay.HasValue)
+        {
+            Retry(
+                options.RetryMaxAttempts ?? 1,
+                options.RetryBaseDelay,
+                options.RetryBackoffFactor ?? 2.0,
+                options.RetryMaxDelay);
+        }
+
+        if (options.Timeout.HasValue)
+        {
+            Timeout(options.Timeout.Value);
+        }
+
+        if (options.CircuitBreakerFailureThreshold.HasValue || options.CircuitBreakerOpenDuration.HasValue)
+        {
+            CircuitBreaker(
+                options.CircuitBreakerFailureThreshold ?? 0,
+                options.CircuitBreakerOpenDuration ?? TimeSpan.Zero);
+        }
+
+        if (options.HedgeMaxAttempts.HasValue || options.HedgeDelay.HasValue)
+        {
+            Hedge(options.HedgeMaxAttempts ?? 1, options.HedgeDelay ?? TimeSpan.Zero);
+        }
+
+        if (options.RateLimitPermitLimit.HasValue
+            || options.RateLimitWindow.HasValue
+            || options.RateLimitQueueLimit.HasValue)
+        {
+            RateLimit(
+                options.RateLimitPermitLimit ?? 0,
+                options.RateLimitWindow ?? TimeSpan.Zero,
+                options.RateLimitQueueLimit ?? 0);
+        }
+
+        if (options.TelemetryName is not null)
+        {
+            WithTelemetry(options.TelemetryName);
+        }
+
         return this;
     }
 
@@ -259,5 +344,7 @@ public sealed class ResiliencePolicyBuilder
             _hedgeDelay,
             _rateConfigured ? new FixedWindowRateLimiter(_ratePermitLimit, _rateWindow, _rateQueueLimit, _timeProvider) : null,
             _telemetryName,
-            _onRetry);
+            _onRetry,
+            _typedRetryErrorType,
+            _typedOnRetry);
 }
