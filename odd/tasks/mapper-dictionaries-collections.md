@@ -50,11 +50,22 @@ and set support and the loop-based generation; root `CHANGELOG.md` records the a
 
 | ID | Spec | Route | Status | Commit |
 | -- | ---- | ----- | ------ | ------ |
-| T1 | S1, S2, S3 | inline | pending | |
-| T2 | S4 | inline | pending | |
-| T3 | S4, S5 | inline | pending | |
+| T1 | S1, S2, S3 | inline | done | 054413e |
+| T2 | S4 | inline | done | 054413e |
+| T3 | S4, S5 | inline | done | this commit |
 
 ## Log
 
 **L1 - Owner request (2026-12-23).** "Sigue" — continue the Mapper plan with M1.2 dictionaries and
 collections, keeping generated code reflection-free and optimized (no LINQ for collection loops).
+
+**L2 - RED/GREEN and verification evidence (2026-12-23).** New tests were run against the M1.1
+branch tip in a scratch worktree and failed RED 3/74 (sets/dictionaries/converter dictionary,
+loop-generated collections); the implementation made the focused suite GREEN 74/74 on
+net8/9/10/11. Release build 0 warnings/0 errors; SnippetGate 42 documents/241 blocks; DocFX 0
+warnings/0 errors; ApiCompat snapshots unchanged. The first full-solution test run hit the
+pre-existing flaky allocation audit `MediatorAllocationTests.SyncDispatch_WithOneBehavior_ShouldAllocateNothing`
+on net9 under parallel load; it passed in isolation, the full net9 Mediator suite passed 31/31,
+and the full solution rerun exited 0. Collection and dictionary helpers are generated methods with
+pre-sized `Length`/`Count`, `foreach` loops and concrete `List`/`HashSet`/`Dictionary`
+construction; no `System.Linq`, delegates or reflection appear in the generated text.

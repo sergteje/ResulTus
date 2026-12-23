@@ -10,6 +10,10 @@ defines it, means the public API may still change between minor releases.
 
 ### Added
 
+- **Mapper dictionaries and sets.** `ResulTus.Mapper.SourceGenerators` maps
+  `Dictionary`/`IDictionary`/`IReadOnlyDictionary` targets from dictionaries or `KeyValuePair`
+  sequences, adds `HashSet`/`ISet`/`IReadOnlySet` collection targets, and replaces LINQ-based
+  collection generation with pre-sized loop helpers.
 - **Mapper flattening and source paths.** `ResulTus.Mapper.SourceGenerators` flattens nested source
   property paths up to four segments for target properties and constructor parameters, accepts
   dotted `[MapProperty]` source paths, generates null-safe `?.` access and reports `RESULTMAP007`

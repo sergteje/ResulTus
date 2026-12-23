@@ -68,7 +68,9 @@ as `[MapProperty("Customer.Address.City", "City")]`.
 - `Option<T>` and `Either<TLeft, TRight>` mapping works when the consumer references
   `ResulTus.Union`; attributed `[Union]` hierarchies use a converter or manual code in 0.1.0.
 - Supported collections: arrays, `List<T>`, `IList<T>`, `ICollection<T>`, `IEnumerable<T>`,
-  `IReadOnlyList<T>` and `IReadOnlyCollection<T>`.
+  `IReadOnlyList<T>`, `IReadOnlyCollection<T>`, `HashSet<T>`, `ISet<T>` and `IReadOnlySet<T>`;
+  dictionary targets are `Dictionary<TKey, TValue>`, `IDictionary<TKey, TValue>` and
+  `IReadOnlyDictionary<TKey, TValue>`.
 - Convention flattening composes up to four nested source property names and accesses nullable
   intermediates with `?.`; ambiguous flattened names report `RESULTMAP007`.
 - No performance claim is made in 0.1.0; benchmarks are a follow-up.
