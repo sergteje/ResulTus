@@ -246,6 +246,35 @@ var defaultPolicy = diProvider.GetRequiredService<ResiliencePolicy>();
 var httpPolicy = diProvider.GetRequiredKeyedService<ResiliencePolicy>("http");
 ```
 
+`AddResiliencePolicy(factory)` and `AddResiliencePolicy(name, factory)` accept a
+`Func<IServiceProvider, ResiliencePolicy>` and build the singleton lazily on first resolution,
+passing the resolving provider so the composition root can read its own settings without the
+package referencing `IConfiguration` or options abstractions. An earlier registration wins and a
+suppressed factory never runs.
+
+```csharp
+public sealed record MediatorResilienceSettings(int MaxAttempts, TimeSpan BaseDelay);
+```
+
+```csharp
+using Microsoft.Extensions.DependencyInjection;
+using ResulTus.Resilience;
+using ResulTus.Resilience.DependencyInjection;
+
+var settingsServices = new ServiceCollection();
+settingsServices.AddSingleton(new MediatorResilienceSettings(3, TimeSpan.FromMilliseconds(50)));
+settingsServices.AddResiliencePolicy("mediator", provider =>
+{
+    var settings = provider.GetRequiredService<MediatorResilienceSettings>();
+    return new ResiliencePolicyBuilder()
+        .Retry(settings.MaxAttempts, settings.BaseDelay)
+        .Build();
+});
+
+using var settingsProvider = settingsServices.BuildServiceProvider();
+var mediatorPolicy = settingsProvider.GetRequiredKeyedService<ResiliencePolicy>("mediator");
+```
+
 ## Cancellation, exceptions and time
 
 - Caller cancellation propagates as `OperationCanceledException`; it is never converted to a

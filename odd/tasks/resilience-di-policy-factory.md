@@ -56,12 +56,23 @@ settings type; `src/ResulTus.Resilience.DependencyInjection/CHANGELOG.md` and th
 
 | ID | Spec | Route | Status | Commit |
 | -- | ---- | ----- | ------ | ------ |
-| T1 | S1, S2, S3 | inline | pending | |
-| T2 | S4 | inline | pending | |
-| T3 | S4, S5 | inline | pending | |
+| T1 | S1, S2, S3 | inline | done | aa7b0ef |
+| T2 | S4 | inline | done | aa7b0ef |
+| T3 | S4, S5 | inline | done | this commit |
 
 ## Log
 
 **L1 - Owner request (2026-12-23).** "El helper y después el mapper" — add the optional DI helper
 from the proposal (register a policy from a factory/own options without putting `IConfiguration`
 in the package) before the `ResulTus.Mapper` improvements.
+
+**L2 - RED/GREEN and verification evidence (2026-12-23).** Test-first: the factory registration
+tests were written first and failed RED as missing-overload/parameter-fitting compile errors
+(CS1929/CS8030); the implementation made the focused suite GREEN 11/11 on net8/9/10/11. Release
+build 0 warnings/0 errors; full solution tests green (exit 0); ApiCompat snapshot regenerated with
+the 2 new `ResulTus.Resilience.DependencyInjection` surface lines;
+`ResulTus.Resilience.DependencyInjection` module coverage 100% lines (60/60, gate >=90%);
+SnippetGate 42 documents/239 blocks; DocFX 0 warnings/0 errors. Registration uses
+`TryAddSingleton`/`TryAddKeyedSingleton` factory overloads so the policy is built lazily on first
+resolution with the resolving provider, existing registrations win and a suppressed factory never
+runs; the package still references only the DI abstractions.

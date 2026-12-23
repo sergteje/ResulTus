@@ -4,6 +4,12 @@ All notable changes to `ResulTus.Resilience.DependencyInjection` are documented 
 
 ## [Unreleased]
 
+### Added
+
+- `AddResiliencePolicy(factory)` and `AddResiliencePolicy(name, factory)` overloads taking a
+  `Func<IServiceProvider, ResiliencePolicy>`, building the singleton lazily on first resolution
+  from the resolving provider with first-registration-wins semantics.
+
 ## [0.1.0] - 2026-12-21
 
 ### Added

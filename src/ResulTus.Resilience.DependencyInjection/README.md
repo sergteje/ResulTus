@@ -41,16 +41,49 @@ ResiliencePolicy httpPolicy = provider.GetRequiredKeyedService<ResiliencePolicy>
 
 | Helper | Registers |
 | --- | --- |
-| `AddResiliencePolicy(configure)` | The default `ResiliencePolicy` singleton (`TryAddSingleton`). |
-| `AddResiliencePolicy(name, configure)` | A keyed `ResiliencePolicy` singleton for `name` (`TryAddKeyedSingleton`). |
+| `AddResiliencePolicy(configure)` | The default `ResiliencePolicy` singleton (`TryAddSingleton`), built eagerly. |
+| `AddResiliencePolicy(name, configure)` | A keyed `ResiliencePolicy` singleton for `name` (`TryAddKeyedSingleton`), built eagerly. |
 | `AddResiliencePolicy(name, policy)` | An existing policy instance as the keyed singleton for `name`. |
+| `AddResiliencePolicy(factory)` | The default `ResiliencePolicy` singleton built lazily by `Func<IServiceProvider, ResiliencePolicy>` on first resolution. |
+| `AddResiliencePolicy(name, factory)` | A keyed `ResiliencePolicy` singleton for `name` built lazily by the factory on first resolution. |
 
 Registration uses `TryAdd` semantics: an earlier registration for the same service or key wins, so
-application defaults are never silently overridden. Names must not be blank and arguments are
-validated eagerly. Each helper returns the same `IServiceCollection` for chaining.
+application defaults are never silently overridden and a suppressed factory never runs. Names must
+not be blank and arguments are validated eagerly. Each helper returns the same `IServiceCollection`
+for chaining.
 
 Resolve the default policy with `GetRequiredService<ResiliencePolicy>()` and named policies with
 `GetRequiredKeyedService<ResiliencePolicy>(name)`.
+
+## Registering from your own factory or options
+
+The factory overloads receive the resolving `IServiceProvider`, so the composition root can read
+its own settings or options while this package keeps referencing only the DI abstractions — no
+`IConfiguration` or options dependency is added. The factory runs once, when the singleton is
+first resolved:
+
+```csharp
+public sealed record MediatorResilienceSettings(int MaxAttempts, TimeSpan BaseDelay);
+```
+
+```csharp
+using Microsoft.Extensions.DependencyInjection;
+using ResulTus.Resilience;
+using ResulTus.Resilience.DependencyInjection;
+
+var settingsServices = new ServiceCollection();
+settingsServices.AddSingleton(new MediatorResilienceSettings(3, TimeSpan.FromMilliseconds(50)));
+settingsServices.AddResiliencePolicy("mediator", provider =>
+{
+    var settings = provider.GetRequiredService<MediatorResilienceSettings>();
+    return new ResiliencePolicyBuilder()
+        .Retry(settings.MaxAttempts, settings.BaseDelay)
+        .Build();
+});
+
+using var settingsProvider = settingsServices.BuildServiceProvider();
+ResiliencePolicy mediatorPolicy = settingsProvider.GetRequiredKeyedService<ResiliencePolicy>("mediator");
+```
 
 ## Limitations
 

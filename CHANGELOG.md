@@ -10,6 +10,11 @@ defines it, means the public API may still change between minor releases.
 
 ### Added
 
+- **Resilience DI policy factory registration.**
+  `ResulTus.Resilience.DependencyInjection` adds `AddResiliencePolicy(factory)` and
+  `AddResiliencePolicy(name, factory)` over `Func<IServiceProvider, ResiliencePolicy>` so a
+  composition root can build policies lazily from its own settings without adding a configuration
+  dependency to the package.
 - **Resilience `OnRetry` hook.** `ResulTus.Resilience` adds
   `ResiliencePolicyBuilder.OnRetry(Action<RetryAttempt>)` and `RetryAttempt` so consumers observe
   every retry's failed attempt, next attempt, maximum, delay and failed `Error` (null for typed
