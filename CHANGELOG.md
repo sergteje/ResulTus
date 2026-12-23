@@ -10,6 +10,10 @@ defines it, means the public API may still change between minor releases.
 
 ### Added
 
+- **Mapper public fields and nullable source.** `ResulTus.Mapper.SourceGenerators` maps public
+  instance fields alongside properties (including flattening, dotted paths, conditions and
+  inheritance), handles `init`/`required` targets, and returns `null` for a nullable reference
+  source mapped to a nullable target.
 - **Mapper dictionaries and sets.** `ResulTus.Mapper.SourceGenerators` maps
   `Dictionary`/`IDictionary`/`IReadOnlyDictionary` targets from dictionaries or `KeyValuePair`
   sequences, adds `HashSet`/`ISet`/`IReadOnlySet` collection targets, and replaces LINQ-based

@@ -44,11 +44,21 @@ mapping and nullable-source behavior; root `CHANGELOG.md` records the additive c
 
 | ID | Spec | Route | Status | Commit |
 | -- | ---- | ----- | ------ | ------ |
-| T1 | S1, S2, S3 | inline | pending | |
-| T2 | S4 | inline | pending | |
-| T3 | S4, S5 | inline | pending | |
+| T1 | S1, S2, S3 | inline | done | e799e75 |
+| T2 | S4 | inline | done | e799e75 |
+| T3 | S4, S5 | inline | done | this commit |
 
 ## Log
 
 **L1 - Owner request (2026-12-23).** "Siguiente" — continue the Mapper plan with M1.3: public
 fields, `init`/`required` targets and nullable top-level source handling.
+
+**L2 - RED/GREEN and verification evidence (2026-12-23).** Test-first: the new field/init/required
+and nullable-source tests failed RED 3/78 before the implementation; the implementation made the
+focused suite GREEN 78/78 on net8/9/10/11. Release build 0 warnings/0 errors; full solution tests
+green (exit 0); SnippetGate 42 documents/241 blocks; DocFX 0 warnings/0 errors; ApiCompat snapshots
+unchanged. Public fields flow through the same `MappableMember` abstraction as properties, so
+flattening, dotted paths and conditions cover them without a parallel code path; a nullable
+reference source with nullable target emits `if (source is null) return default(Target?)` while a
+non-nullable target keeps `ArgumentNullException.ThrowIfNull`, and `Nullable<T>` sources remain
+`RESULTMAP002`.
