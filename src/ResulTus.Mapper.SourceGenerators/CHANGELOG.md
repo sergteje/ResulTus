@@ -25,6 +25,8 @@ All notable changes to `ResulTus.Mapper.SourceGenerators` are documented in this
 - Built-in `enum` → `string` (`ToString`, nullable `?.ToString`) and `string` → `enum`
   (`Enum.Parse<TEnum>`, nullable string guarding `null` to `default`) conversions, including
   collection/dictionary elements.
+- Measured `MapperBenchmark` rows against Mapster 10.0.16 and hand-written mapping, recorded in
+  `docs/performance.md` (two confirmed runs).
 
 ## [0.1.0] - 2026-12-22
 

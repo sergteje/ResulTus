@@ -10,6 +10,9 @@ defines it, means the public API may still change between minor releases.
 
 ### Added
 
+- **Mapper benchmarks.** `tests/ResulTus.Benchmarks` adds measured flat, nested+collection,
+  flattening and dictionary mapping comparisons against Mapster 10.0.16 and hand-written code, with
+  two confirmed runs recorded in `docs/performance.md`; Mapster is benchmark-only.
 - **Mapper enum and string conversions.** `ResulTus.Mapper.SourceGenerators` adds built-in
   `enum` → `string` (`ToString`) and `string` → `enum` (`Enum.Parse<TEnum>`) conversions with
   nullable variants.

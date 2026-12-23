@@ -14,6 +14,8 @@ All notable changes to `ResulTus.Mapper` are documented in this file.
   source handling supplied by `ResulTus.Mapper.SourceGenerators`.
 - Documentation covers the built-in enum/string conversions supplied by
   `ResulTus.Mapper.SourceGenerators`.
+- Documented measured Mapper benchmarks against Mapster 10.0.16 and hand-written mapping; the
+  benchmark project carries Mapster only as a reference.
 
 ## [0.1.0] - 2026-12-22
 

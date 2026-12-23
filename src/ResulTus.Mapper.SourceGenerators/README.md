@@ -83,7 +83,10 @@ compilation changes.
   `default` for `null`.
 - Enum/string conversions use `ToString()` and `Enum.Parse<TEnum>` (nullable variants included);
   invalid names and non-enum targets keep the existing conversion diagnostics/runtime behavior.
-- No performance claim is made in 0.1.0; benchmarks are a follow-up.
+- Measured benchmarks compare generated mapping against Mapster 10.0.16 and hand-written code
+  (`docs/performance.md` Mapper section); the generated mapper matches hand-written allocation and
+  is 1.3x–2.6x faster than Mapster across the measured shapes. Mapster is a benchmark-only
+  reference.
 
 ## Related packages
 
