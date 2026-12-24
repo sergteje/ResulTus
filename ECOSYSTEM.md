@@ -1,7 +1,14 @@
 # ResulTus Ecosystem — Architecture Roadmap
 
-**Estado:** Hoja de ruta maestra del ecosistema (documento vivo). Estado real a 2026-12-21:
-`v1.7.0` publicado en nuget.org (15 paquetes). Este documento describe la visión y las reglas de
+**Estado:** Hoja de ruta maestra del ecosistema (documento vivo). Estado real a 2026-12-24:
+25 paquetes publicados en nuget.org (última ola: `ResulTus` 1.8.0, `ResulTus.Extensions` 1.8.0,
+`ResulTus.Collections` 1.8.0, `ResulTus.Serialization` 1.8.0, `ResulTus.Validation` 1.8.0,
+`ResulTus.Validation.FluentValidation` 1.9.0, `ResulTus.Contracts*` 1.1.0, `ResulTus.AspNetCore`
+1.10.0, `ResulTus.HttpClient` 1.8.0, `ResulTus.Logging` 1.9.0, `ResulTus.Diagnostics` 1.10.0,
+`ResulTus.Testing` 1.10.0, `ResulTus.Mediator` 1.9.0, `ResulTus.Mediator.SourceGenerators` 1.10.0,
+`ResulTus.Resilience*` 1.1.0, `ResulTus.Mapper*` 1.1.0, `ResulTus.SourceGenerators` 1.9.0,
+`ResulTus.Analyzers` 1.9.0, `ResulTus.Workflow` 0.2.0 y `ResulTus.Union*` 0.2.0), todos con su
+agent skill orientada al consumidor. Este documento describe la visión y las reglas de
 evolución; no autoriza por sí mismo a crear paquetes ni funcionalidades: cada incorporación pasa
 por los criterios de la sección 16.
 **Idioma de trabajo:** el documento se mantiene en español; el código, XML docs, READMEs de paquetes
@@ -50,12 +57,12 @@ basadas en programación funcional:
 
 | Paquete | Responsabilidad | Estado |
 | --- | --- | --- |
-| `ResulTus` | Result, Result<T>, Error y operaciones fundamentales | Existente (1.7.0) |
-| `ResulTus.Extensions` | Operaciones funcionales y composición | Existente (1.7.0) |
-| `ResulTus.Collections` | Operaciones sobre colecciones de resultados | Existente (1.7.0) |
-| `ResulTus.Serialization` | Serialización JSON | Existente (1.7.0) |
-| `ResulTus.Union` | Union, Either, Option y tipos discriminados | Existente (0.1.0) |
-| `ResulTus.Union.SourceGenerators` | Generador `[Union]` con diagnósticos | Existente (0.1.0) |
+| `ResulTus` | Result, Result<T>, Error y operaciones fundamentales | Existente (1.8.0) |
+| `ResulTus.Extensions` | Operaciones funcionales y composición | Existente (1.8.0) |
+| `ResulTus.Collections` | Operaciones sobre colecciones de resultados | Existente (1.8.0) |
+| `ResulTus.Serialization` | Serialización JSON | Existente (1.8.0) |
+| `ResulTus.Union` | Union, Either, Option y tipos discriminados | Existente (0.2.0) |
+| `ResulTus.Union.SourceGenerators` | Generador `[Union]` con diagnósticos | Existente (0.2.0) |
 | `ResulTus.State` | State Monad y ResultState | Futuro |
 | `ResulTus.Streams` | Operaciones funcionales sobre IAsyncEnumerable | Futuro |
 
@@ -63,43 +70,43 @@ basadas en programación funcional:
 
 | Paquete | Responsabilidad | Estado |
 | --- | --- | --- |
-| `ResulTus.Mediator` | Requests/handlers, behaviors, notifications, streaming, decorators y agregación multi-ensamblado | **Publicado (1.7.0)** |
-| `ResulTus.Mediator.SourceGenerators` | Dispatchers, pipelines cerrados, registro DI, diagnósticos `RESULTMED001`–`RESULTMED004` | **Publicado (1.9.0)** |
-| `ResulTus.Validation` | `ValidationErrors`/`ValidationIssue`, validación DataAnnotations | Existente (1.7.0) |
-| `ResulTus.Validation.FluentValidation` | Adaptador `IValidator<T>` → `Result<T, ValidationErrors>` | Existente (1.7.0) |
-| `ResulTus.Contracts` | Contratos y validación declarativa generada | Existente (0.2.0) |
-| `ResulTus.Contracts.SourceGenerators` | Generador de validadores `[Contract]` con diagnósticos | Existente (0.2.0) |
-| `ResulTus.Contracts.Mediator` | Integración opcional Contracts + Mediator | Existente (0.2.0) |
-| `ResulTus.Workflow` | Pipelines funcionales y compensaciones | Existente (0.1.0) |
+| `ResulTus.Mediator` | Requests/handlers, behaviors, notifications, streaming, decorators y agregación multi-ensamblado | **Publicado (1.9.0)** |
+| `ResulTus.Mediator.SourceGenerators` | Dispatchers, pipelines cerrados, registro DI, diagnósticos `RESULTMED001`–`RESULTMED004` | **Publicado (1.10.0)** |
+| `ResulTus.Validation` | `ValidationErrors`/`ValidationIssue`, validación DataAnnotations | Existente (1.8.0) |
+| `ResulTus.Validation.FluentValidation` | Adaptador `IValidator<T>` → `Result<T, ValidationErrors>` | Existente (1.9.0) |
+| `ResulTus.Contracts` | Contratos y validación declarativa generada y fluida (`ContractValidator<T>`) | Existente (1.1.0) |
+| `ResulTus.Contracts.SourceGenerators` | Generador de validadores `[Contract]` con diagnósticos | Existente (1.1.0) |
+| `ResulTus.Contracts.Mediator` | Integración opcional Contracts + Mediator | Existente (1.1.0) |
+| `ResulTus.Workflow` | Pipelines funcionales y compensaciones | Existente (0.2.0) |
 | `ResulTus.Events` | Integración de Domain Events | Futuro |
 
 ### 2.3. Infrastructure — Integración y resiliencia
 
 | Paquete | Responsabilidad | Estado |
 | --- | --- | --- |
-| `ResulTus.AspNetCore` | Integración con ASP.NET Core | Existente (1.9.0) |
-| `ResulTus.HttpClient` | Operaciones HTTP integradas con Result | Existente (1.7.0) |
-| `ResulTus.Logging` | Logging estructurado | Existente (1.7.0) |
-| `ResulTus.Diagnostics` | Diagnósticos y métricas | Existente (1.9.0) |
-| `ResulTus.Resilience` | Retry, backoff, timeout, circuit breaker, hedging, rate limiting, telemetría | Existente (1.0.0) |
-| `ResulTus.Resilience.DependencyInjection` | Registro DI de políticas Resilience | Existente (1.0.0) |
+| `ResulTus.AspNetCore` | Integración con ASP.NET Core | Existente (1.10.0) |
+| `ResulTus.HttpClient` | Operaciones HTTP integradas con Result | Existente (1.8.0) |
+| `ResulTus.Logging` | Logging estructurado | Existente (1.9.0) |
+| `ResulTus.Diagnostics` | Diagnósticos y métricas | Existente (1.10.0) |
+| `ResulTus.Resilience` | Retry, backoff, timeout, circuit breaker, hedging, rate limiting, telemetría | Existente (1.1.0) |
+| `ResulTus.Resilience.DependencyInjection` | Registro DI de políticas Resilience | Existente (1.1.0) |
 | `ResulTus.Messaging` | Abstracciones y adaptadores de mensajería | Futuro |
 | `ResulTus.Transactions` | Composición transaccional | Futuro |
 | `ResulTus.Caching` | Integración de caché con Result | Futuro |
 
 Nota de gobierno: `AGENTS.md` prohíbe capas opinadas (retry, circuit breaker, etc.) hasta que el
-owner nombre un uso real repetido. `Resilience` 0.1.0 se implementó con el uso real nombrado por el
-owner: reemplazar Polly y similares en sus proyectos propios.
+owner nombre un uso real repetido. `Resilience` 1.1.0 se implementó y publicó con el uso real
+nombrado por el owner: reemplazar Polly y similares en sus proyectos propios.
 
 ### 2.4. Developer Experience — Productividad y herramientas
 
 | Paquete | Responsabilidad | Estado |
 | --- | --- | --- |
-| `ResulTus.Analyzers` | Diagnósticos y reglas de uso | Existente (1.8.0) |
-| `ResulTus.SourceGenerators` | Generadores de código (`[ErrorFactory]`) | Existente (1.8.0) |
-| `ResulTus.Testing` | Assertions y herramientas de pruebas | Existente (1.7.0) |
-| `ResulTus.Mapper` | Mapping mediante generación de código | Existente (1.0.0) |
-| `ResulTus.Mapper.SourceGenerators` | Generador incremental de mappers y diagnósticos | Existente (1.0.0) |
+| `ResulTus.Analyzers` | Diagnósticos y reglas de uso | Existente (1.9.0) |
+| `ResulTus.SourceGenerators` | Generadores de código (`[ErrorFactory]`) | Existente (1.9.0) |
+| `ResulTus.Testing` | Assertions y herramientas de pruebas (resultados y validación de contratos) | Existente (1.10.0) |
+| `ResulTus.Mapper` | Mapping mediante generación de código | Existente (1.1.0) |
+| `ResulTus.Mapper.SourceGenerators` | Generador incremental de mappers y diagnósticos | Existente (1.1.0) |
 | `ResulTus.Benchmarks` | Suite de rendimiento | Existente (proyecto `tests/ResulTus.Benchmarks`, no paquete NuGet) |
 
 La futura línea UnionMapper podrá integrarse en esta familia manteniendo su identidad y ciclo de
@@ -158,7 +165,7 @@ Mapper + Union. Las integraciones específicas viven en paquetes o extensiones o
 
 ## 4. Catálogo funcional detallado
 
-### 4.1. ResulTus.Union (prioridad muy alta)
+### 4.1. ResulTus.Union (prioridad muy alta — publicado 0.2.0)
 
 Tipos algebraicos: `Union<T1,T2>` y variantes, `Either<TLeft,TRight>`, `Option<T>`, `Some`, `None`,
 `Map`, `Bind`, `Match`, igualdad/hashing, conversiones, interoperabilidad con `Result`.
@@ -167,16 +174,25 @@ Source generator de uniones discriminadas (`[Union]` sobre `partial record`), co
 utilizables independientemente, sin dependencia obligatoria de `Result`, sin reflection en runtime,
 AOT/trimming, sin boxing innecesario.
 
-### 4.2. ResulTus.Contracts (prioridad muy alta)
+**Estado 0.2.0:** implementado y publicado en `ResulTus.Union` y
+`ResulTus.Union.SourceGenerators`, con serialización JSON, ruta AOT con `JsonTypeInfo`,
+`Option`/`Either`/`Union`, `[Union]` generado y diagnósticos `RESULTUNION001`–`RESULTUNION004`.
 
-Validación declarativa con generación de código: atributos, reglas personalizadas, validación de
-objetos/propiedades/entre propiedades/colecciones, composición, resultados tipados, integración
-opcional con `ResulTus.Validation`/FluentValidation y Mediator. Source generator de validadores con
-diagnósticos y generación determinista, sin reflection en runtime. **No duplica** lo que ya cubren
-`ResulTus.Validation` y `ResulTus.Validation.FluentValidation`; `Contracts` aporta la capa generada
-en compilación. Mantiene la validación independiente de Mediator.
+### 4.2. ResulTus.Contracts (prioridad muy alta — publicado 1.1.0)
 
-### 4.3. ResulTus.Mediator (prioridad máxima — publicado 1.7.0)
+Validación sin reflexión en dos modos: generación declarativa con `[Contract]` y validación fluida
+`ContractValidator<T>` con reglas, condiciones, cascadas, reglas anidadas/colecciones, reglas
+personalizadas, async, rule sets, plantillas y proveedor de mensajes; ambos modos devuelven
+`Result<T, ValidationErrors>`. Integración opcional con Mediator mediante
+`ResulTus.Contracts.Mediator` y pruebas con `ResulTus.Testing`. Source generator de validadores con
+diagnósticos `RESULTCONTRACT001`–`RESULTCONTRACT008` y generación determinista.
+
+**Estado 1.1.0:** implementado y publicado en `ResulTus.Contracts`,
+`ResulTus.Contracts.SourceGenerators` y `ResulTus.Contracts.Mediator`; incluye la superficie fluida
+`ContractValidator<T>` de 1.0.0, el adaptador de reglas DI, la composición anidada y la guía de
+migración desde FluentValidation. Mantiene la validación independiente de Mediator.
+
+### 4.3. ResulTus.Mediator (prioridad máxima — publicado 1.9.0)
 
 Objetivo: mediator ligero, eficiente y orientado a generación de código.
 
@@ -198,23 +214,26 @@ Objetivo: mediator ligero, eficiente y orientado a generación de código.
 
 **Pendiente/futuro:**
 - Segunda pasada del benchmark (las medias de tiempo quedaron descriptivas por filas multimodales).
-- Integraciones opcionales con Contracts, Events y ASP.NET Core.
+- Integraciones opcionales con Events y ASP.NET Core; la integración con Contracts ya existe en
+  `ResulTus.Contracts.Mediator`.
 - Evaluar integración con Roslyn 5.13 cuando el SDK/CI lo incorpore (hoy 11.0.101 usa 5.12).
 
-### 4.4. ResulTus.Resilience (prioridad alta — sujeta a uso real)
+### 4.4. ResulTus.Resilience (prioridad alta — publicado con uso real)
 
 Retry, exponential backoff, timeout, circuit breaker, recuperación, clasificación de errores
-reintentables, políticas configurables, `Task`/`ValueTask`, `CancellationToken`, integración
-opcional con Polly. No reintentar cancelaciones del usuario, distinguir transitorio/permanente,
-evitar reintentos duplicados, controlar concurrencia, configuración explícita, medir allocations y
-overhead. **No se inicia sin un uso real repetido nombrado por el owner** (regla de `AGENTS.md`).
+reintentables, políticas configurables, `Task`/`ValueTask`, `CancellationToken`, sin dependencia
+obligatoria de Polly ni `Microsoft.Extensions.Resilience`. No reintentar cancelaciones del usuario,
+distinguir transitorio/permanente, evitar reintentos duplicados, controlar concurrencia,
+configuración explícita, medir allocations y overhead. **No se inicia sin un uso real repetido
+nombrado por el owner** (regla de `AGENTS.md`).
 
-**Estado 0.1.0:** implementado en `ResulTus.Resilience` con el uso real repetido nombrado por el
-owner (reemplazar Polly y similares en sus proyectos propios): `ResiliencePolicyBuilder`,
-`ResiliencePolicy`, retry con backoff exponencial, timeout por intento, circuit breaker,
-`ResilienceErrors`, clasificación de transitorios, `ExecuteAsync`/`ExecuteValueTaskAsync` y
-`TimeProvider`. Sin dependencia de Polly ni de `Microsoft.Extensions.Resilience`; `Recover` sigue
-cubriendo fallback. Release independiente pendiente.
+**Estado 1.1.0:** implementado y publicado en `ResulTus.Resilience` y
+`ResulTus.Resilience.DependencyInjection` con el uso real repetido nombrado por el owner
+(reemplazar Polly y similares en sus proyectos propios): `ResiliencePolicyBuilder`,
+`ResiliencePolicy`, retry con backoff exponencial, timeout por intento, circuit breaker, hedging,
+rate limiting, `ResilienceErrors`, clasificación de transitorios,
+`ExecuteAsync`/`ExecuteValueTaskAsync`, telemetría in-box y `TimeProvider`. `Recover` sigue
+cubriendo fallback.
 
 ### 4.5. ResulTus.Workflow (prioridad alta)
 
@@ -222,12 +241,11 @@ Pipelines funcionales, composición de pasos, ejecución secuencial/asíncrona, 
 recuperación, condiciones, branching, integración con Result y opcional con Mediator. No es un motor
 distribuido, no exige almacenamiento persistente ni scheduler propio, no duplica Mediator.
 
-**Estado 0.1.0:** implementado en `ResulTus.Workflow` con `WorkflowBuilder<TState>`,
+**Estado 0.2.0:** implementado y publicado en `ResulTus.Workflow` con `WorkflowBuilder<TState>`,
 `WorkflowBranchBuilder<TState>`, `Workflow<TState>` y `WorkflowError`: pasos secuenciales
 síncronos/asíncronos, short-circuit, compensaciones en orden inverso con el último estado exitoso,
 `When`/`Branch` anidables, `Recover` terminal, propagación de cancelación y excepciones, sin
-dependencia de Mediator (la integración se documenta como patrón en `docs/workflow.md`). Release
-independiente pendiente.
+dependencia de Mediator (la integración se documenta como patrón en `docs/workflow.md`).
 
 ### 4.6. ResulTus.Mapper (prioridad media)
 
@@ -236,7 +254,7 @@ declarativa, tipos anidados, mapping condicional, tipos Union, diagnósticos Ros
 determinista, AOT, sin reflection en runtime para mappings generados. No obliga a sustituir ni
 depende de Mapperly; API independiente.
 
-**Estado 1.0.0:** implementado en `ResulTus.Mapper` (atributos `[Mapper]`, `[MapProperty]`,
+**Estado 1.1.0:** implementado en `ResulTus.Mapper` (atributos `[Mapper]`, `[MapProperty]`,
 `[MapIgnoreSource]`, `[MapIgnoreTarget]`, `[MapCondition]`, `[MapConverter]`) y
 `ResulTus.Mapper.SourceGenerators` (generador incremental `netstandard2.0`): métodos parciales de
 mapeo, objetos/records/structs con herencia, objetos anidados con reutilización de helpers para
@@ -245,7 +263,7 @@ sets y diccionarios con helpers de loop optimizados, fields públicos, `init`/`r
 conversiones `enum`/`string`, fuente top-level nullable, condiciones, conversores,
 interoperabilidad `Option`/`Either`, diagnósticos `RESULTMAP001`–`RESULTMAP007`, sin reflexión en
 runtime; `[Union]` atribuido queda para un conversor manual. Benchmarks medidos frente a Mapster
-10.0.16 y código manual (`docs/performance.md`) e inclusión en el smoke AOT. Publicado 1.0.0.
+10.0.16 y código manual (`docs/performance.md`) e inclusión en el smoke AOT. Publicado 1.1.0.
 
 ### 4.7. ResulTus.State (prioridad media)
 
@@ -291,7 +309,7 @@ estáticos. Minimizar falsos positivos y ofrecer Code Fixes seguros.
 
 ### 5.2. ResulTus.SourceGenerators
 
-Mantener generadores especializados (`ErrorFactory`, `Mediator`, futuros `Union`, `Contracts`,
+Mantener generadores especializados publicados (`ErrorFactory`, `Mediator`, `Union`, `Contracts`,
 `Mapper`) con una infraestructura técnica compartida cuando se valore.
 
 ### 5.3. ResulTus.Generators.Infrastructure (a valorar)
@@ -300,13 +318,15 @@ Proyecto interno compartido, no necesariamente publicado. Responsabilidades pote
 utilidades Roslyn, análisis de símbolos, gestión de atributos, diagnósticos comunes, generación de
 código, namespaces, helpers de incrementalidad y tests compartidos, manteniendo diagnósticos y
 lógica de negocio propios en cada generador. **Estado: a valorar**; hoy los generadores son
-independientes (`ResulTus.SourceGenerators`, `ResulTus.Mediator.SourceGenerators`).
+independientes (`ResulTus.SourceGenerators`, `ResulTus.Mediator.SourceGenerators`,
+`ResulTus.Union.SourceGenerators`, `ResulTus.Contracts.SourceGenerators`,
+`ResulTus.Mapper.SourceGenerators`).
 
 ### 5.4. ResulTus.Testing
 
-Assertions para Result, Result<T>, Result<TSuccess,TError>, Error, futuros Union/Option/Either/
-Validation y operaciones asíncronas, manteniendo independencia de frameworks de test siempre que sea
-posible.
+Assertions para Result, Result<T>, Result<TSuccess,TError>, Error, operaciones asíncronas y
+validación de contratos (`TestValidate`, `ShouldHaveValidationErrorFor`); futuros assertions para
+`Union`/`Option`/`Either`, manteniendo independencia de frameworks de test siempre que sea posible.
 
 ### 5.5. ResulTus.Benchmarks
 
@@ -318,9 +338,10 @@ de memoria.
 ## 6. Estructura del repositorio
 
 La estructura objetivo se incorpora progresivamente, sin crear proyectos vacíos. El layout real
-actual manda: `src/` con los proyectos publicados, `tests/` con sus suites, `samples/AotSmoke`,
-`docs/`, `odd/` (especificaciones y tareas) y `ResulTus.slnx`; los nuevos paquetes se añaden a esa
-estructura cuando superen los criterios de la sección 16.
+actual manda: `src/` con los proyectos publicados y sus `skills/<name>/SKILL.md`, `tests/` con sus
+suites, `samples/AotSmoke`, `scripts/` (ApiSnapshot, SnippetGate, SkillGate y verificación de
+packs), `docs/`, `odd/` (especificaciones y tareas) y `ResulTus.slnx`; los nuevos paquetes se
+añaden a esa estructura cuando superen los criterios de la sección 16.
 
 ## 7. Roadmap de desarrollo
 
@@ -333,45 +354,47 @@ estructura cuando superen los criterios de la sección 16.
 
 ### Fase 1 — ResulTus.Union (muy alta)
 
-Implementado en `0.1.0`: `Union<T1,T2>`, `Either<TLeft,TRight>`, `Option<T>`, interoperabilidad con
-Result, igualdad/hashing, serialización JSON con ruta AOT, `[Union]` source generator con diagnósticos,
-tests, API snapshot, cobertura, DocFX y documentación. Release independiente pendiente.
+Implementado y publicado en `0.2.0`: `Union<T1,T2>`, `Either<TLeft,TRight>`, `Option<T>`,
+interoperabilidad con Result, igualdad/hashing, serialización JSON con ruta AOT, `[Union]` source
+generator con diagnósticos, tests, API snapshot, cobertura, DocFX y documentación.
 
 ### Fase 2 — ResulTus.Contracts (muy alta)
 
-Implementado en `0.1.0`: `[Contract]` con atributos `ContractRequired`, `ContractMinLength`,
-`ContractMaxLength`, `ContractRange`, `ContractCompare` (+ `ContractComparison`) y `ContractRule`
-(+ `IContractRule<T>`); `IContractValidator<T>` devolviendo `Result<T, ValidationErrors>` reutilizando
-`ResulTus.Validation`; generador incremental `ResulTus.Contracts.SourceGenerators` con composición
-anidada y de colecciones, diagnósticos `RESULTCONTRACT001`–`RESULTCONTRACT007`, tests, API snapshot,
-cobertura, DocFX y documentación. Release independiente pendiente. Integración con Mediator
-pendiente como paquete/adaptador opcional.
-Integración opcional con Mediator implementada en `ResulTus.Contracts.Mediator` 0.1.0: behavior
-genérico autodescubierto por el generador del mediador, mapped failures por request/response y
-helpers de registro DI. Release independiente pendiente.
+Implementado y publicado hasta `1.1.0`: `[Contract]` con atributos `ContractRequired`,
+`ContractMinLength`, `ContractMaxLength`, `ContractRange`, `ContractCompare`
+(+ `ContractComparison`) y `ContractRule` (+ `IContractRule<T>` / `IAsyncContractRule<T>`);
+`ContractValidator<T>` fluido con reglas, condiciones, cascadas, nested/colecciones, custom,
+rule sets, plantillas y proveedor de mensajes; `IContractValidator<T>`/`IContractAsyncValidator<T>`
+devolviendo `Result<T, ValidationErrors>` reutilizando `ResulTus.Validation`; generador incremental
+`ResulTus.Contracts.SourceGenerators` con composición anidada y de colecciones y diagnósticos
+`RESULTCONTRACT001`–`RESULTCONTRACT008`; tests, API snapshot, cobertura, DocFX y documentación.
+La integración opcional con Mediator se publicó en `ResulTus.Contracts.Mediator` 1.1.0: behavior
+genérico autodescubierto por el generador del mediador, mapped failures por request/response,
+helpers de registro DI y bridge tipado. La guía de migración desde FluentValidation está en
+`docs/contracts-migration.md`; la migración de consumidores queda como seguimiento.
 
 ### Fase 3 — ResulTus.Resilience (alta, con uso real)
 
-Implementado en `0.1.0`: `ResiliencePolicyBuilder`, `ResiliencePolicy`, retry con backoff
-exponencial, timeout por intento, circuit breaker, hedging, rate limiting de ventana fija,
+Implementado y publicado en `1.1.0`: `ResiliencePolicyBuilder`, `ResiliencePolicy`, retry con
+backoff exponencial, timeout por intento, circuit breaker, hedging, rate limiting de ventana fija,
 `ResilienceErrors`, clasificación de transitorios, `ExecuteAsync`/`ExecuteValueTaskAsync`,
 telemetría in-box (`ActivitySource`/`Meter`), `TimeProvider` y registro DI opcional en
 `ResulTus.Resilience.DependencyInjection` (solo abstracciones DI de Microsoft). Sin dependencia de
 Polly; `Microsoft.Extensions.Resilience` no se usa porque arrastra `Polly.Core`. `Recover` sigue
-cubriendo fallback. Release independiente pendiente; benchmarks medidos quedan como seguimiento.
+cubriendo fallback; benchmarks medidos quedan como seguimiento.
 
 ### Fase 4 — ResulTus.Workflow (alta)
 
-Implementado en `0.1.0`: `WorkflowBuilder<TState>`, `WorkflowBranchBuilder<TState>`,
+Implementado y publicado en `0.2.0`: `WorkflowBuilder<TState>`, `WorkflowBranchBuilder<TState>`,
 `Workflow<TState>` y `WorkflowError`; pasos secuenciales síncronos/asíncronos, short-circuit,
 compensaciones en orden inverso con el último estado exitoso, condiciones y branching anidables,
 recuperación terminal, propagación de cancelación y excepciones, tests, API snapshot, cobertura,
 DocFX, SnippetGate, README EN/ES y smoke AOT; la integración con Mediator se documenta como patrón.
-Release independiente pendiente; benchmarks quedan como seguimiento.
+Benchmarks quedan como seguimiento.
 
 ### Fase 5 — ResulTus.Mapper (media)
 
-Implementado en `1.0.0`: `ResulTus.Mapper` (atributos declarativos) y
+Implementado y publicado en `1.1.0`: `ResulTus.Mapper` (atributos declarativos) y
 `ResulTus.Mapper.SourceGenerators` (generador incremental, determinista, con caché incremental);
 métodos `partial` en clases `[Mapper]`, mapping de objetos/records/structs con herencia, anidados
 con reutilización de helpers para ciclos, flattening y paths punteados, colecciones/sets/
@@ -497,12 +520,12 @@ sustituto obligatorio de Mapperly ni de Polly (interoperabilidad opcional).
 
 | Orden | Proyecto | Prioridad |
 | --- | --- | --- |
-| 1 | Mediator | Máxima — publicado 1.7.0; evoluciona con uso real |
-| 2 | Union | Muy alta — implementado 0.1.0; release independiente pendiente |
-| 3 | Contracts | Muy alta — implementado 0.1.0; release independiente pendiente |
-| 4 | Resilience | Alta — implementado 0.1.0 con uso real nombrado; release pendiente |
-| 5 | Workflow | Alta — implementado 0.1.0; release independiente pendiente |
-| 6 | Mapper | Media - implementado 1.0.0; release independiente publicado |
+| 1 | Mediator | Máxima — publicado 1.9.0; evoluciona con uso real |
+| 2 | Union | Muy alta — implementado y publicado 0.2.0 |
+| 3 | Contracts | Muy alta — implementado y publicado 1.1.0 (incluye validación fluida 1.0.0) |
+| 4 | Resilience | Alta — implementado y publicado 1.1.0 con uso real nombrado |
+| 5 | Workflow | Alta — implementado y publicado 0.2.0 |
+| 6 | Mapper | Media — implementado y publicado 1.1.0 |
 | 7 | State | Media |
 | 8 | Streams | Media |
 | 9 | Events | Media |
@@ -537,7 +560,8 @@ documentación? Si no se justifica, no entra al catálogo oficial.
 ## 18. Plan de ejecución
 
 1. Habilitador previo: SemVer independiente por paquete (versión/baseline por csproj, changelog por
-   paquete, tag `<PackageId>-v<Version>`, release workflow selectivo). Primer trabajo a completar.
+   paquete, tag `<PackageId>-v<Version>`, release workflow selectivo). Completado; los 25 paquetes
+   usan versión/baseline/changelog/tag independientes y cada uno incluye su agent skill.
 2. Fase 1 — `ResulTus.Union`; Fase 2 — `ResulTus.Contracts` (delimitando con Validation/
    FluentValidation); Fase 3 — `ResulTus.Resilience` solo con uso real repetido nombrado por el
    owner; después Workflow, Mapper, State, Streams, Events, Messaging, Transactions y Caching en el

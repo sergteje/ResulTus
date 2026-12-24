@@ -89,9 +89,9 @@ if (failed.TryGetError(out var error) && error is not null)
 
 - Covers sequential pipelines over one state type, compensations, recovery, conditions, branching,
   errors and cancellation; parallel fan-out, persistence, scheduling and distributed coordination
-  are out of scope for 0.1.0.
+  are out of scope for the package.
 - Retry, backoff, timeouts and circuit breaking stay in `ResulTus.Resilience`.
-- No performance claim is made in 0.1.0.
+- No performance claim is made.
 
 ## Related packages
 

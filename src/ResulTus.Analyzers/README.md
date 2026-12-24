@@ -104,7 +104,7 @@ The same key with `warning`, `error` or `suggestion` escalates or downgrades a r
 - [`ResulTus`](https://github.com/sergteje/ResulTus/blob/main/src/ResulTus/README.md) — the result
   types these analyzers inspect; this package does not depend on it.
 - [`ResulTus.SourceGenerators`](https://github.com/sergteje/ResulTus/blob/main/src/ResulTus.SourceGenerators/README.md)
-  — the `[ErrorFactory]` generator and its `RESULTGEN001` diagnostic.
+  — the `[ErrorFactory]` generator and its `RESULTGEN001`-`RESULTGEN004` diagnostics.
 - [All ResulTus packages](https://github.com/sergteje/ResulTus#packages) — the full package table.
 
 ## Learn more

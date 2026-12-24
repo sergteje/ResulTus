@@ -14,6 +14,10 @@ mode alongside fluent validators. It is not a source-for-source or binary clone 
 it mirrors the concepts, rule names and chaining style while using ResulTus results and AOT-safe
 implementation rules.
 
+**Status:** implemented and published through 1.0.0 on 2026-12-24 (Contracts 1.0.0; current
+Contracts family 1.1.0); the Arquitectura consumer migration (CV-70 to CV-75) remains a separate
+follow-up documented in `docs/contracts-migration.md`.
+
 ## Positioning and compatibility
 
 | ID | Requirement |
@@ -123,8 +127,8 @@ implementation rules.
 - No `Expression<Func<...>>` runtime compilation requirement; callers passing a lambda directly are
   source-compatible, while variables typed as `Expression<Func<...>>` require conversion.
 - No assembly scanning, no reflection-based rule discovery, no `ValidationException` flow.
-- The 0.x series may still adjust the surface per `odd/specs/versioning.md`; once 1.0.0 ships the
-  public surface is frozen and additive changes follow SemVer.
+- The 1.0.0 surface is shipped and frozen per `odd/specs/versioning.md`; additive changes follow
+  SemVer and breaking changes require a major version.
 - FluentValidation parity is limited to the documented rule and behavior matrix; features outside
   that matrix are explicit follow-ups, not implicit promises.
 

@@ -54,7 +54,7 @@ Those four facts are a trade, stated openly: the 32 B default tier and its array
 | [`ResulTus.Resilience.DependencyInjection`](src/ResulTus.Resilience.DependencyInjection/README.md) | DI registration helpers for default and named keyed Resilience policies (DI abstractions only, no Polly). |
 | [`ResulTus.Workflow`](src/ResulTus.Workflow/README.md) | Typed in-process workflow pipelines: sequential sync/async steps, reverse-order compensations, conditions, branching and terminal recovery over `Result`. |
 | [`ResulTus.Mapper`](src/ResulTus.Mapper/README.md) | Compile-time mapping attributes (`[Mapper]`, `[MapProperty]`, ignores, conditions, converters); reflection-free generated mapping with nested objects, collections and Option/Either interop. |
-| [`ResulTus.Mapper.SourceGenerators`](src/ResulTus.Mapper.SourceGenerators/README.md) | Incremental generator implementing `[Mapper]` partial methods and reporting `RESULTMAP001`-`RESULTMAP006` diagnostics. |
+| [`ResulTus.Mapper.SourceGenerators`](src/ResulTus.Mapper.SourceGenerators/README.md) | Incremental generator implementing `[Mapper]` partial methods and reporting `RESULTMAP001`-`RESULTMAP007` diagnostics. |
 
 MIT licensed. Source: [`sergteje/ResulTus`](https://github.com/sergteje/ResulTus).
 

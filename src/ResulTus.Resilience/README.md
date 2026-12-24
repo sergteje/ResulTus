@@ -134,9 +134,9 @@ to return results.
 
 - Covers retry, exponential backoff, per-attempt timeout, circuit breaker, hedging, fixed-window
   rate limiting, in-box telemetry and optional DI registration; concurrency limiting, bulkhead
-  isolation and third-party telemetry exporters are out of scope for 0.1.0.
+  isolation and third-party telemetry exporters are out of scope for the package.
 - Recovery/fallback stays in `ResulTus.Extensions.Recover`.
-- No performance claim is made in 0.1.0; the policy is an async state machine plus the configured
+- No performance claim is made; the policy is an async state machine plus the configured
   timers, rate limiter, circuit state and optional telemetry.
 - Cancellation during a half-open probe releases the probe slot without closing or counting it;
   hedging copies are cancelled internally without affecting the caller token.
