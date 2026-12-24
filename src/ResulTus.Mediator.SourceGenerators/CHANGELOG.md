@@ -4,6 +4,12 @@ All notable changes to `ResulTus.Mediator.SourceGenerators` are documented in th
 
 ## [Unreleased]
 
+## [1.10.0] - 2026-12-24
+
+### Added
+
+- Consumer-facing agent skill at `skills/resultus-mediator-source-generators/SKILL.md`, packed with the package for explicit installation via `dotnet-package-skills install`.
+
 ## [1.9.0] - 2026-12-23
 
 ### Added
