@@ -1,0 +1,50 @@
+---
+name: resultus-contracts-source-generators
+description: "Trigger: ResulTus.Contracts.SourceGenerators, RESULTCONTRACT, generated validator, [Contract]. Emit compile-time validators and fix contract diagnostics."
+license: MIT
+metadata:
+  author: "sergteje"
+  version: "1.0"
+---
+
+## Activation Contract
+
+Use this skill when `[Contract]` validation is not generating the expected validator, when fixing `RESULTCONTRACT001`-`RESULTCONTRACT008`, or when choosing between generated and fluent contracts.
+
+## Hard Rules
+
+- Reference both `ResulTus.Contracts` and `ResulTus.Contracts.SourceGenerators`; the generator reads attributes and interfaces from the runtime package.
+- For each `[Contract]` type the generator emits a same-namespace `<Type>Validator` with `public static readonly <Type>Validator Instance` unless injected rules force constructor injection.
+- A contract with any `IAsyncContractRule<T>` generates `IContractAsyncValidator<Type>` and `ValidateAsync(instance, cancellationToken)`; callers must await it.
+- `[ContractRule(typeof(Rule), Inject = true)]` requires a class rule resolved from DI through the generated validator constructor; no static `Instance` is emitted. Injected rules are not supported in nested contracts (`RESULTCONTRACT008`).
+- Generated validation runs without reflection: never propose making the contract partial or adding runtime rule discovery.
+- Properties are validated in ordinal name order; nested contracts and collections produce `Parent.Child` and `Parent[index]` fields.
+
+## Decision Gates
+
+| Symptom | Fix |
+| --- | --- |
+| `RESULTCONTRACT001` | Make the type top-level, non-static, non-generic and not file-local; supported shapes are class, record, struct, record struct |
+| `RESULTCONTRACT002` | Use non-negative length bounds on a string/array/countable collection with MinLength <= MaxLength |
+| `RESULTCONTRACT003` | Use numeric range bounds fitting the property type with min <= max |
+| `RESULTCONTRACT004` | Compare against an existing accessible same-type property; ordering requires `IComparable` |
+| `RESULTCONTRACT005` | Make the rule accessible, non-abstract, non-generic and implement `IContractRule<TProperty>` or `IAsyncContractRule<TProperty>` |
+| `RESULTCONTRACT006` | Rename or remove the colliding `<Type>Validator` type |
+| `RESULTCONTRACT007` | Move attributes to public or internal non-static properties |
+| `RESULTCONTRACT008` | Remove `Inject = true` from nested contract rules or register fluent/composed validation instead |
+
+## Execution Steps
+
+1. Mark the type `[Contract]` and add only the attributes/rules it needs.
+2. Implement custom rules as `IContractRule<TProperty>` or `IAsyncContractRule<TProperty>`.
+3. Keep nested contracts free of injected rules; compose them for value contracts without DI.
+4. Build and resolve every diagnostic by id.
+5. Use `TypeValidator.Instance.Validate(instance)` for sync contracts, `await TypeValidator.Instance.ValidateAsync(instance, token)` for async contracts without injected rules, and a DI-constructed validator instance for `Inject = true` rules.
+
+## Output Contract
+
+Return the corrected contract declaration, the validator call shape, and any diagnostic fixes by exact id. Do not suggest runtime reflection or assembly scanning.
+
+## References
+
+No additional local files; this skill is self-contained.

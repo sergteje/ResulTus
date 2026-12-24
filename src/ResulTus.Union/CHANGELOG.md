@@ -4,6 +4,12 @@ All notable changes to `ResulTus.Union` are documented in this file.
 
 ## [Unreleased]
 
+## [0.2.0] - 2026-12-24
+
+### Added
+
+- Consumer-facing agent skill at `skills/resultus-union/SKILL.md`, packed with the package for explicit installation via `dotnet-package-skills install`.
+
 ## [0.1.0] - 2026-12-21
 
 ### Added

@@ -1,0 +1,53 @@
+---
+name: resultus-contracts
+description: "Trigger: ResulTus.Contracts, ContractValidator, [Contract], fluent validation, RuleFor, SetValidator, RuleSet. Validate contracts without reflection."
+license: MIT
+metadata:
+  author: "sergteje"
+  version: "1.0"
+---
+
+## Activation Contract
+
+Use this skill when creating or consuming `ResulTus.Contracts` validators, choosing between `[Contract]` attributes and the fluent `ContractValidator<T>` API, or composing nested/async/custom rules.
+
+## Hard Rules
+
+- Validation returns `Result<T, ValidationErrors>` and never throws `ValidationException` or other exceptions for invalid values; only null reference instances, null arguments, predicates throwing or cancellation propagate.
+- Two authoring modes: derive from `ContractValidator<T>` and configure rules in the constructor, or mark a top-level type with `[Contract]` and use `ResulTus.Contracts.SourceGenerators`.
+- `RuleFor(x => x.Request.Email)` uses a `Func` getter and derives the path from the caller expression. For computed selectors such as `x => x.Name.Trim()`, pass `propertyName:` explicitly; `OverridePropertyName` renames a chain.
+- Default codes are `Contract.<RuleName>` (`Contract.NotEmpty`, `Contract.MaximumLength`, `Contract.EmailAddress`, `Contract.Must`, `Contract.Custom`, ...); override with `WithErrorCode`.
+- Rules run in declaration order and collect every issue by default. `Cascade(CascadeMode.Stop)` stops only that chain; `ClassLevelCascadeMode` controls following chains.
+- If any async rule exists (`MustAsync`, `CustomAsync`, async nested validator), `Validate` throws `InvalidOperationException`; always use `ValidateAsync` and forward the cancellation token.
+- Collection element child rules use `RuleForEach(x => x.Items).ChildRules(item => ...)`; nested object rules use `RuleFor(x => x.Child).ChildRules(...)` or `SetValidator`.
+- `RuleSet(name, action)` rules run only when selected with `Validate(instance, "Name")` or `ValidateAsync(instance, token, "Name")`.
+- Nullable values skip value rules unless `NotNull`/`NotEmpty` is declared. Annotation rules are evaluated in ordinal name order; nested fields use `Parent.Child` and `Items[0].Child`.
+- Keep validation independent of Mediator unless the request must be validated in the mediator pipeline.
+
+## Decision Gates
+
+| Need | Choose |
+| --- | --- |
+| Declarative constraints on a DTO | `[Contract]` with `[ContractRequired]`, `[ContractMinLength]`, `[ContractMaxLength]`, `[ContractRange]`, `[ContractCompare]` |
+| Reusable custom sync/async code rule | `IContractRule<T>` / `IAsyncContractRule<T>` with `[ContractRule]`; set `Inject = true` for DI |
+| Complex or conditional fluent logic | `ContractValidator<T>` with `RuleFor`, `RuleForEach`, `When`/`Unless`, `Custom`/`CustomAsync` |
+| Nested object or child validator | `SetValidator` (instance, async, fluent/generated, factory) or `ChildRules` |
+| Dictionary-style or rule-set validation | `Validate(instance, ruleSetNames)` |
+| Localized messages | `WithMessage` / `WithErrorCode`, or `MessageProvider` returning a localized template |
+
+## Execution Steps
+
+1. Choose the authoring mode; generated validators come from the separate `ResulTus.Contracts.SourceGenerators` package.
+2. Declare rules and explicit property paths for computed getters.
+3. Add `WithMessage`, `WithErrorCode`, `Cascade`, `When`/`Unless` only on the rule/chain they control.
+4. For nested or collection rules use `SetValidator`/`RuleForEach(...).ChildRules(...)` and verify prefixed fields.
+5. Use `ValidateAsync` whenever an async rule or async child validator is registered.
+6. Expose validators to DI through explicit registration; do not scan assemblies.
+
+## Output Contract
+
+Return a complete validator and call site using the correct result shape, default or overridden codes, cascade behavior and async path. Mention the field prefix convention for nested failures.
+
+## References
+
+No additional local files; this skill is self-contained.

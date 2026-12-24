@@ -121,4 +121,15 @@ The generic `errorFactory` overloads are the bridge for application-owned errors
 - [Contracts guide](https://github.com/sergteje/ResulTus/blob/main/docs/contracts.md) — rules,
   composition, diagnostics and Mediator integration.
 
+## Agent skills
+
+Install this package's consumer-facing agent skill explicitly:
+
+```bash
+dotnet tool install -g dotnet-package-skills --prerelease
+dotnet-package-skills install
+```
+
+Restore alone only caches the skill under `~/.nuget/packages/<package-id>/<version>/skills/`; the tool copies it into `.agents/skills/`. See [package agent skills](https://github.com/sergteje/ResulTus/blob/main/docs/package-skills.md) for the manual copy fallback and the full mapping.
+
 MIT licensed. Source: [`sergteje/ResulTus`](https://github.com/sergteje/ResulTus).

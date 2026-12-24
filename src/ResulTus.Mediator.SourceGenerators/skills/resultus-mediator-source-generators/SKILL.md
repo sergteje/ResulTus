@@ -1,0 +1,49 @@
+---
+name: resultus-mediator-source-generators
+description: "Trigger: ResulTus.Mediator.SourceGenerators, GeneratedMediator, AddResulTusMediator, RESULTMED. Generate compile-time mediator dispatch and fix diagnostics."
+license: MIT
+metadata:
+  author: "sergteje"
+  version: "1.0"
+---
+
+## Activation Contract
+
+Use this skill when wiring `ResulTus.Mediator.SourceGenerators`, diagnosing `RESULTMED001`-`RESULTMED004`, or checking behavior/decorator/streaming generation rules.
+
+## Hard Rules
+
+- Keep `ResulTus.Mediator` referenced in the project; the generator package carries only the Roslyn component and its Roslyn 5.12+ dependency is private.
+- The generator emits internal `ResulTus.Mediator.Generated.GeneratedMediator` and `AddResulTusMediator` per consuming assembly; never reference generated types across assemblies.
+- Every `IRequest<TResponse>` needs exactly one matching `IRequestHandler<TRequest, TResponse>` in the compilation (`RESULTMED001` missing, `RESULTMED002` duplicate).
+- Supported behaviors/decorators must be top-level, non-generic handlers or top-level generic components whose first type parameter is the request and whose response template binds the remaining type parameters; other shapes report `RESULTMED003`.
+- Open generic behaviors/decorators close against each handler's concrete response; generic constraints are evaluated against the closed handler and unsatisfied components are skipped.
+- `[PipelineBehavior(order)]`/`[HandlerDecorator(order)]` order is ascending with ordinal type-name tie break; decorators run innermost.
+- Streaming requests without a stream handler report `RESULTMED004`.
+- Public handlers and behaviors in referenced libraries are discovered through Roslyn metadata symbols; no runtime scanning exists.
+
+## Decision Gates
+
+| Diagnostic | Cause and action |
+| --- | --- |
+| `RESULTMED001` | Add the missing handler or remove the request declaration |
+| `RESULTMED002` | Keep one handler per request type; remove or rename duplicates |
+| `RESULTMED003` | Make handlers non-generic and behaviors/decorators top-level with the request as first type parameter |
+| `RESULTMED004` | Add `IStreamRequestHandler<TRequest, TResponse>` for a stream request or stop streaming it |
+| No dispatcher generated | Check Roslyn 5.12+ SDK and that `ResulTus.Mediator` is referenced |
+
+## Execution Steps
+
+1. Add `ResulTus.Mediator` and `ResulTus.Mediator.SourceGenerators` to the project.
+2. Declare requests and exactly one handler per request; add optional behaviors/decorators with order attributes.
+3. Build and resolve `RESULTMED` diagnostics.
+4. Call the generated `AddResulTusMediator` from the composition root.
+5. Use two type arguments for value-type request dispatch and verify notifications/streams close correctly.
+
+## Output Contract
+
+Return corrected component shapes and composition code, citing the exact diagnostic ids and confirming the generated dispatcher stays internal and reflection-free.
+
+## References
+
+No additional local files; this skill is self-contained.

@@ -4,6 +4,12 @@ All notable changes to `ResulTus.Validation.FluentValidation` are documented in 
 
 ## [Unreleased]
 
+## [1.9.0] - 2026-12-24
+
+### Added
+
+- Consumer-facing agent skill at `skills/resultus-validation-fluentvalidation/SKILL.md`, packed with the package for explicit installation via `dotnet-package-skills install`.
+
 ## [1.8.0] - 2026-12-22
 
 ### Added

@@ -4,6 +4,12 @@ All notable changes to `ResulTus.Testing` are documented in this file.
 
 ## [Unreleased]
 
+## [1.10.0] - 2026-12-24
+
+### Added
+
+- Consumer-facing agent skill at `skills/resultus-testing/SKILL.md`, packed with the package for explicit installation via `dotnet-package-skills install`.
+
 ## [1.9.0] - 2026-12-24
 
 ### Added

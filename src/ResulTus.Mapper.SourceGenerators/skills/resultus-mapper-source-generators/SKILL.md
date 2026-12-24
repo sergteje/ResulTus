@@ -1,0 +1,50 @@
+---
+name: resultus-mapper-source-generators
+description: "Trigger: ResulTus.Mapper.SourceGenerators, RESULTMAP, generated mapper, partial mapper method. Generate compile-time mappings and fix mapper diagnostics."
+license: MIT
+metadata:
+  author: "sergteje"
+  version: "1.0"
+---
+
+## Activation Contract
+
+Use this skill when a `[Mapper]` partial method is not generated, when resolving `RESULTMAP001`-`RESULTMAP007`, or when checking generator-supported mapping shapes.
+
+## Hard Rules
+
+- Reference `ResulTus.Mapper` for attributes and `ResulTus.Mapper.SourceGenerators` for implementation; the generator emits plain C# with no runtime reflection.
+- The mapper type must be `partial class` with `[Mapper]`; mapping methods must be `partial` with supported signatures.
+- Property mapping maps public readable source members to writable target properties/constructor parameters, including fields and init/required targets.
+- Collections and dictionaries support only the documented collection/dictionary interfaces and concrete types; unsupported shapes report `RESULTMAP004`.
+- Convention flattening supports up to four nested source segments; ambiguous flattening reports `RESULTMAP007` and requires `[MapProperty]` or `[MapIgnoreTarget]`.
+- `Option<T>`/`Either<TLeft,TRight>` map structurally only when `ResulTus.Union` is referenced; `[Union]` hierarchies require a converter or manual code.
+- Generated methods return the target directly and guard null top-level reference sources with `ArgumentNullException`.
+
+## Decision Gates
+
+| Diagnostic | Action |
+| --- | --- |
+| `RESULTMAP001` | Fix mapper type shape (`partial class`, `[Mapper]`) |
+| `RESULTMAP002` | Fix mapping method shape/signature |
+| `RESULTMAP003` | Correct invalid mapping attribute configuration |
+| `RESULTMAP004` | Use a supported conversion or collection/dictionary target, or add `[MapConverter]` |
+| `RESULTMAP005` | Fix target construction or map/ignore every target member |
+| `RESULTMAP006` | Fix invalid/ambiguous converter method signature |
+| `RESULTMAP007` | Disambiguate flattened source with `[MapProperty]` or skip with `[MapIgnoreTarget]` |
+
+## Execution Steps
+
+1. Add both packages and `using ResulTus.Mapper;`.
+2. Declare supported source/target shapes and partial methods.
+3. Add `[MapProperty]`, ignore or condition attributes only where convention is insufficient.
+4. Build and fix every `RESULTMAP` diagnostic.
+5. Verify generated method behavior for null source, flattening, collections and enum conversions.
+
+## Output Contract
+
+Return corrected mapper declarations and mapping calls, citing exact diagnostics and avoiding unsupported runtime reflection alternatives.
+
+## References
+
+No additional local files; this skill is self-contained.

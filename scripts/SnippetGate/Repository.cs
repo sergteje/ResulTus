@@ -54,6 +54,8 @@ internal static class Repository
             {
                 documents.Add(Relative(root, readme));
             }
+
+            AddMarkdownFiles(Path.Combine(package, "skills"), SearchOption.AllDirectories, root, documents);
         }
 
         return documents.Distinct(StringComparer.Ordinal).ToArray();

@@ -4,6 +4,12 @@ All notable changes to `ResulTus.AspNetCore` are documented in this file.
 
 ## [Unreleased]
 
+## [1.10.0] - 2026-12-24
+
+### Added
+
+- Consumer-facing agent skill at `skills/resultus-aspnetcore/SKILL.md`, packed with the package for explicit installation via `dotnet-package-skills install`.
+
 ## [1.9.0] - 2026-12-23
 
 ### Added

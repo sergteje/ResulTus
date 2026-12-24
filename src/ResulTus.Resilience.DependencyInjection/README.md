@@ -109,4 +109,15 @@ ResiliencePolicy mediatorPolicy = settingsProvider.GetRequiredKeyedService<Resil
 - [Resilience guide](https://github.com/sergteje/ResulTus/blob/main/docs/resilience.md) — policies,
   hedging, rate limiting, telemetry, cancellation and limits.
 
+## Agent skills
+
+Install this package's consumer-facing agent skill explicitly:
+
+```bash
+dotnet tool install -g dotnet-package-skills --prerelease
+dotnet-package-skills install
+```
+
+Restore alone only caches the skill under `~/.nuget/packages/<package-id>/<version>/skills/`; the tool copies it into `.agents/skills/`. See [package agent skills](https://github.com/sergteje/ResulTus/blob/main/docs/package-skills.md) for the manual copy fallback and the full mapping.
+
 MIT licensed. Source: [`sergteje/ResulTus`](https://github.com/sergteje/ResulTus).

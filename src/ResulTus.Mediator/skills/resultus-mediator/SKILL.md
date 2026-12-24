@@ -1,0 +1,50 @@
+---
+name: resultus-mediator
+description: "Trigger: ResulTus.Mediator, IMediator, IRequest, IRequestHandler, IPipelineBehavior, HandlerDecorator. Dispatch requests through a compile-time mediator."
+license: MIT
+metadata:
+  author: "sergteje"
+  version: "1.0"
+---
+
+## Activation Contract
+
+Use this skill when adding requests, handlers, behaviors, notifications, streaming handlers or decorators in an application using the `ResulTus.Mediator` dispatcher.
+
+## Hard Rules
+
+- Reference both `ResulTus.Mediator` and `ResulTus.Mediator.SourceGenerators`; dispatch is closed at compile time with no reflection, `MakeGenericType`, `Activator` or assembly scanning.
+- Requests implement `IRequest<TResponse>` (commonly `Result` or `Result<T>`); handlers implement `IRequestHandler<TRequest, TResponse>` returning `ValueTask<TResponse>`.
+- Registration is generated as `services.AddResulTusMediator(lifetime = ServiceLifetime.Scoped)`. The `IMediator` registration lifetime governs the whole pipeline; handlers and closed behaviors are registered with `TryAdd` using that lifetime.
+- Behaviors are closed `IPipelineBehavior<TRequest, TResponse>` or top-level open generics whose first type parameter is the request. `[PipelineBehavior(order)]` sets position (lower outermost, ties ordinal); a behavior may short-circuit by not calling `next`.
+- Decorators implement `IHandlerDecorator<TRequest, TResponse>` with `[HandlerDecorator(order)]` and wrap handler calls innermost.
+- Use explicit two-type dispatch `mediator.Send<TRequest, TResponse>(request)` for value-type requests to avoid boxing; reference requests use `mediator.Send(request)`.
+- Notifications use `INotificationHandler<T>` and `Publish` on `INotificationPublisher`; streaming uses `IStreamRequestHandler<TRequest, TResponse>` and `CreateStream` on `IStreamMediator`.
+- `OperationCanceledException` propagates unchanged; `Result` values flow through behaviors untouched.
+
+## Decision Gates
+
+| Need | Contract |
+| --- | --- |
+| Standard request | `IRequest<TResponse>` + `IRequestHandler<TRequest, TResponse>` |
+| Cross-cutting logic | `IPipelineBehavior<TRequest, TResponse>` + `[PipelineBehavior(order)]` |
+| Wrap one handler | `IHandlerDecorator<TRequest, TResponse>` + `[HandlerDecorator(order)]` |
+| Fan-out event | `INotificationHandler<T>` and `INotificationPublisher.Publish` |
+| Stream | `IStreamRequestHandler<TRequest, TResponse>` and `IStreamMediator.CreateStream` |
+| Value-type request | Explicit `Send<TRequest, TResponse>` overload |
+
+## Execution Steps
+
+1. Declare the request and handler in the consuming assembly.
+2. Add behaviors/decorators with explicit order attributes when multiple exist.
+3. Call `services.AddResulTusMediator()` in the composition root with the desired lifetime.
+4. Register dependencies used by handler/behavior constructors before resolving `IMediator`.
+5. Resolve `IMediator`, send/publish/create stream and handle the returned result or cancellation.
+
+## Output Contract
+
+Return request/handler/composition code that matches the generated dispatcher contract, states the lifetime and order implications, and avoids ambient scanning.
+
+## References
+
+No additional local files; this skill is self-contained.
