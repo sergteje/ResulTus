@@ -81,7 +81,8 @@ implementation rules.
 |----|-------------|
 | CV-50 | `SetValidator(IContractValidator<TProperty>)` and `SetValidator(IContractAsyncValidator<TProperty>)` on a property chain run the child validator when the property value is non-null (or for value types when configured), prefixing every child issue's `Field` with the parent path; an empty child field maps to the parent path. |
 | CV-51 | `SetValidator` MUST also accept a validator type constructed through a factory or dependency injection; child async validators MUST be awaited by `ValidateAsync` with the same cancellation token. |
-| CV-52 | `RuleFor(x => x.Items).ChildRules(items => { items.RuleFor(i => i.Id).NotEmpty(); })` validates each non-null element in index order, producing fields `Items[0].Id`; nested contracts/child validators inside elements extend the prefix with `Items[0].Child.Name`. |
+| CV-52 | `RuleForEach(x => x.Items).ChildRules(items => { items.RuleFor(i => i.Id).NotEmpty(); })` validates each non-null element in index order, producing fields `Items[0].Id`; nested contracts/child validators inside elements extend the prefix with `Items[0].Child.Name`. `RuleFor(x => x.Child).ChildRules(...)` applies to a nested object property. |
+| CV-52a | Collection child rules use `RuleForEach`: `RuleFor` binds `TProperty` to the collection type itself, so C# cannot infer the element type from an untyped `ChildRules` lambda. |
 | CV-53 | `RuleForEach` MUST allow mixing collection-level rules and element/child rules in one chain and MUST support nullable collections (a null collection skips element rules unless the chain declares `NotNull`/`NotEmpty`). |
 | CV-54 | A child validator that is itself a `ContractValidator<T>` or a generated attribute validator may be composed by `SetValidator`; its issues are flattened into the parent `ValidationErrors` with the parent prefix, preserving child issue order. |
 | CV-55 | Attribute-generated nested contract composition and fluent `ChildRules`/`SetValidator` MUST produce the same field-prefix convention (`Parent.Child`, `Items[0].Id`). |
@@ -91,7 +92,7 @@ implementation rules.
 | ID | Requirement |
 |----|-------------|
 | CV-60 | The repository test suite MUST cover every rule, modifier, condition, cascade mode, nested/collection composition, async cancellation, DI validator construction and Mediator short-circuit with public-interface tests. |
-| CV-61 | Testing helpers equivalent to FluentValidation.TestHelper (`Validate`/assertions such as `ShouldHaveValidationErrorFor` over `ValidationErrors`) MUST be provided for consumers; the owning package is decided at the 0.5.0 slice and documented before implementation. |
+| CV-61 | Testing helpers equivalent to FluentValidation.TestHelper (`TestValidate`/assertions such as `ShouldHaveValidationErrorFor` over `ValidationErrors`) MUST be provided for consumers; the owning package is `ResulTus.Testing`, keeping the 25-package family and avoiding a new package solely for assertions. |
 | CV-62 | Fluent validators MUST expose XML documentation for every public type and member and include an API snapshot; breaking surface changes follow `odd/specs/versioning.md`. |
 | CV-63 | The `ResulTus.Contracts` package validation baseline and changelog MUST be bumped with each delivery slice in `odd/specs/versioning.md`. |
 

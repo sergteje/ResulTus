@@ -23,7 +23,8 @@ dotnet add package ResulTus.Testing
 ## Dependencies
 
 [`ResulTus`](https://github.com/sergteje/ResulTus/blob/main/src/ResulTus/README.md) — the result
-types and `Error`. It adds no test-framework or assertion-library reference.
+types and `Error` — and [`ResulTus.Contracts`](https://github.com/sergteje/ResulTus/blob/main/src/ResulTus.Contracts/README.md)
+for the contract validation assertions. It adds no test-framework or assertion-library reference.
 
 ## What you get
 
@@ -106,6 +107,38 @@ using ResulTus.Testing;
 Result<int, ApiError> failed = Result<int, ApiError>.Failure(new ApiError(404, "missing"));
 _ = failed.ShouldSucceed(error => $"{error.Code} ({error.Message})");
 ```
+
+## Contract validation assertions
+
+For `ResulTus.Contracts` validators, `TestValidate` and `TestValidateAsync` wrap
+`Result<T, ValidationErrors>` in a `ContractTestResult<T>` with field assertions:
+
+```csharp
+using ResulTus.Contracts;
+
+public sealed class FluentTestingModel
+{
+    public string? Name { get; set; }
+}
+
+public sealed class FluentTestingModelValidator : ContractValidator<FluentTestingModel>
+{
+    public FluentTestingModelValidator() => RuleFor(x => x.Name).NotEmpty();
+}
+```
+
+```csharp
+using ResulTus.Testing;
+
+var validation = new FluentTestingModelValidator().TestValidate(new FluentTestingModel { Name = "" });
+validation.ShouldHaveValidationErrorFor(x => x.Name)
+    .WithMessage("'Name' must not be empty.")
+    .WithErrorCode("Contract.NotEmpty");
+```
+
+`ShouldNotHaveValidationErrorFor`, `ShouldHaveAnyValidationError` and
+`ShouldNotHaveAnyValidationError` complete the set. A failed assertion throws
+`ContractValidationAssertionException`.
 
 ## Related packages
 

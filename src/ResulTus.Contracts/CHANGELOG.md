@@ -4,6 +4,27 @@ All notable changes to `ResulTus.Contracts` are documented in this file.
 
 ## [Unreleased]
 
+## [1.0.0] - 2026-12-24
+
+### Added
+
+- Reflection-free fluent validation: `ContractValidator<T>` with protected `RuleFor`, `RuleForEach`,
+  `When`/`Unless`, `RuleSet` and message provider hook; rule builders expose the documented
+  FluentValidation-style catalog (`NotEmpty`, `NotNull`, `Length`/`MinimumLength`/`MaximumLength`,
+  `EmailAddress`, `Matches`, comparisons/between/`Equal`/`NotEqual`, `Must`/`MustAsync`,
+  `IsInEnum`, `IsEnumName`, `PrecisionScale`), modifiers (`WithMessage`, `WithErrorCode`,
+  `OverridePropertyName`, `Cascade`) and custom rules (`Custom`/`CustomAsync`).
+- Nested validation composition through `SetValidator` (sync, async, fluent/generated, factories),
+  `RuleForEach`/`RuleFor` `ChildRules`, parent-prefixed fields and cancellation propagation.
+- `RuleSet` selection through `Validate(instance, ruleSets)` and
+  `ValidateAsync(instance, cancellationToken, ruleSets)`, plus `ResulTus.Testing` testing helpers
+  (`TestValidate`, `TestValidateAsync`, `ShouldHaveValidationErrorFor`, `ShouldNotHaveValidationErrorFor`,
+  `ShouldHaveAnyValidationError`, `ShouldNotHaveAnyValidationError`).
+- API snapshot and documentation for the fluent rules, default messages/codes, message templates,
+  migration map and the Arquitectura migration guide. AOT smoke now exercises a fluent validator.
+- Existing `[Contract]` attributes, generated validators, diagnostics and Mediator registration
+  remain supported unchanged.
+
 ## [0.2.0] - 2026-12-23
 
 ### Added

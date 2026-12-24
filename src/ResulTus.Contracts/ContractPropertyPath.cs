@@ -39,6 +39,9 @@ internal static class ContractPropertyPath
             $"Cannot infer a property path from '{getterExpression}'. Supply propertyName explicitly.", nameof(getterExpression));
     }
 
+    internal static string Combine(string prefix, string relative)
+        => prefix.Length == 0 ? relative : relative.Length == 0 ? prefix : prefix + "." + relative;
+
     private static bool IsIdentifier(string name)
     {
         if (name.Length == 0 || (name[0] != '_' && !char.IsLetter(name[0])))

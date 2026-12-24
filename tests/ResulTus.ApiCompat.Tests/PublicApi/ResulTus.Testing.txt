@@ -1,4 +1,21 @@
-﻿T: ResulTus.Testing.ResultAssertionException
+﻿T: ResulTus.Testing.ContractFieldValidationAssertions
+P: System.Collections.Generic.IReadOnlyList<ResulTus.Validation.ValidationIssue> ResulTus.Testing.ContractFieldValidationAssertions.Issues { get; }
+M: ResulTus.Testing.ContractFieldValidationAssertions.WithMessage(System.String expectedMessage) -> ResulTus.Testing.ContractFieldValidationAssertions
+M: ResulTus.Testing.ContractFieldValidationAssertions.WithErrorCode(System.String expectedCode) -> ResulTus.Testing.ContractFieldValidationAssertions
+T: ResulTus.Testing.ContractTestResult<T>
+P: System.Boolean ResulTus.Testing.ContractTestResult<T>.IsValid { get; }
+P: ResulTus.Validation.ValidationErrors ResulTus.Testing.ContractTestResult<T>.Errors { get; }
+M: ResulTus.Testing.ContractTestResult<T>.ShouldHaveValidationErrorFor(Func<T, TProperty> getter, System.String getterExpression) -> ResulTus.Testing.ContractFieldValidationAssertions
+M: ResulTus.Testing.ContractTestResult<T>.ShouldHaveValidationErrorFor(System.String propertyName) -> ResulTus.Testing.ContractFieldValidationAssertions
+M: ResulTus.Testing.ContractTestResult<T>.ShouldNotHaveValidationErrorFor(Func<T, TProperty> getter, System.String getterExpression) -> ResulTus.Testing.ContractTestResult<T>
+M: ResulTus.Testing.ContractTestResult<T>.ShouldHaveAnyValidationError() -> ResulTus.Testing.ContractTestResult<T>
+M: ResulTus.Testing.ContractTestResult<T>.ShouldNotHaveAnyValidationError() -> ResulTus.Testing.ContractTestResult<T>
+T: ResulTus.Testing.ContractValidationAssertionException
+M: ResulTus.Testing.ContractValidationAssertionException.ctor(System.String message)
+T: ResulTus.Testing.ContractValidationTestingExtensions
+M: ResulTus.Testing.ContractValidationTestingExtensions.TestValidate(IContractValidator<T> validator, T instance) -> ContractTestResult<T>
+M: ResulTus.Testing.ContractValidationTestingExtensions.TestValidateAsync(IContractAsyncValidator<T> validator, T instance, System.Threading.CancellationToken cancellationToken) -> Task<ContractTestResult<T>>
+T: ResulTus.Testing.ResultAssertionException
 M: ResulTus.Testing.ResultAssertionException.ctor()
 M: ResulTus.Testing.ResultAssertionException.ctor(System.String message)
 M: ResulTus.Testing.ResultAssertionException.ctor(System.String message, System.Exception innerException)

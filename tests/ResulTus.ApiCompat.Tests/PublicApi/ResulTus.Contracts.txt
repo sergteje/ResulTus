@@ -4,6 +4,30 @@ F: ResulTus.Contracts.CascadeMode ResulTus.Contracts.CascadeMode.Continue
 F: ResulTus.Contracts.CascadeMode ResulTus.Contracts.CascadeMode.Stop
 T: ResulTus.Contracts.ContractAttribute
 M: ResulTus.Contracts.ContractAttribute.ctor()
+T: ResulTus.Contracts.ContractChildRuleBuilder<T>
+M: ResulTus.Contracts.ContractChildRuleBuilder<T>.ctor()
+M: ResulTus.Contracts.ContractChildRuleBuilder<T>.RuleFor(Func<T, TProperty> getter, System.String propertyName, System.String getterExpression) -> ContractRuleBuilder<T, TProperty>
+M: ResulTus.Contracts.ContractChildRuleBuilder<T>.RuleForEach(Func<T, IEnumerable<TElement>> getter, System.String propertyName, System.String getterExpression) -> ContractCollectionRuleBuilder<T, TElement>
+M: ResulTus.Contracts.ContractChildRuleBuilder<T>.When(Func<T, System.Boolean> condition, System.Action rules) -> System.Void
+M: ResulTus.Contracts.ContractChildRuleBuilder<T>.Unless(Func<T, System.Boolean> condition, System.Action rules) -> System.Void
+M: ResulTus.Contracts.ContractChildRuleBuilder<T>.RuleSet(System.String ruleSetName, System.Action rules) -> System.Void
+T: ResulTus.Contracts.ContractCollectionRuleBuilder<T, TElement>
+M: ResulTus.Contracts.ContractCollectionRuleBuilder<T, TElement>.NotNull() -> ResulTus.Contracts.ContractCollectionRuleBuilder<T, TElement>
+M: ResulTus.Contracts.ContractCollectionRuleBuilder<T, TElement>.NotEmpty() -> ResulTus.Contracts.ContractCollectionRuleBuilder<T, TElement>
+M: ResulTus.Contracts.ContractCollectionRuleBuilder<T, TElement>.Length(System.Int32 min, System.Int32 max) -> ResulTus.Contracts.ContractCollectionRuleBuilder<T, TElement>
+M: ResulTus.Contracts.ContractCollectionRuleBuilder<T, TElement>.MinimumLength(System.Int32 min) -> ResulTus.Contracts.ContractCollectionRuleBuilder<T, TElement>
+M: ResulTus.Contracts.ContractCollectionRuleBuilder<T, TElement>.MaximumLength(System.Int32 max) -> ResulTus.Contracts.ContractCollectionRuleBuilder<T, TElement>
+M: ResulTus.Contracts.ContractCollectionRuleBuilder<T, TElement>.Must(Func<IEnumerable<TElement>, System.Boolean> predicate) -> ResulTus.Contracts.ContractCollectionRuleBuilder<T, TElement>
+M: ResulTus.Contracts.ContractCollectionRuleBuilder<T, TElement>.Must(Func<T, IEnumerable<TElement>, System.Boolean> predicate) -> ResulTus.Contracts.ContractCollectionRuleBuilder<T, TElement>
+M: ResulTus.Contracts.ContractCollectionRuleBuilder<T, TElement>.MustAsync(Func<IEnumerable<TElement>, System.Threading.CancellationToken, System.Threading.Tasks.ValueTask<System.Boolean>> predicate) -> ResulTus.Contracts.ContractCollectionRuleBuilder<T, TElement>
+M: ResulTus.Contracts.ContractCollectionRuleBuilder<T, TElement>.When(Func<T, System.Boolean> condition) -> ResulTus.Contracts.ContractCollectionRuleBuilder<T, TElement>
+M: ResulTus.Contracts.ContractCollectionRuleBuilder<T, TElement>.When(Func<T, IEnumerable<TElement>, System.Boolean> condition) -> ResulTus.Contracts.ContractCollectionRuleBuilder<T, TElement>
+M: ResulTus.Contracts.ContractCollectionRuleBuilder<T, TElement>.Unless(Func<T, System.Boolean> condition) -> ResulTus.Contracts.ContractCollectionRuleBuilder<T, TElement>
+M: ResulTus.Contracts.ContractCollectionRuleBuilder<T, TElement>.Cascade(ResulTus.Contracts.CascadeMode mode) -> ResulTus.Contracts.ContractCollectionRuleBuilder<T, TElement>
+M: ResulTus.Contracts.ContractCollectionRuleBuilder<T, TElement>.OverridePropertyName(System.String propertyName) -> ResulTus.Contracts.ContractCollectionRuleBuilder<T, TElement>
+M: ResulTus.Contracts.ContractCollectionRuleBuilder<T, TElement>.WithMessage(System.String message) -> ResulTus.Contracts.ContractCollectionRuleBuilder<T, TElement>
+M: ResulTus.Contracts.ContractCollectionRuleBuilder<T, TElement>.WithErrorCode(System.String errorCode) -> ResulTus.Contracts.ContractCollectionRuleBuilder<T, TElement>
+M: ResulTus.Contracts.ContractCollectionRuleBuilder<T, TElement>.ChildRules(Action<ContractChildRuleBuilder<TElement>> rules) -> ResulTus.Contracts.ContractCollectionRuleBuilder<T, TElement>
 T: ResulTus.Contracts.ContractCompareAttribute
 M: ResulTus.Contracts.ContractCompareAttribute.ctor(System.String otherProperty)
 M: ResulTus.Contracts.ContractCompareAttribute.ctor(System.String otherProperty, ResulTus.Contracts.ContractComparison comparison)
@@ -46,6 +70,25 @@ P: System.String ResulTus.Contracts.ContractRuleAttribute.Message { get; set; }
 P: System.String ResulTus.Contracts.ContractRuleAttribute.Code { get; set; }
 P: System.Boolean ResulTus.Contracts.ContractRuleAttribute.Inject { get; set; }
 T: ResulTus.Contracts.ContractRuleBuilder<T, TProperty>
+M: ResulTus.Contracts.ContractRuleBuilder<T, TProperty>.Length(System.Int32 min, System.Int32 max) -> ResulTus.Contracts.ContractRuleBuilder<T, TProperty>
+M: ResulTus.Contracts.ContractRuleBuilder<T, TProperty>.MinimumLength(System.Int32 min) -> ResulTus.Contracts.ContractRuleBuilder<T, TProperty>
+M: ResulTus.Contracts.ContractRuleBuilder<T, TProperty>.MaximumLength(System.Int32 max) -> ResulTus.Contracts.ContractRuleBuilder<T, TProperty>
+M: ResulTus.Contracts.ContractRuleBuilder<T, TProperty>.EmailAddress() -> ResulTus.Contracts.ContractRuleBuilder<T, TProperty>
+M: ResulTus.Contracts.ContractRuleBuilder<T, TProperty>.Matches(System.String pattern) -> ResulTus.Contracts.ContractRuleBuilder<T, TProperty>
+M: ResulTus.Contracts.ContractRuleBuilder<T, TProperty>.Matches(System.String pattern, System.Text.RegularExpressions.RegexOptions options) -> ResulTus.Contracts.ContractRuleBuilder<T, TProperty>
+M: ResulTus.Contracts.ContractRuleBuilder<T, TProperty>.Matches(Func<T, System.String> patternProvider) -> ResulTus.Contracts.ContractRuleBuilder<T, TProperty>
+M: ResulTus.Contracts.ContractRuleBuilder<T, TProperty>.Matches(Func<T, TProperty, System.String> patternProvider) -> ResulTus.Contracts.ContractRuleBuilder<T, TProperty>
+M: ResulTus.Contracts.ContractRuleBuilder<T, TProperty>.IsInEnum() -> ResulTus.Contracts.ContractRuleBuilder<T, TProperty>
+M: ResulTus.Contracts.ContractRuleBuilder<T, TProperty>.IsEnumName(System.Boolean caseSensitive) -> ResulTus.Contracts.ContractRuleBuilder<T, TProperty>
+M: ResulTus.Contracts.ContractRuleBuilder<T, TProperty>.PrecisionScale(System.Int32 precision, System.Int32 scale, System.Boolean ignoreTrailingZeros) -> ResulTus.Contracts.ContractRuleBuilder<T, TProperty>
+M: ResulTus.Contracts.ContractRuleBuilder<T, TProperty>.GreaterThan(TProperty bound) -> ResulTus.Contracts.ContractRuleBuilder<T, TProperty>
+M: ResulTus.Contracts.ContractRuleBuilder<T, TProperty>.GreaterThanOrEqualTo(TProperty bound) -> ResulTus.Contracts.ContractRuleBuilder<T, TProperty>
+M: ResulTus.Contracts.ContractRuleBuilder<T, TProperty>.LessThan(TProperty bound) -> ResulTus.Contracts.ContractRuleBuilder<T, TProperty>
+M: ResulTus.Contracts.ContractRuleBuilder<T, TProperty>.LessThanOrEqualTo(TProperty bound) -> ResulTus.Contracts.ContractRuleBuilder<T, TProperty>
+M: ResulTus.Contracts.ContractRuleBuilder<T, TProperty>.InclusiveBetween(TProperty from, TProperty to) -> ResulTus.Contracts.ContractRuleBuilder<T, TProperty>
+M: ResulTus.Contracts.ContractRuleBuilder<T, TProperty>.ExclusiveBetween(TProperty from, TProperty to) -> ResulTus.Contracts.ContractRuleBuilder<T, TProperty>
+M: ResulTus.Contracts.ContractRuleBuilder<T, TProperty>.Equal(TProperty expected) -> ResulTus.Contracts.ContractRuleBuilder<T, TProperty>
+M: ResulTus.Contracts.ContractRuleBuilder<T, TProperty>.NotEqual(TProperty expected) -> ResulTus.Contracts.ContractRuleBuilder<T, TProperty>
 M: ResulTus.Contracts.ContractRuleBuilder<T, TProperty>.NotNull() -> ResulTus.Contracts.ContractRuleBuilder<T, TProperty>
 M: ResulTus.Contracts.ContractRuleBuilder<T, TProperty>.NotEmpty() -> ResulTus.Contracts.ContractRuleBuilder<T, TProperty>
 M: ResulTus.Contracts.ContractRuleBuilder<T, TProperty>.Must(Func<TProperty, System.Boolean> predicate) -> ResulTus.Contracts.ContractRuleBuilder<T, TProperty>
@@ -58,6 +101,27 @@ M: ResulTus.Contracts.ContractRuleBuilder<T, TProperty>.Unless(Func<T, System.Bo
 M: ResulTus.Contracts.ContractRuleBuilder<T, TProperty>.Unless(Func<T, TProperty, System.Boolean> condition) -> ResulTus.Contracts.ContractRuleBuilder<T, TProperty>
 M: ResulTus.Contracts.ContractRuleBuilder<T, TProperty>.Cascade(ResulTus.Contracts.CascadeMode mode) -> ResulTus.Contracts.ContractRuleBuilder<T, TProperty>
 M: ResulTus.Contracts.ContractRuleBuilder<T, TProperty>.OverridePropertyName(System.String propertyName) -> ResulTus.Contracts.ContractRuleBuilder<T, TProperty>
+M: ResulTus.Contracts.ContractRuleBuilder<T, TProperty>.SetValidator(IContractValidator<TChild> validator) -> ResulTus.Contracts.ContractRuleBuilder<T, TProperty>
+M: ResulTus.Contracts.ContractRuleBuilder<T, TProperty>.SetValidator(IContractAsyncValidator<TChild> validator) -> ResulTus.Contracts.ContractRuleBuilder<T, TProperty>
+M: ResulTus.Contracts.ContractRuleBuilder<T, TProperty>.SetValidator(ContractValidator<TChild> validator) -> ResulTus.Contracts.ContractRuleBuilder<T, TProperty>
+M: ResulTus.Contracts.ContractRuleBuilder<T, TProperty>.SetValidator(Func<IContractValidator<TChild>> validatorFactory) -> ResulTus.Contracts.ContractRuleBuilder<T, TProperty>
+M: ResulTus.Contracts.ContractRuleBuilder<T, TProperty>.SetValidator(Func<IContractAsyncValidator<TChild>> validatorFactory) -> ResulTus.Contracts.ContractRuleBuilder<T, TProperty>
+M: ResulTus.Contracts.ContractRuleBuilder<T, TProperty>.SetValidator(Func<ContractValidator<TChild>> validatorFactory) -> ResulTus.Contracts.ContractRuleBuilder<T, TProperty>
+M: ResulTus.Contracts.ContractRuleBuilder<T, TProperty>.ChildRules(Action<ContractChildRuleBuilder<TProperty>> rules) -> ResulTus.Contracts.ContractRuleBuilder<T, TProperty>
+M: ResulTus.Contracts.ContractRuleBuilder<T, TProperty>.Custom(Action<TProperty, ContractRuleContext<T, TProperty>> rule) -> ResulTus.Contracts.ContractRuleBuilder<T, TProperty>
+M: ResulTus.Contracts.ContractRuleBuilder<T, TProperty>.Custom(Action<T, TProperty, ContractRuleContext<T, TProperty>> rule) -> ResulTus.Contracts.ContractRuleBuilder<T, TProperty>
+M: ResulTus.Contracts.ContractRuleBuilder<T, TProperty>.CustomAsync(Func<TProperty, ContractRuleContext<T, TProperty>, System.Threading.CancellationToken, System.Threading.Tasks.ValueTask> rule) -> ResulTus.Contracts.ContractRuleBuilder<T, TProperty>
+M: ResulTus.Contracts.ContractRuleBuilder<T, TProperty>.CustomAsync(Func<T, TProperty, ContractRuleContext<T, TProperty>, System.Threading.CancellationToken, System.Threading.Tasks.ValueTask> rule) -> ResulTus.Contracts.ContractRuleBuilder<T, TProperty>
+M: ResulTus.Contracts.ContractRuleBuilder<T, TProperty>.WithMessage(System.String message) -> ResulTus.Contracts.ContractRuleBuilder<T, TProperty>
+M: ResulTus.Contracts.ContractRuleBuilder<T, TProperty>.WithMessage(System.String message, System.Object[] arguments) -> ResulTus.Contracts.ContractRuleBuilder<T, TProperty>
+M: ResulTus.Contracts.ContractRuleBuilder<T, TProperty>.WithMessage(Func<T, System.String> message) -> ResulTus.Contracts.ContractRuleBuilder<T, TProperty>
+M: ResulTus.Contracts.ContractRuleBuilder<T, TProperty>.WithMessage(Func<T, TProperty, System.String> message) -> ResulTus.Contracts.ContractRuleBuilder<T, TProperty>
+M: ResulTus.Contracts.ContractRuleBuilder<T, TProperty>.WithErrorCode(System.String errorCode) -> ResulTus.Contracts.ContractRuleBuilder<T, TProperty>
+T: ResulTus.Contracts.ContractRuleContext<T, TProperty>
+P: T ResulTus.Contracts.ContractRuleContext<T, TProperty>.Instance { get; }
+P: TProperty ResulTus.Contracts.ContractRuleContext<T, TProperty>.Value { get; }
+P: System.String ResulTus.Contracts.ContractRuleContext<T, TProperty>.PropertyName { get; }
+M: ResulTus.Contracts.ContractRuleContext<T, TProperty>.AddFailure(System.String message, System.String errorCode, System.String propertyName) -> System.Void
 T: ResulTus.Contracts.ContractRuleOutcome
 M: ResulTus.Contracts.ContractRuleOutcome.ctor(System.Boolean IsValid, System.String ErrorMessage)
 P: System.Boolean ResulTus.Contracts.ContractRuleOutcome.IsValid { get; set; }
@@ -73,7 +137,9 @@ M: ResulTus.Contracts.ContractRuleOutcome.Equals(ResulTus.Contracts.ContractRule
 M: ResulTus.Contracts.ContractRuleOutcome.Deconstruct(out System.Boolean IsValid, out System.String ErrorMessage) -> System.Void
 T: ResulTus.Contracts.ContractValidator<T>
 M: ResulTus.Contracts.ContractValidator<T>.Validate(T instance) -> Result<T, ResulTus.Validation.ValidationErrors>
+M: ResulTus.Contracts.ContractValidator<T>.Validate(T instance, System.String[] ruleSets) -> Result<T, ResulTus.Validation.ValidationErrors>
 M: ResulTus.Contracts.ContractValidator<T>.ValidateAsync(T instance, System.Threading.CancellationToken cancellationToken) -> ValueTask<Result<T, ResulTus.Validation.ValidationErrors>>
+M: ResulTus.Contracts.ContractValidator<T>.ValidateAsync(T instance, System.Threading.CancellationToken cancellationToken, System.String[] ruleSets) -> ValueTask<Result<T, ResulTus.Validation.ValidationErrors>>
 T: ResulTus.Contracts.IAsyncContractRule<T>
 M: ResulTus.Contracts.IAsyncContractRule<T>.TryValidateAsync(T value, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.ValueTask<ResulTus.Contracts.ContractRuleOutcome>
 T: ResulTus.Contracts.IContractAsyncValidator<T>

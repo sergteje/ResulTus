@@ -4,6 +4,14 @@ All notable changes to `ResulTus.Contracts.SourceGenerators` are documented in t
 
 ## [Unreleased]
 
+## [1.0.0] - 2026-12-24
+
+### Stabilized
+
+- Aligned with the `ResulTus.Contracts` 1.0.0 validation contract freeze. Attribute generation,
+  nested composition, async validators, `RESULTCONTRACT001`-`RESULTCONTRACT008` and
+  constructor-injected rules are unchanged.
+
 ## [0.2.0] - 2026-12-23
 
 ### Added

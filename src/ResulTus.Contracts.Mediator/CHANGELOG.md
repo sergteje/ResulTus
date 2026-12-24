@@ -4,6 +4,14 @@ All notable changes to `ResulTus.Contracts.Mediator` are documented in this file
 
 ## [Unreleased]
 
+## [1.0.0] - 2026-12-24
+
+### Stabilized
+
+- Aligned with the `ResulTus.Contracts` 1.0.0 validation contract freeze. Existing synchronous,
+  asynchronous, typed-result and validator-type registration helpers are unchanged and work with
+  fluent `ContractValidator<T>` implementations and explicit dependency injection.
+
 ## [0.2.0] - 2026-12-23
 
 ### Added

@@ -37,6 +37,150 @@ stops the current chain on its first failure; class-level cascade controls the n
 Use `ValidateAsync` for validators containing `MustAsync`, even when a condition would skip that
 rule. `Validate` rejects such a validator rather than silently ignoring async rules.
 
+### Fluent rule catalog
+
+| Rule | Applies to | Default code | Default message |
+| --- | --- | --- | --- |
+| `NotNull` | any | `Contract.NotNull` | `'{PropertyName}' must not be null.` |
+| `NotEmpty` | any | `Contract.NotEmpty` | `'{PropertyName}' must not be empty.` |
+| `Length(min,max)` / `MinimumLength` / `MaximumLength` | string, array, collection | `Contract.Length` / `Contract.MinimumLength` / `Contract.MaximumLength` | `'{PropertyName}' must have a length between {MinLength} and {MaxLength}. Actual: {TotalLength}.` and corresponding minimum/maximum text |
+| `EmailAddress` | string | `Contract.EmailAddress` | `'{PropertyName}' must be an email address.` |
+| `Matches(pattern[, options])` | string | `Contract.Matches` | `'{PropertyName}' must match '{Pattern}'.` |
+| `GreaterThan` / `GreaterThanOrEqualTo` / `LessThan` / `LessThanOrEqualTo` | `IComparable` | `Contract.<RuleName>` | `'{PropertyName}' must be greater than (or equal to / less than / less than or equal to) '{ComparisonValue}'.` |
+| `InclusiveBetween` / `ExclusiveBetween` | `IComparable` | `Contract.InclusiveBetween` / `Contract.ExclusiveBetween` | `'{PropertyName}' must be between {From} and {To}.` (`(exclusive)` suffix for exclusive) |
+| `Equal` / `NotEqual` | any | `Contract.Equal` / `Contract.NotEqual` | `'{PropertyName}' must be equal to '{ExpectedValue}'.` / `must not be equal` |
+| `Must` / `MustAsync` | non-null value | `Contract.Must` / `Contract.MustAsync` | `'{PropertyName}' is invalid.` |
+| `IsInEnum` | enum / nullable enum | `Contract.IsInEnum` | `'{PropertyName}' must be a defined value of '{ExpectedValue}'.` |
+| `IsEnumName<TEnum>()` | string | `Contract.IsEnumName` | `'{PropertyName}' must be a valid name of '{ExpectedValue}'.` |
+| `PrecisionScale(precision,scale[,ignoreTrailingZeros])` | decimal / nullable decimal | `Contract.PrecisionScale` | `'{PropertyName}' must have a precision of at most {Precision} digits and a scale of at most {Scale} decimal places.` |
+| `Custom` / `CustomAsync` | any | `Contract.Custom` / `Contract.CustomAsync` | supplied by the rule context |
+| `SetValidator` / `ChildRules` | nested object or collection | child codes | child messages, with parent-prefixed fields |
+
+Every code is overridable with `WithErrorCode`; every message is overridable with
+`WithMessage(string)`, `WithMessage(string, params object?[])`, `WithMessage(Func<T,string>)` or
+`WithMessage(Func<T,TProperty,string>)`. `WithMessage` and `WithErrorCode` bind to the preceding
+rule only. `OverridePropertyName` renames the whole property chain. Nullable values skip value
+rules (`Length`, comparisons, `EmailAddress`, `Matches`, `Must`, `IsInEnum`, `IsEnumName`,
+`PrecisionScale`, custom rules) unless a null rule (`NotNull`/`NotEmpty`) is declared in the same
+chain.
+
+`RuleForEach` collection-level rules (`NotNull`, `NotEmpty`, `Length`, `MinimumLength`,
+`MaximumLength`, `Must`, `MustAsync`) inspect the collection itself; `ChildRules` validates each
+non-null element in ascending index order and prefixes fields (`Items[0].Id`). `RuleFor(...)`
+collection child rules are not inferred by C# from an untyped lambda; use `RuleForEach` for
+collection element children and `RuleFor(x => x.Child).ChildRules(...)` for a nested object.
+`SetValidator` accepts sync, async, and fluent/generated validator instances plus factories;
+nullable reference properties and nullable value types are unwrapped before calling the child
+validator. `ChildRules` also works on `RuleFor(x => x.Address).ChildRules(address => ...)` and on
+`RuleForEach(...).ChildRules(...)`.
+
+`When`/`Unless` on a rule chain control the preceding rule and compose with validator-level
+`When(condition, action)` / `Unless(condition, action)` using AND semantics. Conditions run lazily
+during validation and are evaluated at most once per validation call for a shared predicate.
+`Cascade(CascadeMode.Stop)` stops the current chain after its first failure; `RuleLevelCascadeMode`
+and `ClassLevelCascadeMode` configure the defaults. Validation order is declaration order; nested
+child issues are appended at the parent rule position and collection elements ascend by index.
+
+`RuleSet(name, action)` declares rules that run only when selected. `Validate(instance)` runs
+rules outside any rule set; `Validate(instance, "Create")` and
+`ValidateAsync(instance, token, "Create")` run only the matching named sets. `Custom` /
+`CustomAsync` receive a `ContractRuleContext<T,TProperty>` whose `AddFailure(message, errorCode,
+propertyName)` records explicit failures in cascade order; an explicit relative property path is
+matched inside the current chain prefix.
+
+### Message templates and localization
+
+Templates accept `{PropertyName}`, `{PropertyValue}`, `{MinLength}`, `{MaxLength}`,
+`{TotalLength}`, `{ComparisonValue}`, `{From}`, `{To}`, `{ExpectedValue}`, `{Precision}`, `{Scale}`,
+`{Pattern}` and positional `{0}`, `{1}`, ... arguments supplied to `WithMessage(message, args)`.
+Literal braces are written `{{` and `}}`; unknown placeholders remain literal.
+
+Set `protected Func<string,string,string?>? MessageProvider` in a derived validator constructor
+to localize a template by rule code; return `null` to keep the original. The hook receives the
+final code (including `WithErrorCode`) and template, then placeholders are formatted after
+localization. Delegate messages (`Func<T,string>`, `Func<T,TProperty,string>`) are already final
+and bypass the provider.
+
+```csharp
+using System.Collections.Generic;
+using ResulTus;
+using ResulTus.Contracts;
+
+public sealed class ContractFluentSignUpValidator : ContractValidator<ContractFluentSignUp>
+{
+    public ContractFluentSignUpValidator()
+    {
+        RuleSet("Create", () =>
+        {
+            RuleFor(x => x.Name).NotEmpty().MaximumLength(40);
+            RuleFor(x => x.Email).NotEmpty().EmailAddress();
+        });
+        RuleFor(x => x.Code).Custom((value, context) =>
+        {
+            if (value != "ABC")
+            {
+                context.AddFailure("Code must be ABC", "CODE_INVALID");
+            }
+        });
+        RuleForEach(x => x.Tags).MaximumLength(3)
+            .ChildRules(tag => tag.RuleFor(x => x.Code).NotEmpty());
+    }
+}
+
+public sealed class ContractFluentSignUp
+{
+    public string? Name { get; set; }
+
+    public string? Email { get; set; }
+
+    public string? Code { get; set; }
+
+    public List<ContractFluentTag>? Tags { get; set; }
+}
+
+public sealed class ContractFluentTag
+{
+    public string? Code { get; set; }
+}
+```
+
+### Testing validators
+
+`ResulTus.Testing` versions the fluent/generated validation assertions alongside the result
+assertions. Call `TestValidate` (or `TestValidateAsync`) and assert on a field by selector or path:
+
+```csharp
+using ResulTus.Testing;
+
+var fluentResult = new ContractFluentSignUpValidator().TestValidate(
+    new ContractFluentSignUp { Name = "", Email = "ann@example.test", Code = "ABC" });
+
+fluentResult.ShouldHaveValidationErrorFor(x => x.Name)
+    .WithMessage("'Name' must not be empty.")
+    .WithErrorCode("Contract.NotEmpty");
+fluentResult.ShouldNotHaveValidationErrorFor(x => x.Email);
+```
+
+### Migration map from FluentValidation
+
+| FluentValidation | `ResulTus.Contracts` |
+| --- | --- |
+| `AbstractValidator<T>` | `ContractValidator<T>` |
+| `RuleFor(x => x.Prop)` | `RuleFor(x => x.Prop)` (a `Func` getter, no expression compilation) |
+| `RuleForEach(x => x.Items)` | `RuleForEach(x => x.Items)` |
+| `ChildRules` / `SetValidator` | same names; collection element rules use `RuleForEach(...).ChildRules(...)` |
+| `When` / `Unless` / `Cascade` / `OverridePropertyName` | same names |
+| `WithMessage` / `WithErrorCode` | same names |
+| `Custom` / `CustomAsync` | `Custom` / `CustomAsync` with `ContractRuleContext<T,TProperty>` |
+| `Must` / `MustAsync` | same names with `ValueTask` and `CancellationToken` |
+| `TestValidate` / `ShouldHaveValidationErrorFor` | `ResulTus.Testing.TestValidate` / `ShouldHaveValidationErrorFor` |
+| `ValidateAsync` | `ValidateAsync` (throws from `Validate` if an async rule exists) |
+| `RuleSet` | `RuleSet`, selected with `Validate(instance, "Set")` |
+
+Rules not listed in the table above are outside the documented parity matrix. See
+[the Contracts migration guide](contracts-migration.md) for the Arquitectura Weather → Auth →
+DataTable plan and the removal checklist for FluentValidation packages.
+
 ## Declaring a contract
 
 ```csharp
@@ -219,12 +363,17 @@ not detected.
 - Contracts are top-level, non-static, non-generic types; validated properties are public or
   internal, non-static and declared on the contract itself.
 - `[ContractRange]` takes `int` bounds; fractional ranges are not supported in 0.1.0.
-- Validators allocate the issue list on each call; validation is not a zero-allocation path.
-- The generated validators, rule instantiations and nested calls are direct code, so they run under
-  trimming and Native AOT without reflection. DI-injected rules rely on the consumer's container to
-  construct them and are not supported on nested contracts.
-- The fluent API does not cover all FluentValidation rules or localization. Existing
-  FluentValidation validators can continue to use `ResulTus.Validation.FluentValidation`.
+- Validation materializes issues and call state on failure and allocates call state even on
+  success (see the measured section in `docs/performance.md`); it is not a zero-allocation path.
+- The generated validators, rule instantiations, fluent rule chains and nested calls are direct
+  code, so they run under trimming and Native AOT without reflection or dynamic code generation.
+  DI-injected attribute rules rely on the consumer's container to construct them and are not
+  supported on nested contracts. Fluent validators registered through the Mediator DI overloads
+  are constructed by the container and may receive dependencies in their constructor; nested
+  fluent validators can use `SetValidator(() => child)` or `ChildRules`.
+- The fluent API covers the documented rule matrix above, not every FluentValidation feature or
+  resource-based localization. Existing FluentValidation validators can continue to use
+  `ResulTus.Validation.FluentValidation`. See [the migration guide](contracts-migration.md).
 
 ## Mediator integration
 

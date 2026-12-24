@@ -9,6 +9,10 @@ using ResulTus.Validation;
 
 namespace ResulTus.Contracts;
 
+internal delegate ValueTask<List<ValidationIssue>?> ContractIssueRule<T, TProperty>(
+    T instance, TProperty value, string prefix, string propertyPath, string defaultCode,
+    ContractConditionCache conditions, CancellationToken token);
+
 /// <summary>Configures the ordered validation rules for a single property.</summary>
 /// <typeparam name="T">The contract type.</typeparam>
 /// <typeparam name="TProperty">The property type.</typeparam>
@@ -16,18 +20,32 @@ public sealed partial class ContractRuleBuilder<T, TProperty> : IContractRuleCha
 {
     private readonly ContractRuleConfiguration _configuration;
     private readonly Func<T, TProperty> _getter;
+    private readonly Func<T, bool>[] _validatorConditions;
+    private readonly string[] _ruleSets;
+    private readonly Func<string, string, string?>? _messageProvider;
     private readonly List<Rule> _rules = [];
     private string _propertyName;
     private CascadeMode? _cascade;
 
-    internal ContractRuleBuilder(ContractRuleConfiguration configuration, Func<T, TProperty> getter, string propertyName)
+    internal ContractRuleBuilder(
+        ContractRuleConfiguration configuration,
+        Func<T, TProperty> getter,
+        string propertyName,
+        Func<T, bool>[] validatorConditions,
+        string[] ruleSets,
+        Func<string, string, string?>? messageProvider = null)
     {
         _configuration = configuration;
         _getter = getter;
         _propertyName = propertyName;
+        _validatorConditions = validatorConditions;
+        _ruleSets = ruleSets;
+        _messageProvider = messageProvider;
     }
 
     bool IContractRuleChain<T>.HasAsyncRule => _rules.Exists(static rule => rule.Async);
+
+    internal Func<string, string, string?>? MessageProvider => _messageProvider;
 
     /// <summary>Rejects null values. Default message: <c>'{PropertyName}' must not be null.</c></summary>
     /// <returns>This builder.</returns>
@@ -171,15 +189,186 @@ public sealed partial class ContractRuleBuilder<T, TProperty> : IContractRuleCha
         return this;
     }
 
-    async ValueTask<List<ValidationIssue>?> IContractRuleChain<T>.EvaluateAsync(
-        T instance, CascadeMode defaultCascade, List<ValidationIssue>? issues, CancellationToken token)
+    /// <summary>Adds a nested validator that runs when the property value is not null.</summary>
+    /// <typeparam name="TChild">The validated child type; a nullable reference property or nullable value type is unwrapped.</typeparam>
+    /// <param name="validator">The child validator.</param>
+    /// <returns>This builder.</returns>
+    /// <remarks>Child issues are prefixed with this property path, preserving child order.</remarks>
+    public ContractRuleBuilder<T, TProperty> SetValidator<TChild>(IContractValidator<TChild> validator)
     {
+        ArgumentNullException.ThrowIfNull(validator);
+        EnsureChildType<TChild>();
+        return AddIssueRule("SetValidator", (_, value, _, path, _, _, _) =>
+            new(value is null ? null : PrefixIssues(validator.Validate((TChild)(object)value), path)), asyncRule: false);
+    }
+
+    /// <summary>Adds an asynchronous nested validator that runs when the property value is not null.</summary>
+    /// <typeparam name="TChild">The validated child type; a nullable reference property or nullable value type is unwrapped.</typeparam>
+    /// <param name="validator">The child validator.</param>
+    /// <returns>This builder.</returns>
+    public ContractRuleBuilder<T, TProperty> SetValidator<TChild>(IContractAsyncValidator<TChild> validator)
+    {
+        ArgumentNullException.ThrowIfNull(validator);
+        EnsureChildType<TChild>();
+        return AddIssueRule("SetValidator",
+            (_, value, _, path, _, _, token) => ValidateAsync(validator, value, path, token), asyncRule: true);
+    }
+
+    /// <summary>Adds a fluent or generated validator that implements both validator interfaces.</summary>
+    /// <typeparam name="TChild">The validated child type; a nullable reference property or nullable value type is unwrapped.</typeparam>
+    /// <param name="validator">The child validator.</param>
+    /// <returns>This builder.</returns>
+    /// <remarks>
+    /// The synchronous validation path rejects a child that declares asynchronous rules; use
+    /// <see cref="ContractValidator{T}.ValidateAsync(T,System.Threading.CancellationToken)"/> on the parent in that case.
+    /// </remarks>
+    public ContractRuleBuilder<T, TProperty> SetValidator<TChild>(ContractValidator<TChild> validator)
+    {
+        ArgumentNullException.ThrowIfNull(validator);
+        EnsureChildType<TChild>();
+        return validator.HasAsyncRules
+            ? AddIssueRule("SetValidator",
+                (_, value, _, path, _, _, token) => ValidateAsync(validator, value, path, token), asyncRule: true)
+            : AddIssueRule("SetValidator", (_, value, _, path, _, _, _) =>
+                new(value is null ? null : PrefixIssues(validator.Validate((TChild)(object)value), path)), asyncRule: false);
+    }
+
+    /// <summary>Resolves a child validator from a factory when validating a non-null property.</summary>
+    /// <typeparam name="TChild">The validated child type; a nullable reference property or nullable value type is unwrapped.</typeparam>
+    /// <param name="validatorFactory">Returns the child validator.</param>
+    /// <returns>This builder.</returns>
+    public ContractRuleBuilder<T, TProperty> SetValidator<TChild>(Func<IContractValidator<TChild>> validatorFactory)
+    {
+        ArgumentNullException.ThrowIfNull(validatorFactory);
+        EnsureChildType<TChild>();
+        return AddIssueRule("SetValidator", (_, value, _, path, _, _, _) =>
+            new(value is null ? null : PrefixIssues(Resolve(validatorFactory).Validate((TChild)(object)value), path)), asyncRule: false);
+    }
+
+    /// <summary>Resolves an asynchronous child validator from a factory when validating a non-null property.</summary>
+    /// <typeparam name="TChild">The validated child type; a nullable reference property or nullable value type is unwrapped.</typeparam>
+    /// <param name="validatorFactory">Returns the child validator.</param>
+    /// <returns>This builder.</returns>
+    public ContractRuleBuilder<T, TProperty> SetValidator<TChild>(Func<IContractAsyncValidator<TChild>> validatorFactory)
+    {
+        ArgumentNullException.ThrowIfNull(validatorFactory);
+        EnsureChildType<TChild>();
+        return AddIssueRule("SetValidator",
+            (_, value, _, path, _, _, token) => ValidateAsync(Resolve(validatorFactory), value, path, token), asyncRule: true);
+    }
+
+    /// <summary>Resolves a fluent child validator from a factory when validating a non-null property.</summary>
+    /// <typeparam name="TChild">The validated child type; a nullable reference property or nullable value type is unwrapped.</typeparam>
+    /// <param name="validatorFactory">Returns the child validator.</param>
+    /// <returns>This builder.</returns>
+    public ContractRuleBuilder<T, TProperty> SetValidator<TChild>(Func<ContractValidator<TChild>> validatorFactory)
+    {
+        ArgumentNullException.ThrowIfNull(validatorFactory);
+        EnsureChildType<TChild>();
+        return AddIssueRule("SetValidator", (_, value, _, path, _, conditions, token) =>
+        {
+            if (value is null)
+            {
+                return new((List<ValidationIssue>?)null);
+            }
+
+            var child = Resolve(validatorFactory);
+            var childValue = (TChild)(object)value;
+            if (child.HasAsyncRules)
+            {
+                if (conditions.IsSynchronous)
+                {
+                    throw new InvalidOperationException(
+                        "The nested validator has asynchronous rules. Use ValidateAsync instead.");
+                }
+
+                return ValidateAsync(child, childValue, path, token);
+            }
+
+            return new(PrefixIssues(child.Validate(childValue), path));
+        }, asyncRule: false);
+    }
+
+    /// <summary>Declares inline rules for a nested object when the property value is not null.</summary>
+    /// <param name="rules">Configures the child rules.</param>
+    /// <returns>This builder.</returns>
+    public ContractRuleBuilder<T, TProperty> ChildRules(Action<ContractChildRuleBuilder<TProperty>> rules)
+    {
+        ArgumentNullException.ThrowIfNull(rules);
+        var child = new ContractChildRuleBuilder<TProperty>();
+        child.UseMessageProvider(_messageProvider);
+        rules(child);
+        return AddValidator(child);
+    }
+
+    /// <summary>Adds a custom synchronous rule that can report one or more failures.</summary>
+    /// <param name="rule">Custom validation action.</param>
+    /// <returns>This builder.</returns>
+    public ContractRuleBuilder<T, TProperty> Custom(Action<TProperty, ContractRuleContext<T, TProperty>> rule)
+    {
+        ArgumentNullException.ThrowIfNull(rule);
+        return Custom((_, value, context) => rule(value, context));
+    }
+
+    /// <inheritdoc cref="Custom(Action{TProperty, ContractRuleContext{T, TProperty}})"/>
+    public ContractRuleBuilder<T, TProperty> Custom(Action<T, TProperty, ContractRuleContext<T, TProperty>> rule)
+    {
+        ArgumentNullException.ThrowIfNull(rule);
+        return AddIssueRule(nameof(Custom), (instance, value, prefix, path, code, _, _) =>
+        {
+            var context = new ContractRuleContext<T, TProperty>(instance, value, prefix, path, code);
+            rule(instance, value, context);
+            return new(context.TakeFailures());
+        }, asyncRule: false);
+    }
+
+    /// <summary>Adds a custom asynchronous rule that can report one or more failures.</summary>
+    /// <param name="rule">Custom validation action; it receives the validation cancellation token.</param>
+    /// <returns>This builder.</returns>
+    public ContractRuleBuilder<T, TProperty> CustomAsync(
+        Func<TProperty, ContractRuleContext<T, TProperty>, CancellationToken, ValueTask> rule)
+    {
+        ArgumentNullException.ThrowIfNull(rule);
+        return CustomAsync((_, value, context, token) => rule(value, context, token));
+    }
+
+    /// <inheritdoc cref="CustomAsync(Func{TProperty, ContractRuleContext{T, TProperty}, CancellationToken, ValueTask})"/>
+    public ContractRuleBuilder<T, TProperty> CustomAsync(
+        Func<T, TProperty, ContractRuleContext<T, TProperty>, CancellationToken, ValueTask> rule)
+    {
+        ArgumentNullException.ThrowIfNull(rule);
+        return AddIssueRule(nameof(CustomAsync), async (instance, value, prefix, path, code, _, token) =>
+        {
+            var context = new ContractRuleContext<T, TProperty>(instance, value, prefix, path, code);
+            await rule(instance, value, context, token).ConfigureAwait(false);
+            return context.TakeFailures();
+        }, asyncRule: true);
+    }
+
+    async ValueTask<List<ValidationIssue>?> IContractRuleChain<T>.EvaluateAsync(
+        T instance, string prefix, string[] ruleSets, CascadeMode defaultCascade, List<ValidationIssue>? issues,
+        ContractConditionCache conditions, CancellationToken token)
+    {
+        if (!AppliesTo(ruleSets))
+        {
+            return issues;
+        }
+
+        foreach (var condition in _validatorConditions)
+        {
+            if (!conditions.Evaluate(condition, instance))
+            {
+                return issues;
+            }
+        }
+
+        var propertyPath = ContractPropertyPath.Combine(prefix, _propertyName);
         var hasValue = false;
         TProperty value = default!;
         foreach (var rule in _rules)
         {
             token.ThrowIfCancellationRequested();
-            if (rule.ModelCondition?.Invoke(instance) is false)
+            if (rule.ModelCondition is not null && !conditions.Evaluate(rule.ModelCondition, instance))
             {
                 continue;
             }
@@ -190,8 +379,27 @@ public sealed partial class ContractRuleBuilder<T, TProperty> : IContractRuleCha
                 hasValue = true;
             }
 
-            if (rule.ValueCondition?.Invoke(instance, value) is false)
+            if (rule.ValueCondition is not null && !conditions.Evaluate(rule.ValueCondition, instance, value))
             {
+                continue;
+            }
+
+            var defaultCode = rule.CustomCode ?? $"Contract.{rule.Name}";
+            if (rule.IssueRule is not null)
+            {
+                var produced = await rule.IssueRule(
+                    instance, value, prefix, propertyPath, defaultCode, conditions, token).ConfigureAwait(false);
+                token.ThrowIfCancellationRequested();
+                if (produced is { Count: > 0 })
+                {
+                    issues ??= [];
+                    issues.AddRange(produced);
+                    if ((_cascade ?? defaultCascade) == CascadeMode.Stop)
+                    {
+                        break;
+                    }
+                }
+
                 continue;
             }
 
@@ -200,9 +408,8 @@ public sealed partial class ContractRuleBuilder<T, TProperty> : IContractRuleCha
             if (!valid)
             {
                 issues ??= [];
-                issues.Add(new ValidationIssue(_propertyName,
-                    rule.DefaultMessage.Replace("{PropertyName}", _propertyName, StringComparison.Ordinal),
-                    $"Contract.{rule.Name}"));
+                issues.Add(new ValidationIssue(
+                    propertyPath, RenderMessage(rule, instance, value, propertyPath, defaultCode), defaultCode));
                 if ((_cascade ?? defaultCascade) == CascadeMode.Stop)
                 {
                     break;
@@ -213,11 +420,217 @@ public sealed partial class ContractRuleBuilder<T, TProperty> : IContractRuleCha
         return issues;
     }
 
+    internal void AddElementRule(string name, bool asyncRule,
+        Func<TProperty, string, CancellationToken, ValueTask<List<ValidationIssue>?>> evaluate)
+        => AddIssueRule(name, (_, value, _, path, _, _, token) => evaluate(value, path, token), asyncRule);
+
     private ContractRuleBuilder<T, TProperty> Add(string name, string message, Func<T, TProperty, bool> check)
     {
         var rule = new Rule(name, message, (instance, value, _) => new(check(instance, value)));
         _configuration.Change(() => _rules.Add(rule));
         return this;
+    }
+
+    private ContractRuleBuilder<T, TProperty> AddWithValues(
+        string name, string message, Func<TProperty, bool> check,
+        Func<TProperty, ContractMessageValues> describe)
+    {
+        var rule = new Rule(name, message, (_, value, _) => new(check(value)))
+        {
+            Describe = (_, value) => describe(value),
+        };
+        _configuration.Change(() => _rules.Add(rule));
+        return this;
+    }
+
+    private ContractRuleBuilder<T, TProperty> AddIssueRule(
+        string name, ContractIssueRule<T, TProperty> issueRule, bool asyncRule)
+    {
+        var rule = new Rule(name, string.Empty, static (_, _, _) => new(true), Async: asyncRule)
+        {
+            IssueRule = issueRule,
+        };
+        _configuration.Change(() => _rules.Add(rule));
+        return this;
+    }
+
+    private ContractRuleBuilder<T, TProperty> AddValidator(ContractValidator<TProperty> validator)
+        => validator.HasAsyncRules
+            ? AddIssueRule("SetValidator",
+                (_, value, _, path, _, _, token) => ValidateAsync(validator, value, path, token), asyncRule: true)
+            : AddIssueRule("SetValidator", (_, value, _, path, _, _, _) =>
+                new(value is null ? null : PrefixIssues(validator.Validate(value), path)), asyncRule: false);
+
+    private static async ValueTask<List<ValidationIssue>?> ValidateAsync<TChild>(
+        IContractAsyncValidator<TChild> validator, object? value, string path, CancellationToken token)
+    {
+        if (value is null)
+        {
+            return null;
+        }
+
+        var result = await validator.ValidateAsync((TChild)value, token).ConfigureAwait(false);
+        return result.TryGetError(out var errors) && errors is not null ? PrefixIssues(errors, path) : null;
+    }
+
+    private static TValidator Resolve<TValidator>(Func<TValidator> factory)
+        where TValidator : class
+        => factory() ?? throw new InvalidOperationException("The validator factory returned null.");
+
+    private static void EnsureChildType<TChild>()
+    {
+        var propertyType = typeof(TProperty);
+        var childType = typeof(TChild);
+        if (propertyType != childType && Nullable.GetUnderlyingType(propertyType) != childType)
+        {
+            throw new InvalidOperationException(
+                $"A validator for '{childType}' cannot validate property type '{propertyType}'.");
+        }
+    }
+
+    private static List<ValidationIssue>? PrefixIssues(ValidationErrors? errors, string prefix)
+    {
+        if (errors is null || errors.Issues.Count == 0)
+        {
+            return null;
+        }
+
+        var mapped = new List<ValidationIssue>(errors.Issues.Count);
+        foreach (var issue in errors.Issues)
+        {
+            mapped.Add(new ValidationIssue(
+                ContractPropertyPath.Combine(prefix, issue.Field), issue.Message, issue.Code));
+        }
+
+        return mapped;
+    }
+
+    private static List<ValidationIssue>? PrefixIssues<TChild>(
+        Result<TChild, ValidationErrors> result, string prefix)
+        => result.TryGetError(out var errors) && errors is not null ? PrefixIssues(errors, prefix) : null;
+
+    private string RenderMessage(Rule rule, T instance, TProperty value, string propertyPath, string code)
+    {
+        if (rule.ModelMessage is not null)
+        {
+            return rule.ModelMessage(instance);
+        }
+
+        if (rule.ValueMessage is not null)
+        {
+            return rule.ValueMessage(instance, value);
+        }
+
+        var values = rule.Describe is null
+            ? new ContractMessageValues(propertyPath, value)
+            : rule.Describe(instance, value) with { PropertyName = propertyPath };
+        if (rule.MessageArguments is not null)
+        {
+            values = values with { Arguments = rule.MessageArguments };
+        }
+
+        var template = rule.CustomMessage ?? rule.DefaultMessage;
+        if (_messageProvider is not null)
+        {
+            template = _messageProvider(code, template) ?? template;
+        }
+
+        return ContractMessageFormatter.Format(template, values);
+    }
+
+    private bool AppliesTo(string[] selectedRuleSets)
+    {
+        if (_ruleSets.Length == 0)
+        {
+            return selectedRuleSets.Length == 0;
+        }
+
+        if (selectedRuleSets.Length == 0)
+        {
+            return false;
+        }
+
+        foreach (string owned in _ruleSets)
+        {
+            foreach (string selected in selectedRuleSets)
+            {
+                if (string.Equals(owned, selected, StringComparison.Ordinal))
+                {
+                    return true;
+                }
+            }
+        }
+
+        return false;
+    }
+
+    /// <summary>Replaces the failure message for the preceding rule with a template.</summary>
+    /// <param name="message">The template; placeholders are documented in the Contracts guide.</param>
+    /// <returns>This builder.</returns>
+    public ContractRuleBuilder<T, TProperty> WithMessage(string message)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(message);
+        return Modify(rule =>
+        {
+            rule.CustomMessage = message;
+            rule.ModelMessage = null;
+            rule.ValueMessage = null;
+        });
+    }
+
+    /// <summary>Replaces the failure message for the preceding rule using a template and positional arguments.</summary>
+    /// <param name="message">The template.</param>
+    /// <param name="arguments">Values addressed by <c>{0}</c>, <c>{1}</c>, and so on.</param>
+    /// <returns>This builder.</returns>
+    public ContractRuleBuilder<T, TProperty> WithMessage(string message, params object?[] arguments)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(message);
+        ArgumentNullException.ThrowIfNull(arguments);
+        Modify(rule =>
+        {
+            rule.CustomMessage = message;
+            rule.ModelMessage = null;
+            rule.ValueMessage = null;
+            rule.MessageArguments = arguments;
+        });
+        return this;
+    }
+
+    /// <summary>Replaces the failure message for the preceding rule with a model-derived message.</summary>
+    /// <param name="message">A function returning the final message.</param>
+    /// <returns>This builder.</returns>
+    public ContractRuleBuilder<T, TProperty> WithMessage(Func<T, string> message)
+    {
+        ArgumentNullException.ThrowIfNull(message);
+        return Modify(rule =>
+        {
+            rule.CustomMessage = null;
+            rule.ModelMessage = message;
+            rule.ValueMessage = null;
+        });
+    }
+
+    /// <summary>Replaces the failure message for the preceding rule with a model-and-property-derived message.</summary>
+    /// <param name="message">A function receiving the model and property value and returning the final message.</param>
+    /// <returns>This builder.</returns>
+    public ContractRuleBuilder<T, TProperty> WithMessage(Func<T, TProperty, string> message)
+    {
+        ArgumentNullException.ThrowIfNull(message);
+        return Modify(rule =>
+        {
+            rule.CustomMessage = null;
+            rule.ModelMessage = null;
+            rule.ValueMessage = message;
+        });
+    }
+
+    /// <summary>Replaces the error code for the preceding rule.</summary>
+    /// <param name="errorCode">The custom machine-readable code.</param>
+    /// <returns>This builder.</returns>
+    public ContractRuleBuilder<T, TProperty> WithErrorCode(string errorCode)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(errorCode);
+        return Modify(rule => rule.CustomCode = errorCode);
     }
 
     private ContractRuleBuilder<T, TProperty> Modify(Action<Rule> modify)
@@ -239,5 +652,12 @@ public sealed partial class ContractRuleBuilder<T, TProperty> : IContractRuleCha
     {
         internal Func<T, bool>? ModelCondition { get; set; }
         internal Func<T, TProperty, bool>? ValueCondition { get; set; }
+        internal Func<T, TProperty, ContractMessageValues>? Describe { get; set; }
+        internal ContractIssueRule<T, TProperty>? IssueRule { get; set; }
+        internal string? CustomMessage { get; set; }
+        internal Func<T, string>? ModelMessage { get; set; }
+        internal Func<T, TProperty, string>? ValueMessage { get; set; }
+        internal object?[]? MessageArguments { get; set; }
+        internal string? CustomCode { get; set; }
     }
 }
