@@ -1,0 +1,48 @@
+---
+name: resultus-union-source-generators
+description: "Trigger: ResulTus.Union.SourceGenerators, [Union], RESULTUNION, generated union cases. Generate discriminated union members and fix union diagnostics."
+license: MIT
+metadata:
+  author: "sergteje"
+  version: "1.0"
+---
+
+## Activation Contract
+
+Use this skill when declaring `[Union]` discriminated unions, fixing `RESULTUNION001`-`RESULTUNION004`, or deciding between generated unions and native .NET 11 union declarations.
+
+## Hard Rules
+
+- Reference `ResulTus.Union` for `[Union]`/`UnionAttribute` and `ResulTus.Union.SourceGenerators` for generation; generated unions need no reflection.
+- The `[Union]` type must be `partial`, non-static, non-generic class or record class (`RESULTUNION001`/`002`).
+- Declare at least two nested variant types (`RESULTUNION003`); each variant must be non-static and non-generic (`RESULTUNION004`).
+- The generator produces exhaustive `Match`, safe `TryGet` access, value equality/hashing and factory methods such as `FromVariant(...)`; consume failures via `Match`, not arbitrary cast.
+- Prefer native .NET 11 `union` declarations for plain alternations; use `[Union]` when generated `Match`/`TryGet`/equality is needed or when targeting multiple frameworks.
+- Variants are the final domain cases; do not add runtime registry or scanning.
+
+## Decision Gates
+
+| Diagnostic/situation | Action |
+| --- | --- |
+| `RESULTUNION001` | Add `partial` to the `[Union]` type |
+| `RESULTUNION002` | Use non-static, non-generic class or record class |
+| `RESULTUNION003` | Declare at least two nested variants |
+| `RESULTUNION004` | Make each nested variant non-static and non-generic |
+| Plain type alternation on .NET 11 | Consider native `union`; use `[Union]` for generated helpers/multi-target |
+| Serialize union | Use `ResulTus.Union` JSON converters and `JsonTypeInfo` in AOT |
+
+## Execution Steps
+
+1. Add both packages and `using ResulTus.Union;`.
+2. Declare a `partial` record/class with `[Union]` and two or more nested variant types.
+3. Build and resolve all `RESULTUNION` diagnostics.
+4. Construct variants directly or via generated `From<Variant>` and consume with `Match`/`TryGet`.
+5. Add serialization converters when the union crosses a JSON boundary.
+
+## Output Contract
+
+Return a valid `[Union]` declaration, generated member usage and any diagnostic fixes by id without resorting to reflection.
+
+## References
+
+No additional local files; this skill is self-contained.

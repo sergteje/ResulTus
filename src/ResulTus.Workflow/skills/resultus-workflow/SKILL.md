@@ -1,0 +1,50 @@
+---
+name: resultus-workflow
+description: "Trigger: ResulTus.Workflow, WorkflowBuilder, ThenCompensated, WorkflowError, compensation. Compose in-process Result workflows with recovery."
+license: MIT
+metadata:
+  author: "sergteje"
+  version: "1.0"
+---
+
+## Activation Contract
+
+Use this skill when composing sequential in-process steps over a typed state that return `Result`, adding compensations for completed steps, branching conditionally or configuring terminal recovery.
+
+## Hard Rules
+
+- Workflows are built with `WorkflowBuilder<TState>.Create()`, append steps and finish with `.Build()`; a built workflow is immutable and each execution owns its compensation list.
+- `ExecuteAsync(initialState)` returns `ValueTask<Result<TState, WorkflowError>>`; an empty workflow succeeds with the initial state.
+- Steps short-circuit on the first failure; `Then` accepts synchronous or asynchronous `Result` steps.
+- `ThenCompensated(step, compensation)` records a compensation that runs if a later step fails. On failure, compensations of succeeded steps run in reverse order with the last successful state.
+- Every compensation is attempted; failed compensations are collected in execution order in `WorkflowError.CompensationErrors`. `Recover(handler)` runs only when no compensation failed; recovery success makes the workflow succeed, recovery failure reports its error.
+- Exceptions, including `OperationCanceledException`, propagate unchanged and do not run compensations.
+- `When(condition, branch)` runs a branch only when the predicate accepts current state; `Branch(condition, onTrue, onFalse)` runs one of two branches.
+- Workflow is not distributed: no persistence, scheduling or parallel fan-out. Retry/timeout/circuit breaker stay in `ResulTus.Resilience`.
+
+## Decision Gates
+
+| Need | Builder method |
+| --- | --- |
+| Append sync/async step | `Then(step)` |
+| Undo step if later failure | `ThenCompensated(step, compensation)` |
+| Optional conditional branch | `When(condition, branch)` |
+| Exclusive branch | `Branch(condition, onTrue, onFalse)` |
+| Terminal fallback | `Recover(handler)` (only when compensations succeeded) |
+| Snapshot workflow | `Build()` |
+
+## Execution Steps
+
+1. Define the state type and create `WorkflowBuilder<TState>.Create()`.
+2. Append steps in order; use `ThenCompensated` for side effects that need rollback.
+3. Add conditional/branch nodes and a `Recover` handler only where the business rule requires it.
+4. Call `Build()` once and reuse the immutable workflow.
+5. `await workflow.ExecuteAsync(initialState)`, then inspect `WorkflowError.Error` and `CompensationErrors`.
+
+## Output Contract
+
+Return workflow construction and execution code that states failure/compensation ordering, recovery eligibility, and cancellation/exception propagation.
+
+## References
+
+No additional local files; this skill is self-contained.
