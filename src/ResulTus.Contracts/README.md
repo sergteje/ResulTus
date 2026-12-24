@@ -1,13 +1,14 @@
-# ResulTus.Contracts — compile-time generated validation for .NET contracts
+# ResulTus.Contracts — reflection-free generated and fluent validation for .NET contracts
 
 [![NuGet](https://img.shields.io/nuget/v/ResulTus.Contracts?label=nuget)](https://www.nuget.org/packages/ResulTus.Contracts)
 [![Downloads](https://img.shields.io/nuget/dt/ResulTus.Contracts?label=downloads)](https://www.nuget.org/packages/ResulTus.Contracts)
 
-`ResulTus.Contracts` adds declarative validation whose implementation is generated at compile time.
-Mark a class, record or struct with `[Contract]`, declare rules on its properties and
+`ResulTus.Contracts` validates without reflection in two ways: derive from `ContractValidator<T>`
+and declare rules in its constructor (a FluentValidation-style fluent API) or mark a class, record
+or struct with `[Contract]` and let
 [`ResulTus.Contracts.SourceGenerators`](https://github.com/sergteje/ResulTus/blob/main/src/ResulTus.Contracts.SourceGenerators/README.md)
-emits a `<Type>Validator` with no reflection at runtime. Validators return
-`Result<T, ValidationErrors>`, reusing `ResulTus.Validation`.
+emit a `<Type>Validator` at compile time. Validators return `Result<T, ValidationErrors>`, reusing
+`ResulTus.Validation`.
 
 ## Install
 
@@ -33,6 +34,9 @@ generated validators use. The package does not reference FluentValidation or Res
 | `ContractCompareAttribute` + `ContractComparison` | Equality or ordering against another property. |
 | `ContractRuleAttribute` + `IContractRule<T>` | Custom synchronous rule type instantiated once per validator; set `Inject = true` to resolve the rule from DI through the generated validator constructor. |
 | `IAsyncContractRule<T>` + `ContractRuleOutcome` | Custom asynchronous rule receiving a `CancellationToken` and returning `Valid`/`Invalid(message)`. |
+| `ContractValidator<T>` | Fluent constructor-based validator implementing both validator interfaces; rules, conditions, cascades, message modifiers, custom rules, nested `SetValidator`/`ChildRules`, collections via `RuleForEach`, rule sets and message provider hook. |
+| `ContractRuleBuilder<T,TProperty>` / `ContractCollectionRuleBuilder<T,TElement>` / `ContractChildRuleBuilder<T>` | Fluent rule builders with the documented rule catalog and default `Contract.<RuleName>` codes. |
+| `ContractRuleContext<T,TProperty>` | Custom rule failure context for `Custom`/`CustomAsync`. |
 | `IContractValidator<T>` | `Result<T, ValidationErrors> Validate(T instance)` for contracts without async rules. |
 | `IContractAsyncValidator<T>` | `ValueTask<Result<T, ValidationErrors>> ValidateAsync(T instance, CancellationToken cancellationToken)` generated when a contract declares async rules. |
 
@@ -59,6 +63,35 @@ using ResulTus.Contracts;
 var result = SignUpFormValidator.Instance.Validate(new SignUpForm { Name = "Ann", Age = 30 });
 ```
 
+A fluent validator uses the same result shape and a familiar FluentValidation-style surface:
+
+```csharp
+using ResulTus;
+using ResulTus.Contracts;
+
+public sealed class FluentSignUpForm
+{
+    public string? Name { get; set; }
+
+    public string? Email { get; set; }
+}
+
+public sealed class FluentSignUpValidator : ContractValidator<FluentSignUpForm>
+{
+    public FluentSignUpValidator()
+    {
+        RuleFor(x => x.Name).NotEmpty().MaximumLength(40);
+        RuleFor(x => x.Email).NotEmpty().EmailAddress().WithErrorCode("EMAIL_INVALID");
+    }
+}
+```
+
+```csharp
+using ResulTus.Contracts;
+
+var fluent = new FluentSignUpValidator().Validate(new FluentSignUpForm { Name = "", Email = "" });
+```
+
 Every rule runs and every failure is collected; `ValidationErrors` preserves field, message and
 code. The defaults are `Contract.Required`, `Contract.MinLength`, `Contract.MaxLength`,
 `Contract.Range`, `Contract.Compare` and `Contract.Rule`, and each attribute accepts `Message` and
@@ -81,8 +114,10 @@ values are skipped; nullable and value-struct contracts are supported.
 - `ResulTus.Validation` validates DataAnnotations attributes by reflection and returns the same
   `ValidationErrors`.
 - `ResulTus.Validation.FluentValidation` runs an `IValidator<T>` and returns `ValidationErrors`.
-- `ResulTus.Contracts` runs generated, reflection-free validators for the declared rules and
-  composes with the same result types. It does not replace FluentValidation or DataAnnotations.
+- `ResulTus.Contracts` runs generated or fluent, reflection-free validators and composes with the
+  same result types. Its documented fluent rule matrix can replace FluentValidation in consumers
+  that migrate; see the [migration guide](https://github.com/sergteje/ResulTus/blob/main/docs/contracts-migration.md)
+  and [Contracts guide](https://github.com/sergteje/ResulTus/blob/main/docs/contracts.md).
 
 ## Related packages
 

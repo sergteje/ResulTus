@@ -440,6 +440,19 @@ BenchmarkDotNet 0.15.8, `DefaultJob`, Intel Core i7-6700, Windows 10 22H2, .NET 
 
 **Readout:** `ToDictionary` materializes the grouped dictionary and per-field message arrays. `ToError` creates the summary message string and a value-type `Error`.
 
+### Contracts fluent validation - two rules - measured 2026-12-24
+
+`ContractFluentBenchmark` measures one `ContractValidator<Sample>` with two property chains (Name `NotEmpty`/`MaximumLength(20)`, Email `NotEmpty`/`EmailAddress`) for a valid model and for a model with two failures. The validator, rule chains and models are created outside the measured methods. One complete filtered run described here:
+
+BenchmarkDotNet 0.15.8, `DefaultJob`, Intel Core i7-6700, Windows 10 22H2, .NET SDK 11.0.101 / runtime 10.0.16. One complete run:
+
+| Method | Mean | Gen0 | Allocated |
+| --- | ---: | ---: | ---: |
+| ValidateSuccess | 232.6 ns | 0.0648 | 272 B |
+| ValidateFailure | 535.1 ns | 0.2632 | 1,104 B |
+
+**Readout:** the fluent path is a measured baseline, not a zero-allocation claim. The failure row adds the issue list, two formatted messages and code strings over the success row; the success row still allocates validation-call state (the condition-cache object and async-method plumbing), so it is not presented as 0 B. No cross-library comparison is implied by this single run.
+
 ### HttpClient macro — end-to-end result pipeline vs raw HttpClient — measured 2026-11-12
 
 `HttpClientMacroBenchmark` drives a real `HttpClient` over a hand-written fake `HttpMessageHandler`
@@ -615,6 +628,7 @@ Measured 2026-10-29, Intel Core i7-6700, .NET SDK 10.0.403, post-B1 (`Error` 24 
 | Serialization — satellite baseline | **Measured, not compared** | `Result<int>` success deserialization allocates 0 B; 1,000-result array deserialization allocates 97,680 B (§4.8) |
 | Logging — satellite baseline | **Measured, not compared** | Disabled failure logging allocates 0 B; enabled logging allocates 64 B (§4.9) |
 | Validation — satellite baseline | **Measured, not compared** | `ToDictionary` allocates 31,624 B over 1,000 issues; `ToError` allocates 80 B (§4.10) |
+| Contracts fluent validation | **Measured baseline, not compared** | Two-rule validator: success 232.6 ns / 272 B, failure 535.1 ns / 1,104 B on .NET 10.0.16; one filtered run (Contracts fluent validation section) |
 | Mediator dispatch — vs MediatR 12.5.0 / Wolverine 7.2.0 | **Allocation win; speed descriptive pending repeat** | 0 B on every ResulTus row vs 224 B (MediatR) and 432 B (Wolverine); one run with multimodal warnings, no second pass (Mediator dispatch section) |
 | Mapper — vs Mapster 10.0.16 / hand-written | **Tie with hand-written on allocation/time; faster than Mapster** | Two confirmed runs: identical allocations to hand-written (Mapster +192 B on dictionaries); ResulTus 1.3x–2.6x faster than Mapster on every shape (Mapper section) |
 

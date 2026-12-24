@@ -29,6 +29,7 @@ BenchmarkRunner.Run<CollectionOperationBenchmark>(config);
 BenchmarkRunner.Run<SerializationOperationBenchmark>(config);
 BenchmarkRunner.Run<LoggingOperationBenchmark>(config);
 BenchmarkRunner.Run<ValidationOperationBenchmark>(config);
+BenchmarkRunner.Run<ContractFluentBenchmark>(config);
 ArrayTraversalBenchmark.PrintLayoutTable();
 BenchmarkRunner.Run<ArrayTraversalBenchmark>(config);
 BenchmarkRunner.Run<GenericTierTraversalBenchmark>(config);

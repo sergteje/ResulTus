@@ -224,6 +224,26 @@ if (invalidForm.IsSuccess
     Fail("contract failure path");
 }
 
+// Fluent contracts: the constructor-built rule chain runs after trimming and Native AOT without
+// expression trees, reflection or dynamic code generation.
+var fluentSuccess = new SmokeFluentValidator().Validate(new SmokeFluentForm { Name = "ok" });
+if (!fluentSuccess.IsSuccess)
+{
+    Fail("fluent contract success path");
+}
+
+var fluentInvalid = new SmokeFluentValidator().Validate(new SmokeFluentForm { Name = "" });
+if (fluentInvalid.IsSuccess
+    || !fluentInvalid.TryGetError(out var fluentErrors)
+    || fluentErrors is null
+    || fluentErrors.Issues.Count != 1
+    || fluentErrors.Issues[0].Field != "Name"
+    || fluentErrors.Issues[0].Code != "Contract.NotEmpty"
+    || fluentErrors.Issues[0].Message != "Name is required")
+{
+    Fail("fluent contract failure path");
+}
+
 // Contracts + Mediator: the generated open generic behavior validates the request through the
 // generated validator registered in DI, short-circuiting invalid input before the handler.
 var validatedPass = await mediator.Send(new SmokeValidatedRequest { Name = "ok" });
@@ -457,6 +477,19 @@ internal sealed class SmokeForm
 
     [ContractRange(18, 120)]
     public int Age { get; set; }
+}
+
+/// <summary>A fluent contract form exercised under trimming and Native AOT.</summary>
+internal sealed class SmokeFluentForm
+{
+    public string? Name { get; set; }
+}
+
+/// <summary>A constructor-configured fluent validator with no reflection or dynamic code.</summary>
+internal sealed class SmokeFluentValidator : ContractValidator<SmokeFluentForm>
+{
+    public SmokeFluentValidator()
+        => RuleFor(x => x.Name).NotEmpty().WithMessage("{PropertyName} is required");
 }
 
 /// <summary>A contract request validated through the mediator pipeline under trimming and Native AOT.</summary>

@@ -4,6 +4,16 @@ All notable changes to `ResulTus.Testing` are documented in this file.
 
 ## [Unreleased]
 
+## [1.9.0] - 2026-12-24
+
+### Added
+
+- Contract validation testing helpers: `TestValidate` / `TestValidateAsync` extension methods and
+  `ContractTestResult<T>` assertions (`ShouldHaveValidationErrorFor`, `ShouldNotHaveValidationErrorFor`,
+  `ShouldHaveAnyValidationError`, `ShouldNotHaveAnyValidationError`) with per-field `WithMessage` and
+  `WithErrorCode` assertions and `ContractValidationAssertionException`. The package now references
+  `ResulTus.Contracts`.
+
 ## [1.8.0] - 2026-12-23
 
 ### Added
