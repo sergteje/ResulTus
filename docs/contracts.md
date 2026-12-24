@@ -1,9 +1,8 @@
 # Contracts
 
-`ResulTus.Contracts` provides declarative validation whose implementation is generated at compile
-time. A top-level class, record or struct marked with `[Contract]` gets a same-namespace
-`<Type>Validator` implementing `IContractValidator<T>`; validation returns
-`Result<T, ValidationErrors>` and runs without reflection.
+`ResulTus.Contracts` validates without reflection in two ways: derive from `ContractValidator<T>`
+and declare rules in its constructor, or mark a type with `[Contract]` to generate its validator
+at compile time. Both approaches return `Result<T, ValidationErrors>`.
 
 ## Install
 
@@ -22,10 +21,21 @@ dotnet add package ResulTus.Contracts.SourceGenerators
   `ValidationErrors`; it carries `[RequiresUnreferencedCode]`.
 - `ResulTus.Validation.FluentValidation` runs a FluentValidation `IValidator<T>` and projects its
   result onto the same `ValidationErrors`.
-- `ResulTus.Contracts` is the compile-time generated route: declarations drive generated code with
-  no reflection and no runtime rule discovery. It does not duplicate DataAnnotations or
-  FluentValidation, and keeps validation independent of Mediator; any handler can call a generated
-  validator directly.
+- `ResulTus.Contracts` supports fluent constructors and compile-time generation. Neither route
+  uses reflection or runtime rule discovery, and neither requires Mediator.
+
+## Writing a fluent validator
+
+Derive from `ContractValidator<T>` and register rules in its constructor.
+`RuleFor(x => x.Request.Email)` reports the field as `Request.Email`. For a selector that is not
+a member-access chain, such as `x => x.Name.Trim()`, pass `propertyName` explicitly;
+`OverridePropertyName` can rename a registered chain. `When` and `Unless` apply to the rule
+immediately before them.
+Rules run in declaration order and collect all issues by default. `Cascade(CascadeMode.Stop)`
+stops the current chain on its first failure; class-level cascade controls the next chain.
+
+Use `ValidateAsync` for validators containing `MustAsync`, even when a condition would skip that
+rule. `Validate` rejects such a validator rather than silently ignoring async rules.
 
 ## Declaring a contract
 
@@ -213,8 +223,8 @@ not detected.
 - The generated validators, rule instantiations and nested calls are direct code, so they run under
   trimming and Native AOT without reflection. DI-injected rules rely on the consumer's container to
   construct them and are not supported on nested contracts.
-- FluentValidation parity (rules such as `When`/`Must`, localization and messages) is intentionally
-  out of scope; use `ResulTus.Validation.FluentValidation` for that surface.
+- The fluent API does not cover all FluentValidation rules or localization. Existing
+  FluentValidation validators can continue to use `ResulTus.Validation.FluentValidation`.
 
 ## Mediator integration
 
