@@ -8,7 +8,8 @@ published package carries a concise, self-contained skill that teaches an AI age
 package correctly; restore alone does not install skills, so consumers opt in explicitly with
 `dotnet-package-skills install` or by copying from the NuGet cache.
 
-This is a planned, durable specification. It is not implemented yet.
+This is a durable specification. It was implemented after the Contracts 1.0.0 release, so
+`ResulTus.Contracts` includes both the generated validators and the fluent validation contract.
 
 ## Packaging contract
 
@@ -31,7 +32,7 @@ This is a planned, durable specification. It is not implemented yet.
 | `ResulTus.Serialization` | `resultus-serialization` | Strict JSON converters and AOT-friendly options |
 | `ResulTus.Validation` | `resultus-validation` | `ValidationErrors`/`ValidationIssue`, DataAnnotations validation |
 | `ResulTus.Validation.FluentValidation` | `resultus-validation-fluentvalidation` | Adapter usage, `Validate`/`ValidateAll`/async, field/message/code mapping |
-| `ResulTus.Contracts` | `resultus-contracts` | `[Contract]` attributes, validators, custom/async/DI rules and the planned fluent API |
+| `ResulTus.Contracts` | `resultus-contracts` | `[Contract]` attributes, validators, custom/async/DI rules and the fluent `ContractValidator<T>` API |
 | `ResulTus.Contracts.SourceGenerators` | `resultus-contracts-source-generators` | Generated validators, diagnostics `RESULTCONTRACT001`-`008` |
 | `ResulTus.Contracts.Mediator` | `resultus-contracts-mediator` | `ContractValidationBehavior`, registration helpers and typed-result bridge |
 | `ResulTus.AspNetCore` | `resultus-aspnetcore` | ProblemDetails, validation selector overloads, success shapes, MVC/Minimal API |
@@ -70,9 +71,12 @@ This is a planned, durable specification. It is not implemented yet.
 | **PR 4 — remaining families** | 9 skills: Resilience (2), Mapper (2), SourceGenerators/Analyzers (2), Workflow (1), Union (2). |
 | **Release wave** | Bump all 25 package versions + changelogs, pack locally and inspect zip entries, publish with one tag per package pushed one at a time (GitHub Actions tag-push batching caveat). |
 
-Proposed bumps: minor for stable packages (per package next minor), `ResulTus.Contracts*` keep next
-patch `0.2.1` for skill content so `0.3.0` remains reserved for the fluent validation feature, and
-`ResulTus.Workflow`/`ResulTus.Union*` go `0.2.0`.
+Bumps start from the versions published on 2026-12-24: minor for every stable 1.x package
+(including `ResulTus.Contracts`/`.Mediator`/`.SourceGenerators` 1.0.0 → 1.1.0 and
+`ResulTus.Testing` 1.9.0 → 1.10.0), while the pre-1.0 `ResulTus.Workflow` and
+`ResulTus.Union*` packages go from 0.1.0 to 0.2.0. `Mapper` and `Resilience` baselines are
+advanced to their released 1.0.0 line in the same release wave so package validation checks the
+latest available version; `Testing` and `Contracts*` baselines already equal the published line.
 
 ## Risks
 

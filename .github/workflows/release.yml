@@ -79,6 +79,45 @@ jobs:
           done
           [ "$mismatch" -eq 0 ] || exit 1
 
+      # Every package must carry its consumer-facing skill files in the packed artifact before
+      # anything is published.
+      - name: Verify packaged skills
+        run: |
+          nupkg="$ARTIFACTS/$PACKAGE.$PACKAGE_VERSION.nupkg"
+          if [ ! -f "$nupkg" ]; then
+            echo "::error::missing packed artifact $nupkg"
+            exit 1
+          fi
+          shopt -s nullglob
+          skill_dirs=("src/$PACKAGE/skills"/*)
+          if [ ${#skill_dirs[@]} -eq 0 ]; then
+            echo "::error::$PACKAGE has no skills/<name>/SKILL.md entries"
+            exit 1
+          fi
+          entries="$(unzip -Z1 "$nupkg")"
+          checked=0
+          for skill_dir in "${skill_dirs[@]}"; do
+            [ -d "$skill_dir" ] || continue
+            skill="$(basename "$skill_dir")"
+            if [ ! -f "$skill_dir/SKILL.md" ]; then
+              echo "::error::$skill_dir is missing SKILL.md"
+              exit 1
+            fi
+            while IFS= read -r file; do
+              rel="${file#src/$PACKAGE/}"
+              if ! printf '%s\n' "$entries" | grep -Fxq "$rel"; then
+                echo "::error::$nupkg is missing $rel"
+                exit 1
+              fi
+              checked=$((checked + 1))
+            done < <(find "$skill_dir" -type f | sort)
+          done
+          if [ "$checked" -eq 0 ]; then
+            echo "::error::$PACKAGE packed no skill files"
+            exit 1
+          fi
+          echo "Verified $checked skill file(s) in $nupkg"
+
       # The notes are extracted and validated BEFORE anything leaves the runner. A missing or
       # whitespace-only section in the package's changelog must stop the release.
       - name: Extract release notes

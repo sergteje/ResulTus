@@ -48,6 +48,10 @@ jobs:
       # It reuses the Release build above: the script passes --framework net10.0 --no-build.
       - name: Coverage gate (90% lines per package)
         run: pwsh -File scripts/coverage-gate.ps1 -Threshold 0.90
+      # Package agent skills: every package has one mapped skill with valid frontmatter,
+      # self-contained references and consumer-only instructions.
+      - name: Package skill gate
+        run: dotnet run --project scripts/SkillGate -c Release
       # The repository rule is that every code block in a document must compile. This step makes
       # it a check instead of a review habit: scripts/SnippetGate compiles all 126 ```csharp
       # blocks of the root readmes, docs/ and the package readmes against the shipped projects,

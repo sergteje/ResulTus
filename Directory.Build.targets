@@ -1,0 +1,10 @@
+<Project>
+
+  <!-- Pack consumer-facing agent skills with every package that owns a skills directory. -->
+  <ItemGroup Condition="Exists('$(MSBuildProjectDirectory)/skills')">
+    <None Include="skills/**/*"
+          Pack="true"
+          PackagePath="skills/%(RecursiveDir)%(Filename)%(Extension)" />
+  </ItemGroup>
+
+</Project>

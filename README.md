@@ -336,6 +336,22 @@ else
 
 `SendResultAsync` maps transport failures to `HttpClientFailureKind.Transport`, client timeouts to `Timeout`, a non-2xx status to `StatusError` (carrying the parsed `HttpProblemDetails` when one is present), and a malformed 2xx body to `InvalidResponse`. Caller cancellation is control flow, not an HTTP failure: a cancelled token rethrows `OperationCanceledException` and is never folded into an `HttpClientError`.
 
+## Agent skills
+
+Every ResulTus package ships a consumer-facing agent skill under `skills/<skill-name>/SKILL.md`
+inside the NuGet package. Restore alone only leaves it in the NuGet global packages cache; install
+skills explicitly:
+
+```bash
+dotnet tool install -g dotnet-package-skills --prerelease
+dotnet-package-skills install
+```
+
+The tool scans direct package references and copies matching skills into `.agents/skills/`.
+If the prerelease tool is unavailable, copy `~/.nuget/packages/<package-id>/<version>/skills/<skill-name>`
+into `.agents/skills/<skill-name>` manually. See [package agent skills](docs/package-skills.md) for
+the full mapping.
+
 ## Contributing
 
 Contributions are welcome — read [`CONTRIBUTING.md`](CONTRIBUTING.md) first: it covers the

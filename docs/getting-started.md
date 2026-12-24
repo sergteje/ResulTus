@@ -21,6 +21,16 @@ dotnet add package ResulTus.Extensions
 `ResulTus.Mediator.SourceGenerators`, and the analyzer and source-generator packages. See the
 [Packages table](../README.md#packages) for the full list.
 
+Every package also ships a consumer-facing agent skill under `skills/<name>/SKILL.md`. Restore alone
+does not install it; opt in explicitly:
+
+```bash
+dotnet tool install -g dotnet-package-skills --prerelease
+dotnet-package-skills install
+```
+
+See [package agent skills](package-skills.md) for the mapping and the manual copy fallback.
+
 ## Quick start
 
 In 30 seconds, with just those two packages:
