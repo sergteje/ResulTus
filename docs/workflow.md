@@ -226,12 +226,12 @@ var reservationOutcome = await reservationWorkflow.ExecuteAsync("order-1");
 
 ## Limitations
 
-- 0.1.0 covers sequential pipelines over one state type, compensations, recovery, conditions,
+- The package covers sequential pipelines over one state type, compensations, recovery, conditions,
   branching, errors and cancellation; parallel fan-out, persistence, scheduling and distributed
   coordination are out of scope.
 - Retry, backoff, timeouts and circuit breaking stay in `ResulTus.Resilience` and compose inside a
   step.
-- No performance claim is made in 0.1.0; each execution uses the async state machine and creates a
+- No performance claim is made; each execution uses the async state machine and creates a
   list for its recorded compensations.
 
 MIT licensed. Source: [`sergteje/ResulTus`](https://github.com/sergteje/ResulTus).

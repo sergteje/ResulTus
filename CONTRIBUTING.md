@@ -66,8 +66,8 @@ strategy that governs when this requires a MAJOR bump lives in
 ## Coverage
 
 CI enforces a **90% lines per package** gate measured per module
-(`scripts/coverage-gate.ps1`, run by the `coverage-gate` job). The analyzers and the source
-generator are excluded by design: Roslyn projects earn coverage in their own contract suites.
+(`scripts/coverage-gate.ps1`, run in the `build-and-test` job). The analyzers and the source
+generators are excluded by design: Roslyn projects earn coverage in their own contract suites.
 
 ## Documentation
 
@@ -78,11 +78,16 @@ generator are excluded by design: Roslyn projects earn coverage in their own con
 - `CHANGELOG.md` records every released version in Keep a Changelog form; a change that ships
   updates it in the same commit.
 - **Every code block in a document must compile.** `scripts/SnippetGate` enforces it: it compiles
-  every C# fence of `README.md`, `README.es.md`, `docs/**/*.md` and `src/*/README.md` against the
-  real source projects, and the CI build fails on a snippet that no longer builds.
-  `dotnet run --project scripts/SnippetGate` reproduces it locally. A fragment is not a program, so
-  the few symbols a document shares between fences come from `scripts/SnippetGate/Stubs/`; a block
-  that is pseudo-code belongs in a `text` fence, never in a C# one.
+  every C# fence of `README.md`, `README.es.md`, `docs/**/*.md`, `src/*/README.md` and packaged
+  `src/*/skills/**/*.md` against the real source projects, and the CI build fails on a snippet that
+  no longer builds. `dotnet run --project scripts/SnippetGate` reproduces it locally. A fragment is
+  not a program, so the few symbols a document shares between fences come from
+  `scripts/SnippetGate/Stubs/`; a block that is pseudo-code belongs in a `text` fence, never in a
+  C# one.
+- **Package agent skills are consumer-facing and verified.** `scripts/SkillGate` validates every
+  package mapping, frontmatter, section order and self-contained content
+  (`dotnet run --project scripts/SkillGate -c Release`), and the release workflow verifies that
+  each packed `.nupkg` contains its `skills/` files before publishing.
 - The API reference site is built by DocFX (`docs/docfx.json`) on every push — the CI `docs` job
   is the proof that it builds without errors.
 

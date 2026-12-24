@@ -7,8 +7,8 @@ lines receive a fix only when the owner decides a backport is warranted.
 
 | Version | Supported |
 | ------- | --------- |
-| 1.2.x   | yes       |
-| < 1.2   | no        |
+| Latest released minor line of each package | yes |
+| Older minor lines (including pre-1.0 lines) | no |
 
 ## Reporting a vulnerability
 

@@ -97,12 +97,17 @@ Generated technical artifacts — code, comments, docs, commit messages — are 
 follows the owner's language.
 
 **Every code block in a document must compile.** `scripts/SnippetGate` enforces it: it compiles every
-```csharp fence of `README.md`, `README.es.md`, `docs/**/*.md` and `src/*/README.md` against the real
-source projects, and the CI build fails on a snippet that no longer builds. Run
-`dotnet run --project scripts/SnippetGate` before pushing a documentation change. A fragment is not
-a program, so the few symbols a document shares between fences come from
+```csharp fence of `README.md`, `README.es.md`, `docs/**/*.md`, `src/*/README.md` and packaged
+`src/*/skills/**/*.md` against the real source projects, and the CI build fails on a snippet that
+no longer builds. Run `dotnet run --project scripts/SnippetGate` before pushing a documentation
+change. A fragment is not a program, so the few symbols a document shares between fences come from
 `scripts/SnippetGate/Stubs/`; a block that is pseudo-code belongs in a ```text fence, never in a
 C# one.
+
+Package agent skills live at `src/<Package>/skills/<skill-name>/SKILL.md`; `scripts/SkillGate`
+validates their mapping, frontmatter and self-contained content, and every package carries one.
+The roots `README.md`/`README.es.md`, package READMEs and `docs/package-skills.md` document the
+explicit `dotnet-package-skills install` opt-in.
 
 ## Benchmarks
 

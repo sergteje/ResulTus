@@ -43,7 +43,7 @@ rule. `Validate` rejects such a validator rather than silently ignoring async ru
 | --- | --- | --- | --- |
 | `NotNull` | any | `Contract.NotNull` | `'{PropertyName}' must not be null.` |
 | `NotEmpty` | any | `Contract.NotEmpty` | `'{PropertyName}' must not be empty.` |
-| `Length(min,max)` / `MinimumLength` / `MaximumLength` | string, array, collection | `Contract.Length` / `Contract.MinimumLength` / `Contract.MaximumLength` | `'{PropertyName}' must have a length between {MinLength} and {MaxLength}. Actual: {TotalLength}.` and corresponding minimum/maximum text |
+| `Length(min,max)` / `MinimumLength` / `MaximumLength` | string, array, collection | `Contract.Length` / `Contract.MinimumLength` / `Contract.MaximumLength` | `'{PropertyName}' must have a length between {MinLength} and {MaxLength}. Actual: {TotalLength}.` / `'{PropertyName}' must have a minimum length of {MinLength}. Actual: {TotalLength}.` / `'{PropertyName}' must have a maximum length of {MaxLength}. Actual: {TotalLength}.` |
 | `EmailAddress` | string | `Contract.EmailAddress` | `'{PropertyName}' must be an email address.` |
 | `Matches(pattern[, options])` | string | `Contract.Matches` | `'{PropertyName}' must match '{Pattern}'.` |
 | `GreaterThan` / `GreaterThanOrEqualTo` / `LessThan` / `LessThanOrEqualTo` | `IComparable` | `Contract.<RuleName>` | `'{PropertyName}' must be greater than (or equal to / less than / less than or equal to) '{ComparisonValue}'.` |
@@ -362,7 +362,7 @@ not detected.
 
 - Contracts are top-level, non-static, non-generic types; validated properties are public or
   internal, non-static and declared on the contract itself.
-- `[ContractRange]` takes `int` bounds; fractional ranges are not supported in 0.1.0.
+- `[ContractRange]` takes `int` bounds; fractional ranges are not supported.
 - Validation materializes issues and call state on failure and allocates call state even on
   success (see the measured section in `docs/performance.md`); it is not a zero-allocation path.
 - The generated validators, rule instantiations, fluent rule chains and nested calls are direct

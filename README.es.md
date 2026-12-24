@@ -54,7 +54,7 @@ Esos cuatro hechos son un intercambio, declarado abiertamente: el tier por defec
 | [`ResulTus.Resilience.DependencyInjection`](src/ResulTus.Resilience.DependencyInjection/README.md) | Helpers de registro DI para políticas Resilience por defecto y nombradas keyed (solo abstracciones DI, sin Polly). |
 | [`ResulTus.Workflow`](src/ResulTus.Workflow/README.md) | Pipelines de workflow tipados en proceso: pasos secuenciales sync/async, compensaciones en orden inverso, condiciones, branching y recuperación terminal sobre `Result`. |
 | [`ResulTus.Mapper`](src/ResulTus.Mapper/README.md) | Atributos de mapping en compilación (`[Mapper]`, `[MapProperty]`, ignores, condiciones, conversores); mapping generado sin reflexión con objetos anidados, colecciones e interoperabilidad Option/Either. |
-| [`ResulTus.Mapper.SourceGenerators`](src/ResulTus.Mapper.SourceGenerators/README.md) | Generador incremental que implementa métodos parciales `[Mapper]` y reporta diagnósticos `RESULTMAP001`-`RESULTMAP006`. |
+| [`ResulTus.Mapper.SourceGenerators`](src/ResulTus.Mapper.SourceGenerators/README.md) | Generador incremental que implementa métodos parciales `[Mapper]` y reporta diagnósticos `RESULTMAP001`-`RESULTMAP007`. |
 
 Licencia MIT. Código fuente: [`sergteje/ResulTus`](https://github.com/sergteje/ResulTus).
 
