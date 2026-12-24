@@ -2,7 +2,7 @@
 
   <PropertyGroup>
     <Version>1.8.0</Version>
-    <PackageValidationBaselineVersion>1.7.0</PackageValidationBaselineVersion>
+    <PackageValidationBaselineVersion>1.8.0</PackageValidationBaselineVersion>
     <TargetFrameworks>net8.0;net9.0;net10.0;net11.0</TargetFrameworks>
     <RootNamespace>ResulTus.Validation</RootNamespace>
     <AssemblyName>ResulTus.Validation</AssemblyName>
