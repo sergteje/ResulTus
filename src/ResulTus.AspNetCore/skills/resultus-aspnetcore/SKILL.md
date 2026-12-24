@@ -1,0 +1,49 @@
+---
+name: resultus-aspnetcore
+description: "Trigger: ResulTus.AspNetCore, ToActionResult, ToHttpResult, ProblemDetails, ASP.NET Core result response. Map ResulTus results to HTTP."
+license: MIT
+metadata:
+  author: "sergteje"
+  version: "1.0"
+---
+
+## Activation Contract
+
+Use this skill when an ASP.NET Core controller action or Minimal API endpoint must return a `Result`, `Result<T>` or `Result<TSuccess, TError>` as an HTTP response with RFC 9457 `ProblemDetails`.
+
+## Hard Rules
+
+- Use `ToActionResult` for MVC (`IActionResult`/`ActionResult<T>`) and `ToHttpResult` for Minimal APIs (`IResult`); do not mix response types in one action.
+- Default status mapping: Validation 400, Unauthorized 401, Forbidden 403, NotFound 404, Conflict 409, Cancelled 499, Timeout 504, Failure/Unexpected/None 500.
+- A custom `Func<Error, int>` selector always wins over default mapping; selectors receive the whole error including code and message.
+- Typed `Result<TSuccess, TError>` requires an explicit `Func<TError, Error>` projector; add a `Func<TError, ValidationErrors?>` selector to return a 400 with the `errors` map when validation errors are present.
+- `ProblemDetails` leaves `type` unset (RFC 9457 `about:blank`), includes `code` as an extension and omits `detail` when the error has no message.
+- Success-shape helpers: `ToNoContentHttpResult`/`ToNoContentActionResult`, `ToCreatedHttpResult(location)`/`ToCreatedActionResult(location)`, `ToAcceptedHttpResult`/`ToAcceptedActionResult`.
+- On .NET 10+ `ActionResult<T>` converts through MVC; use unit `Result` conversions when you need `IActionResult` directly.
+
+## Decision Gates
+
+| Context | Conversion |
+| --- | --- |
+| Minimal API | `result.ToHttpResult()` or custom selector / typed projector |
+| MVC controller | `result.ToActionResult()` |
+| Typed result with custom error | `ToHttpResult(error => error.ToError(), optional statusSelector, optional validationSelector)` |
+| Typed result with validation detail | Pass a selector `error => error.Errors` |
+| Custom status by code | Pass `Func<Error, int>` selector |
+| No-content/created/accepted success | Use the named success-shape helpers |
+
+## Execution Steps
+
+1. Choose HTTP vs MVC conversion family and the result tier.
+2. For typed results supply `errorSelector`; optionally supply status and validation selectors.
+3. For custom code-based statuses add the status selector.
+4. Return directly from the handler/action; do not manually construct `ObjectResult`/`Results.Problem`.
+5. Check that validation selectors return `ValidationErrors` only when the response should be 400.
+
+## Output Contract
+
+Return the endpoint or action returning the correct `IResult`/`ActionResult` type, with explicit selectors where defaults do not fit and ProblemDetails preserved.
+
+## References
+
+No additional local files; this skill is self-contained.
