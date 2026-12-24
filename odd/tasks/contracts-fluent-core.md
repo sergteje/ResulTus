@@ -14,11 +14,11 @@ Runner: `dotnet test ResulTus.slnx -c Release`; focused Contracts tests on `net1
 ## Tasks
 
 - T1 | S1, S2 (rule execution) | inline, sequential foundation; no writer trigger | done (verified; native collection blocked in original worktree) | `9cfa9b5`
-- T2 | S2 (rule catalog and templates) | inline, depends on T1 | done; catalog, templates and tests | pending commit
-- T3 | S3 | inline, depends on T1 and T2 | done; DI test, AOT smoke, API snapshot, version/docs | pending commit
-- T4 | S4 | inline, depends on T2 | done; nested, collections, custom, conditions, generated parity | pending commit
-- T5 | S5 | inline, depends on T4 | done; enum/precision/dynamic rules, RuleSet, provider, Testing helpers, migration map, benchmark | pending commit
-- T6 | S6 | inline, depends on T3–T5 | done locally; 1.0.0 versions, docs, package gates; consumer migration guide delivered | pending commit
+- T2 | S2 (rule catalog and templates) | inline, depends on T1 | done; catalog, templates and tests | `9ecd621`
+- T3 | S3 | inline, depends on T1 and T2 | done; DI test, AOT smoke, API snapshot, version/docs | `9ecd621`
+- T4 | S4 | inline, depends on T2 | done; nested, collections, custom, conditions, generated parity | `9ecd621`
+- T5 | S5 | inline, depends on T4 | done; enum/precision/dynamic rules, RuleSet, provider, Testing helpers, migration map, benchmark | `9ecd621`
+- T6 | S6 | inline, depends on T3–T5 | done locally; 1.0.0 versions, docs, package gates; consumer migration guide delivered | `9ecd621`
 
 ## Log
 
