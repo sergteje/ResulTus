@@ -1,0 +1,46 @@
+---
+name: resultus-validation
+description: "Trigger: ResulTus.Validation, ValidationErrors, ValidationIssue, ValidateAnnotations. Return structured validation failures from ResulTus results."
+license: MIT
+metadata:
+  author: "sergteje"
+  version: "1.0"
+---
+
+## Activation Contract
+
+Use this skill when producing or consuming `ValidationErrors`/`ValidationIssue`, validating DataAnnotations, or mapping validation failures into `Result<TSuccess, ValidationErrors>`.
+
+## Hard Rules
+
+- `ValidationIssue` is a `readonly record struct` of `Field`, `Message` and optional `Code`; preserve field, message and code instead of collapsing failures to one string.
+- `ValidationErrors` owns an ordered issue list; `ToDictionary()` groups messages by field preserving field and message order. An empty field name represents an object-level failure.
+- `ToError(code)` is deliberately lossy: use it only for paths that cannot carry structured detail; prefer the typed `Result<TSuccess, ValidationErrors>` tier for validation.
+- `ValidateAnnotations<T>()` uses reflection and is annotated `[RequiresUnreferencedCode]`; do not call it from trimmed/AOT code without preserving metadata or using another validator.
+- Do not throw validation exceptions for invalid domain values; return a failure carrying every issue.
+
+## Decision Gates
+
+| Need | Use |
+| --- | --- |
+| Typed validation failure | `Result<T, ValidationErrors>` |
+| Collapse to shared `Error` | `errors.ToError("VALIDATION_FAILED")` only when detail is not needed |
+| Group by field for model-state style maps | `errors.ToDictionary()` |
+| Validate DataAnnotations at runtime | `instance.ValidateAnnotations()` with trimming awareness |
+| Fluent or compile-time validation | Use the Contracts or FluentValidation adapter packages instead |
+
+## Execution Steps
+
+1. Create `ValidationIssue(field, message, code)` values in deterministic order.
+2. Build `new ValidationErrors(issues)`; the sequence is copied.
+3. Return `Result<T, ValidationErrors>.Failure(errors)` on failure and `Success(instance)` on success.
+4. For annotation-based validation call `ValidateAnnotations()` and inspect the returned error.
+5. Check `HasErrors`, enumerate `Issues` or call `ToDictionary()`; avoid `ToError()` when consumers need fields.
+
+## Output Contract
+
+Return code that preserves structured issues, uses the typed validation result where detail matters, and flags the trimming limitation whenever DataAnnotations validation is suggested.
+
+## References
+
+No additional local files; this skill is self-contained.
