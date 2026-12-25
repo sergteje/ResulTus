@@ -21,3 +21,5 @@ S1 — “Comienza creando las issues y pr de ResulTus, cuando hayamos finalizad
 L1 — Comienza creando las issues y pr de ResulTus, cuando hayamos finalizado ResulTus, pasaremos a actualizar los nugets y en arquitectura y crearemos las issues y PRs de arquitectura
 
 L2 — Regression tests reproduced a generator crash on escaped names and missing diagnostics on abstract and primary-constructor containers. Preserve escaped source identifiers, use semantic names for safe hint names, and reject shapes whose generated private constructor or factory cannot instantiate the type.
+
+L3 — Additional contextual-keyword probes found that a qualified name may be legal while the corresponding declaration/constructor is not (required). Explicitly escape contextual identifiers and verify nine such names.

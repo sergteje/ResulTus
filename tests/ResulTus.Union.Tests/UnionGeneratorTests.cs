@@ -281,6 +281,38 @@ public class UnionGeneratorTests
         Call(run.Emit().GetType("namespace.Probe")!, "Run").Should().Be(true);
     }
 
+    /// <summary>Contextual keywords may require an escape in a generated declaration or constructor.</summary>
+    [Theory]
+    [InlineData("record")]
+    [InlineData("var")]
+    [InlineData("dynamic")]
+    [InlineData("unmanaged")]
+    [InlineData("nint")]
+    [InlineData("notnull")]
+    [InlineData("global")]
+    [InlineData("async")]
+    [InlineData("required")]
+    public void ContextualEscapedType_ShouldCompile(string name)
+    {
+        var run = UnionGeneratorHarness.Run($$"""
+            using ResulTus.Union;
+            namespace Sample;
+            [Union] public partial class @{{name}}
+            {
+                public record A;
+                public record B;
+            }
+            public static class Probe
+            {
+                public static bool Run() => @{{name}}.FromA(new @{{name}}.A()).IsA;
+            }
+            """);
+
+        run.Diagnostics.Should().BeEmpty();
+        run.ShouldCompile();
+        Call(run.Emit().GetType("Sample.Probe")!, "Run").Should().Be(true);
+    }
+
     private static object? Call(Type probe, string method, params object?[] arguments)
         => probe.GetMethod(method, BindingFlags.Public | BindingFlags.Static)!
             .Invoke(null, arguments);

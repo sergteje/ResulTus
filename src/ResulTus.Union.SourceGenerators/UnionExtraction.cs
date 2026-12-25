@@ -110,7 +110,13 @@ internal static class UnionExtraction
             : fullyQualified;
         var lastSeparator = qualifiedWithoutGlobal.LastIndexOf('.');
         var ns = lastSeparator < 0 ? string.Empty : qualifiedWithoutGlobal.Substring(0, lastSeparator);
-        var typeName = qualifiedWithoutGlobal.Substring(lastSeparator + 1);
+        // A contextual keyword can be legal in a qualified reference but invalid in a
+        // declaration or constructor name (for example a type named @required).
+        var typeName = SyntaxFacts.GetKeywordKind(type.Name) != SyntaxKind.None
+            || SyntaxFacts.GetContextualKeywordKind(type.Name) != SyntaxKind.None
+            ? "@" + type.Name
+            : type.Name;
+        var qualifiedTypeName = "global::" + (ns.Length == 0 ? string.Empty : ns + ".") + typeName;
 
         // C# escape markers belong in emitted identifiers, but not in Roslyn hint names.
         // An escaped name has the same semantic identity as the corresponding unescaped name.
@@ -120,7 +126,7 @@ internal static class UnionExtraction
             ns,
             AccessibilityText(type.DeclaredAccessibility),
             typeName,
-            fullyQualified,
+            qualifiedTypeName,
             type.IsRecord,
             type.IsSealed,
             hintName,
