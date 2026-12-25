@@ -96,6 +96,10 @@ their source-generated `JsonSerializerContext`.
 - [Union guide](https://github.com/sergteje/ResulTus/blob/main/docs/union.md) — types, generator,
   interoperability, wire format and limitations.
 
+## JSON compatibility boundaries
+
+The compatible Option, Either and Union readers process recognized members in input order. Repeated discriminants or repeated payloads for a single branch retain their last valid value. Either and Union still reject both branches together. Option reads a supplied value even for None, so an invalid payload can throw before it is discarded.
+
 ## Agent skills
 
 Install this package's consumer-facing agent skill explicitly:

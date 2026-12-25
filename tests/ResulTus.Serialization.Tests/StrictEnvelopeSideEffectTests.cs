@@ -63,6 +63,19 @@ public class StrictEnvelopeSideEffectTests
         }
     }
 
+    /// <summary>Strict validation applies to the envelope, leaving nested Error semantics intact.</summary>
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void NestedError_ShouldKeepLastCode(bool strict)
+    {
+        var options = new JsonSerializerOptions().AddResulTusConverters(strictValidation: strict);
+        var result = JsonSerializer.Deserialize<Result<string>>(
+            """{"isSuccess":false,"error":{"code":"first","type":"Failure","code":"last"}}""", options);
+        result.TryGetError(out var error).Should().BeTrue();
+        error.Code.Should().Be("last");
+    }
+
     private static bool Deserialize(string json, JsonSerializerOptions options, bool typed)
         => typed
             ? JsonSerializer.Deserialize<Result<string, string>>(json, options).IsSuccess
