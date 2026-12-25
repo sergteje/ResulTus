@@ -51,6 +51,7 @@ internal static class ReleaseBatch
             .ToDictionary(item => item.identity.Id, item => item.index, StringComparer.OrdinalIgnoreCase);
         var neededByLater = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         var prerequisites = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        var selectedPrerequisites = new Dictionary<string, HashSet<string>>(StringComparer.OrdinalIgnoreCase);
 
         foreach (var identity in identities)
         {
@@ -59,6 +60,7 @@ internal static class ReleaseBatch
             var contents = PackageProof.Read(File.ReadAllBytes(candidate), identity);
             var dependencies = InternalDependencies(candidate).Concat(Consumer.Companions(identity.Id))
                 .Distinct(StringComparer.OrdinalIgnoreCase);
+            var required = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
             foreach (var dependency in dependencies)
             {
                 // Validate names before using them in file paths or URLs.
@@ -70,6 +72,8 @@ internal static class ReleaseBatch
                     if (index >= byId[identity.Id])
                         throw new InvalidDataException($"{dependency} must precede {identity.Id} in the manifest.");
                     neededByLater.Add(dependency);
+                    required.Add(dependency);
+                    required.UnionWith(selectedPrerequisites[dependency]);
                 }
                 else
                 {
@@ -77,6 +81,7 @@ internal static class ReleaseBatch
                 }
             }
 
+            selectedPrerequisites.Add(identity.Id, required);
             var packageDirectory = Path.Combine(root, "src", identity.Id);
             var skills = Path.Combine(packageDirectory, "skills");
             var skillDirectories = Directory.GetDirectories(skills);
@@ -115,6 +120,11 @@ internal static class ReleaseBatch
             $"{identity.Id}\t{identity.Version}\t{(neededByLater.Contains(identity.Id) ? "wait" : "none")}"));
         File.WriteAllLines(Path.Combine(output, "prerequisites.tsv"), prerequisites
             .OrderBy(item => item.Key, StringComparer.Ordinal).Select(item => $"{item.Key}\t{item.Value}"));
+        // Later per-package jobs must prove every selected transitive prerequisite as
+        // well as the package itself before propagating it to the mirror or Release.
+        File.WriteAllLines(Path.Combine(output, "batch-dependencies.tsv"), identities.SelectMany(identity =>
+            selectedPrerequisites[identity.Id].OrderBy(dependency => byId[dependency]).Select(dependency =>
+                $"{identity.Id}\t{identities[byId[dependency]].Id}\t{identities[byId[dependency]].Version}")));
     }
 
     private static IEnumerable<string> InternalDependencies(string package)

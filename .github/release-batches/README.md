@@ -36,8 +36,10 @@ content comparison and public consumer restore. A dependent is not started after
 failed, duplicate or unrecognized prior upload. Each successful Created upload can finalize independently, even if a later upload failed.
 The read-only public verifier seals a package-specific proof only after exact content/
 consumer success and successful package/symbol receipt. A mirror job must match that
-immutable proof to the candidate artifact ID, package/version, commit and candidate digest;
-the finalizer requires that member's successful mirror proof. Unattempted, duplicate,
+immutable proof to the candidate artifact ID, package/version, commit and candidate digest,
+and require the same public proofs for all selected transitive prerequisites. The finalizer
+requires successful mirror proofs for that member and its selected transitive prerequisites.
+Unattempted, duplicate,
 partially uploaded or unverifiable members cannot mirror or create tags/releases. Tags are
 created at the exact SHA with the run's scoped `GITHUB_TOKEN`, never moved or deleted.
 A tag created by this token does not launch a second Release run.
@@ -60,7 +62,8 @@ and [GitHub token trigger documentation](https://docs.github.com/en/actions/conc
   batch summary, per-package receipt artifact and public-verification jobs. **Never
   re-run the publishing job or re-upload a Created version.** Retry only the appropriate
   read-only verification, mirror or finalization job using the original candidate and
-  its immutable proof artifacts. Already finalized members do not need any new tag.
+  its immutable proof artifacts. A member awaiting a failed prerequisite's proof is held
+  until that read-only/mirror recovery succeeds; do not re-upload the dependent. Already finalized members do not need any new tag.
   For members marked not attempted, once prerequisites are public, use the existing
   standalone exact-SHA package-tag path (only for versions still absent), or a new
   reviewed version/manifest when a different candidate is required.

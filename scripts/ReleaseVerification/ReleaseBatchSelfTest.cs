@@ -50,6 +50,7 @@ internal static class ReleaseBatchSelfTest
 
             Project(core);
             Project(extension, core);
+            Project("ResulTus.Testing", extension);
             Project("ResulTus.Mediator");
             Project("ResulTus.Mediator.SourceGenerators");
 
@@ -71,6 +72,13 @@ internal static class ReleaseBatchSelfTest
                 || !File.ReadAllBytes(Path.Combine(output, core, $"{core}.{version}.nupkg"))
                     .SequenceEqual(File.ReadAllBytes(Path.Combine(feed, $"{core}.{version}.nupkg"))))
                 throw new InvalidOperationException("Release batch lost dependency order or candidate bytes.");
+
+            var transitive = Path.Combine(root, "transitive");
+            ReleaseBatch.Prepare(root, Parse(coreTag, extensionTag, $"ResulTus.Testing-v{version}"), feed, transitive);
+            if (!File.ReadAllLines(Path.Combine(transitive, "batch-dependencies.tsv")).SequenceEqual(
+                [$"{extension}\t{core}\t{version}", $"ResulTus.Testing\t{core}\t{version}",
+                    $"ResulTus.Testing\t{extension}\t{version}"]))
+                throw new InvalidOperationException("Missing selected transitive proof dependency.");
 
             var partial = Path.Combine(root, "partial");
             ReleaseBatch.Prepare(root, Parse(extensionTag), feed, partial);
