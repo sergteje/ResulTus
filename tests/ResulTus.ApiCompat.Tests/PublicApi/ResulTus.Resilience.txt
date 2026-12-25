@@ -1,11 +1,11 @@
 ﻿T: ResulTus.Resilience.ResilienceErrors
-F: System.String ResulTus.Resilience.ResilienceErrors.TimeoutCode
-F: System.String ResulTus.Resilience.ResilienceErrors.CircuitOpenCode
-F: System.String ResulTus.Resilience.ResilienceErrors.RateLimitedCode
-M: ResulTus.Resilience.ResilienceErrors.Timeout() -> ResulTus.Error
-M: ResulTus.Resilience.ResilienceErrors.CircuitOpen() -> ResulTus.Error
-M: ResulTus.Resilience.ResilienceErrors.RateLimited() -> ResulTus.Error
-M: ResulTus.Resilience.ResilienceErrors.IsTransient(ResulTus.Error error) -> System.Boolean
+F: static System.String ResulTus.Resilience.ResilienceErrors.TimeoutCode
+F: static System.String ResulTus.Resilience.ResilienceErrors.CircuitOpenCode
+F: static System.String ResulTus.Resilience.ResilienceErrors.RateLimitedCode
+M: static ResulTus.Resilience.ResilienceErrors.Timeout() -> ResulTus.Error
+M: static ResulTus.Resilience.ResilienceErrors.CircuitOpen() -> ResulTus.Error
+M: static ResulTus.Resilience.ResilienceErrors.RateLimited() -> ResulTus.Error
+M: static ResulTus.Resilience.ResilienceErrors.IsTransient(ResulTus.Error error) -> System.Boolean
 T: ResulTus.Resilience.ResilienceOptions
 M: ResulTus.Resilience.ResilienceOptions.ctor()
 P: System.Nullable<System.Int32> ResulTus.Resilience.ResilienceOptions.RetryMaxAttempts { get; set; }

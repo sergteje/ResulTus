@@ -16,6 +16,12 @@ public class ApiCompatTests
 {
     private sealed class Fixture
     {
+        public static void Arrays(List<int>[] values, List<string>[,] matrix) { }
+
+        public event Action Changed { add { } remove { } }
+
+        public int this[int index] => index;
+
         public int Value { get; private set; }
 
         public void Run() { }
@@ -61,11 +67,29 @@ public class ApiCompatTests
             StringComparison.Ordinal));
     }
 
+    /// <summary>Check all contract files, including deleted and stale entries.</summary>
+    [Fact]
+    public void SnapshotInventory_ShouldMatchShippedAssemblies()
+    {
+        var actual = Directory.GetFiles(Path.Combine(AppContext.BaseDirectory, "PublicApi"), "*.txt")
+            .Select(path => Path.GetFileNameWithoutExtension(path));
+        Assert.Equal(ShippedAssemblies.Names.OrderBy(name => name, StringComparer.Ordinal),
+            actual.OrderBy(name => name, StringComparer.Ordinal));
+    }
+
+    /// <summary>Static methods, array ranks, event delegates and indexer parameters are observable.</summary>
+    [Fact]
+    public void MemberMetadata_ShouldDistinguishShapes()
+    {
+        var lines = Surface.MemberLines(typeof(Fixture)).ToArray();
+        Assert.Contains(lines, line => line.StartsWith("M: static ", StringComparison.Ordinal)
+            && line.Contains(".Arrays(System.Collections.Generic.List<System.Int32>[] values, System.Collections.Generic.List<System.String>[,] matrix)", StringComparison.Ordinal));
+        Assert.Contains(lines, line => line.StartsWith("E: System.Action ", StringComparison.Ordinal));
+        Assert.Contains(lines, line => line.Contains(".Item[System.Int32 index]", StringComparison.Ordinal));
+    }
+
     public static IEnumerable<object[]> SnapshotNames()
-        => Directory.GetFiles(
-                Path.Combine(AppContext.BaseDirectory, "PublicApi"), "*.txt")
-            .Select(Path.GetFileNameWithoutExtension)
-            .Select(static name => new object[] { name! });
+        => ShippedAssemblies.Names.Select(static name => new object[] { name });
 
     [Theory]
     [MemberData(nameof(SnapshotNames))]

@@ -141,6 +141,7 @@ public static class Surface
             BindingFlags.DeclaredOnly;
 
         var owner = Clean(type);
+        static string Modifier(bool isStatic) => isStatic ? "static " : string.Empty;
 
         foreach (var constructor in type.GetConstructors(Flags))
         {
@@ -149,19 +150,22 @@ public static class Surface
 
         foreach (var field in type.GetFields(Flags))
         {
-            yield return $"F: {Clean(field.FieldType)} {owner}.{field.Name}";
+            yield return $"F: {Modifier(field.IsStatic)}{Clean(field.FieldType)} {owner}.{field.Name}";
         }
 
         foreach (var @event in type.GetEvents(Flags))
         {
-            yield return $"E: {owner}.{@event.Name}";
+            yield return $"E: {Modifier(@event.AddMethod?.IsStatic == true)}{Clean(@event.EventHandlerType!)} {owner}.{@event.Name}";
         }
 
         foreach (var property in type.GetProperties(Flags))
         {
             var getter = property.GetMethod?.IsPublic == true ? "get; " : string.Empty;
             var setter = property.SetMethod?.IsPublic == true ? "set; " : string.Empty;
-            yield return $"P: {Clean(property.PropertyType)} {owner}.{property.Name} {{ {getter}{setter}}}";
+            var indices = property.GetIndexParameters();
+            var index = indices.Length == 0 ? string.Empty : $"[{RenderParameters(indices)}]";
+            var modifier = Modifier((property.GetMethod ?? property.SetMethod)!.IsStatic);
+            yield return $"P: {modifier}{Clean(property.PropertyType)} {owner}.{property.Name}{index} {{ {getter}{setter}}}";
         }
 
         foreach (var method in type.GetMethods(Flags))
@@ -179,7 +183,7 @@ public static class Surface
 
             var args = method.GetGenericArguments();
             var suffix = args.Length == 0 ? string.Empty : $"<{string.Join(", ", args.Select(a => a.Name))}>";
-            yield return $"M: {owner}.{method.Name}{suffix}({RenderParameters(method)}) -> {Clean(method.ReturnType)}{Constraints(args)}";
+            yield return $"M: {Modifier(method.IsStatic)}{owner}.{method.Name}{suffix}({RenderParameters(method)}) -> {Clean(method.ReturnType)}{Constraints(args)}";
         }
     }
 
@@ -192,6 +196,13 @@ public static class Surface
         if (type.IsByRef || type.IsPointer)
         {
             type = type.GetElementType()!;
+        }
+
+        if (type.IsArray)
+        {
+            var rank = type.GetArrayRank();
+            var dimensions = rank == 1 && !type.IsSZArray ? "*" : new string(',', rank - 1);
+            return $"{Clean(type.GetElementType()!)}[{dimensions}]";
         }
 
         var name = type.FullName ?? type.Name;
@@ -262,8 +273,10 @@ public static class Surface
     }
 
     private static string RenderParameters(MethodBase method)
+        => RenderParameters(method.GetParameters());
+
+    private static string RenderParameters(ParameterInfo[] parameters)
     {
-        var parameters = method.GetParameters();
         return parameters.Length == 0
             ? string.Empty
             : string.Join(

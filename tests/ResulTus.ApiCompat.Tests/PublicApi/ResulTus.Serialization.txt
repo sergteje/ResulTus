@@ -26,8 +26,8 @@ M: ResulTus.Serialization.ResultJsonConverterFactory.ctor(System.Boolean strictV
 M: ResulTus.Serialization.ResultJsonConverterFactory.CanConvert(System.Type typeToConvert) -> System.Boolean
 M: ResulTus.Serialization.ResultJsonConverterFactory.CreateConverter(System.Type typeToConvert, System.Text.Json.JsonSerializerOptions options) -> System.Text.Json.Serialization.JsonConverter
 T: ResulTus.Serialization.ResultJsonSerializerOptionsExtensions
-M: ResulTus.Serialization.ResultJsonSerializerOptionsExtensions.AddResulTusConverters(System.Text.Json.JsonSerializerOptions options) -> System.Text.Json.JsonSerializerOptions
-M: ResulTus.Serialization.ResultJsonSerializerOptionsExtensions.AddResulTusConverters(System.Text.Json.JsonSerializerOptions options, System.Boolean strictValidation) -> System.Text.Json.JsonSerializerOptions
+M: static ResulTus.Serialization.ResultJsonSerializerOptionsExtensions.AddResulTusConverters(System.Text.Json.JsonSerializerOptions options) -> System.Text.Json.JsonSerializerOptions
+M: static ResulTus.Serialization.ResultJsonSerializerOptionsExtensions.AddResulTusConverters(System.Text.Json.JsonSerializerOptions options, System.Boolean strictValidation) -> System.Text.Json.JsonSerializerOptions
 T: ResulTus.Serialization.UnitResultJsonConverter
 M: ResulTus.Serialization.UnitResultJsonConverter.ctor()
 M: ResulTus.Serialization.UnitResultJsonConverter.ctor(System.Boolean strictValidation)

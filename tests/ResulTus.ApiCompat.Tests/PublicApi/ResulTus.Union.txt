@@ -1,8 +1,8 @@
 ﻿T: ResulTus.Union.Either<TLeft, TRight>
 P: System.Boolean ResulTus.Union.Either<TLeft, TRight>.IsLeft { get; }
 P: System.Boolean ResulTus.Union.Either<TLeft, TRight>.IsRight { get; }
-M: ResulTus.Union.Either<TLeft, TRight>.Left(TLeft value) -> ResulTus.Union.Either<TLeft, TRight>
-M: ResulTus.Union.Either<TLeft, TRight>.Right(TRight value) -> ResulTus.Union.Either<TLeft, TRight>
+M: static ResulTus.Union.Either<TLeft, TRight>.Left(TLeft value) -> ResulTus.Union.Either<TLeft, TRight>
+M: static ResulTus.Union.Either<TLeft, TRight>.Right(TRight value) -> ResulTus.Union.Either<TLeft, TRight>
 M: ResulTus.Union.Either<TLeft, TRight>.Match<TResult>(Func<TLeft, TResult> onLeft, Func<TRight, TResult> onRight) -> TResult
 M: ResulTus.Union.Either<TLeft, TRight>.TryGetLeft(out TLeft value) -> System.Boolean
 M: ResulTus.Union.Either<TLeft, TRight>.TryGetRight(out TRight value) -> System.Boolean
@@ -16,10 +16,10 @@ M: ResulTus.Union.Either<TLeft, TRight>.GetHashCode() -> System.Int32
 M: ResulTus.Union.Either<TLeft, TRight>.Equals(System.Object obj) -> System.Boolean
 M: ResulTus.Union.Either<TLeft, TRight>.Equals(ResulTus.Union.Either<TLeft, TRight> other) -> System.Boolean
 T: ResulTus.Union.Option<T>
-P: ResulTus.Union.Option<T> ResulTus.Union.Option<T>.None { get; }
+P: static ResulTus.Union.Option<T> ResulTus.Union.Option<T>.None { get; }
 P: System.Boolean ResulTus.Union.Option<T>.IsSome { get; }
 P: System.Boolean ResulTus.Union.Option<T>.IsNone { get; }
-M: ResulTus.Union.Option<T>.Some(T value) -> ResulTus.Union.Option<T>
+M: static ResulTus.Union.Option<T>.Some(T value) -> ResulTus.Union.Option<T>
 M: ResulTus.Union.Option<T>.Match<TResult>(Func<T, TResult> onSome, Func<TResult> onNone) -> TResult
 M: ResulTus.Union.Option<T>.TryGetValue(out T value) -> System.Boolean
 M: ResulTus.Union.Option<T>.GetValueOrDefault() -> T
@@ -34,9 +34,9 @@ M: ResulTus.Union.Option<T>.GetHashCode() -> System.Int32
 M: ResulTus.Union.Option<T>.Equals(System.Object obj) -> System.Boolean
 M: ResulTus.Union.Option<T>.Equals(ResulTus.Union.Option<T> other) -> System.Boolean
 T: ResulTus.Union.OptionEitherExtensions
-M: ResulTus.Union.OptionEitherExtensions.ToOption<TLeft, TRight>(Either<TLeft, TRight> either) -> Option<TRight>
-M: ResulTus.Union.OptionEitherExtensions.ToEither<TLeft, T>(Option<T> option, TLeft leftWhenNone) -> Either<TLeft, T>
-M: ResulTus.Union.OptionEitherExtensions.ToEither<TLeft, T>(Option<T> option, Func<TLeft> leftFactory) -> Either<TLeft, T>
+M: static ResulTus.Union.OptionEitherExtensions.ToOption<TLeft, TRight>(Either<TLeft, TRight> either) -> Option<TRight>
+M: static ResulTus.Union.OptionEitherExtensions.ToEither<TLeft, T>(Option<T> option, TLeft leftWhenNone) -> Either<TLeft, T>
+M: static ResulTus.Union.OptionEitherExtensions.ToEither<TLeft, T>(Option<T> option, Func<TLeft> leftFactory) -> Either<TLeft, T>
 T: ResulTus.Union.Serialization.EitherJsonConverter<TLeft, TRight>
 M: ResulTus.Union.Serialization.EitherJsonConverter<TLeft, TRight>.ctor()
 M: ResulTus.Union.Serialization.EitherJsonConverter<TLeft, TRight>.ctor(JsonTypeInfo<TLeft> leftTypeInfo, JsonTypeInfo<TRight> rightTypeInfo)
@@ -57,12 +57,12 @@ M: ResulTus.Union.Serialization.UnionJsonConverterFactory.ctor()
 M: ResulTus.Union.Serialization.UnionJsonConverterFactory.CanConvert(System.Type typeToConvert) -> System.Boolean
 M: ResulTus.Union.Serialization.UnionJsonConverterFactory.CreateConverter(System.Type typeToConvert, System.Text.Json.JsonSerializerOptions options) -> System.Text.Json.Serialization.JsonConverter
 T: ResulTus.Union.Serialization.UnionJsonSerializerOptionsExtensions
-M: ResulTus.Union.Serialization.UnionJsonSerializerOptionsExtensions.AddResulTusUnionConverters(System.Text.Json.JsonSerializerOptions options) -> System.Text.Json.JsonSerializerOptions
+M: static ResulTus.Union.Serialization.UnionJsonSerializerOptionsExtensions.AddResulTusUnionConverters(System.Text.Json.JsonSerializerOptions options) -> System.Text.Json.JsonSerializerOptions
 T: ResulTus.Union.Union<T1, T2>
 P: System.Boolean ResulTus.Union.Union<T1, T2>.IsFirst { get; }
 P: System.Boolean ResulTus.Union.Union<T1, T2>.IsSecond { get; }
-M: ResulTus.Union.Union<T1, T2>.First(T1 value) -> ResulTus.Union.Union<T1, T2>
-M: ResulTus.Union.Union<T1, T2>.Second(T2 value) -> ResulTus.Union.Union<T1, T2>
+M: static ResulTus.Union.Union<T1, T2>.First(T1 value) -> ResulTus.Union.Union<T1, T2>
+M: static ResulTus.Union.Union<T1, T2>.Second(T2 value) -> ResulTus.Union.Union<T1, T2>
 M: ResulTus.Union.Union<T1, T2>.Match<TResult>(Func<T1, TResult> onFirst, Func<T2, TResult> onSecond) -> TResult
 M: ResulTus.Union.Union<T1, T2>.TryGetFirst(out T1 value) -> System.Boolean
 M: ResulTus.Union.Union<T1, T2>.TryGetSecond(out T2 value) -> System.Boolean
@@ -77,8 +77,8 @@ M: ResulTus.Union.Union<T1, T2>.Equals(ResulTus.Union.Union<T1, T2> other) -> Sy
 T: ResulTus.Union.UnionAttribute
 M: ResulTus.Union.UnionAttribute.ctor()
 T: ResulTus.Union.UnionResultExtensions
-M: ResulTus.Union.UnionResultExtensions.ToResult<T>(Option<T> option, ResulTus.Error error) -> Result<T>
-M: ResulTus.Union.UnionResultExtensions.ToResult<T>(Option<T> option, System.Func<ResulTus.Error> errorFactory) -> Result<T>
-M: ResulTus.Union.UnionResultExtensions.ToOption<T>(Result<T> result) -> Option<T>
-M: ResulTus.Union.UnionResultExtensions.ToResult<TLeft, TRight>(Either<TLeft, TRight> either, Func<TLeft, ResulTus.Error> mapError) -> Result<TRight>
-M: ResulTus.Union.UnionResultExtensions.ToEither<TLeft, TRight>(Result<TRight> result, Func<ResulTus.Error, TLeft> mapError) -> Either<TLeft, TRight>
+M: static ResulTus.Union.UnionResultExtensions.ToResult<T>(Option<T> option, ResulTus.Error error) -> Result<T>
+M: static ResulTus.Union.UnionResultExtensions.ToResult<T>(Option<T> option, System.Func<ResulTus.Error> errorFactory) -> Result<T>
+M: static ResulTus.Union.UnionResultExtensions.ToOption<T>(Result<T> result) -> Option<T>
+M: static ResulTus.Union.UnionResultExtensions.ToResult<TLeft, TRight>(Either<TLeft, TRight> either, Func<TLeft, ResulTus.Error> mapError) -> Result<TRight>
+M: static ResulTus.Union.UnionResultExtensions.ToEither<TLeft, TRight>(Result<TRight> result, Func<ResulTus.Error, TLeft> mapError) -> Either<TLeft, TRight>
