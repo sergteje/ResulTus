@@ -86,6 +86,11 @@ M: ResulTus.AspNetCore.ResultHttpResultExtensions.ToProblemHttpResult(ResulTus.E
 T: ResulTus.AspNetCore.ResultHttpStatus
 M: ResulTus.AspNetCore.ResultHttpStatus.GetStatusCode(ResulTus.Error error) -> System.Int32
 M: ResulTus.AspNetCore.ResultHttpStatus.GetStatusCode(ResulTus.ErrorType type) -> System.Int32
+T: ResulTus.AspNetCore.ResultProblemDetailsPolicyExtensions
+M: ResulTus.AspNetCore.ResultProblemDetailsPolicyExtensions.WithProblemDetailsPolicy(Microsoft.AspNetCore.Http.IResult result, Microsoft.AspNetCore.Http.HttpContext context, System.Boolean includeServerErrorDetails) -> Microsoft.AspNetCore.Http.IResult
+M: ResulTus.AspNetCore.ResultProblemDetailsPolicyExtensions.WithProblemDetailsPolicy(Microsoft.AspNetCore.Mvc.IActionResult result, Microsoft.AspNetCore.Http.HttpContext context, System.Boolean includeServerErrorDetails) -> Microsoft.AspNetCore.Mvc.IActionResult
+M: ResulTus.AspNetCore.ResultProblemDetailsPolicyExtensions.WithProblemDetailsPolicy(ActionResult<T> result, Microsoft.AspNetCore.Http.HttpContext context, System.Boolean includeServerErrorDetails) -> ActionResult<T>
+M: ResulTus.AspNetCore.ResultProblemDetailsPolicyExtensions.WithProblemDetailsPolicy(Microsoft.AspNetCore.Builder.RouteHandlerBuilder builder, System.Boolean includeServerErrorDetails) -> Microsoft.AspNetCore.Builder.RouteHandlerBuilder
 T: ResulTus.AspNetCore.ValidationResultHttpExtensions
 M: ResulTus.AspNetCore.ValidationResultHttpExtensions.ToHttpResult(Result<T, ResulTus.Validation.ValidationErrors> result) -> Microsoft.AspNetCore.Http.IResult
 M: ResulTus.AspNetCore.ValidationResultHttpExtensions.ToActionResult(Result<T, ResulTus.Validation.ValidationErrors> result) -> ActionResult<T>

@@ -161,12 +161,17 @@ internal sealed class MappedApp : IAsyncDisposable
     /// Builds an application and maps its routes, without starting the server.
     /// </summary>
     /// <param name="map">Maps the routes the test exercises.</param>
+    /// <param name="addProblemDetails">Whether to register the framework ProblemDetails service.</param>
     /// <returns>The application, ready to be invoked.</returns>
-    internal static MappedApp Create(Action<WebApplication> map)
+    internal static MappedApp Create(Action<WebApplication> map, bool addProblemDetails = false)
     {
         var builder = WebApplication.CreateSlimBuilder();
         builder.Logging.ClearProviders();
         builder.Services.ConfigureHttpJsonOptions(_ => { });
+        if (addProblemDetails)
+        {
+            builder.Services.AddProblemDetails();
+        }
 
         var app = builder.Build();
         map(app);
