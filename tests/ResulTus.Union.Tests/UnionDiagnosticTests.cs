@@ -95,6 +95,10 @@ public class UnionDiagnosticTests
 
     /// <summary>GIVEN a static or generic nested type WHEN generated THEN RESULTUNION004 is reported.</summary>
     [Theory]
+    [InlineData("private sealed record A(int X); public sealed record B(int X);")]
+    [InlineData("public interface A { } public sealed record B(int X);")]
+    [InlineData("public ref struct A { } public sealed record B(int X);")]
+    [InlineData("public sealed record A : Shape; public sealed record B(int X);")]
     [InlineData("public static class A { } public sealed record B(int X);")]
     [InlineData("public sealed record Box<T>(T Value); public sealed record B(int X);")]
     public void InvalidVariant_ShouldReportResultUnion004(string variants)
@@ -105,6 +109,26 @@ public class UnionDiagnosticTests
 
         var diagnostic = run.Diagnostics.Should().Contain(d => d.Id == "RESULTUNION004").Subject;
         diagnostic.Severity.Should().Be(DiagnosticSeverity.Error);
+        run.Sources.Should().BeEmpty();
+    }
+
+    /// <summary>A nested union must not be emitted as an unrelated top-level type.</summary>
+    [Fact]
+    public void NestedUnion_ShouldReportShapeDiagnostic()
+    {
+        var run = UnionGeneratorHarness.Run("""
+            using ResulTus.Union;
+            public class Outer
+            {
+                [Union]
+                public partial class Shape
+                {
+                    public record A;
+                    public record B;
+                }
+            }
+            """);
+        run.Diagnostics.Should().ContainSingle(d => d.Id == "RESULTUNION002");
         run.Sources.Should().BeEmpty();
     }
 }

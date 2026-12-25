@@ -48,9 +48,9 @@ string label = shape.Match(circle => "circle", square => "square");
 | Id | Severity | Meaning |
 | --- | --- | --- |
 | `RESULTUNION001` | Error | The `[Union]` type must be declared `partial`. |
-| `RESULTUNION002` | Error | The `[Union]` type must be a non-static, non-generic class or record class. |
+| `RESULTUNION002` | Error | The `[Union]` type must be a top-level, non-file-local, non-static, non-generic class or record class. |
 | `RESULTUNION003` | Error | The `[Union]` type must declare at least two nested variant types. |
-| `RESULTUNION004` | Error | A nested variant must be a non-static, non-generic type. |
+| `RESULTUNION004` | Error | A nested variant must be a non-static, non-generic, non-ref-like class, struct, enum or delegate at least as accessible as its union that does not derive directly from its union. |
 
 ## .NET 11 native unions
 
