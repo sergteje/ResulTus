@@ -211,8 +211,13 @@ var result = ContractSignUpFormValidator.Instance.Validate(
 ```
 
 `Instance` is a public static readonly singleton. `Validate` throws `ArgumentNullException` for a
-null reference contract, evaluates the declared public or internal properties in ordinal name
-order, and collects every violation:
+null reference contract, evaluates accessible public or internal properties (including inherited
+ones) in ordinal name order, and collects every violation. An override is one property slot:
+the nearest declaration of each validation attribute kind wins, while undeclared kinds retain
+the base rule. All repeatable attributes of a kind on that nearest declaration are kept.
+An inherited comparison resolves its other property in the declaration carrying the attribute.
+Hiding a distinct validated base property reports `RESULTCONTRACT001` rather than silently
+discarding a rule or producing ambiguous field names:
 
 ```csharp
 using ResulTus.Validation;
@@ -236,7 +241,7 @@ Default codes are `Contract.Required`, `Contract.MinLength`, `Contract.MaxLength
 | --- | --- | --- |
 | `[ContractRequired]` | reference, nullable, string, collection | null fails; strings also reject empty/whitespace; collections are only checked for null. |
 | `[ContractMinLength(n)]` / `[ContractMaxLength(n)]` | string, array, countable collection | `Length` for strings/arrays, `Count` for collections; skipped when the value is null. |
-| `[ContractRange(min, max)]` | numeric (`sbyte`..`ulong`, `float`, `double`, `decimal`, nullable) | inclusive bounds; nullable values are checked only when present. |
+| `[ContractRange(min, max)]` | numeric (`sbyte`..`ulong`, `float`, `double`, `decimal`, nullable) | inclusive bounds; NaN is rejected; nullable values are checked only when present. |
 | `[ContractCompare(other, comparison)]` | property vs another property | `Equal`/`NotEqual` use `EqualityComparer<T>.Default`; ordering uses `Comparer<T>.Default.Compare`. |
 | `[ContractRule(typeof(Rule))]` | any property | instantiates the rule once and calls `IContractRule<T>.TryValidate`; an `IAsyncContractRule<T>` instead makes the contract generate an async validator. `Inject = true` resolves the rule from DI through the validator constructor. |
 
@@ -299,7 +304,10 @@ the rule falls back to the attribute `Message` or `"The value is invalid."`; `Co
 A rule implementing `IAsyncContractRule<T>` returns `ValueTask<ContractRuleOutcome>` and receives
 the caller's `CancellationToken`; a contract with at least one async rule generates an
 `IContractAsyncValidator<T>` whose `ValidateAsync(instance, cancellationToken)` runs built-in,
-synchronous and asynchronous rules (including nested async contracts). Mark a rule type with
+synchronous and asynchronous rules (including nested async contracts). The generated async
+validator checks cancellation before validation, around rule/nested calls, and before returning;
+a canceled token propagates `OperationCanceledException` even if a rule ignores it.
+Mark a rule type with
 `Inject = true` to resolve it from dependency injection through the generated validator
 constructor; the rule type must be a class registered in the container, the validator exposes no
 static `Instance`, and a nested contract declaring injected rules reports `RESULTCONTRACT008`.
@@ -349,19 +357,20 @@ not detected.
 
 | Id | Meaning |
 | --- | --- |
-| `RESULTCONTRACT001` | `[Contract]` type must be top-level, non-static, non-generic and not file-local. |
+| `RESULTCONTRACT001` | Unsupported contract shape, including a distinct hidden validated base property. The type must be top-level, non-static, non-generic and not file-local. |
 | `RESULTCONTRACT002` | Length rule needs a non-negative value on a string, array or countable collection; MinLength <= MaxLength. |
 | `RESULTCONTRACT003` | Range rule needs a numeric property, minimum <= maximum and bounds that fit the type. |
 | `RESULTCONTRACT004` | Compare rule needs an existing accessible same-type property; ordering needs `IComparable`. |
 | `RESULTCONTRACT005` | Rule type must be accessible, non-abstract, non-generic, implement `IContractRule<TProperty>` or `IAsyncContractRule<TProperty>`, and have a parameterless constructor (or, with `Inject = true`, be a class with an accessible constructor). |
 | `RESULTCONTRACT006` | Generated `<Type>Validator` name collides with an existing type. |
-| `RESULTCONTRACT007` | Validation attribute on a property that is not public or internal. |
+| `RESULTCONTRACT007` | Validation attribute on a property that is not readable from the generated validator. |
 | `RESULTCONTRACT008` | Nested contract declares injected rules; injected rules are not supported inside composition. |
 
 ## Limitations and AOT
 
 - Contracts are top-level, non-static, non-generic types; validated properties are public or
-  internal, non-static and declared on the contract itself.
+  internal, non-static and readable from the validator; inherited rules follow the override/hiding
+  semantics documented above.
 - `[ContractRange]` takes `int` bounds; fractional ranges are not supported.
 - Validation materializes issues and call state on failure and allocates call state even on
   success (see the measured section in `docs/performance.md`); it is not a zero-allocation path.

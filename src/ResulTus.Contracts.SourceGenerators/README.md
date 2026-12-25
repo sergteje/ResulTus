@@ -50,22 +50,29 @@ var result = ContractGeneratedFormValidator.Instance.Validate(
     new ContractGeneratedForm { Name = "Ann", Level = 3 });
 ```
 
-Properties are evaluated in ordinal name order; every violation is collected into the
-`ValidationErrors` returned as the failure of `Result<T, ValidationErrors>`. Nested `[Contract]`
-properties and collections of them are validated automatically with `Property.Child` and
-`Property[index]` field prefixes.
+Properties, including accessible inherited properties, are evaluated in ordinal name order; every
+violation is collected into the `ValidationErrors` returned as the failure of
+`Result<T, ValidationErrors>`. Overrides are evaluated as one property slot: the nearest
+declaration of each validation attribute kind wins, retaining base rules for undeclared kinds
+and all repeatable rules of a kind at that declaration. Inherited comparisons bind in the
+attribute's declaring type. Hiding a distinct validated base slot is diagnosed.
+Nested `[Contract]` properties and collections of them are validated automatically with
+`Property.Child` and `Property[index]` field prefixes.
+
+Floating-point ranges reject NaN. Generated async validators propagate cancellation at entry,
+around rule/nested calls and at completion even when a rule ignores its token.
 
 ## Diagnostics
 
 | Id | Severity | Meaning |
 | --- | --- | --- |
-| `RESULTCONTRACT001` | Error | `[Contract]` type must be a top-level, non-static, non-generic, non-file-local class, record, struct or record struct. |
+| `RESULTCONTRACT001` | Error | Unsupported contract shape, including a hidden validated base property. The contract must be a top-level, non-static, non-generic, non-file-local class, record, struct or record struct. |
 | `RESULTCONTRACT002` | Error | Length rule requires a non-negative value on a string, array or countable collection; MinLength <= MaxLength. |
 | `RESULTCONTRACT003` | Error | Range rule requires a numeric property, minimum <= maximum and bounds that fit the type. |
 | `RESULTCONTRACT004` | Error | Compare rule requires an existing accessible other property of the same type and `IComparable` for ordering. |
 | `RESULTCONTRACT005` | Error | Rule type must be accessible, non-abstract, non-generic, implement `IContractRule<TProperty>` or `IAsyncContractRule<TProperty>`, and have a parameterless constructor (or, with `Inject = true`, be a class with an accessible constructor). |
 | `RESULTCONTRACT006` | Error | Generated `<Type>Validator` name collides with an existing type. |
-| `RESULTCONTRACT007` | Error | A validation attribute is on a property that is not public or internal. |
+| `RESULTCONTRACT007` | Error | A validation attribute is on a property that is not readable from the generated validator. |
 | `RESULTCONTRACT008` | Error | A nested contract declares injected rules; injected rules are not supported inside composition. |
 
 ## Related packages

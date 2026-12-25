@@ -4,6 +4,15 @@ All notable changes to `ResulTus.Contracts.SourceGenerators` are documented in t
 
 ## [Unreleased]
 
+### Fixed
+
+- Generated range checks reject unordered floating-point values (NaN), including nullable values.
+- Generated contracts validate accessible inherited properties, retain unredeclared override rules,
+  bind inherited comparisons to their declaring type, and reject ambiguous hidden validated slots.
+  Async/injected rule detection follows the same property hierarchy.
+- Generated async validators observe cancellation at entry, around rules and nested validation,
+  and before returning, even when the last rule does not cooperate with cancellation.
+
 ## [1.1.0] - 2026-12-24
 
 ### Added

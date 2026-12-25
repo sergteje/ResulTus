@@ -98,13 +98,13 @@ internal static class ContractGeneratorHarness
 
     private static readonly ImmutableArray<MetadataReference> References = CreateReferences();
 
-    public static GeneratorRun Run(string source)
+    public static GeneratorRun Run(string source, params MetadataReference[] additionalReferences)
     {
         var assemblyName = "ContractTestAssembly" + Interlocked.Increment(ref _assemblyCounter);
         var compilation = CSharpCompilation.Create(
             assemblyName,
             [CSharpSyntaxTree.ParseText(source + ProbeSuffix, ParseOptions)],
-            References,
+            References.AddRange(additionalReferences),
             CompilationOptions);
 
         GeneratorDriver driver = CSharpGeneratorDriver.Create(
