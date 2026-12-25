@@ -30,6 +30,9 @@ internal static class ContractExtraction
     private static readonly SymbolDisplayFormat TypeFormat = SymbolDisplayFormat.FullyQualifiedFormat
         .WithMiscellaneousOptions(SymbolDisplayMiscellaneousOptions.EscapeKeywordIdentifiers);
 
+    private static readonly SymbolDisplayFormat ReceiverFormat = TypeFormat.WithMiscellaneousOptions(
+        TypeFormat.MiscellaneousOptions | SymbolDisplayMiscellaneousOptions.IncludeNullableReferenceTypeModifier);
+
     /// <summary>Extracts one contract declaration.</summary>
     /// <param name="context">The Roslyn context for the attributed declaration.</param>
     /// <param name="cancellationToken">Cancels the extraction.</param>
@@ -77,7 +80,7 @@ internal static class ContractExtraction
             + ", global::ResulTus.Validation.ValidationErrors>";
         var requirements = AnalyzeContract(contract, compilation, new HashSet<INamedTypeSymbol>(SymbolEqualityComparer.Default));
         var hasAsyncRules = requirements.RequiresAsync;
-        var hasDiRules = HasInjectedRules(contract);
+        var hasDiRules = HasInjectedRules(contract, compilation);
         var fields = new StringBuilder();
         var ctorParameters = new StringBuilder();
         var ctorAssignments = new StringBuilder();
@@ -87,6 +90,14 @@ internal static class ContractExtraction
 
         void Emit(int indent, string text)
             => body.Append(' ', indent).Append(text).Append('\n');
+
+        void EmitCancellationCheck(int indent)
+        {
+            if (hasAsyncRules)
+            {
+                Emit(indent, "cancellationToken.ThrowIfCancellationRequested();");
+            }
+        }
 
         void AddIssue(int indent, string field, string message, string code)
             => Emit(indent, "__issues.Add(new global::ResulTus.Validation.ValidationIssue("
@@ -105,6 +116,7 @@ internal static class ContractExtraction
             var errorsVariable = "__errors" + suffix;
             var issueVariable = "__issue" + suffix;
 
+            EmitCancellationCheck(indent);
             if (awaitNested)
             {
                 Emit(indent, "var " + resultVariable + " = await " + validatorTypeName
@@ -117,6 +129,7 @@ internal static class ContractExtraction
                     + innerExpression + ");");
             }
 
+            EmitCancellationCheck(indent);
             Emit(indent, "if (" + resultVariable + ".TryGetError(out var " + errorsVariable + ") && "
                 + errorsVariable + " is not null)");
             Emit(indent, "{");
@@ -131,21 +144,38 @@ internal static class ContractExtraction
             Emit(indent, "}");
         }
 
-        var properties = contract.GetMembers()
-            .OfType<IPropertySymbol>()
-            .Where(static property => !property.IsStatic && !property.IsIndexer)
-            .OrderBy(static property => property.Name, StringComparer.Ordinal);
+        // Each override chain represents one property slot. A distinct, shadowed base slot
+        // with rules would make a single field name ambiguous, so report it rather than
+        // silently dropping its constraints or validating a different property.
+        var propertyGroups = EnumerateProperties(contract)
+            .GroupBy(static property => property.Name, StringComparer.Ordinal)
+            .OrderBy(static group => group.Key, StringComparer.Ordinal);
 
-        foreach (var property in properties)
+        foreach (var group in propertyGroups)
         {
             cancellationToken.ThrowIfCancellationRequested();
 
-            var attributes = property.GetAttributes();
+            var property = group.First();
+            var hidden = group.Skip(1).FirstOrDefault(candidate =>
+                !SymbolEqualityComparer.Default.Equals(RootProperty(property), RootProperty(candidate))
+                && (GetValidationRules(candidate).Any()
+                    || (CanReadProperty(candidate, compilation, contract.ContainingAssembly) && HasNestedContract(candidate.Type))));
+            if (hidden is not null)
+            {
+                diagnostics.Add(CreateDiagnostic(
+                    "RESULTCONTRACT001",
+                    $"The '[Contract]' type '{contract.ToDisplayString()}' hides the validated base property '{hidden.ContainingType.ToDisplayString()}.{hidden.Name}'; rename the hiding property or use an override.",
+                    typeLocation));
+                continue;
+            }
+
+            var rules = GetValidationRules(property).ToArray();
+            var attributes = rules.Select(static rule => rule.Attribute).ToArray();
             var requiredAttribute = attributes.FirstOrDefault(a => IsAttribute(a, RequiredAttributeName));
             var minLengthAttribute = attributes.FirstOrDefault(a => IsAttribute(a, MinLengthAttributeName));
             var maxLengthAttribute = attributes.FirstOrDefault(a => IsAttribute(a, MaxLengthAttributeName));
             var rangeAttribute = attributes.FirstOrDefault(a => IsAttribute(a, RangeAttributeName));
-            var compareAttributes = attributes.Where(a => IsAttribute(a, CompareAttributeName)).ToList();
+            var compareAttributes = rules.Where(rule => IsAttribute(rule.Attribute, CompareAttributeName)).ToList();
             var ruleAttributes = attributes.Where(a => IsAttribute(a, RuleAttributeName)).ToList();
             var hasValidationAttribute = requiredAttribute is not null
                 || minLengthAttribute is not null
@@ -154,14 +184,14 @@ internal static class ContractExtraction
                 || compareAttributes.Count > 0
                 || ruleAttributes.Count > 0;
 
-            var propertyLocation = property.Locations.Length > 0 ? property.Locations[0] : typeLocation;
-            if (!IsAccessible(property.DeclaredAccessibility))
+            var propertyLocation = property.Locations.FirstOrDefault(static location => location.IsInSource) ?? typeLocation;
+            if (!CanReadProperty(property, compilation, contract.ContainingAssembly))
             {
                 if (hasValidationAttribute)
                 {
                     diagnostics.Add(CreateDiagnostic(
                         "RESULTCONTRACT007",
-                        $"The property '{property.Name}' on contract '{contract.ToDisplayString()}' has validation attributes but is not public or internal, so the generated validator cannot inspect it.",
+                        $"The property '{property.Name}' on contract '{contract.ToDisplayString()}' has validation attributes but is not readable from the generated validator; it must be public or internal with an accessible getter.",
                         propertyLocation));
                 }
 
@@ -218,7 +248,9 @@ internal static class ContractExtraction
             var valueVariable = "__value" + propertyId.ToString(CultureInfo.InvariantCulture);
 
             Emit(8, "{");
-            Emit(12, "var " + valueVariable + " = instance." + MemberAccess(property) + ";");
+            EmitCancellationCheck(12);
+            Emit(12, "var " + valueVariable + " = " + ReadProperty(property, contract) + ";");
+            EmitCancellationCheck(12);
 
             if (requiredAttribute is not null)
             {
@@ -279,6 +311,7 @@ internal static class ContractExtraction
                     Emit(12, "{");
                     AddIssue(16, property.Name, message, code);
                     Emit(12, "}");
+                    EmitCancellationCheck(12);
                 }
             }
 
@@ -307,6 +340,7 @@ internal static class ContractExtraction
                     Emit(12, "{");
                     AddIssue(16, property.Name, message, code);
                     Emit(12, "}");
+                    EmitCancellationCheck(12);
                 }
             }
 
@@ -356,13 +390,13 @@ internal static class ContractExtraction
                     if (IsNullableValueType(property.Type))
                     {
                         var rangeVariable = "__range" + (nextId++).ToString(CultureInfo.InvariantCulture);
-                        Emit(12, "if (" + valueVariable + " is { } " + rangeVariable + " && (" + rangeVariable
-                            + " < " + IntLiteral(minimum) + " || " + rangeVariable + " > " + IntLiteral(maximum) + "))");
+                        Emit(12, "if (" + valueVariable + " is { } " + rangeVariable + " && !(" + rangeVariable
+                            + " >= " + IntLiteral(minimum) + " && " + rangeVariable + " <= " + IntLiteral(maximum) + "))");
                     }
                     else
                     {
-                        Emit(12, "if (" + valueVariable + " < " + IntLiteral(minimum) + " || " + valueVariable
-                            + " > " + IntLiteral(maximum) + ")");
+                        Emit(12, "if (!(" + valueVariable + " >= " + IntLiteral(minimum) + " && " + valueVariable
+                            + " <= " + IntLiteral(maximum) + "))");
                     }
 
                     Emit(12, "{");
@@ -371,7 +405,7 @@ internal static class ContractExtraction
                 }
             }
 
-            foreach (var compareAttribute in compareAttributes)
+            foreach (var (compareAttribute, declaration) in compareAttributes)
             {
                 var location = AttributeLocation(compareAttribute, propertyLocation, cancellationToken);
                 var otherName = compareAttribute.ConstructorArguments.Length > 0
@@ -388,9 +422,10 @@ internal static class ContractExtraction
                     continue;
                 }
 
-                var otherProperty = contract.GetMembers(otherName)
-                    .OfType<IPropertySymbol>()
-                    .FirstOrDefault(static candidate => !candidate.IsStatic && !candidate.IsIndexer);
+                // Resolve names in the declaration carrying the attribute. An unannotated
+                // derived member must not change what an inherited compare rule refers to.
+                var otherProperty = GetContractProperties(declaration.ContainingType)
+                    .FirstOrDefault(candidate => candidate.Name == otherName);
                 if (otherProperty is null)
                 {
                     diagnostics.Add(CreateDiagnostic(
@@ -409,11 +444,11 @@ internal static class ContractExtraction
                     continue;
                 }
 
-                if (!IsAccessible(otherProperty.DeclaredAccessibility))
+                if (!CanReadProperty(otherProperty, compilation, contract.ContainingAssembly))
                 {
                     diagnostics.Add(CreateDiagnostic(
                         "RESULTCONTRACT004",
-                        $"The '[ContractCompare]' rule on '{contract.ToDisplayString()}.{property.Name}' references '{otherName}', which is not public or internal.",
+                        $"The '[ContractCompare]' rule on '{contract.ToDisplayString()}.{property.Name}' references '{otherName}', which is not readable from the generated validator.",
                         location));
                     continue;
                 }
@@ -456,13 +491,16 @@ internal static class ContractExtraction
                 var rightExpression = otherVariable + (NeedsNullForgiving(otherProperty.Type) ? "!" : "");
 
                 Emit(12, "{");
-                Emit(16, "var " + otherVariable + " = instance." + MemberAccess(otherProperty) + ";");
+                EmitCancellationCheck(16);
+                Emit(16, "var " + otherVariable + " = " + ReadProperty(otherProperty, contract) + ";");
+                EmitCancellationCheck(16);
 
                 if (comparison <= 1)
                 {
                     var equalVariable = "__equal" + suffix;
                     Emit(16, "var " + equalVariable + " = global::System.Collections.Generic.EqualityComparer<"
                         + propertyTypeName + ">.Default.Equals(" + leftExpression + ", " + rightExpression + ");");
+                    EmitCancellationCheck(16);
                     Emit(16, "if (" + (comparison == 0 ? "!" + equalVariable : equalVariable) + ")");
                     Emit(16, "{");
                     AddIssue(20, property.Name, message, code);
@@ -473,6 +511,7 @@ internal static class ContractExtraction
                     var comparisonVariable = "__comparison" + suffix;
                     Emit(16, "var " + comparisonVariable + " = global::System.Collections.Generic.Comparer<"
                         + propertyTypeName + ">.Default.Compare(" + leftExpression + ", " + rightExpression + ");");
+                    EmitCancellationCheck(16);
                     var condition = comparison switch
                     {
                         2 => comparisonVariable + " >= 0",
@@ -547,10 +586,12 @@ internal static class ContractExtraction
                 var argument = valueVariable + (NeedsNullForgiving(property.Type) ? "!" : "");
 
                 Emit(12, "{");
+                EmitCancellationCheck(16);
                 if (isAsyncRule)
                 {
                     Emit(16, "var __outcome" + ruleIdSuffix + " = await __rule" + ruleSuffix
                         + ".TryValidateAsync(" + argument + ", cancellationToken).ConfigureAwait(false);");
+                    EmitCancellationCheck(16);
                     Emit(16, "if (!__outcome" + ruleIdSuffix + ".IsValid)");
                     Emit(16, "{");
                     Emit(20, "__issues.Add(new global::ResulTus.Validation.ValidationIssue("
@@ -567,6 +608,7 @@ internal static class ContractExtraction
                         + Literal(property.Name) + ", __message" + ruleIdSuffix + " ?? "
                         + Literal(fallbackMessage) + ", " + Literal(code) + "));");
                     Emit(16, "}");
+                    EmitCancellationCheck(16);
                 }
 
                 Emit(12, "}");
@@ -630,6 +672,7 @@ internal static class ContractExtraction
                 Emit(baseIndent, "var " + indexVariable + " = 0;");
                 Emit(baseIndent, "foreach (var " + elementVariable + " in " + collectionVariable + ")");
                 Emit(baseIndent, "{");
+                EmitCancellationCheck(baseIndent + 4);
                 Emit(baseIndent + 4, "var " + prefixVariable + " = " + Literal(property.Name + "[")
                     + " + " + indexVariable
                     + ".ToString(global::System.Globalization.CultureInfo.InvariantCulture) + "
@@ -661,6 +704,7 @@ internal static class ContractExtraction
 
                 Emit(baseIndent + 4, indexVariable + "++;");
                 Emit(baseIndent, "}");
+                EmitCancellationCheck(baseIndent);
 
                 if (property.Type.IsReferenceType)
                 {
@@ -731,8 +775,18 @@ internal static class ContractExtraction
             source.Append("        global::System.ArgumentNullException.ThrowIfNull(instance);\n");
         }
 
+        if (hasAsyncRules)
+        {
+            source.Append("        cancellationToken.ThrowIfCancellationRequested();\n");
+        }
+
         source.Append("        var __issues = new global::System.Collections.Generic.List<global::ResulTus.Validation.ValidationIssue>();\n\n");
         source.Append(body);
+        if (hasAsyncRules)
+        {
+            source.Append("        cancellationToken.ThrowIfCancellationRequested();\n");
+        }
+
         source.Append("        return __issues.Count == 0\n");
         source.Append("            ? ").Append(resultType).Append(".Success(instance)\n");
         source.Append("            : ").Append(resultType)
@@ -834,14 +888,14 @@ internal static class ContractExtraction
         var requiresInjection = false;
         try
         {
-            foreach (var property in contract.GetMembers().OfType<IPropertySymbol>())
+            foreach (var property in GetContractProperties(contract))
             {
-                if (property.IsStatic || property.IsIndexer || !IsAccessible(property.DeclaredAccessibility))
+                if (!CanReadProperty(property, compilation, contract.ContainingAssembly))
                 {
                     continue;
                 }
 
-                foreach (var ruleAttribute in property.GetAttributes().Where(a => IsAttribute(a, RuleAttributeName)))
+                foreach (var (ruleAttribute, _) in GetValidationRules(property).Where(rule => IsAttribute(rule.Attribute, RuleAttributeName)))
                 {
                     var ruleType = ruleAttribute.ConstructorArguments.Length > 0
                         ? ruleAttribute.ConstructorArguments[0].Value as INamedTypeSymbol
@@ -893,18 +947,16 @@ internal static class ContractExtraction
         return (requiresAsync, requiresInjection);
     }
 
-    private static bool HasInjectedRules(INamedTypeSymbol contract)
+    private static bool HasInjectedRules(INamedTypeSymbol contract, Compilation compilation)
     {
-        foreach (var property in contract.GetMembers().OfType<IPropertySymbol>())
+        foreach (var property in GetContractProperties(contract))
         {
-            if (property.IsStatic
-                || property.IsIndexer
-                || !IsAccessible(property.DeclaredAccessibility))
+            if (!CanReadProperty(property, compilation, contract.ContainingAssembly))
             {
                 continue;
             }
 
-            foreach (var ruleAttribute in property.GetAttributes().Where(a => IsAttribute(a, RuleAttributeName)))
+            foreach (var (ruleAttribute, _) in GetValidationRules(property).Where(rule => IsAttribute(rule.Attribute, RuleAttributeName)))
             {
                 if (ReadInject(ruleAttribute))
                 {
@@ -914,6 +966,60 @@ internal static class ContractExtraction
         }
 
         return false;
+    }
+
+    private static IEnumerable<IPropertySymbol> EnumerateProperties(INamedTypeSymbol contract)
+    {
+        for (var current = contract; current is not null; current = current.BaseType)
+        {
+            foreach (var property in current.GetMembers().OfType<IPropertySymbol>())
+            {
+                if (!property.IsStatic && !property.IsIndexer)
+                {
+                    yield return property;
+                }
+            }
+        }
+    }
+
+    private static IEnumerable<IPropertySymbol> GetContractProperties(INamedTypeSymbol contract)
+        => EnumerateProperties(contract)
+            .GroupBy(static property => property.Name, StringComparer.Ordinal)
+            .Select(static group => group.First());
+
+    private static IPropertySymbol RootProperty(IPropertySymbol property)
+        => property.OverriddenProperty is { } parent ? RootProperty(parent) : property;
+
+    private static bool HasNestedContract(ITypeSymbol type)
+        => IsContractType(UnwrapNullable(type))
+            || (GetEnumerableElementType(type) is { } element && IsContractType(UnwrapNullable(element)));
+
+    private static bool CanReadProperty(IPropertySymbol property, Compilation compilation, IAssemblySymbol validatorAssembly)
+        => IsAccessible(property.DeclaredAccessibility)
+            && property.GetMethod is { } getter
+            && compilation.IsSymbolAccessibleWithin(getter, validatorAssembly);
+
+    private static IEnumerable<(AttributeData Attribute, IPropertySymbol Declaration)> GetValidationRules(IPropertySymbol property)
+    {
+        var seen = new HashSet<string>(StringComparer.Ordinal);
+        for (var current = property; current is not null; current = current.OverriddenProperty)
+        {
+            // The nearest declaration of each validation attribute kind wins. Repeatable
+            // attributes of that kind on the same declaration are all kept.
+            foreach (var group in current.GetAttributes()
+                .GroupBy(static attribute => attribute.AttributeClass?.ToDisplayString(), StringComparer.Ordinal))
+            {
+                if (group.Key is RequiredAttributeName or MinLengthAttributeName or MaxLengthAttributeName
+                    or RangeAttributeName or CompareAttributeName or RuleAttributeName
+                    && seen.Add(group.Key))
+                {
+                    foreach (var attribute in group)
+                    {
+                        yield return (attribute, current);
+                    }
+                }
+            }
+        }
     }
 
     private static bool ReadInject(AttributeData attribute)
@@ -1213,6 +1319,14 @@ internal static class ContractExtraction
             : contract.ContainingNamespace.ToDisplayString();
         var name = contract.Name + "Validator";
         return namespaceName is null ? "global::" + name : "global::" + namespaceName + "." + name;
+    }
+
+    private static string ReadProperty(IPropertySymbol property, INamedTypeSymbol contract)
+    {
+        var receiver = SymbolEqualityComparer.Default.Equals(property.ContainingType, contract)
+            ? "instance"
+            : "((" + property.ContainingType.ToDisplayString(ReceiverFormat) + ")instance)";
+        return receiver + "." + MemberAccess(property);
     }
 
     private static string MemberAccess(IPropertySymbol property)

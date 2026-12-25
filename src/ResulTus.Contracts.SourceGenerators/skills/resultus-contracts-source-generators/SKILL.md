@@ -19,19 +19,23 @@ Use this skill when `[Contract]` validation is not generating the expected valid
 - A contract with any `IAsyncContractRule<T>` generates `IContractAsyncValidator<Type>` and `ValidateAsync(instance, cancellationToken)`; callers must await it.
 - `[ContractRule(typeof(Rule), Inject = true)]` requires a class rule resolved from DI through the generated validator constructor; no static `Instance` is emitted. Injected rules are not supported in nested contracts (`RESULTCONTRACT008`).
 - Generated validation runs without reflection: never propose making the contract partial or adding runtime rule discovery.
-- Properties are validated in ordinal name order; nested contracts and collections produce `Parent.Child` and `Parent[index]` fields.
+- Properties, including readable inherited ones, are validated in ordinal name order. Overrides
+  use the nearest declaration of each validation attribute kind and preserve undeclared base rules;
+  hiding a distinct validated base property is diagnosed. Nested contracts and collections produce
+  `Parent.Child` and `Parent[index]` fields.
+- Range rules reject NaN. Async validators check cancellation even if a custom rule ignores its token.
 
 ## Decision Gates
 
 | Symptom | Fix |
 | --- | --- |
-| `RESULTCONTRACT001` | Make the type top-level, non-static, non-generic and not file-local; supported shapes are class, record, struct, record struct |
+| `RESULTCONTRACT001` | Make the type top-level, non-static, non-generic and not file-local; supported shapes are class, record, struct, record struct. Rename a hiding property or use an override to preserve base rules |
 | `RESULTCONTRACT002` | Use non-negative length bounds on a string/array/countable collection with MinLength <= MaxLength |
 | `RESULTCONTRACT003` | Use numeric range bounds fitting the property type with min <= max |
 | `RESULTCONTRACT004` | Compare against an existing accessible same-type property; ordering requires `IComparable` |
 | `RESULTCONTRACT005` | Make the rule accessible, non-abstract, non-generic and implement `IContractRule<TProperty>` or `IAsyncContractRule<TProperty>` |
 | `RESULTCONTRACT006` | Rename or remove the colliding `<Type>Validator` type |
-| `RESULTCONTRACT007` | Move attributes to public or internal non-static properties |
+| `RESULTCONTRACT007` | Move attributes to readable public or internal non-static properties |
 | `RESULTCONTRACT008` | Remove `Inject = true` from nested contract rules or register fluent/composed validation instead |
 
 ## Execution Steps
