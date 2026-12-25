@@ -32,14 +32,14 @@ public class AsyncAllocationAuditTests
     /// add nothing beyond the task itself.
     /// </summary>
     [Fact]
-    public async Task GenericTier_AsyncPipeline_AllocatesNothingOnSyncCompletion()
+    public void GenericTier_AsyncPipeline_AllocatesNothingOnSyncCompletion()
     {
         var success = Result<int>.Success(41);
         var failure = Result<int>.Failure(Boom);
         var successTask = Task.FromResult(success);
 
-        (await MeasureAsync(() => GenericSuccessChain(success, successTask))).Should().Be(0);
-        (await MeasureAsync(() => GenericFailureChain(failure))).Should().Be(0);
+        MeasureCompleted(() => GenericSuccessChain(success, successTask)).Should().Be(0);
+        MeasureCompleted(() => GenericFailureChain(failure)).Should().Be(0);
     }
 
     /// <summary>
@@ -48,10 +48,10 @@ public class AsyncAllocationAuditTests
     /// allocate 0 B on both states.
     /// </summary>
     [Fact]
-    public async Task UnitTier_AsyncPipeline_AllocatesNothingOnSyncCompletion()
+    public void UnitTier_AsyncPipeline_AllocatesNothingOnSyncCompletion()
     {
-        (await MeasureAsync(UnitSuccessChain)).Should().Be(0);
-        (await MeasureAsync(UnitFailureChain)).Should().Be(0);
+        MeasureCompleted(UnitSuccessChain).Should().Be(0);
+        MeasureCompleted(UnitFailureChain).Should().Be(0);
     }
 
     /// <summary>
@@ -59,10 +59,10 @@ public class AsyncAllocationAuditTests
     /// THEN its async pipeline MUST allocate 0 B on both states.
     /// </summary>
     [Fact]
-    public async Task TypedTier_AsyncPipeline_AllocatesNothingOnSyncCompletion()
+    public void TypedTier_AsyncPipeline_AllocatesNothingOnSyncCompletion()
     {
-        (await MeasureAsync(TypedSuccessChain)).Should().Be(0);
-        (await MeasureAsync(TypedFailureChain)).Should().Be(0);
+        MeasureCompleted(TypedSuccessChain).Should().Be(0);
+        MeasureCompleted(TypedFailureChain).Should().Be(0);
     }
 
     private static async ValueTask<int> GenericSuccessChain(Result<int> success, Task<Result<int>> successTask)
@@ -146,19 +146,9 @@ public class AsyncAllocationAuditTests
         return result;
     }
 
-    private static async Task<long> MeasureAsync(Func<ValueTask<int>> operation, int iterations = 10_000)
+    private static long MeasureCompleted(Func<ValueTask<int>> operation, int iterations = 10_000)
     {
-        _ = await operation();
-        _ = await operation();
-        var before = GC.GetAllocatedBytesForCurrentThread();
-        var checksum = 0;
-        for (var index = 0; index < iterations; index++)
-        {
-            checksum += await operation();
-        }
-
-        var allocated = GC.GetAllocatedBytesForCurrentThread() - before;
-        GC.KeepAlive(checksum);
+        var allocated = AllocationProbe.MeasureCompleted(operation, warmups: iterations, iterations: iterations);
         GC.KeepAlive(_sink);
         return allocated;
     }
