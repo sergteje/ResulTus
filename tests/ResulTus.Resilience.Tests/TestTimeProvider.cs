@@ -17,7 +17,7 @@ internal sealed class TestTimeProvider : TimeProvider
 
     internal List<TimeSpan> RecordedDueTimes { get; } = [];
 
-    internal TaskCompletionSource<bool> TimerCreated { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+    internal TaskCompletionSource<bool> TimerCreated { get; private set; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
 
     public override DateTimeOffset GetUtcNow()
     {
@@ -64,12 +64,13 @@ internal sealed class TestTimeProvider : TimeProvider
         return timer;
     }
 
-    internal void Advance(TimeSpan delta)
+    internal void Advance(TimeSpan delta, bool firstOnly = false, Action? beforeFire = null)
     {
         List<TestTimer> due;
 
         lock (_gate)
         {
+            TimerCreated = new(TaskCreationOptions.RunContinuationsAsynchronously);
             _utcNow += delta;
             due = [];
             foreach (var timer in _timers)
@@ -78,10 +79,15 @@ internal sealed class TestTimeProvider : TimeProvider
                 {
                     timer.ClearSchedule();
                     due.Add(timer);
+                    if (firstOnly)
+                    {
+                        break;
+                    }
                 }
             }
         }
 
+        beforeFire?.Invoke();
         foreach (var timer in due)
         {
             timer.Fire();
