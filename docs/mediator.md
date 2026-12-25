@@ -165,7 +165,7 @@ The generator reports errors instead of deferring problems to runtime:
 | --- | --- |
 | `RESULTMED001` | A request type implements `IRequest<TResponse>` with no matching `IRequestHandler<TRequest, TResponse>`. |
 | `RESULTMED002` | More than one handler handles the same request type; the message names the request and every duplicate handler. |
-| `RESULTMED003` | Unsupported component shape: a generic handler, a nested generic behavior or decorator, or a generic behavior/decorator whose first type parameter is not the request or whose response template does not bind its remaining type parameters. |
+| `RESULTMED003` | Unsupported component shape: a generic handler, a nested generic behavior or decorator, or a generic behavior/decorator whose first type parameter is not the request or whose response template does not bind its remaining type parameters, or a component implementing multiple handler, behavior or opted-in decorator interfaces of the same kind. |
 
 A request with a duplicate handler produces no dispatcher. The generator is built against
 Roslyn 5.12.0, which is also the minimum compiler: an older compiler does not load it.

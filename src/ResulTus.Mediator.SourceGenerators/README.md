@@ -84,7 +84,7 @@ at compile time and registered by `AddResulTusMediator`.
 | --- | --- | --- |
 | `RESULTMED001` | Error | A request type implements `IRequest<TResponse>` with no matching `IRequestHandler<TRequest, TResponse>` in the compilation. |
 | `RESULTMED002` | Error | More than one handler handles the same request type; the message names the request and every duplicate handler. |
-| `RESULTMED003` | Error | Unsupported component shape: a generic handler, a nested generic behavior or decorator, or a generic behavior/decorator whose first type parameter is not the request or whose response template does not bind its remaining type parameters. |
+| `RESULTMED003` | Error | Unsupported component shape: a generic handler, a nested generic behavior or decorator, or a generic behavior/decorator whose first type parameter is not the request or whose response template does not bind its remaining type parameters, or a component implementing multiple handler, behavior or opted-in decorator interfaces of the same kind. |
 
 A broken pair produces no dispatcher. Valid handlers still emit; unsupported components are
 reported rather than silently skipped.
