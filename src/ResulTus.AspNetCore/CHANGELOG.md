@@ -4,6 +4,10 @@ All notable changes to `ResulTus.AspNetCore` are documented in this file.
 
 ## [Unreleased]
 
+### Added
+
+- Opt-in `WithProblemDetailsPolicy` for Minimal APIs and MVC: omit 5xx details while retaining the error code and request trace identifier; existing conversions remain unchanged.
+
 ## [1.10.0] - 2026-12-24
 
 ### Added

@@ -350,6 +350,26 @@ public sealed class ProductValidationController : ControllerBase
 The validation family is `Result<T, ValidationErrors>` only, and it has the two parameterless
 overloads `ToHttpResult()` and `ToActionResult()` — a validation failure is always `400`.
 
+### Server error detail policy (opt-in)
+
+The default conversions still copy `Error.Message` into `ProblemDetails.Detail`, including for
+server errors, so existing consumers keep their response contract. In production, apply
+`WithProblemDetailsPolicy(HttpContext)` to the converted `IResult`, `IActionResult`, or
+`ActionResult<T>` before returning it. For example, a controller can return
+`result.ToActionResult().WithProblemDetailsPolicy(HttpContext)`. On a Minimal API route,
+register `WithProblemDetailsPolicy()` **before** `WithResultMapping()` so the policy receives the
+converted response as the endpoint-filter pipeline unwinds. It also works on routes returning
+an explicit `IResult`.
+
+The policy omits the detail of every HTTP 500–599 problem (including a custom selected status),
+retains the status and code, and sets `traceId` to the current request's
+`HttpContext.TraceIdentifier`. Log that same identifier on the server for correlation; the
+policy does not log the error itself. Client errors and success responses are unchanged. Only
+pass `includeServerErrorDetails: true` in a trusted diagnostic environment, for example when
+`app.Environment.IsDevelopment()` is true. Do not store secrets in error codes, custom
+ProblemDetails extensions, or other response fields: this policy redacts only `detail`.
+It is per-response or per-route, not global exception-handling middleware.
+
 ## Related packages
 
 - [`ResulTus`](https://github.com/sergteje/ResulTus/blob/main/src/ResulTus/README.md) — required
