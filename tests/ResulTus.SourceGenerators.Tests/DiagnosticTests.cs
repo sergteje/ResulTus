@@ -360,7 +360,7 @@ public class DiagnosticTests
     [InlineData("where T : class")]
     public void GenericFactory_ShouldBeDiagnosedAndExcludedFromCodes(string constraint)
     {
-        var run = GeneratorHarness.Run($$"""
+        var source = $$"""
             using ResulTus;
             [ResultErrors]
             public static partial class Errors
@@ -371,13 +371,15 @@ public class DiagnosticTests
                 [ErrorFactory("OK", ErrorType.Failure, "Other")]
                 public static partial Error Other();
             }
-            """);
+            """;
 
+        var run = GeneratorHarness.Run(source);
         var diagnostic = run.Diagnostics.Single(item => item.Id == "RESULTGEN001");
-        diagnostic.Location.IsInSource.Should().BeTrue();
+        var span = diagnostic.Location.SourceSpan;
+        source.Substring(span.Start, span.Length).Should().Be("Invalid");
         diagnostic.GetMessage().Should().Contain("Invalid").And.Contain("generic method");
         run.Sources.Should().HaveCount(2);
-        run.Text.Should().Contain("public const string Other").And.NotContain("Invalid");
+        run.Text.Should().Contain("public const string OtherCode").And.NotContain("Invalid");
     }
 
     private static void AssertGenerationError(GeneratorRun run, string offendingMember)
