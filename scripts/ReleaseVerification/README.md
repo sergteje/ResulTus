@@ -74,7 +74,9 @@ original verified candidate, do not claim that the public bytes match that candi
 A reviewed PR can add a single new manifest under `.github/release-batches/`. This runs
 the same gates once against the manifest's exact main commit, stages the immutable feed,
 publishes new versions in dependency order and runs this public proof separately for
-each attempted package. Existing tags and versions are not authorized by a new batch.
+each attempted package. Existing tags and versions are not authorized by a new batch. Exact per-package
+proof and mirror artifacts allow successful siblings to finalize independently; on a
+partial failure do not re-upload any Created version.
 See [manifest format, security boundary and partial-failure recovery](../../.github/release-batches/README.md).
 The original tagged-release workflow remains available independently.
 

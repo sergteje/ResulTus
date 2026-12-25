@@ -33,8 +33,12 @@ execution) uploads candidates in reviewed order. An exact Created receipt is req
 for selected prerequisites it waits for the registry's version index before proceeding.
 Each attempted upload, including a failed/duplicate receipt, gets separate read-only
 content comparison and public consumer restore. A dependent is not started after a
-failed, duplicate or unrecognized prior upload. GitHub Packages mirroring and final
-release/tag creation require the **entire** batch to pass public verification. Tags are
+failed, duplicate or unrecognized prior upload. Each successful Created upload can finalize independently, even if a later upload failed.
+The read-only public verifier seals a package-specific proof only after exact content/
+consumer success and successful package/symbol receipt. A mirror job must match that
+immutable proof to the candidate artifact ID, package/version, commit and candidate digest;
+the finalizer requires that member's successful mirror proof. Unattempted, duplicate,
+partially uploaded or unverifiable members cannot mirror or create tags/releases. Tags are
 created at the exact SHA with the run's scoped `GITHUB_TOKEN`, never moved or deleted.
 A tag created by this token does not launch a second Release run.
 
@@ -52,16 +56,24 @@ and [GitHub token trigger documentation](https://docs.github.com/en/actions/conc
   modify or replay it to trigger publication. Use a fresh approved manifest with the
   correct exact versions, or individual tag releases.
 - **Batch upload or index wait fails:** successful packages may already exist on
-  NuGet.org, but **no batch tags or GitHub releases have been created**. Inspect the
-  per-package receipt artifact and public-verification jobs. Do not blindly retry the
-  publishing job. Recover individual packages with the original immutable candidate
-  and exact public-content verifier (see `scripts/ReleaseVerification/README.md`);
-  use the existing standalone tag workflow on the original release SHA for missing
-  or already-present-but-verified versions, never overwrite a package or tag. A
-  conflicting published archive requires investigation/new version, not re-publication.
+  NuGet.org and can finalize individually after exact public proof and mirror. Check the
+  batch summary, per-package receipt artifact and public-verification jobs. **Never
+  re-run the publishing job or re-upload a Created version.** Retry only the appropriate
+  read-only verification, mirror or finalization job using the original candidate and
+  its immutable proof artifacts. Already finalized members do not need any new tag.
+  For members marked not attempted, once prerequisites are public, use the existing
+  standalone exact-SHA package-tag path (only for versions still absent), or a new
+  reviewed version/manifest when a different candidate is required.
+  If a package was Created but its symbols failed, verify the existing nupkg read-only
+  and investigate/repair the symbol upload separately using the original candidate;
+  do not retry the main upload. That member will not automatically finalize until its
+  partial outcome has been resolved. A duplicate or inconclusive receipt is not a
+  successful new publication; compare the exact public contents and inspect the
+  recorded evidence without re-uploading. A conflicting archive requires a new version.
 - **Public verification fails:** the upload receipt alone is not public proof. Retry
-  failed read-only verification jobs against the same staged artifact, without another
-  upload. If the publishing job failed, recover using the previous bullet.
+  the failed read-only verification job for that package (and its dependents), never
+  the batch publishing job. Do not select "re-run all jobs" or a broad failed-jobs
+  rerun if publication itself failed. Successful siblings retain their proofs.
 - **Mirror or final release fails:** retry only the failed mirror/finalization jobs.
   The finalizer accepts its existing exact-SHA lightweight tag on a retry and refuses
   any other reference; it does not force-update or delete a tag. An existing published

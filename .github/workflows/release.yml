@@ -534,7 +534,7 @@ jobs:
       receipt-artifact-id: ${{ steps.receipts.outputs.artifact-id }}
     steps:
       - name: Initialize receipt file
-        run: touch "$RUNNER_TEMP/batch-receipts.tsv"
+        run: printf 'package\tversion\treceipt\toutcome\n' > "$RUNNER_TEMP/batch-receipts.tsv"
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           artifact-ids: ${{ needs.batch-pack.outputs.artifact-id }}
@@ -601,6 +601,24 @@ jobs:
               fi
             fi
           done < "$ARTIFACTS/plan.tsv"
+      - name: Summarize every package in the plan
+        if: always()
+        run: |
+          {
+            echo "### Batch upload receipts"
+            echo "| Package | Version | Receipt | Upload outcome |"
+            echo "| --- | --- | --- | --- |"
+            if [[ -f "$ARTIFACTS/plan.tsv" ]]; then
+              while IFS=$'\t' read -r package version barrier; do
+                row="$(awk -F '\t' -v p="$package" -v v="$version" '$1==p && $2==v {print $3 "|" $4}' "$RUNNER_TEMP/batch-receipts.tsv")"
+                if [[ -z "$row" ]]; then row="not attempted|not attempted"; fi
+                IFS='|' read -r receipt outcome <<< "$row"
+                printf '| %s | %s | %s | %s |\n' "$package" "$version" "$receipt" "$outcome"
+              done < "$ARTIFACTS/plan.tsv"
+            else
+              echo "| Candidate staging unavailable | — | — | No uploads |"
+            fi
+          } >> "$GITHUB_STEP_SUMMARY"
       - name: Retain upload receipt labels (not raw logs or credentials)
         id: receipts
         if: always()
@@ -658,10 +676,26 @@ jobs:
           dotnet run --project scripts/ReleaseVerification -c Release -- verify \
             "$ARTIFACTS/$PACKAGE/$PACKAGE.$PACKAGE_VERSION.nupkg" "$PACKAGE" "$PACKAGE_VERSION" \
             "$GITHUB_SHA" "$receipt" "$outcome" pending
+          # Public content proof alone cannot hide a failed symbol upload or a batch
+          # duplicate. Only a proven Created receipt with successful push can finalize.
+          test "$receipt" = created
+          test "$outcome" = success
+          digest="$(sha256sum "$ARTIFACTS/$PACKAGE/$PACKAGE.$PACKAGE_VERSION.nupkg" | cut -d ' ' -f 1)"
+          printf '%s\t%s\t%s\t%s\n' "$PACKAGE" "$PACKAGE_VERSION" "$GITHUB_SHA" "$digest" > "$RUNNER_TEMP/public-proof.tsv"
+      - name: Seal successful exact public proof
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: batch-public-proof-${{ needs.batch-pack.outputs.artifact-id }}-${{ matrix.package }}-${{ matrix.version }}
+          path: ${{ runner.temp }}/public-proof.tsv
+          if-no-files-found: error
+          retention-days: 7
 
+  # Successful earlier packages may finalize even if a later upload failed; each
+  # member must download its own exact immutable proof. An unattempted or failed
+  # verification member has no proof artifact and cannot use package-write permissions.
   batch-mirror:
     needs: [batch-pack, batch-publish, batch-verify-public]
-    if: ${{ !cancelled() && needs.batch-pack.result == 'success' && needs.batch-publish.result == 'success' && needs.batch-verify-public.result == 'success' }}
+    if: ${{ !cancelled() && needs.batch-pack.result == 'success' && (needs.batch-verify-public.result == 'success' || needs.batch-verify-public.result == 'failure') }}
     strategy:
       fail-fast: false
       matrix: ${{ fromJSON(needs.batch-pack.outputs.matrix) }}
@@ -684,6 +718,17 @@ jobs:
       - name: Verify candidate and plan digests
         working-directory: ${{ env.ARTIFACTS }}
         run: sha256sum --strict --check SHA256SUMS
+      - name: Download this package's public proof
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: batch-public-proof-${{ needs.batch-pack.outputs.artifact-id }}-${{ matrix.package }}-${{ matrix.version }}
+          path: ${{ runner.temp }}/batch-public-proof
+          digest-mismatch: error
+      - name: Require this exact package, commit and candidate digest
+        run: |
+          digest="$(sha256sum "$ARTIFACTS/$PACKAGE/$PACKAGE.$PACKAGE_VERSION.nupkg" | cut -d ' ' -f 1)"
+          expected="$(printf '%s\t%s\t%s\t%s' "$PACKAGE" "$PACKAGE_VERSION" "$GITHUB_SHA" "$digest")"
+          test "$(cat "$RUNNER_TEMP/batch-public-proof/public-proof.tsv")" = "$expected"
       - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6
         with:
           dotnet-version: '11.0.x'
@@ -696,10 +741,17 @@ jobs:
             "https://nuget.pkg.github.com/$GITHUB_REPOSITORY_OWNER/index.json"
           # GitHub Packages takes nupkg only; NuGet.org received symbols in batch-publish.
           dotnet nuget push "$ARTIFACTS/$PACKAGE/$PACKAGE.$PACKAGE_VERSION.nupkg" --source github --skip-duplicate
+      - name: Seal successful mirror proof
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: batch-mirror-proof-${{ needs.batch-pack.outputs.artifact-id }}-${{ matrix.package }}-${{ matrix.version }}
+          path: ${{ runner.temp }}/batch-public-proof/public-proof.tsv
+          if-no-files-found: error
+          retention-days: 7
 
   batch-create-release:
     needs: [batch-pack, batch-publish, batch-verify-public, batch-mirror]
-    if: ${{ !cancelled() && needs.batch-pack.result == 'success' && needs.batch-publish.result == 'success' && needs.batch-verify-public.result == 'success' && needs.batch-mirror.result == 'success' }}
+    if: ${{ !cancelled() && needs.batch-pack.result == 'success' && (needs.batch-mirror.result == 'success' || needs.batch-mirror.result == 'failure') }}
     strategy:
       fail-fast: false
       matrix: ${{ fromJSON(needs.batch-pack.outputs.matrix) }}
@@ -721,13 +773,24 @@ jobs:
       - name: Verify candidate and plan digests
         working-directory: ${{ env.ARTIFACTS }}
         run: sha256sum --strict --check SHA256SUMS
+      - name: Download this package's mirror proof
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: batch-mirror-proof-${{ needs.batch-pack.outputs.artifact-id }}-${{ matrix.package }}-${{ matrix.version }}
+          path: ${{ runner.temp }}/batch-mirror-proof
+          digest-mismatch: error
+      - name: Require this exact package, commit and candidate digest
+        run: |
+          digest="$(sha256sum "$ARTIFACTS/$PACKAGE/$PACKAGE.$PACKAGE_VERSION.nupkg" | cut -d ' ' -f 1)"
+          expected="$(printf '%s\t%s\t%s\t%s' "$PACKAGE" "$PACKAGE_VERSION" "$GITHUB_SHA" "$digest")"
+          test "$(cat "$RUNNER_TEMP/batch-mirror-proof/public-proof.tsv")" = "$expected"
       - name: Create immutable exact-commit tag and release
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           tag="$PACKAGE-v$PACKAGE_VERSION"
-          # Tags are only created after successful public proof and mirror. This allows
-          # a partial failed batch to recover via the existing standalone tag workflow.
+          # This package alone has a successful public proof and mirror. A failed
+          # sibling cannot require re-uploading this package or create its own tag.
           # POST is atomic: never force update, delete, or move an existing ref.
           if result="$(gh api "repos/$GITHUB_REPOSITORY/git/ref/tags/$tag" 2>&1)"; then
             echo "$result" | jq -e --arg sha "$GITHUB_SHA" '.object.type == "commit" and .object.sha == $sha'
