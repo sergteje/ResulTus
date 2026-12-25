@@ -4,6 +4,8 @@ All notable changes to `ResulTus.Resilience` are documented in this file.
 
 ## [Unreleased]
 
+## [1.1.2] - 2026-12-25
+
 ### Fixed
 
 - Prevent multiple queued rate-limit callers from repeatedly deferring one another. Grant permits
