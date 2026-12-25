@@ -1,5 +1,6 @@
 // Copyright (c) ResulTus. All rights reserved.
 
+using System.Diagnostics;
 using System.Text.Json;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
@@ -22,6 +23,7 @@ public class ProblemDetailsPolicyTests
     {
         // Given a server or client error and an explicit correlation identifier.
         var request = new DefaultHttpContext { TraceIdentifier = "request-123" };
+        var expectedTraceId = Activity.Current?.Id ?? request.TraceIdentifier;
         var original = Result.Failure(Error.NotFound("problem", "internal message")).ToHttpResult(_ => status);
 
         // When the policy is applied and the response is executed.
@@ -39,7 +41,7 @@ public class ProblemDetailsPolicyTests
 
         if (status >= 500)
         {
-            body.RootElement.GetProperty("traceId").GetString().Should().Be("request-123");
+            body.RootElement.GetProperty("traceId").GetString().Should().Be(expectedTraceId);
         }
         else
         {
@@ -56,6 +58,7 @@ public class ProblemDetailsPolicyTests
     {
         // Given both MVC conversion tiers with the same mapped error.
         var request = new DefaultHttpContext { TraceIdentifier = "request-456" };
+        using var activity = new Activity("mvc-request").Start();
         var error = Error.NotFound("missing", "internal message");
         var unit = Result.Failure(error).ToActionResult(_ => status);
         var typed = Result<int>.Failure(error).ToCreatedActionResult("/items/1", _ => status);
@@ -76,7 +79,7 @@ public class ProblemDetailsPolicyTests
             problem.Extensions["code"].Should().Be("missing");
             if (status >= 500)
             {
-                problem.Extensions["traceId"].Should().Be("request-456");
+                problem.Extensions["traceId"].Should().Be(activity.Id);
             }
             else
             {
@@ -109,6 +112,31 @@ public class ProblemDetailsPolicyTests
         serverJson.RootElement.TryGetProperty("detail", out _).Should().BeFalse();
 
         (await app.InvokeAsync("/raw")).Body.Should().Be("ok");
+    }
+
+    /// <summary>GIVEN an active request activity, WHEN writing a server problem, THEN the response correlates with the activity.</summary>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task RoutePolicy_ShouldUseActivityIdWithOrWithoutDefaultProblemDetailsWriter(bool addProblemDetails)
+    {
+        // Given a route and an active activity used by request logging.
+        await using var app = MappedApp.Create(routes =>
+        {
+            routes.MapGet("/problem", () => Result.Failure(Error.Failure("failure", "secret")))
+                .WithProblemDetailsPolicy().WithResultMapping();
+        }, addProblemDetails);
+        using var activity = new Activity("problem-details-request").Start();
+
+        // When the real endpoint pipeline writes the response, with or without AddProblemDetails.
+        var response = await app.InvokeAsync("/problem");
+        using var body = JsonDocument.Parse(response.Body);
+
+        // Then the response retains the correlation ID, status and code, and redacts its detail.
+        response.Status.Should().Be(500);
+        body.RootElement.GetProperty("traceId").GetString().Should().Be(activity.Id);
+        body.RootElement.GetProperty("code").GetString().Should().Be("failure");
+        body.RootElement.TryGetProperty("detail", out _).Should().BeFalse();
     }
 
     /// <summary>GIVEN no opt-in or a success, WHEN converting, THEN the original behavior remains.</summary>

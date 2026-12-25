@@ -359,12 +359,14 @@ server errors, so existing consumers keep their response contract. In production
 `result.ToActionResult().WithProblemDetailsPolicy(HttpContext)`. On a Minimal API route,
 register `WithProblemDetailsPolicy()` **before** `WithResultMapping()` so the policy receives the
 converted response as the endpoint-filter pipeline unwinds. It also works on routes returning
-an explicit `IResult`.
+an explicit `Results.Problem(...)` result.
 
 The policy omits the detail of every HTTP 500–599 problem (including a custom selected status),
-retains the status and code, and sets `traceId` to the current request's
-`HttpContext.TraceIdentifier`. Log that same identifier on the server for correlation; the
-policy does not log the error itself. Client errors and success responses are unchanged. Only
+retains the status and code, and sets `traceId` to `Activity.Current?.Id ?? HttpContext.TraceIdentifier`,
+matching ASP.NET Core's default correlation convention. Log that same expression on the server
+for correlation; the policy does not log the error itself. A custom ProblemDetails writer or
+customization can change the final response and should honor the policy. Client errors and
+success responses are unchanged by this policy. Only
 pass `includeServerErrorDetails: true` in a trusted diagnostic environment, for example when
 `app.Environment.IsDevelopment()` is true. Do not store secrets in error codes, custom
 ProblemDetails extensions, or other response fields: this policy redacts only `detail`.

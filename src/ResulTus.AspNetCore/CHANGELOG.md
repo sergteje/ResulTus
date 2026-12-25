@@ -4,9 +4,11 @@ All notable changes to `ResulTus.AspNetCore` are documented in this file.
 
 ## [Unreleased]
 
+## [1.11.0] - 2026-12-25
+
 ### Added
 
-- Opt-in `WithProblemDetailsPolicy` for Minimal APIs and MVC: omit 5xx details while retaining the error code and request trace identifier; existing conversions remain unchanged.
+- Opt-in `WithProblemDetailsPolicy` for Minimal APIs and MVC: omit 5xx details while retaining the error code and ASP.NET Core correlation identifier (the current activity ID or request identifier); existing conversions remain unchanged.
 
 ## [1.10.0] - 2026-12-24
 

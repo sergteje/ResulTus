@@ -1,5 +1,6 @@
 // Copyright (c) ResulTus. All rights reserved.
 
+using System.Diagnostics;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Http.HttpResults;
@@ -13,7 +14,8 @@ namespace ResulTus.AspNetCore;
 /// <remarks>
 /// Existing conversions keep their original behavior. Applying the policy removes the detail
 /// of HTTP 500–599 problems by default, preserves the status and code, and attaches the request
-/// trace identifier. Client errors and non-problem responses are unchanged. Only opt into
+/// trace identifier, using the current activity ID when available. Client errors and non-problem
+/// responses are unchanged. Only opt into
 /// server-error details in a trusted diagnostic environment. Codes and custom extensions must
 /// not contain secrets; the policy does not sanitize arbitrary response fields.
 /// </remarks>
@@ -116,6 +118,6 @@ public static class ResultProblemDetailsPolicyExtensions
             problem.Detail = null;
         }
 
-        problem.Extensions["traceId"] = context.TraceIdentifier;
+        problem.Extensions["traceId"] = Activity.Current?.Id ?? context.TraceIdentifier;
     }
 }
