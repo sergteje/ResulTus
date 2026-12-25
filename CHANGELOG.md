@@ -62,6 +62,11 @@ defines it, means the public API may still change between minor releases.
   validation selectors, `ToNoContent*`/`ToCreated*`/`ToAccepted*`/`ToProblem*` success-shape helpers
   for Minimal APIs and MVC, and `WithResultMapping<TSuccess, TError>(errorSelector)`.
 
+### Fixed
+
+- **ResulTus.SourceGenerators.** Keep generated files distinct for containers of different
+  generic arities. Diagnose unsupported generic factory methods with RESULTGEN001.
+
 ## [1.8.0] - 2026-12-22
 
 ### Added

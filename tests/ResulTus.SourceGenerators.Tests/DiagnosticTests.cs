@@ -352,6 +352,36 @@ public class DiagnosticTests
         AssertGenerationError(run, "Fail");
     }
 
+    /// <summary>
+    /// Given a generic factory, report its location and generate only the valid sibling.
+    /// </summary>
+    [Theory]
+    [InlineData("")]
+    [InlineData("where T : class")]
+    public void GenericFactory_ShouldBeDiagnosedAndExcludedFromCodes(string constraint)
+    {
+        var source = $$"""
+            using ResulTus;
+            [ResultErrors]
+            public static partial class Errors
+            {
+                [ErrorFactory("GEN", ErrorType.Failure, "Invalid")]
+                public static partial Error Invalid<T>(T value) {{constraint}};
+
+                [ErrorFactory("OK", ErrorType.Failure, "Other")]
+                public static partial Error Other();
+            }
+            """;
+
+        var run = GeneratorHarness.Run(source);
+        var diagnostic = run.Diagnostics.Single(item => item.Id == "RESULTGEN001");
+        var span = diagnostic.Location.SourceSpan;
+        source.Substring(span.Start, span.Length).Should().Be("Invalid");
+        diagnostic.GetMessage().Should().Contain("Invalid").And.Contain("generic method");
+        run.Sources.Should().HaveCount(2);
+        run.Text.Should().Contain("public const string OtherCode").And.NotContain("Invalid");
+    }
+
     private static void AssertGenerationError(GeneratorRun run, string offendingMember)
     {
         var diagnostic = run.Diagnostics.Single(item => item.Id == "RESULTGEN001");

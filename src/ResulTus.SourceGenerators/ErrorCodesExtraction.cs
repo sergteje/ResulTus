@@ -100,6 +100,7 @@ internal static class ErrorCodesExtraction
                 || method.PartialImplementationPart is not null
                 || method.ReturnsVoid
                 || method.ReturnType.ToDisplayString(SymbolDisplayFormat.FullyQualifiedFormat) != "global::ResulTus.Error"
+                || method.IsGenericMethod
                 || HasOutParameter(method))
             {
                 continue;
@@ -217,7 +218,7 @@ internal static class ErrorCodesExtraction
                 return null;
             }
 
-            chain.Add(new ContainingType(current.Name, FactoryExtraction.RenderDeclaration(declaration)));
+            chain.Add(FactoryExtraction.CreateContainer(current, declaration));
         }
 
         chain.Reverse();
