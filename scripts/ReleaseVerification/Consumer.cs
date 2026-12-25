@@ -11,19 +11,21 @@ internal static class Consumer
 {
     internal const string Source = "https://api.nuget.org/v3/index.json";
 
+    internal static string[] Companions(string id) => id switch
+    {
+        "ResulTus.Analyzers" or "ResulTus.SourceGenerators" => ["ResulTus"],
+        "ResulTus.Mediator.SourceGenerators" => ["ResulTus", "ResulTus.Mediator"],
+        _ when id.EndsWith(".SourceGenerators", StringComparison.Ordinal) => [id[..^".SourceGenerators".Length]],
+        _ => [],
+    };
+
     internal static (string Project, string Config) Prepare(string work, string repository, PackageIdentity identity)
     {
         // The temporary project lives outside the repository and does not inherit its MSBuild imports.
         Directory.CreateDirectory(work);
         var refs = new XElement("ItemGroup", Reference(identity.Id, identity.Version),
             new XElement("FrameworkReference", new XAttribute("Include", "Microsoft.AspNetCore.App")));
-        string[] companions = identity.Id switch
-        {
-            "ResulTus.Analyzers" or "ResulTus.SourceGenerators" => ["ResulTus"],
-            "ResulTus.Mediator.SourceGenerators" => ["ResulTus", "ResulTus.Mediator"],
-            _ when identity.Id.EndsWith(".SourceGenerators", StringComparison.Ordinal) => [identity.Id[..^".SourceGenerators".Length]],
-            _ => [],
-        };
+        var companions = Companions(identity.Id);
         foreach (var companion in companions)
         {
             var version = XDocument.Load(Path.Combine(repository, "src", companion, $"{companion}.csproj"))

@@ -81,6 +81,7 @@ internal static class SelfTest
         await VerifyRestoreIndexRetryAsync();
         VerifyConsumerIsolation(candidate, signed);
         VerifyMediatorCompanions();
+        ReleaseBatchSelfTest.Run();
         Console.WriteLine("Release verification self-tests passed (no network or publication).");
     }
 

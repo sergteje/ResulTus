@@ -94,7 +94,10 @@ root `CHANGELOG.md` remains the historical record before the split. A read-only 
 job polls the exact NuGet.org ID/version, validates the candidate's uncompressed file contents
 and performs an isolated public-only consumer restore before the mirror and GitHub release.
 A duplicate receipt is not a new publication; see [verification and recovery](../../scripts/ReleaseVerification/README.md).
-A published version is
+A reviewed version PR may instead add a single new manifest under `.github/release-batches/`
+to explicitly publish its listed package versions from the same commit and one verified feed.
+The original individual tag path remains available; [batch manifest and recovery rules](../../.github/release-batches/README.md)
+preserve independent SemVer, package verification and exact immutable tags. A published version is
 immutable; a defect never re-publishes the same version and ships under the next version instead.
 
 ## Package identity and cross-package compatibility

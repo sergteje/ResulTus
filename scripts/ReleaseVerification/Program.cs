@@ -8,9 +8,22 @@ if (args is ["self-test"])
     return 0;
 }
 
+if (args is ["batch-validate", var manifest, var batchCommit])
+{
+    ReleaseBatch.Parse(Directory.GetCurrentDirectory(), manifest, batchCommit);
+    return 0;
+}
+
+if (args is ["batch-prepare", var batchManifest, var sha, var feed, var output])
+{
+    var root = Directory.GetCurrentDirectory();
+    ReleaseBatch.Prepare(root, ReleaseBatch.Parse(root, batchManifest, sha), feed, output);
+    return 0;
+}
+
 if (args is not ["verify", var candidatePath, var id, var version, var commit, var receipt, var pushOutcome, var mirrorOutcome])
 {
-    Console.Error.WriteLine("Usage: verify <candidate.nupkg> <package-id> <version> <commit> <receipt> <push-outcome> <mirror-outcome> | self-test");
+    Console.Error.WriteLine("Usage: verify <candidate.nupkg> <package-id> <version> <commit> <receipt> <push-outcome> <mirror-outcome> | batch-validate <manifest> <commit> | batch-prepare <manifest> <commit> <feed> <output> | self-test");
     return 2;
 }
 
