@@ -576,7 +576,7 @@ public sealed class ResiliencePolicy
         CancellationToken cancellationToken)
     {
         using var hedgeSource = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
-        var pending = new List<Task<TResponse>>(_hedgeMaxAttempts);
+        var pending = new List<Task<TResponse>>(Math.Min(4, _hedgeMaxAttempts));
         var launched = 0;
         var lastFailure = default(TResponse);
         var hasFailure = false;
@@ -683,6 +683,22 @@ public sealed class ResiliencePolicy
         }
     }
 
+    private static void CancelTimedAttempt(object? state)
+    {
+        try
+        {
+            ((CancellationTokenSource)state!).Cancel();
+        }
+        catch (AggregateException)
+        {
+            // Cancellation is already visible. User callback failures must not escape the timer.
+        }
+        catch (ObjectDisposedException)
+        {
+            // A timer callback may have been queued just before successful completion.
+        }
+    }
+
     private async ValueTask<Result<T>> ExecuteTimedOperationAsync<T>(
         Func<CancellationToken, ValueTask<Result<T>>> operation,
         CancellationToken cancellationToken)
@@ -694,7 +710,7 @@ public sealed class ResiliencePolicy
 
         using var timeoutSource = new CancellationTokenSource();
         using var timer = _timeProvider.CreateTimer(
-            static state => ((CancellationTokenSource)state!).Cancel(),
+            CancelTimedAttempt,
             timeoutSource,
             timeout,
             Timeout.InfiniteTimeSpan);
@@ -704,7 +720,11 @@ public sealed class ResiliencePolicy
         try
         {
             operationTask = operation(linked.Token).AsTask();
-            return await operationTask.WaitAsync(linked.Token).ConfigureAwait(false);
+            var result = await operationTask.WaitAsync(linked.Token).ConfigureAwait(false);
+            // WaitAsync accepts an already completed task even if its token has expired.
+            cancellationToken.ThrowIfCancellationRequested();
+            timeoutSource.Token.ThrowIfCancellationRequested();
+            return result;
         }
         catch (OperationCanceledException)
         {
@@ -735,7 +755,7 @@ public sealed class ResiliencePolicy
 
         using var timeoutSource = new CancellationTokenSource();
         using var timer = _timeProvider.CreateTimer(
-            static state => ((CancellationTokenSource)state!).Cancel(),
+            CancelTimedAttempt,
             timeoutSource,
             timeout,
             Timeout.InfiniteTimeSpan);
@@ -745,7 +765,11 @@ public sealed class ResiliencePolicy
         try
         {
             operationTask = operation(linked.Token).AsTask();
-            return await operationTask.WaitAsync(linked.Token).ConfigureAwait(false);
+            var result = await operationTask.WaitAsync(linked.Token).ConfigureAwait(false);
+            // WaitAsync accepts an already completed task even if its token has expired.
+            cancellationToken.ThrowIfCancellationRequested();
+            timeoutSource.Token.ThrowIfCancellationRequested();
+            return result;
         }
         catch (OperationCanceledException)
         {
