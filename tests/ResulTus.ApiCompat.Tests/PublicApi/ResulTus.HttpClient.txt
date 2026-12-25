@@ -15,10 +15,10 @@ O: ResulTus.HttpClient.HttpClientError.op_Equality(ResulTus.HttpClient.HttpClien
 O: ResulTus.HttpClient.HttpClientError.op_Inequality(ResulTus.HttpClient.HttpClientError left, ResulTus.HttpClient.HttpClientError right) -> System.Boolean
 T: enum ResulTus.HttpClient.HttpClientFailureKind : System.Byte
 F: System.Byte ResulTus.HttpClient.HttpClientFailureKind.value__
-F: static ResulTus.HttpClient.HttpClientFailureKind ResulTus.HttpClient.HttpClientFailureKind.Transport
-F: static ResulTus.HttpClient.HttpClientFailureKind ResulTus.HttpClient.HttpClientFailureKind.Timeout
-F: static ResulTus.HttpClient.HttpClientFailureKind ResulTus.HttpClient.HttpClientFailureKind.StatusError
-F: static ResulTus.HttpClient.HttpClientFailureKind ResulTus.HttpClient.HttpClientFailureKind.InvalidResponse
+F: static ResulTus.HttpClient.HttpClientFailureKind ResulTus.HttpClient.HttpClientFailureKind.Transport = 0
+F: static ResulTus.HttpClient.HttpClientFailureKind ResulTus.HttpClient.HttpClientFailureKind.Timeout = 1
+F: static ResulTus.HttpClient.HttpClientFailureKind ResulTus.HttpClient.HttpClientFailureKind.StatusError = 2
+F: static ResulTus.HttpClient.HttpClientFailureKind ResulTus.HttpClient.HttpClientFailureKind.InvalidResponse = 3
 T: static class ResulTus.HttpClient.HttpClientSendResultExtensions : System.Object
 M: static ResulTus.HttpClient.HttpClientSendResultExtensions.SendResultAsync(System.Net.Http.HttpClient client, System.Net.Http.HttpRequestMessage request, System.Threading.CancellationToken cancellationToken = default) -> System.Threading.Tasks.Task<ResulTus.Result<System.Net.Http.HttpResponseMessage, ResulTus.HttpClient.HttpClientError>>
 M: static ResulTus.HttpClient.HttpClientSendResultExtensions.SendResultAsync<TSuccess>(System.Net.Http.HttpClient client, System.Net.Http.HttpRequestMessage request, System.Text.Json.Serialization.Metadata.JsonTypeInfo<TSuccess> jsonTypeInfo, System.Threading.CancellationToken cancellationToken = default) -> System.Threading.Tasks.Task<ResulTus.Result<TSuccess, ResulTus.HttpClient.HttpClientError>>

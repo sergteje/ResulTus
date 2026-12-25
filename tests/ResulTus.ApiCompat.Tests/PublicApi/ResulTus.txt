@@ -26,16 +26,16 @@ P: ResulTus.ErrorType ResulTus.ErrorFactoryAttribute.Type { get; }
 P: System.String ResulTus.ErrorFactoryAttribute.Message { get; }
 T: enum ResulTus.ErrorType : System.Byte
 F: System.Byte ResulTus.ErrorType.value__
-F: static ResulTus.ErrorType ResulTus.ErrorType.None
-F: static ResulTus.ErrorType ResulTus.ErrorType.Failure
-F: static ResulTus.ErrorType ResulTus.ErrorType.Validation
-F: static ResulTus.ErrorType ResulTus.ErrorType.NotFound
-F: static ResulTus.ErrorType ResulTus.ErrorType.Conflict
-F: static ResulTus.ErrorType ResulTus.ErrorType.Unauthorized
-F: static ResulTus.ErrorType ResulTus.ErrorType.Forbidden
-F: static ResulTus.ErrorType ResulTus.ErrorType.Timeout
-F: static ResulTus.ErrorType ResulTus.ErrorType.Cancelled
-F: static ResulTus.ErrorType ResulTus.ErrorType.Unexpected
+F: static ResulTus.ErrorType ResulTus.ErrorType.None = 0
+F: static ResulTus.ErrorType ResulTus.ErrorType.Failure = 1
+F: static ResulTus.ErrorType ResulTus.ErrorType.Validation = 2
+F: static ResulTus.ErrorType ResulTus.ErrorType.NotFound = 3
+F: static ResulTus.ErrorType ResulTus.ErrorType.Conflict = 4
+F: static ResulTus.ErrorType ResulTus.ErrorType.Unauthorized = 5
+F: static ResulTus.ErrorType ResulTus.ErrorType.Forbidden = 6
+F: static ResulTus.ErrorType ResulTus.ErrorType.Timeout = 7
+F: static ResulTus.ErrorType ResulTus.ErrorType.Cancelled = 8
+F: static ResulTus.ErrorType ResulTus.ErrorType.Unexpected = 9
 T: interface ResulTus.IResultOutcome
 P: System.Boolean ResulTus.IResultOutcome.IsSuccess { get; }
 P: System.String ResulTus.IResultOutcome.ResultType { get; }

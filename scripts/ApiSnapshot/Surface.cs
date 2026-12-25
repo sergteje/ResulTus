@@ -171,7 +171,10 @@ public static class Surface
 
         foreach (var field in type.GetFields(Flags))
         {
-            yield return $"F: {Modifier(field.IsStatic)}{Clean(field.FieldType)} {owner}.{field.Name}";
+            var value = type.IsEnum && field.IsLiteral
+                ? " = " + Convert.ToString(field.GetRawConstantValue(), CultureInfo.InvariantCulture)
+                : string.Empty;
+            yield return $"F: {Modifier(field.IsStatic)}{Clean(field.FieldType)} {owner}.{field.Name}{value}";
         }
 
         foreach (var @event in type.GetEvents(Flags))
