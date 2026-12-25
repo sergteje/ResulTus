@@ -92,7 +92,7 @@ internal static class FactoryEmitter
     /// The readable part is there so a generated file can be recognized in a diagnostic, and the
     /// hash is there because the readable part is not unique on its own: two overloads share a
     /// namespace, a type chain and a method name. Both halves are safe as a file name without
-    /// further escaping, because every component is a C# identifier and the hash is hexadecimal.
+    /// further escaping, because arity suffixes use only hyphens and digits and the hash is hexadecimal.
     /// </remarks>
     /// <param name="shape">The factory to name.</param>
     /// <returns>A unique, filesystem-safe hint name.</returns>

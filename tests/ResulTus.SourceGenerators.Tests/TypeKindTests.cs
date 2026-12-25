@@ -9,6 +9,66 @@ namespace ResulTus.SourceGenerators.Tests;
 public class TypeKindTests
 {
     /// <summary>
+    /// Given same-named containers of different arity, both factories and catalogs must compile.
+    /// </summary>
+    [Fact]
+    public void ContainerArity_ShouldDistinguishEveryLevelOfTheHint()
+    {
+        const string Source = """
+            using ResulTus;
+            namespace Sample;
+
+            [ResultErrors]
+            public static partial class Errors
+            {
+                [ErrorFactory("A", ErrorType.Failure, "A")]
+                public static partial Error Bad();
+            }
+
+            [ResultErrors]
+            public static partial class Errors<T>
+            {
+                [ErrorFactory("B", ErrorType.Failure, "B")]
+                public static partial Error Bad();
+            }
+
+            public partial class Outer
+            {
+                [ResultErrors]
+                public static partial class Inner
+                {
+                    [ErrorFactory("C", ErrorType.Failure, "C")]
+                    public static partial Error Bad();
+                }
+            }
+
+            public partial class Outer<T>
+            {
+                [ResultErrors]
+                public static partial class Inner
+                {
+                    [ErrorFactory("D", ErrorType.Failure, "D")]
+                    public static partial Error Bad();
+                }
+            }
+
+            public static class Consumer
+            {
+                public const string All = Errors.BadCode + Errors<int>.BadCode
+                    + Outer.Inner.BadCode + Outer<int>.Inner.BadCode;
+            }
+            """;
+
+        var run = GeneratorHarness.Run(Source);
+
+        run.ShouldCompile();
+        run.Sources.Should().HaveCount(8).And.OnlyHaveUniqueItems(source => source.HintName);
+        var consumer = run.Compilation.GetTypeByMetadataName("Sample.Consumer")!;
+        var field = (IFieldSymbol)consumer.GetMembers("All")[0];
+        field.ConstantValue.Should().Be("ABCD");
+    }
+
+    /// <summary>
     /// GIVEN a <c>[ResultErrors]</c> type declared as a class, a static class, a struct, a record or
     /// a record struct
     /// WHEN the generator runs

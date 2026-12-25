@@ -93,7 +93,7 @@ internal static class FactoryExtraction
                     FirstLocation(current));
             }
 
-            chain.Add(new ContainingType(current.Name, RenderDeclaration(declaration)));
+            chain.Add(CreateContainer(current, declaration));
         }
 
         chain.Reverse();
@@ -127,6 +127,13 @@ internal static class FactoryExtraction
         {
             return FactoryCandidate.Unusable(
                 $"The factory '{method.Name}' must return ResulTus.Error, but returns '{method.ReturnType.ToDisplayString()}'.",
+                FirstLocation(method));
+        }
+
+        if (method.IsGenericMethod)
+        {
+            return FactoryCandidate.Unusable(
+                $"The factory '{method.Name}' cannot be a generic method. Move the type parameters to the containing partial type.",
                 FirstLocation(method));
         }
 
@@ -366,6 +373,15 @@ internal static class FactoryExtraction
             default:
                 return "class";
         }
+    }
+
+    // A hyphen is legal in Roslyn hints but cannot occur in a C# identifier.
+    internal static ContainingType CreateContainer(INamedTypeSymbol type, TypeDeclarationSyntax declaration)
+    {
+        var name = type.Arity == 0
+            ? type.Name
+            : type.Name + "-" + type.Arity.ToString(CultureInfo.InvariantCulture);
+        return new ContainingType(name, RenderDeclaration(declaration));
     }
 
     internal static string? RenderNamespace(INamespaceSymbol containingNamespace)

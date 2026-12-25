@@ -4,6 +4,11 @@ All notable changes to `ResulTus.SourceGenerators` are documented in this file.
 
 ## [Unreleased]
 
+### Fixed
+
+- Distinguish generic containers in factory and Codes file names. Report RESULTGEN001 for
+  generic methods and omit their unsupported entries from Codes.
+
 ## [1.9.1] - 2026-12-25
 
 ### Fixed

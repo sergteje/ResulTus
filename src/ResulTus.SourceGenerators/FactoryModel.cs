@@ -9,7 +9,7 @@ namespace ResulTus.SourceGenerators;
 /// <summary>
 /// One type in the chain that encloses a generated factory, already rendered as a declaration.
 /// </summary>
-/// <param name="Name">The type's name, without its type parameter list.</param>
+/// <param name="Name">The hint component, including the arity suffix for generic types.</param>
 /// <param name="Declaration">
 /// The declaration header, for example <c>public static partial class UserErrors</c> or
 /// <c>internal partial record struct Envelope&lt;T&gt;</c>.
