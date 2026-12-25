@@ -7,7 +7,9 @@
 
 using System;
 using System.Collections.Generic;
+using System.Globalization;
 using System.Linq;
+using System.Text.Json;
 using System.Reflection;
 
 namespace ResulTus.ApiSurface;
@@ -97,33 +99,42 @@ public static class Surface
             }
         }
 
+        var duplicate = lines.GroupBy(line => line, StringComparer.Ordinal).FirstOrDefault(group => group.Count() > 1);
+        if (duplicate is not null)
+        {
+            throw new InvalidOperationException($"Ambiguous public signature in {assembly.GetName().Name}: {duplicate.Key}");
+        }
+
         return lines;
     }
 
-    private static IEnumerable<Type> PublicTypes(Assembly assembly)
+    // GetExportedTypes already includes visible nested types.
+    private static IEnumerable<Type> PublicTypes(Assembly assembly) => assembly.GetExportedTypes();
+
+    internal static string[] Difference(IEnumerable<string> left, IEnumerable<string> right)
     {
-        void Collect(Type source, List<Type> into)
+        var counts = right.GroupBy(line => line, StringComparer.Ordinal)
+            .ToDictionary(group => group.Key, group => group.Count(), StringComparer.Ordinal);
+        var delta = new List<string>();
+        foreach (var line in left)
         {
-            into.Add(source);
-            foreach (var nested in source.GetNestedTypes(BindingFlags.Public))
+            if (counts.TryGetValue(line, out var remaining) && remaining > 0)
             {
-                Collect(nested, into);
+                counts[line] = remaining - 1;
+            }
+            else
+            {
+                delta.Add(line);
             }
         }
 
-        var types = new List<Type>();
-        foreach (var type in assembly.GetExportedTypes())
-        {
-            Collect(type, types);
-        }
-
-        return types;
+        return delta.ToArray();
     }
 
     private static string GetLine(Type type)
-        => $"T: {Clean(type)}";
+        => $"T: {Clean(type)}{Constraints(type.GetGenericArguments())}";
 
-    private static IEnumerable<string> MemberLines(Type type)
+    internal static IEnumerable<string> MemberLines(Type type)
     {
         const BindingFlags Flags =
             BindingFlags.Public | BindingFlags.Instance | BindingFlags.Static |
@@ -148,8 +159,8 @@ public static class Surface
 
         foreach (var property in type.GetProperties(Flags))
         {
-            var getter = property.GetMethod is not null ? "get; " : string.Empty;
-            var setter = property.SetMethod is not null ? "set; " : string.Empty;
+            var getter = property.GetMethod?.IsPublic == true ? "get; " : string.Empty;
+            var setter = property.SetMethod?.IsPublic == true ? "set; " : string.Empty;
             yield return $"P: {Clean(property.PropertyType)} {owner}.{property.Name} {{ {getter}{setter}}}";
         }
 
@@ -166,7 +177,9 @@ public static class Surface
                 continue;
             }
 
-            yield return $"M: {owner}.{method.Name}({RenderParameters(method)}) -> {Clean(method.ReturnType)}";
+            var args = method.GetGenericArguments();
+            var suffix = args.Length == 0 ? string.Empty : $"<{string.Join(", ", args.Select(a => a.Name))}>";
+            yield return $"M: {owner}.{method.Name}{suffix}({RenderParameters(method)}) -> {Clean(method.ReturnType)}{Constraints(args)}";
         }
     }
 
@@ -197,6 +210,57 @@ public static class Surface
         return baseName + "<" + string.Join(", ", type.GetGenericArguments().Select(Clean)) + ">";
     }
 
+    private static string Constraints(Type[] arguments)
+    {
+        var clauses = new List<string>();
+        foreach (var argument in arguments)
+        {
+            var flags = argument.GenericParameterAttributes;
+            var parts = new List<string>();
+            if (flags.HasFlag(GenericParameterAttributes.ReferenceTypeConstraint))
+            {
+                parts.Add("class");
+            }
+
+            var valueType = flags.HasFlag(GenericParameterAttributes.NotNullableValueTypeConstraint);
+            if (valueType)
+            {
+                parts.Add("struct");
+            }
+
+            parts.AddRange(argument.GetGenericParameterConstraints()
+                .Where(type => !valueType || type != typeof(ValueType))
+                .Select(Clean).OrderBy(name => name, StringComparer.Ordinal));
+            if (!valueType && flags.HasFlag(GenericParameterAttributes.DefaultConstructorConstraint))
+            {
+                parts.Add("new()");
+            }
+
+            if (parts.Count > 0)
+            {
+                clauses.Add($" where {argument.Name} : {string.Join(", ", parts)}");
+            }
+        }
+
+        return string.Concat(clauses);
+    }
+
+    private static string DefaultValue(ParameterInfo parameter)
+    {
+        if (!parameter.HasDefaultValue)
+        {
+            return parameter.IsOptional ? " [optional]" : string.Empty;
+        }
+
+        return " = " + (parameter.RawDefaultValue switch
+        {
+            null => "default",
+            string text => JsonSerializer.Serialize(text),
+            char character => JsonSerializer.Serialize(character),
+            var value => Convert.ToString(value, CultureInfo.InvariantCulture),
+        });
+    }
+
     private static string RenderParameters(MethodBase method)
     {
         var parameters = method.GetParameters();
@@ -209,7 +273,7 @@ public static class Surface
                     var direction = parameter.ParameterType.IsByRef
                         ? (parameter.IsOut ? "out " : "ref ")
                         : string.Empty;
-                    return $"{direction}{Clean(parameter.ParameterType)} {parameter.Name}";
+                    return $"{direction}{Clean(parameter.ParameterType)} {parameter.Name}{DefaultValue(parameter)}";
                 }));
     }
 }

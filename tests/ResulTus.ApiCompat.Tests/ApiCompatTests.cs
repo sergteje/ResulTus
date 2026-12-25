@@ -31,8 +31,8 @@ public class ApiCompatTests
 
         var currentLines = Surface.Lines(ShippedAssemblies.Resolve(assemblyName));
 
-        var missing = currentLines.Except(snapshotLines).ToArray();
-        var unexpected = snapshotLines.Except(currentLines).ToArray();
+        var missing = Surface.Difference(currentLines, snapshotLines);
+        var unexpected = Surface.Difference(snapshotLines, currentLines);
 
         if (missing.Length == 0 && unexpected.Length == 0)
         {
