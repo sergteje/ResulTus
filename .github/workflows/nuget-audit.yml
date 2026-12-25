@@ -1,0 +1,52 @@
+name: NuGet dependency audit
+
+# Re-evaluate the entire graph against current advisory data even when no dependency PR exists.
+on:
+  schedule:
+    - cron: '23 4 * * 1'
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - '.github/workflows/nuget-audit.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  audit:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6
+        with:
+          dotnet-version: '11.0.x'
+      - name: Configure an explicit vulnerability data source
+        run: |
+          cat > "$RUNNER_TEMP/nuget-audit.config" <<'XML'
+          <?xml version="1.0" encoding="utf-8"?>
+          <configuration>
+            <packageSources>
+              <clear />
+              <add key="nuget.org" value="https://api.nuget.org/v3/index.json" />
+            </packageSources>
+            <auditSources>
+              <clear />
+              <add key="nuget.org" value="https://data.nuget.org/v3/index.json" />
+            </auditSources>
+          </configuration>
+          XML
+      # NU1900/NU1905 mean audit data could not be obtained, not a clean graph.
+      # NU1903/NU1904 mean a high/critical advisory. No blanket suppressions.
+      - name: Audit direct and transitive NuGet dependencies
+        run: |
+          dotnet restore ResulTus.slnx \
+            --configfile "$RUNNER_TEMP/nuget-audit.config" \
+            --force-evaluate \
+            --no-http-cache \
+            -p:NuGetAudit=true \
+            -p:NuGetAuditMode=all \
+            -p:NuGetAuditLevel=high \
+            -warnaserror:NU1900,NU1903,NU1904,NU1905
