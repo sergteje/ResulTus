@@ -4,6 +4,11 @@ All notable changes to `ResulTus.Mapper` are documented in this file.
 
 ## [Unreleased]
 
+### Documentation
+
+- Clarify the paired generator's recursive graph, collection count and converted dictionary-key
+  collision semantics. The runtime attributes and package API are unchanged.
+
 ## [1.1.0] - 2026-12-24
 
 ### Added

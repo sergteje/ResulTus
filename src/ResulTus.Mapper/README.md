@@ -70,7 +70,11 @@ as `[MapProperty("Customer.Address.City", "City")]`.
 - Supported collections: arrays, `List<T>`, `IList<T>`, `ICollection<T>`, `IEnumerable<T>`,
   `IReadOnlyList<T>`, `IReadOnlyCollection<T>`, `HashSet<T>`, `ISet<T>` and `IReadOnlySet<T>`;
   dictionary targets are `Dictionary<TKey, TValue>`, `IDictionary<TKey, TValue>` and
-  `IReadOnlyDictionary<TKey, TValue>`.
+  `IReadOnlyDictionary<TKey, TValue>`. Array mappings follow the actual enumeration; converted
+  dictionary-key collisions retain the last enumerated value.
+- Recursive generated object mappings preserve reference identity for constructible cyclic targets.
+  A cycle through an unfinished constructor, `init`/`required` assignment or differently configured
+  root fails with `InvalidOperationException`. Non-recursive mappings do not track graphs.
 - Readable/writable public instance fields map alongside properties, including `init`/`required`
   targets; a nullable reference source maps to `null` when the target is nullable.
 - Enums map to strings with `ToString()` and strings to enums with `Enum.Parse<TEnum>`; nullable

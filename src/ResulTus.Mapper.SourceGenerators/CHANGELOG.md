@@ -4,6 +4,18 @@ All notable changes to `ResulTus.Mapper.SourceGenerators` are documented in this
 
 ## [Unreleased]
 
+### Fixed
+
+- Preserve object identity for recursive generated mapping pairs that can publish their target
+  before recursive assignment; reject cycles through unfinished construction/configured roots with
+  a controlled exception instead of unbounded recursion.
+- Use only array and collection-interface counts for collection capacities, and grow or trim
+  generated arrays to the actual enumeration length.
+
+### Documentation
+
+- Define last-enumerated-value behavior when converted dictionary keys collide.
+
 ## [1.1.1] - 2026-12-25
 
 ### Fixed

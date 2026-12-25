@@ -118,20 +118,30 @@ string summary = $"{dto.Number}|{dto.ShippingAddress?.City}|{dto.Lines[0].Sku}";
   to `default` of the target; invalid names throw `ArgumentException`). Collection and dictionary
   elements use the same conversions; use `[MapConverter]` for custom formats or case-insensitive
   parsing.
-- Nested object pairs get one private helper per type pair; the helper is reused when the pair
-  recurses, so cyclic graphs compile and map. A nullable source nested object maps to `null` when the
+- Nested object pairs get one private helper per type pair. Recursive mapping pairs track source
+  object identity by reference for the duration of one top-level map, including nested collection
+  and dictionary elements. A target that can be constructed before a recursive member is assigned
+  is registered first, so self-references, mutual cycles and repeated references through that pair
+  reuse the same target. Cycles that re-enter before constructor arguments or `init`/`required`
+  assignments finish, or re-enter a differently configured top-level mapping, throw
+  `InvalidOperationException` rather than recurse indefinitely. Non-recursive helper graphs
+  do not allocate tracking state. A nullable source nested object maps to `null` when the
   target member is nullable; otherwise it is passed through.
 - Collections map arrays and `IEnumerable<T>` sources (excluding `string` and dictionaries) to
   arrays, `List<T>`, `IList<T>`, `ICollection<T>`, `IEnumerable<T>`, `IReadOnlyList<T>`,
   `IReadOnlyCollection<T>`, `HashSet<T>`, `ISet<T>` and `IReadOnlySet<T>`. Elements convert
   recursively and nullable source collections map to `null` when the target collection is nullable.
-  Generated helpers use loops with pre-sized capacity when `Length`/`Count` is available and do not
-  use LINQ or delegates.
+  Generated helpers use loops with pre-sized capacity from array `Length` or the supported
+  collection interfaces' `Count`, not from a coincidentally named property of an enumerable.
+  Array results contain exactly the enumerated elements even if a collection's count changes;
+  an unknown count uses a list buffer. No LINQ or delegates are used for these loops.
 - Dictionaries map `Dictionary<TKey, TValue>`, `IDictionary<TKey, TValue>` and
   `IReadOnlyDictionary<TKey, TValue>` targets from dictionary sources or sequences of
   `KeyValuePair<TKey, TValue>`; keys and values convert through the same conversion pipeline,
-  source enumeration order is preserved, and nullable sources map to `null` when the target is
-  nullable. A non-dictionary source targeting a dictionary reports `RESULTMAP004`.
+  entries are processed in source enumeration order, and nullable sources map to `null` when the
+  target is nullable. If multiple keys map to the same target key under the target dictionary's
+  default equality comparer, the last enumerated value wins (including converted key collisions).
+  A non-dictionary source targeting a dictionary reports `RESULTMAP004`.
 - A top-level reference source throws `ArgumentNullException` when `null`, unless the source
   parameter is nullable and the target return type is nullable: then `null` returns `default`
   (`null`) and non-null sources map normally. A top-level `Nullable<T>` source parameter is not

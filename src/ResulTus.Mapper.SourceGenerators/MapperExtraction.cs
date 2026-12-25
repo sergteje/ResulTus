@@ -53,7 +53,9 @@ internal static class MapperExtraction
         private readonly Dictionary<string, MappingUnit> _helpers = new(StringComparer.Ordinal);
         private readonly List<MappingUnit> _helperOrder = new();
         private readonly Dictionary<string, string> _collectionHelpers = new(StringComparer.Ordinal);
-        private readonly List<string> _collectionHelperOrder = new();
+        private readonly List<(string Name, string Body)> _collectionHelperOrder = new();
+        private readonly HashSet<string> _recursiveHelpers = new(StringComparer.Ordinal);
+        private readonly HashSet<string> _graphHelpers = new(StringComparer.Ordinal);
         private int _collectionHelperCounter;
         private int _variableCounter;
 
@@ -114,7 +116,7 @@ internal static class MapperExtraction
                     right.Parameters.Length == 0 ? string.Empty : right.Parameters[0].Type.ToDisplayString());
             });
 
-            var implementations = new List<string>();
+            var implementations = new List<(IMethodSymbol Method, TopLevelBody Body)>();
             foreach (var method in mappingMethods)
             {
                 _cancellationToken.ThrowIfCancellationRequested();
@@ -135,7 +137,7 @@ internal static class MapperExtraction
                     continue;
                 }
 
-                implementations.Add(RenderMethod(method, body));
+                implementations.Add((method, body));
             }
 
             ExpandHelpers();
@@ -149,6 +151,8 @@ internal static class MapperExtraction
             {
                 return new MapperCandidate(null, ImmutableArray<MapperDiagnostic>.Empty);
             }
+
+            AnalyzeHelperGraph();
 
             var namespaceName = _mapper.ContainingNamespace.IsGlobalNamespace
                 ? null
@@ -174,7 +178,7 @@ internal static class MapperExtraction
                     source.Append('\n');
                 }
 
-                source.Append(implementations[index]);
+                source.Append(RenderMethod(implementations[index].Method, implementations[index].Body));
             }
 
             foreach (var unit in _helperOrder)
@@ -186,14 +190,46 @@ internal static class MapperExtraction
             foreach (var helper in _collectionHelperOrder)
             {
                 source.Append('\n');
-                source.Append(helper);
+                source.Append(RenderGraphCalls(
+                    helper.Body.Replace(GraphParameterMarker, GraphParameter(helper.Name)),
+                    "__graph"));
+            }
+
+            if (_graphHelpers.Count > 0)
+            {
+                source.Append("""
+                    
+                        // Created per top-level map, only for a recursive helper graph.
+                        private sealed class __MappingGraph
+                        {
+                            private readonly global::System.Collections.Generic.Dictionary<int, global::System.Collections.Generic.Dictionary<object, object?>> _maps = new();
+
+                            public global::System.Collections.Generic.Dictionary<object, object?> Get(int id)
+                            {
+                                if (!_maps.TryGetValue(id, out var map))
+                                {
+                                    map = new(global::System.Collections.Generic.ReferenceEqualityComparer.Instance);
+                                    _maps.Add(id, map);
+                                }
+
+                                return map;
+                            }
+                        }
+
+                    """);
             }
 
             source.Append("}\n");
 
             var hintName = (namespaceName is null ? string.Empty : namespaceName + ".") + _mapper.Name + ".g.cs";
+            var rendered = source.ToString();
+            if (rendered.IndexOf('\0') >= 0)
+            {
+                throw new InvalidOperationException("An internal mapper graph marker reached generated source.");
+            }
+
             return new MapperCandidate(
-                new MapperModel(hintName, source.ToString()),
+                new MapperModel(hintName, rendered),
                 ImmutableArray<MapperDiagnostic>.Empty);
         }
 
@@ -571,7 +607,7 @@ internal static class MapperExtraction
             return config;
         }
 
-        private string? BuildTopLevelBody(
+        private TopLevelBody? BuildTopLevelBody(
             IMethodSymbol method,
             MethodConfig config,
             Location location)
@@ -605,14 +641,16 @@ internal static class MapperExtraction
             var targetCore = NormalizeCore(targetType);
 
             string? expression;
+            string? objectPair = null;
             if (IsObjectType(sourceCore, allowInterface: true) && IsObjectType(targetCore, allowInterface: false))
             {
-                expression = BuildObjectMappingExpression(
+                expression = BuildObjectMapping(
                     sourceCore,
                     targetCore,
                     parameterName,
                     config,
-                    location);
+                    location)?.Expression;
+                objectPair = HelperKey(sourceCore, targetCore);
             }
             else
             {
@@ -633,11 +671,10 @@ internal static class MapperExtraction
                 return null;
             }
 
-            body.Append("        return ").Append(expression).Append(";\n");
-            return body.ToString();
+            return new TopLevelBody(body.ToString(), expression, objectPair, config.IsEmpty);
         }
 
-        private string RenderMethod(IMethodSymbol method, string body)
+        private string RenderMethod(IMethodSymbol method, TopLevelBody body)
         {
             var accessibility = method.DeclaredAccessibility == Accessibility.Public ? "public" : "internal";
             var parameter = method.Parameters[0];
@@ -648,18 +685,165 @@ internal static class MapperExtraction
                 .Append(TypeName(parameter.Type)).Append(' ')
                 .Append(MemberAccess(parameter.Name)).Append(")\n");
             builder.Append("    {\n");
-            builder.Append(body);
+            builder.Append(body.Prefix);
+            var expression = body.Expression;
+            var graphName = parameter.Name == "__graph" ? "__graph0" : "__graph";
+            if (NeedsGraph(expression))
+            {
+                builder.Append("        var ").Append(graphName).Append(" = new __MappingGraph();\n");
+                if (body.ObjectPair is { } pair && _helpers.TryGetValue(pair, out var root)
+                    && _recursiveHelpers.Contains(root.Name))
+                {
+                    if (body.Conventional)
+                    {
+                        // The conventional root must participate in the same graph as its nested pair.
+                        expression = GraphCall(root.Name, MemberAccess(parameter.Name));
+                    }
+                    else if (root.SourceType.IsReferenceType)
+                    {
+                        // The configured root is a different mapping from the nested convention.
+                        // A back-edge to it cannot reuse a differently configured object.
+                        builder.Append("        ").Append(graphName).Append(".Get(")
+                            .Append(root.Id).Append(").Add(").Append(MemberAccess(parameter.Name))
+                            .Append(", null);\n");
+                    }
+                }
+            }
+
+            builder.Append("        return ").Append(RenderGraphCalls(expression, graphName)).Append(";\n");
             builder.Append("    }\n");
             return builder.ToString();
         }
 
-        private string RenderHelper(MappingUnit unit, string body)
+        // A NUL is not a C# identifier character (or a metadata-name character).
+        // Unlike comments, these internal sentinels cannot collide with emitted symbol names
+        // or with correctly escaped string literals and must never reach generated C#.
+        private const string GraphParameterMarker = "\0__mapper_graph_parameter__\0";
+        private const string GraphCallPrefix = "\0__mapper_graph_call_";
+        private const string GraphCallSuffix = "__\0";
+
+        private static string GraphCall(string helper, string argument)
+            => helper + "(" + argument + GraphCallPrefix + helper + GraphCallSuffix + ")";
+
+        private string GraphParameter(string helper)
+            => _graphHelpers.Contains(helper) ? ", __MappingGraph __graph" : string.Empty;
+
+        // Calls carry temporary markers until all helper bodies have been expanded. This
+        // avoids guessing at recursion from source/target member types or modifying user names.
+        private static IEnumerable<(int Offset, int Length, string Helper)> GraphCalls(string body)
+        {
+            var offset = 0;
+            while ((offset = body.IndexOf(GraphCallPrefix, offset, StringComparison.Ordinal)) >= 0)
+            {
+                var nameStart = offset + GraphCallPrefix.Length;
+                var nameEnd = body.IndexOf(GraphCallSuffix, nameStart, StringComparison.Ordinal);
+                if (nameEnd <= nameStart)
+                {
+                    throw new InvalidOperationException("Unterminated mapper graph call marker.");
+                }
+
+                var length = nameEnd + GraphCallSuffix.Length - offset;
+                yield return (offset, length, body.Substring(nameStart, nameEnd - nameStart));
+                offset += length;
+            }
+        }
+
+        private bool NeedsGraph(string body)
+            => GraphCalls(body).Any(call => _graphHelpers.Contains(call.Helper));
+
+        private string RenderGraphCalls(string body, string graphName)
+        {
+            StringBuilder? rendered = null;
+            var offset = 0;
+            foreach (var call in GraphCalls(body))
+            {
+                rendered ??= new StringBuilder(body.Length);
+                rendered.Append(body, offset, call.Offset - offset);
+                if (_graphHelpers.Contains(call.Helper))
+                {
+                    rendered.Append(", ").Append(graphName);
+                }
+
+                offset = call.Offset + call.Length;
+            }
+
+            return rendered is null ? body : rendered.Append(body, offset, body.Length - offset).ToString();
+        }
+
+        private void AnalyzeHelperGraph()
+        {
+            var bodies = new Dictionary<string, string>(StringComparer.Ordinal);
+            foreach (var helper in _helperOrder)
+            {
+                bodies.Add(helper.Name, helper.Body!.Expression);
+            }
+
+            foreach (var helper in _collectionHelperOrder)
+            {
+                bodies.Add(helper.Name, helper.Body);
+            }
+
+            var edges = new Dictionary<string, List<string>>(StringComparer.Ordinal);
+            foreach (var pair in bodies)
+            {
+                var calls = GraphCalls(pair.Value).Select(call => call.Helper).ToList();
+                if (calls.Any(call => !bodies.ContainsKey(call)))
+                {
+                    throw new InvalidOperationException("Mapper graph call references an unknown helper.");
+                }
+
+                edges.Add(pair.Key, calls);
+            }
+
+            // Only helpers reachable from a recursive call graph receive the mapping context.
+            // Straight-line acyclic mappers keep their original code and allocation shape.
+            foreach (var helper in edges.Keys)
+            {
+                var visited = new HashSet<string>(StringComparer.Ordinal);
+                var pending = new Stack<string>(edges[helper]);
+                while (pending.Count > 0)
+                {
+                    _cancellationToken.ThrowIfCancellationRequested();
+                    var next = pending.Pop();
+                    if (next == helper)
+                    {
+                        _recursiveHelpers.Add(helper);
+                        break;
+                    }
+
+                    if (visited.Add(next))
+                    {
+                        foreach (var child in edges[next])
+                        {
+                            pending.Push(child);
+                        }
+                    }
+                }
+            }
+
+            _graphHelpers.UnionWith(_recursiveHelpers);
+            bool changed;
+            do
+            {
+                changed = false;
+                foreach (var pair in edges)
+                {
+                    if (pair.Value.Any(_graphHelpers.Contains))
+                    {
+                        changed |= _graphHelpers.Add(pair.Key);
+                    }
+                }
+            }
+            while (changed);
+        }
+
+        private string RenderHelper(MappingUnit unit, ObjectMapping body)
         {
             var sourceName = "__source";
             var builder = new StringBuilder();
             builder.Append("    private ").Append(TypeName(unit.TargetType)).Append(' ')
                 .Append(unit.Name).Append('(').Append(TypeName(unit.SourceType)).Append(' ')
-                .Append(sourceName).Append(")\n");
+                .Append(sourceName).Append(GraphParameter(unit.Name)).Append(")\n");
             builder.Append("    {\n");
             if (unit.SourceType.IsReferenceType)
             {
@@ -667,7 +851,37 @@ internal static class MapperExtraction
                     .Append(sourceName).Append(");\n");
             }
 
-            builder.Append("        return ").Append(body).Append(";\n");
+            if (_recursiveHelpers.Contains(unit.Name) && unit.SourceType.IsReferenceType)
+            {
+                builder.Append("        var __mapped = __graph.Get(").Append(unit.Id).Append(");\n")
+                    .Append("        if (__mapped.TryGetValue(__source, out var __existing))\n        {\n")
+                    .Append("            if (__existing is null)\n            {\n")
+                    .Append("                throw new global::System.InvalidOperationException(\"Cannot map a cycle through a target that must be fully initialized before it can be reused.\");\n")
+                    .Append("            }\n")
+                    .Append("            return (").Append(TypeName(unit.TargetType)).Append(")__existing;\n        }\n\n");
+                builder.Append("        __mapped.Add(__source, null);\n");
+                if (body.Construction is { } construction)
+                {
+                    builder.Append("        var __target = ").Append(RenderGraphCalls(construction, "__graph")).Append(";\n")
+                        .Append("        __mapped[__source] = __target;\n");
+                    foreach (var assignment in body.Assignments)
+                    {
+                        builder.Append("        __target.").Append(RenderGraphCalls(assignment, "__graph")).Append(";\n");
+                    }
+                }
+                else
+                {
+                    builder.Append("        var __target = ").Append(RenderGraphCalls(body.Expression, "__graph")).Append(";\n")
+                        .Append("        __mapped[__source] = __target;\n");
+                }
+
+                builder.Append("        return __target;\n");
+            }
+            else
+            {
+                builder.Append("        return ").Append(RenderGraphCalls(body.Expression, "__graph")).Append(";\n");
+            }
+
             builder.Append("    }\n");
             return builder.ToString();
         }
@@ -684,7 +898,7 @@ internal static class MapperExtraction
                 }
 
                 unit.Expanded = true;
-                unit.Body = BuildObjectMappingExpression(
+                unit.Body = BuildObjectMapping(
                     unit.SourceType,
                     unit.TargetType,
                     "__source",
@@ -693,7 +907,7 @@ internal static class MapperExtraction
             }
         }
 
-        private string? BuildObjectMappingExpression(
+        private ObjectMapping? BuildObjectMapping(
             ITypeSymbol sourceType,
             ITypeSymbol targetType,
             string sourceExpression,
@@ -938,6 +1152,8 @@ internal static class MapperExtraction
             }
 
             var propertyAssignments = new List<string>();
+            var constructionAssignments = new List<string>();
+            var postConstructionAssignments = new List<string>();
             foreach (var property in mappedProperties)
             {
                 if (config.IgnoreTargetNames.Contains(property.Name))
@@ -1009,26 +1225,36 @@ internal static class MapperExtraction
                         + converted + " : " + defaultExpression + ")";
                 }
 
-                propertyAssignments.Add(MemberAccess(property.Name) + " = " + converted);
+                var assignment = MemberAccess(property.Name) + " = " + converted;
+                propertyAssignments.Add(assignment);
+                if (property.CanAssignAfterConstruction)
+                {
+                    postConstructionAssignments.Add(assignment);
+                }
+                else
+                {
+                    constructionAssignments.Add(assignment);
+                }
             }
 
             var targetDisplayName = TypeName(targetType);
-            var initializer = propertyAssignments.Count == 0
-                ? string.Empty
-                : " { " + string.Join(", ", propertyAssignments) + " }";
-
-            if (selectedConstructor is not null)
+            string CreateExpression(List<string> assignments)
             {
-                return "new " + targetDisplayName + "(" + string.Join(", ", constructorArguments) + ")"
-                    + initializer;
+                var constructor = selectedConstructor is null && assignments.Count != 0
+                    ? "new " + targetDisplayName
+                    : "new " + targetDisplayName + "(" + string.Join(", ", constructorArguments) + ")";
+                return assignments.Count == 0
+                    ? constructor
+                    : constructor + " { " + string.Join(", ", assignments) + " }";
             }
 
-            if (propertyAssignments.Count == 0)
-            {
-                return "new " + targetDisplayName + "()";
-            }
-
-            return "new " + targetDisplayName + initializer;
+            // For a recursive reference mapping, construct what C# requires up front, register
+            // the instance, then assign mutable members. Re-entering before construction finishes
+            // is not representable without bypassing constructors or init/required semantics.
+            return new ObjectMapping(
+                CreateExpression(propertyAssignments),
+                targetType.IsReferenceType ? CreateExpression(constructionAssignments) : null,
+                postConstructionAssignments);
         }
 
         private bool ParametersCanMap(
@@ -1444,7 +1670,7 @@ internal static class MapperExtraction
 
                 if (sourceNullableValue)
                 {
-                    var call = helperName + "((" + sourceExpression + ").Value)";
+                    var call = GraphCall(helperName, "(" + sourceExpression + ").Value");
                     return targetNullable
                         ? "(" + sourceExpression + ").HasValue ? (" + targetDisplay + ")" + call + " : default(" + targetDisplay + ")"
                         : call;
@@ -1452,13 +1678,13 @@ internal static class MapperExtraction
 
                 if (sourceNullableReference)
                 {
-                    var call = helperName + "((" + sourceExpression + "!))";
+                    var call = GraphCall(helperName, "(" + sourceExpression + "!)");
                     return targetNullable
                         ? "(" + sourceExpression + ") is null ? default(" + targetDisplay + ") : (" + targetDisplay + ")" + call
                         : call;
                 }
 
-                return helperName + "((" + sourceExpression + "))";
+                return GraphCall(helperName, "(" + sourceExpression + ")");
             }
 
             Report(
@@ -1631,7 +1857,7 @@ internal static class MapperExtraction
             var argument = sourceNullable && !targetNullable
                 ? "(" + sourceExpression + "!)"
                 : sourceExpression;
-            return helperName + "(" + argument + ")";
+            return GraphCall(helperName, argument);
         }
 
         private string GetOrCreateCollectionHelper(string key, Func<string, string> buildMethod)
@@ -1644,7 +1870,7 @@ internal static class MapperExtraction
             var name = "__MapCollection" + _collectionHelperCounter.ToString(CultureInfo.InvariantCulture);
             _collectionHelperCounter++;
             _collectionHelpers[key] = name;
-            _collectionHelperOrder.Add(buildMethod(name));
+            _collectionHelperOrder.Add((name, buildMethod(name)));
             return name;
         }
 
@@ -1663,7 +1889,7 @@ internal static class MapperExtraction
             var countExpression = TryGetSourceCountExpression(sourceType, "source");
             var builder = new StringBuilder();
             builder.Append("    private ").Append(targetDisplay).Append(' ').Append(name)
-                .Append('(').Append(sourceDisplay).Append(" source)\n");
+                .Append('(').Append(sourceDisplay).Append(" source").Append(GraphParameterMarker).Append(")\n");
             builder.Append("    {\n");
             if (nullPreserving)
             {
@@ -1672,20 +1898,35 @@ internal static class MapperExtraction
 
             if (targetKind == CollectionTargetKind.Array)
             {
-                if (countExpression is not null)
+                if (countExpression is not null && targetElement is not IArrayTypeSymbol)
                 {
                     builder.Append("        var __result = new ").Append(elementDisplay)
                         .Append('[').Append(countExpression).Append("];\n");
                     builder.Append("        var __index = 0;\n");
                     builder.Append("        foreach (var item in source)\n        {\n");
+                    if (sourceType is not IArrayTypeSymbol)
+                    {
+                        // A collection may change between its Count and the actual enumeration.
+                        builder.Append("            if (__index == __result.Length)\n            {\n")
+                            .Append("                global::System.Array.Resize(ref __result, __index == 0 ? 4 : checked(__index * 2));\n")
+                            .Append("            }\n");
+                    }
+
                     builder.Append("            __result[__index++] = ").Append(itemExpression).Append(";\n");
                     builder.Append("        }\n\n");
+                    if (sourceType is not IArrayTypeSymbol)
+                    {
+                        builder.Append("        if (__index != __result.Length)\n        {\n")
+                            .Append("            global::System.Array.Resize(ref __result, __index);\n")
+                            .Append("        }\n\n");
+                    }
+
                     builder.Append("        return __result;\n");
                 }
                 else
                 {
                     builder.Append("        var __buffer = new global::System.Collections.Generic.List<")
-                        .Append(elementDisplay).Append(">();\n");
+                        .Append(elementDisplay).Append(">(").Append(countExpression ?? "0").Append(");\n");
                     builder.Append("        foreach (var item in source)\n        {\n");
                     builder.Append("            __buffer.Add(").Append(itemExpression).Append(");\n");
                     builder.Append("        }\n\n");
@@ -1716,16 +1957,26 @@ internal static class MapperExtraction
                 return sourceExpression + ".Length";
             }
 
-            foreach (var property in GetReadableSourceProperties(NormalizeCore(type)))
+            if (!TryGetSourceElementType(type, out var elementType))
             {
-                if (property.Name == "Count"
-                    && property.Type.SpecialType == SpecialType.System_Int32)
-                {
-                    return sourceExpression + ".Count";
-                }
+                return null;
             }
 
-            return null;
+            // Count is an enumeration contract only on the collection interfaces. A
+            // similarly named member of an arbitrary IEnumerable need not be a count.
+            bool HasCount(INamedTypeSymbol candidate) =>
+                candidate.Arity == 1
+                && candidate.ContainingNamespace.ToDisplayString() == "System.Collections.Generic"
+                && candidate.OriginalDefinition.MetadataName is "ICollection`1" or "IReadOnlyCollection`1"
+                && SymbolEqualityComparer.Default.Equals(candidate.TypeArguments[0], elementType);
+
+            var contract = type is INamedTypeSymbol named && HasCount(named)
+                ? named
+                : type.AllInterfaces.FirstOrDefault(HasCount);
+
+            return contract is null
+                ? null
+                : "((" + TypeName(StripNullability(contract)) + ")" + sourceExpression + ").Count";
         }
 
         private string? ConvertDictionary(
@@ -1771,7 +2022,7 @@ internal static class MapperExtraction
             var argument = sourceNullable && !targetNullable
                 ? "(" + sourceExpression + "!)"
                 : sourceExpression;
-            return helperName + "(" + argument + ")";
+            return GraphCall(helperName, argument);
         }
 
         private string BuildDictionaryHelper(
@@ -1791,7 +2042,7 @@ internal static class MapperExtraction
                 + TypeName(targetKey) + ", " + TypeName(targetValue) + ">";
             var builder = new StringBuilder();
             builder.Append("    private ").Append(targetDisplay).Append(' ').Append(name)
-                .Append('(').Append(sourceDisplay).Append(" source)\n");
+                .Append('(').Append(sourceDisplay).Append(" source").Append(GraphParameterMarker).Append(")\n");
             builder.Append("    {\n");
             if (nullPreserving)
             {
@@ -1842,16 +2093,19 @@ internal static class MapperExtraction
             return null;
         }
 
+        private string HelperKey(ITypeSymbol sourceType, ITypeSymbol targetType)
+            => TypeName(sourceType) + "->" + TypeName(targetType);
+
         private string GetOrCreateHelper(ITypeSymbol sourceType, ITypeSymbol targetType, Location location)
         {
-            var key = TypeName(sourceType) + "->" + TypeName(targetType);
+            var key = HelperKey(sourceType, targetType);
             if (_helpers.TryGetValue(key, out var existing))
             {
                 return existing.Name;
             }
 
             var unit = new MappingUnit(
-                "__Map" + _helperOrder.Count.ToString(CultureInfo.InvariantCulture),
+                _helperOrder.Count,
                 sourceType,
                 targetType,
                 location);
@@ -1945,7 +2199,7 @@ internal static class MapperExtraction
 
                         if (seen.Add(property.Name))
                         {
-                            properties.Add(new MappableMember(property.Name, property.Type));
+                            properties.Add(new MappableMember(property.Name, property.Type, !property.IsRequired && !property.SetMethod.IsInitOnly));
                         }
 
                         continue;
@@ -1965,7 +2219,7 @@ internal static class MapperExtraction
 
                         if (seen.Add(field.Name))
                         {
-                            properties.Add(new MappableMember(field.Name, field.Type));
+                            properties.Add(new MappableMember(field.Name, field.Type, !field.IsRequired));
                         }
                     }
                 }
@@ -2388,15 +2642,18 @@ internal static class MapperExtraction
 
         private sealed class MappableMember
         {
-            internal MappableMember(string name, ITypeSymbol type)
+            internal MappableMember(string name, ITypeSymbol type, bool canAssignAfterConstruction = true)
             {
                 Name = name;
                 Type = type;
+                CanAssignAfterConstruction = canAssignAfterConstruction;
             }
 
             internal string Name { get; }
 
             internal ITypeSymbol Type { get; }
+
+            internal bool CanAssignAfterConstruction { get; }
         }
 
         private sealed class SourceMemberMap
@@ -2500,15 +2757,46 @@ internal static class MapperExtraction
             internal ITypeSymbol ReturnType { get; }
         }
 
+        private sealed class TopLevelBody
+        {
+            internal TopLevelBody(string prefix, string expression, string? objectPair, bool conventional)
+            {
+                Prefix = prefix;
+                Expression = expression;
+                ObjectPair = objectPair;
+                Conventional = conventional;
+            }
+
+            internal string Prefix { get; }
+            internal string Expression { get; }
+            internal string? ObjectPair { get; }
+            internal bool Conventional { get; }
+        }
+
+        private sealed class ObjectMapping
+        {
+            internal ObjectMapping(string expression, string? construction, List<string> assignments)
+            {
+                Expression = expression;
+                Construction = construction;
+                Assignments = assignments;
+            }
+
+            internal string Expression { get; }
+            internal string? Construction { get; }
+            internal List<string> Assignments { get; }
+        }
+
         private sealed class MappingUnit
         {
             internal MappingUnit(
-                string name,
+                int id,
                 ITypeSymbol sourceType,
                 ITypeSymbol targetType,
                 Location location)
             {
-                Name = name;
+                Id = id;
+                Name = "__Map" + id.ToString(CultureInfo.InvariantCulture);
                 SourceType = sourceType;
                 TargetType = targetType;
                 Location = location;
@@ -2522,9 +2810,11 @@ internal static class MapperExtraction
 
             internal Location Location { get; }
 
+            internal int Id { get; }
+
             internal bool Expanded { get; set; }
 
-            internal string? Body { get; set; }
+            internal ObjectMapping? Body { get; set; }
         }
 
         private enum CollectionTargetKind
