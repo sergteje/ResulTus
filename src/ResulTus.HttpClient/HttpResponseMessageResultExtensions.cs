@@ -359,7 +359,7 @@ public static class HttpResponseMessageResultExtensions
     private sealed class BoundedContentBuffer(
         int maximumBytes, CancellationToken cancellationToken, bool isProblemDetails) : Stream
     {
-        private readonly MemoryStream _buffer = new(Math.Min(8192, maximumBytes));
+        private readonly MemoryStream _buffer = new();
 
         public ReadOnlyMemory<byte> Written => _buffer.GetBuffer().AsMemory(0, (int)_buffer.Length);
 

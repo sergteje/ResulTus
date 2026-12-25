@@ -47,9 +47,11 @@ proxy, not an isolated heap peak or a production performance claim.
 
 | Input | Base bytes read | Base allocated bytes | Base peak working set before → after | Fixed bytes read | Fixed allocated bytes | Fixed peak working set before → after |
 | --- | ---: | ---: | --- | ---: | ---: | --- |
-| 65,536 B | 65,536 | 394,536 | 33,759,232 → 34,357,248 | 65,536 | 271,752 | 33,697,792 → 34,123,776 |
-| 4,194,304 B | 4,194,304 | 29,364,696 | 54,358,016 → 71,548,928 | 1,179,648 | 2,108,984 | 54,218,752 → 56,889,344 |
+| 65,536 B | 65,536 | 394,536 | 33,759,232 → 34,357,248 | 65,536 | 263,536 | 33,730,560 → 34,148,352 |
+| 4,194,304 B | 4,194,304 | 29,364,696 | 54,358,016 → 71,548,928 | 1,179,648 | 2,100,768 | 54,235,136 → 56,897,536 |
 
+The final reader starts with an empty buffer and grows only as needed instead of preallocating
+8 KiB for a tiny document; the fixed column reflects the rerun after this refinement.
 The small input parsed on both versions. The oversized input was parsed in full by the baseline;
 the fixed reader rejected it without allocating/decoding its full body. The 131,072 B beyond the
 1 MiB input budget came from one BCL stream-copy read-ahead chunk. The parser buffer refuses that
