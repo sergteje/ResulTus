@@ -174,27 +174,28 @@ public class MediatorDiagnosticTests
         var mediator = new DynamicMediator(assembly).Mediator;
         var request = (IRequest<int>)Activator.CreateInstance(assembly.GetType("Sample.ZDerived", true)!)!;
         (await mediator.Send(request, TestContext.Current.CancellationToken)).Should().Be(2);
+        (await mediator.Send<IRequest<int>, int>(request, TestContext.Current.CancellationToken)).Should().Be(2);
     }
 
     /// <summary>Never silently discard a second closed handler interface.</summary>
     [Theory]
-    [InlineData("INotificationHandler<A>, INotificationHandler<B>")]
-    [InlineData("IRequestHandler<A, int>, IRequestHandler<B, int>")]
-    [InlineData("IStreamRequestHandler<A, int>, IStreamRequestHandler<B, int>")]
-    public void MultipleRoles_ShouldReportUnsupportedShape(string roles)
+    [InlineData("INotification", "INotificationHandler<A>, INotificationHandler<B>", "ValueTask")]
+    [InlineData("IRequest<int>", "IRequestHandler<A, int>, IRequestHandler<B, int>", "ValueTask<int>")]
+    [InlineData("IStreamRequest<int>", "IStreamRequestHandler<A, int>, IStreamRequestHandler<B, int>", "IAsyncEnumerable<int>")]
+    public void MultipleRoles_ShouldReportUnsupportedShape(string message, string roles, string response)
     {
-        var run = MediatorHarness.Run($$"""
+        var run = MediatorHarness.Run($"""
             using ResulTus.Mediator;
             using System.Threading;
             using System.Threading.Tasks;
             using System.Collections.Generic;
             namespace Sample;
-            public record A : INotification, IRequest<int>, IStreamRequest<int>;
-            public record B : INotification, IRequest<int>, IStreamRequest<int>;
+            public record A : {{message}};
+            public record B : {{message}};
             public class Both : {{roles}}
             {
-                public ValueTask Handle(A a, CancellationToken token) => default;
-                public ValueTask Handle(B b, CancellationToken token) => default;
+                public {{response}} Handle(A a, CancellationToken token) => default!;
+                public {{response}} Handle(B b, CancellationToken token) => default!;
             }
             """);
         run.Diagnostics.Should().Contain(d => d.Id == "RESULTMED003" && d.GetMessage().Contains("multiple"));

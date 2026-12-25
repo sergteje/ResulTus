@@ -360,6 +360,12 @@ internal static class MediatorEmitter
         Line(builder, Indent + Indent + Indent + "global::System.Threading.CancellationToken cancellationToken = default)");
         Line(builder, Indent + Indent + Indent + "where TRequest : global::ResulTus.Mediator.IRequest<TResponse>");
         Line(builder, Indent + Indent + "{");
+        // Reference requests can be passed as a base type. Route them through the
+        // specificity-ordered overload. The value-type specialization stays unboxed.
+        Line(builder, Indent + Indent + Indent + "if (default(TRequest) is null)");
+        Line(builder, Indent + Indent + Indent + "{");
+        Line(builder, Indent + Indent + Indent + Indent + "return Send<TResponse>(request, cancellationToken);");
+        Line(builder, Indent + Indent + Indent + "}");
         Line(builder, Indent + Indent + Indent + "if (request is null)");
         Line(builder, Indent + Indent + Indent + "{");
         Line(builder, Indent + Indent + Indent + Indent + "throw new global::System.ArgumentNullException(nameof(request));");
