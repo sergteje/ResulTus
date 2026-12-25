@@ -4,6 +4,8 @@ All notable changes to `ResulTus.HttpClient` are documented in this file.
 
 ## [Unreleased]
 
+## [1.8.1] - 2026-12-25
+
 ### Fixed
 
 - Treat duplicate ProblemDetails extension members as malformed JSON, returning a status error

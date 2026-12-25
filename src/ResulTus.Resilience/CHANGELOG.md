@@ -4,6 +4,8 @@ All notable changes to `ResulTus.Resilience` are documented in this file.
 
 ## [Unreleased]
 
+## [1.1.1] - 2026-12-25
+
 ### Fixed
 
 - Release a half-open circuit probe when a transient classifier throws (untyped and typed).

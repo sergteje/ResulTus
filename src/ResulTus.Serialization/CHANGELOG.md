@@ -4,6 +4,8 @@ All notable changes to `ResulTus.Serialization` are documented in this file.
 
 ## [Unreleased]
 
+## [1.9.0] - 2026-12-25
+
 ### Added
 
 - Opt-in strict Result envelope validation for unit, generic and typed converters, including the source-generated metadata route. Duplicate, unknown and conflicting envelope fields are rejected before payload deserialization; default reading and the wire format remain compatible.
