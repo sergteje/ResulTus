@@ -18,8 +18,13 @@ packages would require reviewing that bound.
 
 The verifier then restores a fresh project outside the repository from **NuGet.org only**:
 exact `[version]`, cleared sources/fallback folders, new global packages and HTTP cache
-directories, no HTTP cache reuse. It checks the package graph and the actual cached archive
-again. A minimal runtime consumer loads the library and exported type metadata; separate
+directories, no HTTP cache reuse. The archive endpoint can become available before the version
+index used by restore. Only after matching the public archive, a restore failure containing
+exclusively `NU1102` for the exact target ID and version is retried up to eight total attempts
+with exponential backoff capped at 60 seconds, within the ten-minute consumer deadline. Each
+attempt starts with clean restore caches and assets. Missing companions, unrelated errors,
+conflicting packages and failed build/run checks remain failures. It checks the package graph
+and the actual cached archive again. A minimal runtime consumer loads the library and exported type metadata; separate
 compiler consumers exercise generated APIs (SDK 11) or require the deliberate RESULT001
 analyzer diagnostic. Generator/analyzer companions, where necessary, are pinned to their
 declared version at the tagged commit; an unavailable required companion is a restore failure,
@@ -73,5 +78,6 @@ dotnet run --project scripts/ReleaseVerification -c Release -- self-test
 CI runs this dependency-free C# fixture against fake HTTP responses and archives, including
 404 then success, permanent 404, 429 with Retry-After, transient 503, signed archive
 equivalence, conflicting identity/content, cancellation, duplicate/partial push summaries,
-and positive/negative exact isolated restore graph checks. It does not perform a live
+positive/negative exact isolated restore graph checks, and scripted restore-only index lag,
+clean retries, persistent absence, unrelated/mixed diagnostics and cancellation. It does not perform a live
 publication or use network credentials.

@@ -74,8 +74,10 @@ internal static class Consumer
         {
             var work = temp.FullName;
             var (project, config) = Prepare(work, repository, identity);
-            var restore = await Execute(work, ["restore", project, "--configfile", config,
-                "--packages", Path.Combine(work, "packages"), "--source", Source, "--no-http-cache", "--force-evaluate"], cancellationToken);
+            var restore = await RestoreWithIndexRetryAsync(work, identity,
+                token => Execute(work, ["restore", project, "--configfile", config,
+                    "--packages", Path.Combine(work, "packages"), "--source", Source, "--no-http-cache", "--force-evaluate"], token),
+                (delay, token) => Task.Delay(delay, token), cancellationToken);
             RequireSuccess(restore, "public-only exact restore");
             VerifyRestore(work, identity, candidate);
 
@@ -100,6 +102,39 @@ internal static class Consumer
         }
     }
 
+    // Called only after the exact public archive has been proven equal to the candidate.
+    // The version index used by NuGet restore can propagate later than the archive endpoint.
+    internal static async Task<(int ExitCode, string Output)> RestoreWithIndexRetryAsync(string work,
+        PackageIdentity identity, Func<CancellationToken, Task<(int ExitCode, string Output)>> restore,
+        Func<TimeSpan, CancellationToken, Task> wait, CancellationToken cancellationToken, int attempts = 8)
+    {
+        for (var attempt = 0; ; attempt++)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            // A failed restore may have populated caches or written a partial assets graph.
+            // Do not let a subsequent attempt inherit any of that state.
+            foreach (var name in new[] { "packages", "http-cache", "plugin-cache", "obj" })
+            {
+                var directory = Path.Combine(work, name);
+                if (Directory.Exists(directory)) Directory.Delete(directory, recursive: true);
+            }
+
+            var result = await restore(cancellationToken);
+            if (result.ExitCode == 0 || attempt + 1 >= attempts || !IsExactVersionPending(result.Output, identity))
+                return result;
+
+            Console.WriteLine("Exact public package matched but restore version index is still pending (NU1102).");
+            await wait(TimeSpan.FromSeconds(Math.Min(60, 5 * Math.Pow(2, attempt))), cancellationToken);
+        }
+    }
+
+    private static bool IsExactVersionPending(string output, PackageIdentity identity)
+    {
+        var expected = $"error NU1102: Unable to find package {identity.Id} with version (= {identity.Version})";
+        var errors = Regex.Matches(output, @"\berror(?: [A-Z]+[0-9]+)?:[^\r\n]*");
+        return errors.Count > 0 && errors.All(error => error.Value.StartsWith(expected, StringComparison.OrdinalIgnoreCase));
+    }
+
     private static XElement Reference(string id, string version)
         => new("PackageReference", new XAttribute("Include", id), new XAttribute("Version", $"[{version}]"));
 
@@ -113,6 +148,8 @@ internal static class Consumer
         };
         foreach (var argument in arguments)
             start.ArgumentList.Add(argument);
+        // NU1102 classification relies on the stable English restore diagnostic.
+        start.Environment["DOTNET_CLI_UI_LANGUAGE"] = "en-US";
         start.Environment["NUGET_PACKAGES"] = Path.Combine(work, "packages");
         start.Environment["NUGET_HTTP_CACHE_PATH"] = Path.Combine(work, "http-cache");
         start.Environment["NUGET_PLUGINS_CACHE_PATH"] = Path.Combine(work, "plugin-cache");
