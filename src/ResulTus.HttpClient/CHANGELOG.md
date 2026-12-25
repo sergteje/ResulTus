@@ -4,6 +4,8 @@ All notable changes to `ResulTus.HttpClient` are documented in this file.
 
 ## [Unreleased]
 
+## [1.9.1] - 2026-12-25
+
 ### Fixed
 
 - Preserve HTTP status and JSON parsing errors on malformed Unicode in ProblemDetails names or values.
