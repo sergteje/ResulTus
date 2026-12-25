@@ -4,6 +4,8 @@ All notable changes to `ResulTus.HttpClient` are documented in this file.
 
 ## [Unreleased]
 
+## [1.9.0] - 2026-12-25
+
 ### Added
 
 - Per-call ProblemDetails byte budgets for raw and typed response conversions and typed HTTP sends,
