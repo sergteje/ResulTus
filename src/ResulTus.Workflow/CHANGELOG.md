@@ -4,6 +4,8 @@ All notable changes to `ResulTus.Workflow` are documented in this file.
 
 ## [Unreleased]
 
+## [0.3.0] - 2026-12-25
+
 ### Added
 
 - Opt-in `CompensateOnExceptionalTermination` with an independent cooperative cleanup deadline, reverse-order compensation across nested branches, failure observation, and original exception/cancellation preservation. Default behavior is unchanged.
