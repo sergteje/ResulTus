@@ -1,18 +1,18 @@
-﻿T: ResulTus.Mapper.MapConditionAttribute
+﻿T: sealed class ResulTus.Mapper.MapConditionAttribute : System.Attribute
 M: ResulTus.Mapper.MapConditionAttribute.ctor(System.String target, System.String condition)
 P: System.String ResulTus.Mapper.MapConditionAttribute.Target { get; }
 P: System.String ResulTus.Mapper.MapConditionAttribute.Condition { get; }
-T: ResulTus.Mapper.MapConverterAttribute
+T: sealed class ResulTus.Mapper.MapConverterAttribute : System.Attribute
 M: ResulTus.Mapper.MapConverterAttribute.ctor()
-T: ResulTus.Mapper.MapIgnoreSourceAttribute
+T: sealed class ResulTus.Mapper.MapIgnoreSourceAttribute : System.Attribute
 M: ResulTus.Mapper.MapIgnoreSourceAttribute.ctor(System.String member)
 P: System.String ResulTus.Mapper.MapIgnoreSourceAttribute.Member { get; }
-T: ResulTus.Mapper.MapIgnoreTargetAttribute
+T: sealed class ResulTus.Mapper.MapIgnoreTargetAttribute : System.Attribute
 M: ResulTus.Mapper.MapIgnoreTargetAttribute.ctor(System.String member)
 P: System.String ResulTus.Mapper.MapIgnoreTargetAttribute.Member { get; }
-T: ResulTus.Mapper.MapPropertyAttribute
+T: sealed class ResulTus.Mapper.MapPropertyAttribute : System.Attribute
 M: ResulTus.Mapper.MapPropertyAttribute.ctor(System.String source, System.String target)
 P: System.String ResulTus.Mapper.MapPropertyAttribute.Source { get; }
 P: System.String ResulTus.Mapper.MapPropertyAttribute.Target { get; }
-T: ResulTus.Mapper.MapperAttribute
+T: sealed class ResulTus.Mapper.MapperAttribute : System.Attribute
 M: ResulTus.Mapper.MapperAttribute.ctor()
