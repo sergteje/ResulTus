@@ -11,6 +11,11 @@
   </PropertyGroup>
 
   <ItemGroup>
+    <Compile Include="..\Shared\AllocationProbe.cs" Link="AllocationProbe.cs" />
+    <Using Include="ResulTus.TestInfrastructure" />
+  </ItemGroup>
+
+  <ItemGroup>
     <ProjectReference Include="..\..\src\ResulTus\ResulTus.csproj" />
     <ProjectReference Include="..\..\src\ResulTus.Mediator\ResulTus.Mediator.csproj" />
     <ProjectReference Include="..\..\src\ResulTus.Mediator.SourceGenerators\ResulTus.Mediator.SourceGenerators.csproj" />

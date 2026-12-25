@@ -10,8 +10,6 @@ namespace ResulTus.Mediator.Tests;
 /// </summary>
 public class MediatorAllocationTests
 {
-    private static int _sink;
-
     /// <summary>
     /// GIVEN a handler and an open generic behavior that both complete synchronously
     /// WHEN the dispatch is repeated over a warm loop
@@ -48,7 +46,9 @@ public class MediatorAllocationTests
                 public static int Run(IMediator mediator, IRequest<Result<string>> request)
                 {
                     var response = mediator.Send<Result<string>>(request);
-                    return response.IsCompletedSuccessfully && response.Result.IsSuccess ? 1 : 0;
+                    if (!response.IsCompletedSuccessfully || !response.Result.IsSuccess)
+                        throw new System.InvalidOperationException("The dispatch must complete synchronously and succeed.");
+                    return 1;
                 }
             }
             """;
@@ -64,21 +64,7 @@ public class MediatorAllocationTests
             typeof(Func<IMediator, IRequest<Result<string>>, int>),
             method);
 
-        for (var index = 0; index < 100; index++)
-        {
-            _sink += run(mediator, request);
-        }
-
-        var before = GC.GetAllocatedBytesForCurrentThread();
-        for (var index = 0; index < 10_000; index++)
-        {
-            _sink += run(mediator, request);
-        }
-
-        var allocated = GC.GetAllocatedBytesForCurrentThread() - before;
-        GC.KeepAlive(_sink);
-        GC.KeepAlive(mediator);
-        GC.KeepAlive(request);
+        var allocated = AllocationProbe.Measure(() => run(mediator, request), warmups: 10_000, iterations: 10_000);
 
         allocated.Should().Be(0, "a synchronously-completing generated pipeline must not allocate");
     }
@@ -123,7 +109,9 @@ public class MediatorAllocationTests
                 public static int Run(IMediator mediator, IRequest<Result<string, int>> request)
                 {
                     var response = mediator.Send<Result<string, int>>(request);
-                    return response.IsCompletedSuccessfully && response.Result.IsSuccess ? 1 : 0;
+                    if (!response.IsCompletedSuccessfully || !response.Result.IsSuccess)
+                        throw new System.InvalidOperationException("The dispatch must complete synchronously and succeed.");
+                    return 1;
                 }
             }
             """;
@@ -139,21 +127,7 @@ public class MediatorAllocationTests
             typeof(Func<IMediator, IRequest<Result<string, int>>, int>),
             method);
 
-        for (var index = 0; index < 100; index++)
-        {
-            _sink += run(mediator, request);
-        }
-
-        var before = GC.GetAllocatedBytesForCurrentThread();
-        for (var index = 0; index < 10_000; index++)
-        {
-            _sink += run(mediator, request);
-        }
-
-        var allocated = GC.GetAllocatedBytesForCurrentThread() - before;
-        GC.KeepAlive(_sink);
-        GC.KeepAlive(mediator);
-        GC.KeepAlive(request);
+        var allocated = AllocationProbe.Measure(() => run(mediator, request), warmups: 10_000, iterations: 10_000);
 
         allocated.Should().Be(0, "a synchronously-completing typed result pipeline must not allocate");
     }

@@ -10,8 +10,6 @@ namespace ResulTus.Mediator.Tests;
 /// </summary>
 public class MediatorStructTests
 {
-    private static int _sink;
-
     private const string Source = """
         using System.Threading;
         using System.Threading.Tasks;
@@ -63,20 +61,7 @@ public class MediatorStructTests
     {
         var run = CreateRunner(out var mediator);
 
-        for (var index = 0; index < 100; index++)
-        {
-            _sink += run(mediator, 1);
-        }
-
-        var before = GC.GetAllocatedBytesForCurrentThread();
-        for (var index = 0; index < 10_000; index++)
-        {
-            _sink += run(mediator, 1);
-        }
-
-        var allocated = GC.GetAllocatedBytesForCurrentThread() - before;
-        GC.KeepAlive(_sink);
-        GC.KeepAlive(mediator);
+        var allocated = AllocationProbe.Measure(() => run(mediator, 1), warmups: 10_000, iterations: 10_000);
 
         allocated.Should().Be(0, "a synchronously-completing struct dispatch must not allocate");
     }

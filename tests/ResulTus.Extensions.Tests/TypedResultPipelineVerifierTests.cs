@@ -204,20 +204,7 @@ public class TypedResultPipelineVerifierTests
     }
 
     private static long Measure(Func<int> operation, int iterations = 10_000)
-    {
-        _ = operation();
-        _ = operation();
-        var before = GC.GetAllocatedBytesForCurrentThread();
-        var checksum = 0;
-        for (var index = 0; index < iterations; index++)
-        {
-            checksum += operation();
-        }
-
-        var allocated = GC.GetAllocatedBytesForCurrentThread() - before;
-        GC.KeepAlive(checksum);
-        return allocated;
-    }
+        => AllocationProbe.Measure(operation, warmups: iterations, iterations: iterations);
 
     private sealed class Counter
     {
