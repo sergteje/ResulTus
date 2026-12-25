@@ -18,7 +18,13 @@ patch, add features or ship a major release without forcing the same version on 
 ## The 0.x contract — while the API is still informing itself
 
 - 0.x releases are for early adopters and their feedback; **every minor update can carry a
-  breaking change, including removals**.
+  breaking change, including removals**. Patches within a 0.x minor line must preserve its
+  released public surface, just as stable patches do.
+  For runtime packages such as `ResulTus.Union` and `ResulTus.Workflow`, keep the published
+  minor as the package-validation baseline to enforce that promise. If a deliberately breaking
+  0.x minor transition cannot pass the preceding baseline, clear that package's baseline only
+  for the reviewed transition, alongside the API snapshot and `### Breaking` changelog entry.
+  Reinstate the newly released baseline after publication; never disable validation globally.
 - The package changelog marks breaking entries in a `### Breaking` subsection so an upgrade never
   requires reading prose with a hunting eye.
 - The public surface is recorded by the API-compatibility snapshots under
@@ -57,6 +63,17 @@ baseline (in `src/<Package>/<Package>.csproj`) and moves it forward when a new m
 that package ships, so the comparison always targets a version consumers actually have. A baseline
 must already exist on the feed, so it is bumped in the change **after** the release, never in the
 release commit itself, which would compare the new version against itself.
+
+### Post-release baseline checklist
+
+1. After a successful minor or major publication, verify the exact package version is restorable
+   from NuGet.org alone using an empty temporary package cache (no local or mirror feed).
+2. In a separate maintenance change, advance only that package's `PackageValidationBaselineVersion`
+   to the now-public release. Do not change `Version`, create another tag or republish the package.
+   For 0.x runtime packages, reinstate or advance the baseline after each released minor as above.
+3. Run Release pack with package validation enabled and the CI packed-consumer gate. A deliberate
+   removal of a newly released API in a disposable checkout should fail pack with an API
+   compatibility diagnostic; do not retain the removal or broaden suppressions to make it pass.
 
 ## The deprecation policy
 
