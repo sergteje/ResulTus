@@ -10,6 +10,10 @@ defines it, means the public API may still change between minor releases.
 
 ### Added
 
+- **Compiler package compatibility.** Document the separate Roslyn 5.12 / .NET 11 SDK requirement
+  and validate all six compiler packages from the local NuGet feed, including the supported
+  runtime target matrix and diagnostics for unsupported stock compilers.
+
 - **Arquitectura adoption gaps.** `ResulTus.AspNetCore` 1.9.0 adds validation-selector overloads on
   the 204/201/202 helpers, value-driven `Location` factories and `ValidationErrors` problem
   helpers; `ResulTus.Diagnostics` 1.9.0 adds custom activity tags and `ActivityKind`;

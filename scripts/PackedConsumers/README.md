@@ -8,10 +8,14 @@ The GitHub Actions `packed-consumers` job runs the same commands:
     dotnet /tmp/packed-consumer-tool/PackedConsumers.dll self-test
     dotnet /tmp/packed-consumer-tool/PackedConsumers.dll pack --feed /tmp/resultus-feed
     dotnet /tmp/packed-consumer-tool/PackedConsumers.dll run --feed /tmp/resultus-feed --work /tmp/resultus-consumers --diagnostics /tmp/resultus-consumer-logs
+    dotnet /tmp/packed-consumer-tool/PackedConsumers.dll compiler-check --feed /tmp/resultus-feed --work /tmp/resultus-compiler-sdk11-net8 --sdk 11.0 --tfm net8.0
 
 Use fresh directories outside the source tree. Runtime consumers are built and executed on
 net8.0, net9.0, net10.0 and net11.0 using the repository's SDK 11. The compiler SDK compatibility
-matrix is a separate concern (#91). The runtime fixture calls APIs in every runtime/integration
+matrix uses the same feed and prebuilt tool: SDK 11 on net8–11 must select all six compiler
+packages, run the five generated APIs and report RESULT001; stock SDKs 8–10 must show that their
+compilers do not select the versioned assets and fail for the specifically missing generated code.
+See [compiler compatibility](../../docs/compiler-compatibility.md). The runtime fixture calls APIs in every runtime/integration
 package and the five generated APIs; the analyzer fixture fails deliberately and must report
 RESULT001. The existing metadata-based AOT sample executes as a packed NuGet consumer, both
 trimmed and Native AOT (Linux x64).

@@ -13,6 +13,7 @@ Use this skill when `[Contract]` validation is not generating the expected valid
 
 ## Hard Rules
 
+- Use the stock .NET 11 SDK (`11.0.x`, Roslyn 5.12 or later), even when the application targets .NET 8–10; older stock compilers skip the versioned analyzer asset. Check `dotnet --version` before diagnosing missing generation or diagnostics.
 - Reference both `ResulTus.Contracts` and `ResulTus.Contracts.SourceGenerators`; the generator reads attributes and interfaces from the runtime package.
 - For each `[Contract]` type the generator emits a same-namespace `<Type>Validator` with `public static readonly <Type>Validator Instance` unless injected rules force constructor injection.
 - A contract with any `IAsyncContractRule<T>` generates `IContractAsyncValidator<Type>` and `ValidateAsync(instance, cancellationToken)`; callers must await it.

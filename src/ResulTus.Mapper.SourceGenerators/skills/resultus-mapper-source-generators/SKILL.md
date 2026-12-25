@@ -13,6 +13,7 @@ Use this skill when a `[Mapper]` partial method is not generated, when resolving
 
 ## Hard Rules
 
+- Use the stock .NET 11 SDK (`11.0.x`, Roslyn 5.12 or later), even when the application targets .NET 8–10; older stock compilers skip the versioned analyzer asset. Check `dotnet --version` before diagnosing missing generation or diagnostics.
 - Reference `ResulTus.Mapper` for attributes and `ResulTus.Mapper.SourceGenerators` for implementation; the generator emits plain C# with no runtime reflection.
 - The mapper type must be `partial class` with `[Mapper]`; mapping methods must be `partial` with supported signatures.
 - Property mapping maps public readable source members to writable target properties/constructor parameters, including fields and init/required targets.

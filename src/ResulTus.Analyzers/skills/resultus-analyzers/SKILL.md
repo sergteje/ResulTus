@@ -13,6 +13,7 @@ Use this skill when a build reports a `RESULT001`-`RESULT009` diagnostic, when c
 
 ## Hard Rules
 
+- Use the stock .NET 11 SDK (`11.0.x`, Roslyn 5.12 or later), even when the application targets .NET 8–10; older stock compilers skip the versioned analyzer asset. Check `dotnet --version` before diagnosing missing generation or diagnostics.
 - The analyzer package is standalone and adds no runtime dependency; diagnostics are identified by `RESULT001`-`RESULT009` and configured per id (for example `dotnet_diagnostic.RESULT001.severity = error`).
 - `RESULT001` (warning): a result expression statement is dropped without reading the outcome. Assigning, `_ =` discard, returning or passing it explicitly is deliberate.
 - `RESULT002` (warning): `GetValueOrDefault()` with no argument is read while the receiver is never checked by `IsSuccess`, `IsFailure`, `TryGetValue`, `Match`, `GetValueOr` or `Deconstruct` in the enclosing member.

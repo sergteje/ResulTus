@@ -206,3 +206,13 @@ jobs:
           path: ${{ runner.temp }}/packed-consumer-logs/
           if-no-files-found: warn
           retention-days: 7
+
+  # Reuse the exact candidate feed and C# tool; no repack or project references in the fixture.
+  compiler-consumers:
+    needs: packed-consumers
+    uses: ./.github/workflows/compiler-package-consumers.yml
+    permissions:
+      contents: read
+    with:
+      feed-artifact-id: ${{ needs.packed-consumers.outputs.artifact-id }}
+      tool-artifact-id: ${{ needs.packed-consumers.outputs.tool-artifact-id }}

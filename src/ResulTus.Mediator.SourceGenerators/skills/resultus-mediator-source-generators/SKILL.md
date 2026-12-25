@@ -13,6 +13,7 @@ Use this skill when wiring `ResulTus.Mediator.SourceGenerators`, diagnosing `RES
 
 ## Hard Rules
 
+- Use the stock .NET 11 SDK (`11.0.x`, Roslyn 5.12 or later), even when the application targets .NET 8–10; older stock compilers skip the versioned analyzer asset. Check `dotnet --version` before diagnosing missing generation or diagnostics.
 - Keep `ResulTus.Mediator` referenced in the project; the generator package carries only the Roslyn component and its Roslyn 5.12+ dependency is private.
 - The generator emits internal `ResulTus.Mediator.Generated.GeneratedMediator` and `AddResulTusMediator` per consuming assembly; never reference generated types across assemblies.
 - Every `IRequest<TResponse>` needs exactly one matching `IRequestHandler<TRequest, TResponse>` in the compilation (`RESULTMED001` missing, `RESULTMED002` duplicate).

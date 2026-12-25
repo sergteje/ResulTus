@@ -9,7 +9,7 @@ internal static class Program
         try
         {
             if (args.Length == 0)
-                throw new ArgumentException("Expected pack, prepare, check, run or self-test.");
+                throw new ArgumentException("Expected pack, prepare, check, run, compiler-check or self-test.");
 
             var options = new Arguments(args.Skip(1));
             var root = Path.GetFullPath(options.Get("root") ?? FindRoot());
@@ -35,6 +35,10 @@ internal static class Program
                 case "run":
                     ConsumerMatrix.Run(root, options.Require("feed"), options.Require("work"),
                         options.Require("diagnostics"), options.Get("runtime") ?? "linux-x64");
+                    break;
+                case "compiler-check":
+                    CompilerCheck.Run(root, options.Require("feed"), options.Require("work"),
+                        options.Require("sdk"), options.Require("tfm"));
                     break;
                 case "self-test":
                     SelfTest.Run();

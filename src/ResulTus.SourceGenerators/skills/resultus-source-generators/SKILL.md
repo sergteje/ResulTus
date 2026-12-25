@@ -13,6 +13,7 @@ Use this skill when defining error factories with `[ResultErrors]`/`[ErrorFactor
 
 ## Hard Rules
 
+- Use the stock .NET 11 SDK (`11.0.x`, Roslyn 5.12 or later), even when the application targets .NET 8–10; older stock compilers skip the versioned analyzer asset. Check `dotnet --version` before diagnosing missing generation or diagnostics.
 - Reference `ResulTus` for `Error`, `ErrorType` and the attributes, and `ResulTus.SourceGenerators` explicitly for generation; the generator references no runtime package of its own.
 - `[ResultErrors]` must be on a non-file-local `partial` type, and every enclosing type must be `partial`; generated factories are `static partial` methods returning `ResulTus.Error` with no body and no `out` parameter.
 - The category must be an `ErrorType` member other than `ErrorType.None`; `None` is absence of an error, not a factory.

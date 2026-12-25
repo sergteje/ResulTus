@@ -1,0 +1,90 @@
+name: Compiler package compatibility
+
+on:
+  workflow_call:
+    inputs:
+      feed-artifact-id:
+        type: string
+        required: true
+      tool-artifact-id:
+        type: string
+        required: true
+
+permissions:
+  contents: read
+
+env:
+  DOTNET_NOLOGO: 'true'
+
+jobs:
+  compiler-check:
+    name: Compiler packages (SDK ${{ matrix.sdk }}, ${{ matrix.tfm }})
+    runs-on: ubuntu-24.04
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - sdk: '11.0'
+            tfm: net8.0
+            runtime: '8.0'
+          - sdk: '11.0'
+            tfm: net9.0
+            runtime: '9.0'
+          - sdk: '11.0'
+            tfm: net10.0
+            runtime: '10.0'
+          - sdk: '11.0'
+            tfm: net11.0
+            runtime: '11.0'
+          # Intentionally unsupported compiler SDKs. The same fixture must fail for the
+          # specifically missing generated implementation with no ResulTus analyzer selected.
+          - sdk: '8.0'
+            tfm: net8.0
+            runtime: '8.0'
+          - sdk: '9.0'
+            tfm: net8.0
+            runtime: '8.0'
+          - sdk: '10.0'
+            tfm: net8.0
+            runtime: '8.0'
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6
+        with:
+          dotnet-version: |
+            ${{ matrix.sdk }}.x
+            ${{ matrix.runtime }}.x
+      - name: Download the exact packed consumer feed
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          artifact-ids: ${{ inputs.feed-artifact-id }}
+          path: ${{ runner.temp }}/compiler-feed
+          digest-mismatch: error
+      - name: Download the exact prebuilt C# consumer tool
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          artifact-ids: ${{ inputs.tool-artifact-id }}
+          path: ${{ runner.temp }}/compiler-tool
+          digest-mismatch: error
+      - name: Restore, inspect analyzer selection, build and run the packed consumer
+        env:
+          SDK: ${{ matrix.sdk }}
+          TFM: ${{ matrix.tfm }}
+        run: |
+          dotnet "$RUNNER_TEMP/compiler-tool/PackedConsumers.dll" compiler-check \
+            --root "$GITHUB_WORKSPACE" \
+            --feed "$RUNNER_TEMP/compiler-feed" \
+            --work "$RUNNER_TEMP/compiler-consumer" \
+            --sdk "$SDK" --tfm "$TFM"
+      - name: Retain compiler diagnostics on failure
+        if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: compiler-consumer-diagnostics-${{ matrix.sdk }}-${{ matrix.tfm }}-${{ github.run_attempt }}
+          path: |
+            ${{ runner.temp }}/compiler-consumer/logs/
+            ${{ runner.temp }}/compiler-consumer/Consumer/selected-analyzers.txt
+          if-no-files-found: warn
+          retention-days: 7

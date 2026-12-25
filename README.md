@@ -307,10 +307,16 @@ Every number lives in the [performance charter](docs/performance.md): the record
 
 ## Runtime compatibility
 
-Libraries target `net8.0`, `net9.0`, `net10.0` and `net11.0`; the analyzers and the source generator target
+Libraries target `net8.0`, `net9.0`, `net10.0` and `net11.0`; the six compiler packages target
 `netstandard2.0`. Trimming and Native AOT are **verified by an observed publish-and-run** on every
 CI push (jobs `aot-smoke` and `aot-smoke-linux`, runners `windows-latest` and `ubuntu-24.04`; e.g. run
 [43127928009](https://github.com/sergteje/ResulTus/actions/runs/43127928009)): a console application published both trimmed and natively — on Windows and on Linux — executes the core result types, the AOT-safe System.Text.Json surface — `ResultJsonConverter<T>(JsonTypeInfo<T>)` — and the end-to-end `JsonSerializer` route through a source-generated carrier with the converter registered on the context's options, passing every assertion. Register converters through that surface in AOT applications; the factory-based convenience registration remains the ordinary path for non-AOT apps.
+
+Build-time analyzers and source generators have a separate compiler requirement: the supported
+stock SDK is .NET 11 (`11.0.x`, Roslyn 5.12 or later). An application targeting `net8.0`, `net9.0`
+or `net10.0` can be built with that SDK; the older stock SDK compilers (8, 9 and 10) do not select
+the Roslyn 5.12 analyzer assets. See [compiler compatibility](docs/compiler-compatibility.md) for
+the packed-consumer matrix and diagnostics.
 
 ## HTTP responses as results
 
