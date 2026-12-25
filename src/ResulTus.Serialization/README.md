@@ -216,6 +216,10 @@ converter's `Read`/`Write`, or serialize through a source-generated `JsonTypeInf
   [error handling](https://github.com/sergteje/ResulTus/blob/main/docs/error-handling.md),
   [getting started](https://github.com/sergteje/ResulTus/blob/main/docs/getting-started.md).
 
+## JSON compatibility boundaries
+
+Strict validation checks the outer Result envelope before converting its payload. The nested Error reader retains its compatible behavior, including the last valid code for repeated code fields. Payload converters define their own rules. Applications requiring recursive uniqueness should validate that requirement independently.
+
 ## Agent skills
 
 Install this package's consumer-facing agent skill explicitly:

@@ -208,6 +208,26 @@ public class UnionSerializationTests
             .Should().Be(Union<int, string>.Second("ok"));
     }
 
+    /// <summary>Compatibility readers accept repeated discriminants and retain the final choice.</summary>
+    [Fact]
+    public void CompatibleReaders_ShouldHonorLastDiscriminant()
+    {
+        JsonSerializer.Deserialize<Option<int>>("""{"isSome":true,"value":7,"isSome":false}""", Options)
+            .Should().Be(Option<int>.None);
+        JsonSerializer.Deserialize<Either<int, string>>("""{"isLeft":false,"isLeft":true,"left":1,"left":2}""", Options)
+            .Should().Be(Either<int, string>.Left(2));
+        JsonSerializer.Deserialize<Union<int, string>>("""{"isFirst":true,"isFirst":false,"second":"last"}""", Options)
+            .Should().Be(Union<int, string>.Second("last"));
+    }
+
+    /// <summary>Even an ignored Option payload must be readable by the payload converter.</summary>
+    [Fact]
+    public void None_ShouldStillReadSuppliedPayload()
+    {
+        Assert.Throws<JsonException>(() =>
+            JsonSerializer.Deserialize<Option<int>>("""{"isSome":false,"value":"invalid"}""", Options));
+    }
+
     /// <summary>GIVEN converter constructors WHEN metadata arguments are null THEN they throw.</summary>
     [Fact]
     public void MetadataConstructors_ShouldRejectNull()
