@@ -4,6 +4,19 @@ All notable changes to `ResulTus.HttpClient` are documented in this file.
 
 ## [Unreleased]
 
+### Added
+
+- Per-call ProblemDetails byte budgets for raw and typed response conversions and typed HTTP sends,
+  retaining all existing signatures.
+
+### Fixed
+
+- Reject duplicate decoded standard ProblemDetails members by the same ordinal, case-sensitive rule
+  as extensions, retaining the actual HTTP status and parsing exception without exposing ambiguous data.
+- Cap problem JSON at 1 MiB by default, reject overflow before copying into the parsing buffer, and
+  avoid full send-time buffering for typed sends while retaining caller cancellation, timeout, transport
+  classification, the client's existing buffer cap and response ownership.
+
 ## [1.8.1] - 2026-12-25
 
 ### Fixed

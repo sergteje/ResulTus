@@ -185,4 +185,76 @@ public class ProblemDetailsEdgeTests
         error.ProblemDetails.Should().BeNull();
         error.Exception.Should().BeOfType<JsonException>();
     }
+    /// <summary>
+    /// GIVEN a remote problem with a duplicate decoded standard member
+    /// WHEN all conversion overloads read it
+    /// THEN the actual status and parse exception survive and no ambiguous document is exposed.
+    /// </summary>
+    [Theory]
+    [InlineData("""{"type":"first","type":"second"}""")]
+    [InlineData("""{"title":"first","title":"second"}""")]
+    [InlineData("""{"status":400,"status":500}""")]
+    [InlineData("""{"detail":"first","detail":"second"}""")]
+    [InlineData("""{"instance":"first","instance":"second"}""")]
+    [InlineData("""{"title":"same","title":"same"}""")]
+    [InlineData("""{"type":null,"type":"second"}""")]
+    [InlineData("""{"type":"first","type":null}""")]
+    [InlineData("""{"title":null,"title":"second"}""")]
+    [InlineData("""{"title":"first","title":null}""")]
+    [InlineData("""{"status":null,"status":500}""")]
+    [InlineData("""{"status":400,"status":null}""")]
+    [InlineData("""{"detail":null,"detail":"second"}""")]
+    [InlineData("""{"detail":"first","detail":null}""")]
+    [InlineData("""{"instance":null,"instance":"second"}""")]
+    [InlineData("""{"instance":"first","instance":null}""")]
+    [InlineData("""{"title":"first","\u0074itle":"second"}""")]
+    public async Task DuplicateStandardMembers_ShouldProduceAStatusErrorWithTheParseException(string body)
+    {
+        var token = TestContext.Current.CancellationToken;
+
+        static void AssertMalformed<T>(Result<T, HttpClientError> result)
+        {
+            result.IsFailure.Should().BeTrue();
+            result.TryGetError(out var error).Should().BeTrue();
+            error!.Kind.Should().Be(HttpClientFailureKind.StatusError);
+            error.Status.Should().Be(HttpStatusCode.Conflict);
+            error.ProblemDetails.Should().BeNull();
+            error.Exception.Should().BeOfType<JsonException>();
+        }
+
+        HttpResponseMessage NewResponse() => new(HttpStatusCode.Conflict)
+        {
+            Content = new StringContent(body, Encoding.UTF8, "application/problem+json"),
+        };
+
+        using var raw = NewResponse();
+        using var options = NewResponse();
+        using var metadata = NewResponse();
+        AssertMalformed(await raw.ToResultAsync(token));
+        AssertMalformed(await options.ToResultAsync<TestPayload>(new JsonSerializerOptions(), token));
+        AssertMalformed(await metadata.ToResultAsync(TestJsonContext.Default.TestPayload, token));
+    }
+
+    /// <summary>
+    /// GIVEN case-distinct top-level names and duplicate names within an opaque extension object
+    /// WHEN the problem is parsed
+    /// THEN standard names remain case-sensitive and nested extension JSON is retained.
+    /// </summary>
+    [Fact]
+    public async Task CaseDistinctAndNestedMembers_ShouldRetainTheirExtensionSemantics()
+    {
+        using var response = new HttpResponseMessage(HttpStatusCode.Conflict)
+        {
+            Content = new StringContent(
+                """{"title":"standard","Title":"extension","extra":{"x":1,"x":2}}""",
+                Encoding.UTF8,
+                "application/problem+json"),
+        };
+
+        var result = await response.ToResultAsync(TestContext.Current.CancellationToken);
+        result.TryGetError(out var error).Should().BeTrue();
+        error!.ProblemDetails!.Title.Should().Be("standard");
+        error.ProblemDetails.Extensions!["Title"].GetString().Should().Be("extension");
+        error.ProblemDetails.Extensions["extra"].EnumerateObject().Count().Should().Be(2);
+    }
 }
