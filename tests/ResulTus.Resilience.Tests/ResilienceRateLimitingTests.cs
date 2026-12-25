@@ -234,4 +234,30 @@ public class ResilienceRateLimitingTests
         calls.Should().Be(2);
         allowed.IsSuccess.Should().BeTrue();
     }
+
+    /// <summary>Waking just the oldest waiter must make progress even with another caller queued.</summary>
+    [Fact]
+    public async Task RateLimit_FirstWake_ShouldGrantOldestPermit()
+    {
+        var clock = new TestTimeProvider();
+        var window = TimeSpan.FromSeconds(10);
+        var policy = new ResiliencePolicyBuilder().WithTimeProvider(clock).RateLimit(1, window, 2).Build();
+        Task<Result<int>> Run() => policy.RunAsync(_ => Task.FromResult(Result<int>.Success(1))).AsTask();
+
+        (await Run()).IsSuccess.Should().BeTrue();
+        var first = Run();
+        var second = Run();
+        first.IsCompleted.Should().BeFalse();
+        second.IsCompleted.Should().BeFalse();
+
+        clock.Advance(window, firstOnly: true);
+        (await Guard(first)).IsSuccess.Should().BeTrue();
+        second.IsCompleted.Should().BeFalse();
+        await Guard(clock.TimerCreated.Task);
+        clock.Advance(window);
+        (await Guard(second)).IsSuccess.Should().BeTrue();
+    }
+
+    private static Task<T> Guard<T>(Task<T> task) =>
+        task.WaitAsync(TimeSpan.FromSeconds(5), TestContext.Current.CancellationToken);
 }
