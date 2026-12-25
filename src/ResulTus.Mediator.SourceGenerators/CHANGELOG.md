@@ -4,6 +4,10 @@ All notable changes to `ResulTus.Mediator.SourceGenerators` are documented in th
 
 ## [Unreleased]
 
+### Fixed
+
+- Reject pipeline behaviors and opted-in decorators implementing multiple interfaces of their kind with RESULTMED003, including referenced assemblies, instead of silently omitting request/response pairs.
+
 ## [1.10.1] - 2026-12-25
 
 ### Fixed

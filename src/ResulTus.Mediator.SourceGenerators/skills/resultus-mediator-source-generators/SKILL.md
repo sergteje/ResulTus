@@ -17,7 +17,7 @@ Use this skill when wiring `ResulTus.Mediator.SourceGenerators`, diagnosing `RES
 - Keep `ResulTus.Mediator` referenced in the project; the generator package carries only the Roslyn component and its Roslyn 5.12+ dependency is private.
 - The generator emits internal `ResulTus.Mediator.Generated.GeneratedMediator` and `AddResulTusMediator` per consuming assembly; never reference generated types across assemblies.
 - Every `IRequest<TResponse>` needs exactly one matching `IRequestHandler<TRequest, TResponse>` in the compilation (`RESULTMED001` missing, `RESULTMED002` duplicate).
-- Supported behaviors/decorators must be top-level, non-generic handlers or top-level generic components whose first type parameter is the request and whose response template binds the remaining type parameters; other shapes report `RESULTMED003`.
+- Supported behaviors/decorators must be top-level, non-generic handlers or top-level generic components whose first type parameter is the request and whose response template binds the remaining type parameters; use one interface of each component kind per class. Multiple behavior or opted-in decorator interfaces of the same kind (including referenced types) and other unsupported shapes report `RESULTMED003`.
 - Open generic behaviors/decorators close against each handler's concrete response; generic constraints are evaluated against the closed handler and unsatisfied components are skipped.
 - `[PipelineBehavior(order)]`/`[HandlerDecorator(order)]` order is ascending with ordinal type-name tie break; decorators run innermost.
 - Streaming requests without a stream handler report `RESULTMED004`.

@@ -83,6 +83,8 @@ internal static class MediatorExtraction
         StreamRequestModel? streamRequest = null;
         StreamHandlerModel? streamHandler = null;
         UnsupportedModel? unsupported = null;
+        var sawBehavior = false;
+        var sawDecorator = false;
 
         foreach (var iface in symbol.AllInterfaces)
         {
@@ -202,8 +204,20 @@ internal static class MediatorExtraction
             }
             else if (definition.Name == "IHandlerDecorator" && definition.Arity == 2)
             {
-                if (decorator is null && HasAttribute(symbol, "HandlerDecoratorAttribute") && !symbol.IsAbstract && !symbol.IsStatic && iface.TypeArguments.Length == 2)
+                if (HasAttribute(symbol, "HandlerDecoratorAttribute") && !symbol.IsAbstract && !symbol.IsStatic && iface.TypeArguments.Length == 2)
                 {
+                    // Check each opted-in interface, including metadata candidates and unsupported
+                    // open shapes. Keeping only the first pair could silently omit a decorator.
+                    if (sawDecorator)
+                    {
+                        unsupported ??= new UnsupportedModel(
+                            $"'{symbol.ToDisplayString()}' implements multiple IHandlerDecorator interfaces. Use a separate decorator class per request/response pair.",
+                            diagnosticLocation);
+                        decorator = null;
+                        continue;
+                    }
+
+                    sawDecorator = true;
                     if (symbol.Arity > 0)
                     {
                         if (TryReadOpenPattern(symbol, iface, out var responseTemplate, out var arity, out var constraints))
@@ -254,8 +268,20 @@ internal static class MediatorExtraction
             }
             else if (definition.Name == "IPipelineBehavior" && definition.Arity == 2)
             {
-                if (behavior is null && !symbol.IsAbstract && !symbol.IsStatic && iface.TypeArguments.Length == 2)
+                if (!symbol.IsAbstract && !symbol.IsStatic && iface.TypeArguments.Length == 2)
                 {
+                    // Checking the interface count rather than the resulting model also catches
+                    // ambiguous metadata where an unsupported open pattern produced no model.
+                    if (sawBehavior)
+                    {
+                        unsupported ??= new UnsupportedModel(
+                            $"'{symbol.ToDisplayString()}' implements multiple IPipelineBehavior interfaces. Use a separate behavior class per request/response pair.",
+                            diagnosticLocation);
+                        behavior = null;
+                        continue;
+                    }
+
+                    sawBehavior = true;
                     if (symbol.Arity > 0)
                     {
                         if (TryReadOpenPattern(symbol, iface, out var responseTemplate, out var arity, out var constraints))
