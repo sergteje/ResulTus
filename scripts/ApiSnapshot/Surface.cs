@@ -171,8 +171,8 @@ public static class Surface
 
         foreach (var field in type.GetFields(Flags))
         {
-            var value = type.IsEnum && field.IsLiteral
-                ? " = " + Convert.ToString(field.GetRawConstantValue(), CultureInfo.InvariantCulture)
+            var value = field.IsLiteral
+                ? " = " + LiteralValue(field.GetRawConstantValue())
                 : string.Empty;
             yield return $"F: {Modifier(field.IsStatic)}{Clean(field.FieldType)} {owner}.{field.Name}{value}";
         }
@@ -286,6 +286,16 @@ public static class Surface
 
         return string.Concat(clauses);
     }
+
+    // CLR literal fields are embedded in compiled consumers. Quote text so that null,
+    // a string containing "null", and strings with control characters remain distinct.
+    private static string LiteralValue(object? value) => value switch
+    {
+        null => "null",
+        string text => JsonSerializer.Serialize(text),
+        char character => JsonSerializer.Serialize(character),
+        _ => Convert.ToString(value, CultureInfo.InvariantCulture)!,
+    };
 
     private static string DefaultValue(ParameterInfo parameter)
     {

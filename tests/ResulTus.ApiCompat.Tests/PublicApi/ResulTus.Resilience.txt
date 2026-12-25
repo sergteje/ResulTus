@@ -1,7 +1,7 @@
 ﻿T: static class ResulTus.Resilience.ResilienceErrors : System.Object
-F: static System.String ResulTus.Resilience.ResilienceErrors.TimeoutCode
-F: static System.String ResulTus.Resilience.ResilienceErrors.CircuitOpenCode
-F: static System.String ResulTus.Resilience.ResilienceErrors.RateLimitedCode
+F: static System.String ResulTus.Resilience.ResilienceErrors.TimeoutCode = "Resilience.Timeout"
+F: static System.String ResulTus.Resilience.ResilienceErrors.CircuitOpenCode = "Resilience.CircuitOpen"
+F: static System.String ResulTus.Resilience.ResilienceErrors.RateLimitedCode = "Resilience.RateLimited"
 M: static ResulTus.Resilience.ResilienceErrors.Timeout() -> ResulTus.Error
 M: static ResulTus.Resilience.ResilienceErrors.CircuitOpen() -> ResulTus.Error
 M: static ResulTus.Resilience.ResilienceErrors.RateLimited() -> ResulTus.Error
