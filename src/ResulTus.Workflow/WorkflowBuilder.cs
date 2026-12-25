@@ -148,8 +148,9 @@ public sealed class WorkflowBuilder<TState>
     /// <param name="cleanupTimeout">Positive finite duration of the shared, independent cleanup token.</param>
     /// <param name="reportFailure">
     /// Optional observer called with the primary exception and either a compensation Error or
-    /// a compensation exception (including timeout). Observer exceptions are ignored to preserve
-    /// the primary exception.
+    /// a compensation exception (including timeout or cancellation callback failure). A timeout
+    /// callback failure can be reported from the timer thread. Observer exceptions are ignored
+    /// to preserve the primary exception.
     /// </param>
     /// <param name="timeProvider">Optional clock for the cleanup token, defaulting to system time.</param>
     /// <returns>The same builder, for chaining.</returns>

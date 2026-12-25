@@ -127,6 +127,57 @@ public class ExceptionalCompensationTests
         reported.Should().ContainSingle().Which.Should().BeOfType<TimeoutException>();
     }
 
+    /// <summary>GIVEN a throwing cleanup registration WHEN the deadline fires THEN the timer is safe and the primary failure survives.</summary>
+    [Fact]
+    public async Task Deadline_ThrowingCancellationCallback_ShouldReportAndPreservePrimary()
+    {
+        var clock = new TestTimeProvider();
+        var primary = new InvalidOperationException("primary");
+        var callbackFailure = new InvalidOperationException("cleanup callback");
+        var reported = new List<(Exception Original, Exception? Failure)>();
+        var callbacks = 0;
+        var earlierCalls = 0;
+        var timeout = TimeSpan.FromSeconds(5);
+        var started = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var finish = new TaskCompletionSource<Result>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var workflow = WorkflowBuilder<int>.Create()
+            .ThenCompensated(s => Result<int>.Success(s + 1), _ =>
+            {
+                earlierCalls++;
+                return Result.Success();
+            })
+            .ThenCompensated((s, _) => Task.FromResult(Result<int>.Success(s + 1)), async (_, token) =>
+            {
+                using var registration = token.Register(() =>
+                {
+                    callbacks++;
+                    throw callbackFailure;
+                });
+                started.SetResult(true);
+                return await finish.Task;
+            })
+            .Then(_ => throw primary)
+            .CompensateOnExceptionalTermination(timeout, (original, _, failure) => reported.Add((original, failure)), clock)
+            .Build();
+
+        var running = workflow.ExecuteAsync(0, TestContext.Current.CancellationToken).AsTask();
+        await started.Task.WaitAsync(TimeSpan.FromSeconds(5), TestContext.Current.CancellationToken);
+        var timerFailure = Record.Exception(() => clock.Advance(timeout));
+        finish.TrySetResult(Result.Success());
+
+        var thrown = await Assert.ThrowsAsync<InvalidOperationException>(
+            () => running.WaitAsync(TimeSpan.FromSeconds(5), TestContext.Current.CancellationToken));
+        timerFailure.Should().BeNull();
+        thrown.Should().BeSameAs(primary);
+        callbacks.Should().Be(1);
+        earlierCalls.Should().Be(0);
+        reported.Should().HaveCount(2);
+        reported.Should().OnlyContain(entry => entry.Original == primary);
+        reported.Select(entry => entry.Failure).OfType<AggregateException>().Should().ContainSingle()
+            .Which.InnerExceptions.Should().Contain(callbackFailure);
+        reported.Select(entry => entry.Failure).OfType<TimeoutException>().Should().ContainSingle();
+    }
+
     /// <summary>GIVEN a returned Result failure, WHEN opted in, THEN the existing compensation and recovery contract remains.</summary>
     [Fact]
     public async Task ReturnedFailure_ShouldKeepNormalPathAndCallerToken()
