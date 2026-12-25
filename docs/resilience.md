@@ -149,7 +149,8 @@ var typedOutcome = await typedPolicy.ExecuteAsync<string, string>(
 
 The typed overload takes `policyErrorFactory` to map a policy error (timeout, rate limit or open
 circuit) to `TError`, and an optional `isRetryable` classifier. When `isRetryable` is `null`, typed
-failures are neither retried nor counted by the circuit breaker.
+failures are neither retried nor counted by the circuit breaker. A supplied classifier receives every
+failed payload, including null when the error type permits it.
 
 ## Hedging
 
@@ -312,8 +313,9 @@ var mediatorPolicy = settingsProvider.GetRequiredKeyedService<ResiliencePolicy>(
 - The timer-backed retry base/cap, timeout, hedge delay, and rate-limit window when a waiting queue
   is enabled must not exceed 4,294,967,294 ms. Builder and options-based registration reject invalid
   durations eagerly. Timer scheduling has millisecond precision (queued rate-limit waits round a
-  positive remainder upwards). Pure circuit-open and fail-fast rate-limit windows use elapsed
-  clock comparisons and allow any positive `TimeSpan`.
+  positive remainder upwards). Circuit-open and rate-limit windows use monotonic timestamps,
+  independent of UTC corrections.
+  Pure circuit-open and fail-fast rate-limit windows are not timer-backed and allow any positive `TimeSpan`.
 
 ## Limitations
 

@@ -283,4 +283,22 @@ public class ResilienceCircuitBreakerTests
         recovered.IsSuccess.Should().BeTrue();
         (await policy.RunAsync(_ => Success(9))).IsSuccess.Should().BeTrue();
     }
+
+
+    /// <summary>GIVEN UTC jumps without elapsed time WHEN the circuit is open THEN only elapsed time admits the probe.</summary>
+    [Theory]
+    [InlineData(1)]
+    [InlineData(-1)]
+    public async Task Circuit_ShouldIgnoreUtcCorrections(int hours)
+    {
+        var clock = new TestTimeProvider();
+        var window = TimeSpan.FromSeconds(10);
+        var policy = new ResiliencePolicyBuilder().WithTimeProvider(clock).CircuitBreaker(1, window).Build();
+
+        (await policy.RunAsync(_ => Transient())).IsFailure.Should().BeTrue();
+        clock.AdjustUtc(TimeSpan.FromHours(hours));
+        (await policy.RunAsync(_ => Success(1))).IsFailure.Should().BeTrue();
+        clock.Advance(window);
+        (await policy.RunAsync(_ => Success(2))).IsSuccess.Should().BeTrue();
+    }
 }

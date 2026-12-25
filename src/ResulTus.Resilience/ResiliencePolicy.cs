@@ -433,7 +433,7 @@ public sealed class ResiliencePolicy
                 }
 
                 result.TryGetError(out error);
-                transient = isRetryable is not null && error is not null && isRetryable(error!);
+                transient = isRetryable is not null && isRetryable(error!);
                 if (transient)
                 {
                     _circuitBreaker?.RecordFailure(lease, _timeProvider);

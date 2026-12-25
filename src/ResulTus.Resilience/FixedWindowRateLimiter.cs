@@ -14,7 +14,7 @@ internal sealed class FixedWindowRateLimiter
     private readonly TimeSpan _window;
     private readonly int _queueLimit;
     private readonly TimeProvider _timeProvider;
-    private DateTimeOffset? _windowStart;
+    private long? _windowStart;
     private int _used;
     private readonly LinkedList<TaskCompletionSource<bool>> _waiters = new();
 
@@ -45,8 +45,8 @@ internal sealed class FixedWindowRateLimiter
                 lock (_gate)
                 {
                     cancellationToken.ThrowIfCancellationRequested();
-                    var now = _timeProvider.GetUtcNow();
-                    var elapsed = _windowStart is { } start ? now - start : _window;
+                    var now = _timeProvider.GetTimestamp();
+                    var elapsed = _windowStart is { } start ? _timeProvider.GetElapsedTime(start, now) : _window;
                     if (elapsed >= _window)
                     {
                         _windowStart = now;
@@ -54,7 +54,7 @@ internal sealed class FixedWindowRateLimiter
                         elapsed = TimeSpan.Zero;
                     }
 
-                    // A wall-clock correction backwards cannot demand a delay longer than a window.
+                    // Defend against a custom provider violating its monotonic timestamp contract.
                     if (elapsed < TimeSpan.Zero)
                     {
                         elapsed = TimeSpan.Zero;
