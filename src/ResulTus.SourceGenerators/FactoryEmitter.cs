@@ -47,7 +47,7 @@ internal static class FactoryEmitter
             .Append("static partial ")
             .Append(ReturnType)
             .Append(' ')
-            .Append(shape.MethodName)
+            .Append(FactoryExtraction.Identifier(shape.MethodName))
             .Append('(')
             .Append(shape.Parameters)
             .AppendLine(")");
@@ -133,10 +133,13 @@ internal static class FactoryEmitter
         => builder.Append(' ', depth * 4);
 
     /// <summary>
-    /// Escapes the two characters that would otherwise end or corrupt the emitted string literal.
+    /// Escapes the contents of a regular string literal, including newlines and control characters.
     /// </summary>
     /// <param name="value">The text to escape.</param>
     /// <returns>The escaped text.</returns>
-    private static string Escape(string value)
-        => value.Replace("\\", "\\\\").Replace("\"", "\\\"");
+    internal static string Escape(string value)
+    {
+        var literal = Microsoft.CodeAnalysis.CSharp.SymbolDisplay.FormatLiteral(value, quote: true);
+        return literal.Substring(1, literal.Length - 2);
+    }
 }

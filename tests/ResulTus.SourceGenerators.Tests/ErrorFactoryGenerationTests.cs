@@ -159,4 +159,24 @@ public class ErrorFactoryGenerationTests
         run.Text.Should().Contain("$\"nothing to fill\"");
         run.InvokeError("Sample.UserErrors", "Bare").Message.Should().Be("nothing to fill");
     }
+
+    /// <summary>Escaped source identifiers and multiline attribute values survive generation.</summary>
+    [Fact]
+    public void ReservedNamesAndControlCharacters_ShouldRoundTrip()
+    {
+        var run = GeneratorHarness.Run("""
+            using ResulTus;
+            namespace Sample;
+            [ResultErrors]
+            public static partial class Errors
+            {
+                [ErrorFactory("A\nB", ErrorType.Failure, "First\r\n{{literal}} {@event:D2}")]
+                public static partial Error @class(int @event);
+            }
+            """);
+        run.ShouldCompile();
+        var error = run.InvokeError("Sample.Errors", "class", 7);
+        error.Code.Should().Be("A\nB");
+        error.Message.Should().Be("First\r\n{literal} 07");
+    }
 }

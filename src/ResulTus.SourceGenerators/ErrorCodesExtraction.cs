@@ -322,7 +322,7 @@ internal static class ErrorCodesExtraction
                 .Append("public const string ")
                 .Append(constant.Name)
                 .Append(" = \"")
-                .Append(Escape(constant.Code))
+                .Append(FactoryEmitter.Escape(constant.Code))
                 .AppendLine("\";");
         }
 
@@ -343,8 +343,6 @@ internal static class ErrorCodesExtraction
     private static StringBuilder AppendIndent(StringBuilder builder, int depth)
         => builder.Append(' ', depth * 4);
 
-    private static string Escape(string value)
-        => value.Replace("\\", "\\\\").Replace("\"", "\\\"");
 
     private static FactoryDiagnostic CreateDiagnostic(string code, string message, Location location)
     {

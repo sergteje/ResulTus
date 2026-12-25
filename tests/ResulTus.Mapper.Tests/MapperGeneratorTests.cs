@@ -112,4 +112,13 @@ public class MapperGeneratorTests
         candidateReasons.Should().OnlyContain(reason =>
             reason == IncrementalStepRunReason.Cached || reason == IncrementalStepRunReason.Unchanged);
     }
+
+    /// <summary>The generated partial declaration preserves escaped mapper names.</summary>
+    [Fact]
+    public void KeywordMapper_ShouldCompile()
+    {
+        var run = MapperGeneratorHarness.Run(Source.Replace("OrderMapper", "@class", StringComparison.Ordinal));
+        run.Diagnostics.Should().BeEmpty();
+        run.ShouldCompile();
+    }
 }
