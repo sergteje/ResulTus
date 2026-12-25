@@ -14,7 +14,7 @@
 
   <ItemGroup>
     <!-- These are independent package-consuming source fixtures, not tool sources. -->
-    <Compile Remove="Consumer/**/*.cs;Analyzer/**/*.cs;Compiler/**/*.cs" />
+    <Compile Remove="Consumer/**/*.cs;Analyzer/**/*.cs;Compiler/**/*.cs;Isolated/**/*.cs" />
   </ItemGroup>
 
 </Project>

@@ -10,7 +10,8 @@ internal static class ConsumerProject
     private static readonly StringComparer IdComparer = StringComparer.OrdinalIgnoreCase;
 
     public static string Prepare(string root, string feed, string work, string tfm, string fixture,
-        IReadOnlyCollection<string>? packageNames = null, bool aspnet = true)
+        IReadOnlyCollection<string>? packageNames = null, bool aspnet = true, bool includeDi = true,
+        IReadOnlyDictionary<string, CandidatePackage>? versions = null)
     {
         root = Path.GetFullPath(root);
         feed = Path.GetFullPath(feed);
@@ -20,7 +21,7 @@ internal static class ConsumerProject
         if (relative != ".." && !relative.StartsWith($"..{Path.DirectorySeparatorChar}", StringComparison.Ordinal)
                              && !Path.IsPathRooted(relative))
             throw new InvalidOperationException("Consumer must be outside the repository to avoid its MSBuild imports.");
-        var versions = Feed.Read(root, feed);
+        versions ??= Feed.Read(root, feed);
         Feed.CreateEmptyDirectory(work);
         WriteNuGetConfig(feed, work);
         var directory = Path.Combine(work, "Consumer");
@@ -47,13 +48,16 @@ internal static class ConsumerProject
                 new XAttribute("Version", $"[{candidate.Version}]")));
         }
 
-        // External DI implementation, not a reference to any repository project.
-        var external = XDocument.Load(Path.Combine(root, "Directory.Packages.props"));
-        var diVersion = (string?)external.Descendants("PackageVersion").Single(item =>
-            (string?)item.Attribute("Include") == "Microsoft.Extensions.DependencyInjection").Attribute("Version")
-            ?? throw new InvalidDataException("Missing Microsoft.Extensions.DependencyInjection version.");
-        items.Add(new XElement("PackageReference", new XAttribute("Include", "Microsoft.Extensions.DependencyInjection"),
-            new XAttribute("Version", $"[{diVersion}]")));
+        if (includeDi)
+        {
+            // External DI implementation, not a reference to any repository project.
+            var external = XDocument.Load(Path.Combine(root, "Directory.Packages.props"));
+            var diVersion = (string?)external.Descendants("PackageVersion").Single(item =>
+                (string?)item.Attribute("Include") == "Microsoft.Extensions.DependencyInjection").Attribute("Version")
+                ?? throw new InvalidDataException("Missing Microsoft.Extensions.DependencyInjection version.");
+            items.Add(new XElement("PackageReference", new XAttribute("Include", "Microsoft.Extensions.DependencyInjection"),
+                new XAttribute("Version", $"[{diVersion}]")));
+        }
         if (aspnet)
             items.Add(new XElement("FrameworkReference", new XAttribute("Include", "Microsoft.AspNetCore.App")));
 
@@ -91,9 +95,10 @@ internal static class ConsumerProject
             .Save(Path.Combine(work, "NuGet.Config"));
     }
 
-    public static void Check(string root, string feed, string work, string project)
+    public static void Check(string root, string feed, string work, string project,
+        IReadOnlyDictionary<string, CandidatePackage>? versions = null)
     {
-        var versions = Feed.Read(root, feed);
+        versions ??= Feed.Read(root, feed);
         var xml = XDocument.Load(project);
         if (xml.Descendants("ProjectReference").Any())
             throw new InvalidDataException($"Consumer contains ProjectReference: {project}");
@@ -141,7 +146,33 @@ internal static class ConsumerProject
                 $"{name.ToLowerInvariant()}.{version.ToLowerInvariant()}.nupkg");
             if (!File.Exists(installed) || Feed.Hash(installed) != Feed.Hash(candidate.Path))
                 throw new InvalidDataException($"Restored package is not the local feed bytes: {library.Name}");
+            using var metadata = JsonDocument.Parse(File.ReadAllText(Path.Combine(Path.GetDirectoryName(installed)!,
+                ".nupkg.metadata")));
+            var source = metadata.RootElement.GetProperty("source").GetString();
+            if (source is null || (Uri.TryCreate(source, UriKind.Absolute, out var uri) && !uri.IsFile)
+                || !string.Equals(Path.TrimEndingDirectorySeparator(Path.GetFullPath(
+                        uri is { IsFile: true } ? uri.LocalPath : source)),
+                    Path.TrimEndingDirectorySeparator(Path.GetFullPath(feed)),
+                    OperatingSystem.IsWindows() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal))
+                throw new InvalidDataException($"Restored package source is not the local candidate feed: {library.Name} ({source})");
             resolved.Add(name);
+        }
+
+        foreach (var target in assets.RootElement.GetProperty("targets").EnumerateObject())
+        {
+            var tfm = target.Name.Split('/')[0];
+            foreach (var library in target.Value.EnumerateObject())
+            {
+                var name = library.Name[..library.Name.LastIndexOf('/')];
+                if (!versions.TryGetValue(name, out var candidate))
+                    continue;
+                var expected = Feed.InternalDependencies(candidate.Path, tfm);
+                var actual = library.Value.TryGetProperty("dependencies", out var dependencies)
+                    ? dependencies.EnumerateObject().Select(item => item.Name).ToHashSet(IdComparer)
+                    : new HashSet<string>(IdComparer);
+                if (expected.Except(actual, IdComparer).Any() || !expected.All(resolved.Contains))
+                    throw new InvalidDataException($"Resolved graph omitted a declared ResulTus edge: {target.Name}/{library.Name}");
+            }
         }
 
         if (!direct.IsSubsetOf(resolved))
