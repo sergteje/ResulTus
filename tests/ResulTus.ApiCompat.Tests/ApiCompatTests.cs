@@ -14,6 +14,40 @@ namespace ResulTus.ApiCompat.Tests;
 
 public class ApiCompatTests
 {
+    private enum Original : byte { First = 1, Second = 2 }
+    private enum Renumbered : byte { First = 2, Second = 1 }
+    private enum Signed : long { Minimum = long.MinValue }
+    private enum Unsigned : ulong { Maximum = ulong.MaxValue }
+
+    [Fact]
+    public void EnumValues_ShouldDetectRenumberingWithUnchangedNames()
+    {
+        static string[] Normalize(Type type) => Surface.MemberLines(type)
+            .Select(line => line.Replace(type.FullName!, "Contract", StringComparison.Ordinal)).ToArray();
+
+        var before = Normalize(typeof(Original));
+        var after = Normalize(typeof(Renumbered));
+        var removed = Surface.Difference(before, after);
+        var added = Surface.Difference(after, before);
+
+        Assert.Equal(2, removed.Length);
+        Assert.Equal(2, added.Length);
+        Assert.Contains("F: static Contract Contract.First = 1", removed);
+        Assert.Contains("F: static Contract Contract.Second = 2", removed);
+        Assert.Contains("F: static Contract Contract.First = 2", added);
+        Assert.Contains("F: static Contract Contract.Second = 1", added);
+        Assert.Contains("F: System.Byte Contract.value__", before);
+    }
+
+    [Fact]
+    public void EnumValues_ShouldPreserveTheFullUnderlyingRange()
+    {
+        Assert.Contains(Surface.MemberLines(typeof(Signed)),
+            line => line.EndsWith(".Minimum = -9223372036854775808", StringComparison.Ordinal));
+        Assert.Contains(Surface.MemberLines(typeof(Unsigned)),
+            line => line.EndsWith(".Maximum = 18446744073709551615", StringComparison.Ordinal));
+    }
+
     private sealed class Fixture
     {
         public static void Arrays(List<int>[] values, List<string>[,] matrix) { }

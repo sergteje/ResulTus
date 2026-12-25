@@ -1,7 +1,7 @@
 ﻿T: enum ResulTus.Contracts.CascadeMode : System.Int32
 F: System.Int32 ResulTus.Contracts.CascadeMode.value__
-F: static ResulTus.Contracts.CascadeMode ResulTus.Contracts.CascadeMode.Continue
-F: static ResulTus.Contracts.CascadeMode ResulTus.Contracts.CascadeMode.Stop
+F: static ResulTus.Contracts.CascadeMode ResulTus.Contracts.CascadeMode.Continue = 0
+F: static ResulTus.Contracts.CascadeMode ResulTus.Contracts.CascadeMode.Stop = 1
 T: sealed class ResulTus.Contracts.ContractAttribute : System.Attribute
 M: ResulTus.Contracts.ContractAttribute.ctor()
 T: sealed class ResulTus.Contracts.ContractChildRuleBuilder<T> : ResulTus.Contracts.ContractValidator<T>
@@ -37,12 +37,12 @@ P: System.String ResulTus.Contracts.ContractCompareAttribute.Message { get; set;
 P: System.String ResulTus.Contracts.ContractCompareAttribute.Code { get; set; }
 T: enum ResulTus.Contracts.ContractComparison : System.Int32
 F: System.Int32 ResulTus.Contracts.ContractComparison.value__
-F: static ResulTus.Contracts.ContractComparison ResulTus.Contracts.ContractComparison.Equal
-F: static ResulTus.Contracts.ContractComparison ResulTus.Contracts.ContractComparison.NotEqual
-F: static ResulTus.Contracts.ContractComparison ResulTus.Contracts.ContractComparison.LessThan
-F: static ResulTus.Contracts.ContractComparison ResulTus.Contracts.ContractComparison.LessThanOrEqual
-F: static ResulTus.Contracts.ContractComparison ResulTus.Contracts.ContractComparison.GreaterThan
-F: static ResulTus.Contracts.ContractComparison ResulTus.Contracts.ContractComparison.GreaterThanOrEqual
+F: static ResulTus.Contracts.ContractComparison ResulTus.Contracts.ContractComparison.Equal = 0
+F: static ResulTus.Contracts.ContractComparison ResulTus.Contracts.ContractComparison.NotEqual = 1
+F: static ResulTus.Contracts.ContractComparison ResulTus.Contracts.ContractComparison.LessThan = 2
+F: static ResulTus.Contracts.ContractComparison ResulTus.Contracts.ContractComparison.LessThanOrEqual = 3
+F: static ResulTus.Contracts.ContractComparison ResulTus.Contracts.ContractComparison.GreaterThan = 4
+F: static ResulTus.Contracts.ContractComparison ResulTus.Contracts.ContractComparison.GreaterThanOrEqual = 5
 T: sealed class ResulTus.Contracts.ContractMaxLengthAttribute : System.Attribute
 M: ResulTus.Contracts.ContractMaxLengthAttribute.ctor(System.Int32 length)
 P: System.Int32 ResulTus.Contracts.ContractMaxLengthAttribute.Length { get; }
