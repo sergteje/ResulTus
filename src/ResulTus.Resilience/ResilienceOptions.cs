@@ -18,16 +18,16 @@ public sealed class ResilienceOptions
     /// <summary>Gets or sets the total number of retry attempts, including the first; at least 1.</summary>
     public int? RetryMaxAttempts { get; set; }
 
-    /// <summary>Gets or sets the delay before the first retry.</summary>
+    /// <summary>Gets or sets the delay before the first retry, at most 4294967294 ms.</summary>
     public TimeSpan? RetryBaseDelay { get; set; }
 
     /// <summary>Gets or sets the exponential backoff multiplier; at least 1.</summary>
     public double? RetryBackoffFactor { get; set; }
 
-    /// <summary>Gets or sets the delay cap.</summary>
+    /// <summary>Gets or sets the delay cap, at most 4294967294 ms.</summary>
     public TimeSpan? RetryMaxDelay { get; set; }
 
-    /// <summary>Gets or sets the per-attempt timeout; must be greater than zero.</summary>
+    /// <summary>Gets or sets the per-attempt timeout; must be positive and at most 4294967294 ms.</summary>
     public TimeSpan? Timeout { get; set; }
 
     /// <summary>Gets or sets the consecutive transient failures that open the circuit breaker; at least 1.</summary>
@@ -39,13 +39,13 @@ public sealed class ResilienceOptions
     /// <summary>Gets or sets the number of copies per hedging round, including the first; at least 1.</summary>
     public int? HedgeMaxAttempts { get; set; }
 
-    /// <summary>Gets or sets the delay between staggered hedged copies; must not be negative.</summary>
+    /// <summary>Gets or sets the delay between staggered hedged copies; between zero and 4294967294 ms.</summary>
     public TimeSpan? HedgeDelay { get; set; }
 
     /// <summary>Gets or sets the fixed-window rate limiter permit count per window; at least 1.</summary>
     public int? RateLimitPermitLimit { get; set; }
 
-    /// <summary>Gets or sets the rate limiter window length; must be greater than zero.</summary>
+    /// <summary>Gets or sets the rate limiter window length; positive and at most 4294967294 ms with queueing.</summary>
     public TimeSpan? RateLimitWindow { get; set; }
 
     /// <summary>Gets or sets how many callers may wait for the next rate-limit window; not negative.</summary>

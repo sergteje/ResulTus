@@ -159,7 +159,11 @@ pending. The first successful result wins and cancels the remaining copies throu
 linked token; when every copy fails, the failure of the last copy to complete is returned. A copy
 that throws a non-cancellation exception cancels the remaining copies and propagates; caller
 cancellation propagates. Each copy gets its own per-attempt timeout, and retry/circuit breaker
-observe the hedging round outcome.
+observe the hedging round outcome. If a cancellation callback throws during internally initiated
+hedge cleanup, the selected outcome is preserved and every abandoned copy is still observed.
+With attempt telemetry enabled, `resilience.hedge.cancellation_callback_failed` is recorded as a
+bounded event without exposing exception text. Exceptions directly from the caller's own
+`CancellationTokenSource.Cancel()` remain with the caller.
 
 ```csharp
 using ResulTus;
@@ -291,7 +295,9 @@ var mediatorPolicy = settingsProvider.GetRequiredKeyedService<ResiliencePolicy>(
 
 - Caller cancellation propagates as `OperationCanceledException`; it is never converted to a
   failure, never retried, and cancellation during a retry delay or rate-limit queue propagates the
-  same way.
+  same way. At the post-await result commitment check, caller cancellation takes precedence
+  over a returned value, failure, classifier, breaker bookkeeping or retry callback. A cancellation
+  after that commitment does not reverse the recorded outcome.
 - Only timeout-induced cancellation becomes `ResilienceErrors.Timeout()`.
 - Non-cancellation exceptions thrown by the operation propagate unchanged and are not retried.
 - Exceptions thrown by a transient classifier also propagate unchanged. A half-open probe slot
@@ -303,6 +309,11 @@ var mediatorPolicy = settingsProvider.GetRequiredKeyedService<ResiliencePolicy>(
 - `WithTimeProvider(TimeProvider)` replaces the clock used for retry delays, timeout timers,
   rate-limit windows and circuit-open windows (default `TimeProvider.System`); tests can drive time
   deterministically.
+- The timer-backed retry base/cap, timeout, hedge delay, and rate-limit window when a waiting queue
+  is enabled must not exceed 4,294,967,294 ms. Builder and options-based registration reject invalid
+  durations eagerly. Timer scheduling has millisecond precision (queued rate-limit waits round a
+  positive remainder upwards). Pure circuit-open and fail-fast rate-limit windows use elapsed
+  clock comparisons and allow any positive `TimeSpan`.
 
 ## Limitations
 

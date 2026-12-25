@@ -128,14 +128,30 @@ breaker. Policy errors (timeout and open circuit) are mapped through `policyErro
 ## Cancellation and exceptions
 
 Caller cancellation always propagates as `OperationCanceledException`, is never retried and never
-becomes a `Result` failure. Only a timeout created by the policy becomes `ResilienceErrors.Timeout`.
+becomes a `Result` failure. A returned result is committed at the cancellation check immediately
+before classification and breaker bookkeeping. Cancellation already requested at that check wins,
+including when a non-cooperative operation returns; cancellation after commitment does not undo
+the outcome. Only a timeout created by the policy becomes `ResilienceErrors.Timeout`.
 Exceptions thrown by the operation propagate unchanged and are not retried; operations are expected
 to return results. A throwing transient classifier also propagates unchanged; in a half-open
 probe, the slot is released so a later execution can probe again.
 
 Hedging and per-attempt timeouts can stop waiting even if the operation ignores its token. They
 cannot forcibly stop the underlying work; operations must cooperate with cancellation to avoid
-continued side effects. The policy observes faults from abandoned tasks.
+continued side effects. The policy observes faults from abandoned tasks. Exceptions thrown by
+registrations during internally initiated hedge cleanup cannot replace the winning result, primary
+exception or caller cancellation. When telemetry records the attempt, cleanup callback failure is
+reported by the `resilience.hedge.cancellation_callback_failed` event without exception text.
+Exceptions from the caller's own `CancellationTokenSource.Cancel()` remain with that caller.
+
+## Time bounds
+
+Retry base and maximum delays, per-attempt timeout, hedge delay and a rate-limit window with a
+waiting queue are limited to 4,294,967,294 ms (the .NET timer limit). The builder and options
+registration reject out-of-range values before execution. Timer scheduling has millisecond
+precision; a queued rate-limit wait rounds a positive remainder up to the next millisecond.
+Circuit-open windows and fail-fast rate-limit windows use elapsed clock comparisons, not timer
+scheduling, and accept any positive `TimeSpan`.
 
 ## Limitations
 

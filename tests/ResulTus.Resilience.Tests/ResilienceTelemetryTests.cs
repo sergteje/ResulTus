@@ -9,7 +9,7 @@ namespace ResulTus.Resilience.Tests;
 /// <summary>Opt-in ActivitySource and Meter telemetry emitted by policies.</summary>
 public class ResilienceTelemetryTests
 {
-    private sealed record ActivitySnapshot(string Name, Dictionary<string, string?> Tags);
+    private sealed record ActivitySnapshot(string Name, Dictionary<string, string?> Tags, string[] Events);
 
     private sealed record MeasurementSnapshot(string Name, double Value, Dictionary<string, string?> Tags);
 
@@ -34,7 +34,7 @@ public class ResilienceTelemetryTests
                             tags[tag.Key] = tag.Value?.ToString();
                         }
 
-                        Activities.Add(new ActivitySnapshot(activity.OperationName, tags));
+                        Activities.Add(new ActivitySnapshot(activity.OperationName, tags, activity.Events.Select(item => item.Name).ToArray()));
                     }
                 },
             };
@@ -263,5 +263,71 @@ public class ResilienceTelemetryTests
         execution.Tags["resilience.attempts"].Should().Be("2");
         execution.Tags.Should().NotContainKey("resilience.error.code");
         capture.Activities.Where(a => a.Name == "Resilience.Attempt").Should().HaveCount(2);
+    }
+
+    /// <summary>GIVEN throwing hedge cancellation callbacks THEN they produce a bounded diagnostic event without replacing success.</summary>
+    [Fact]
+    public async Task Telemetry_HedgeCallbackFailureIsDiagnosticOnly()
+    {
+        using var capture = new TelemetryCapture();
+        var policy = new ResiliencePolicyBuilder().WithTelemetry("hedge-cleanup")
+            .Hedge(2, TimeSpan.Zero).Build();
+        var winner = new TaskCompletionSource<Result<int>>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var loser = new TaskCompletionSource<Result<int>>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var calls = 0;
+        var running = policy.RunAsync<int>(token =>
+        {
+            if (++calls == 1)
+            {
+                return winner.Task;
+            }
+
+            token.Register(() => throw new InvalidOperationException("secondary callback"));
+            return loser.Task;
+        }).AsTask();
+
+        try
+        {
+            winner.SetResult(Result<int>.Success(7));
+            (await running.WaitAsync(TimeSpan.FromSeconds(5), TestContext.Current.CancellationToken))
+                .IsSuccess.Should().BeTrue();
+            var attempt = capture.Activities.Should().ContainSingle(a => a.Name == "Resilience.Attempt").Subject;
+            attempt.Tags["resilience.outcome"].Should().Be("success");
+            attempt.Events.Should().ContainSingle().Which.Should().Be("resilience.hedge.cancellation_callback_failed");
+        }
+        finally
+        {
+            loser.TrySetResult(Result<int>.Success(1));
+        }
+    }
+
+    /// <summary>GIVEN a canceled operation returns a result THEN telemetry records cancellation rather than success.</summary>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Telemetry_CanceledReturnedResultIsNotSuccess(bool typed)
+    {
+        using var capture = new TelemetryCapture();
+        using var source = new CancellationTokenSource();
+        var policy = new ResiliencePolicyBuilder().WithTelemetry("cancel-before-commit").Build();
+        if (typed)
+        {
+            await Assert.ThrowsAnyAsync<OperationCanceledException>(() => policy.ExecuteAsync<int, string>(_ =>
+            {
+                source.Cancel();
+                return Task.FromResult(Result<int, string>.Success(1));
+            }, error => error.Code, cancellationToken: source.Token).AsTask());
+        }
+        else
+        {
+            await Assert.ThrowsAnyAsync<OperationCanceledException>(() => policy.ExecuteAsync<int>(_ =>
+            {
+                source.Cancel();
+                return Task.FromResult(Result<int>.Success(1));
+            }, source.Token).AsTask());
+        }
+
+        capture.Activities.Should().HaveCount(2).And.OnlyContain(a => a.Tags["resilience.outcome"] == "canceled");
+        capture.Measurements.Should().HaveCount(3).And.OnlyContain(m => m.Tags["resilience.outcome"] == "canceled");
     }
 }
