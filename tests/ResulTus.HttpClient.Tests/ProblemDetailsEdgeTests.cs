@@ -144,4 +144,45 @@ public class ProblemDetailsEdgeTests
         var nullType = await TryParse("""{"type":null,"title":"ok"}""");
         nullType.Problem!.Type.Should().BeNull();
     }
+
+    /// <summary>
+    /// GIVEN a remote problem document with a duplicate extension member
+    /// WHEN any response-conversion overload reads it
+    /// THEN the failure preserves the HTTP status, with a JsonException and no parsed document.
+    /// </summary>
+    [Theory]
+    [InlineData("raw")]
+    [InlineData("options")]
+    [InlineData("metadata")]
+    public async Task DuplicateExtensionMembers_ShouldProduceAStatusErrorWithTheParseException(string route)
+    {
+        using var response = new HttpResponseMessage(HttpStatusCode.Conflict)
+        {
+            Content = new StringContent(
+                """{"title":"conflict","traceId":"first","traceId":"second"}""",
+                Encoding.UTF8,
+                "application/problem+json"),
+        };
+        var token = TestContext.Current.CancellationToken;
+
+        static HttpClientError GetFailure<T>(Result<T, HttpClientError> result)
+        {
+            result.IsFailure.Should().BeTrue();
+            result.TryGetError(out var failure).Should().BeTrue();
+            return failure!;
+        }
+
+        var error = route switch
+        {
+            "raw" => GetFailure(await response.ToResultAsync(token)),
+            "options" => GetFailure(await response.ToResultAsync<TestPayload>(new JsonSerializerOptions(), token)),
+            "metadata" => GetFailure(await response.ToResultAsync(TestJsonContext.Default.TestPayload, token)),
+            _ => throw new ArgumentOutOfRangeException(nameof(route)),
+        };
+
+        error.Kind.Should().Be(HttpClientFailureKind.StatusError);
+        error.Status.Should().Be(HttpStatusCode.Conflict);
+        error.ProblemDetails.Should().BeNull();
+        error.Exception.Should().BeOfType<JsonException>();
+    }
 }
