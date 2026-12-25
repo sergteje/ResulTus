@@ -144,7 +144,13 @@ if (!isSuccess && error!.Kind == HttpClientFailureKind.StatusError)
 }
 ```
 
-When the problem body is malformed, `ProblemDetails` stays `null` and the parsing exception is retained on `HttpClientError.Exception`; the status is never lost. Duplicate extension member names are treated as malformed ProblemDetails.
+When the problem body is malformed, `ProblemDetails` stays `null` and the parsing exception is retained on `HttpClientError.Exception`; the status is never lost. Duplicate decoded top-level member names (standard or extension, including null and equal values) are malformed. Names compare ordinally and case-sensitively; nested extension objects remain opaque JSON.
+
+### Problem body budget and streaming
+
+The conversion budget defaults to **1 MiB (1,048,576 bytes)** of problem JSON. Each `ToResultAsync` overload family and both typed `SendResultAsync` families accept a final, required `maximumProblemDetailsBytes` argument after the cancellation token to override it for one call. It must be positive and not exceed `Array.MaxLength`. Existing signatures are unchanged. Over-limit problems produce a `StatusError` carrying the original status, null `ProblemDetails`, and a `JsonException` with a stable size-limit message, not server body text.
+
+A large advertised `Content-Length` is rejected before consumption, even if inaccurate. Otherwise the bounded copy destination rejects an oversized write before copying its bytes; a source can have read ahead by a copy chunk. This does not undo memory already allocated by a buffering handler, custom content producer or a caller's prior buffered send. Typed `SendResultAsync` reads with `ResponseHeadersRead` and owns response disposal; raw sends retain their normal BCL buffering and transfer ownership. Non-problem error bodies are not read by conversion. The limit applies only to ProblemDetails, not success JSON; successful typed bodies preserve the caller's separate `HttpClient.MaxResponseContentBufferSize` limit, where overflow remains a transport failure. A typed problem response honors a stricter client cap as well, but returns the actual status on overflow.
 
 ## Transport, timeout and cancellation
 
@@ -183,7 +189,7 @@ if (result.IsFailure)
 }
 ```
 
-The timeout-versus-cancellation discrimination is what keeps these two paths apart. `HttpRequestException` maps to `Transport`. `HttpClient.Timeout` elapsing surfaces as a `TaskCanceledException` whose `InnerException` is a `TimeoutException`, which the adapter maps to `Timeout`. A cancelled caller token surfaces as an `OperationCanceledException` with no such inner exception, which the adapter **rethrows**:
+The timeout-versus-cancellation discrimination is what keeps these two paths apart. `HttpRequestException` maps to `Transport`, including a typed body I/O exception wrapped as an `HttpRequestException`. An elapsed `HttpClient.Timeout` maps to `Timeout` with a `TimeoutException` inside the cancellation exception. Typed sends apply a linked timeout deadline across both send and body conversion, including after headers arrive. Caller cancellation takes precedence and **rethrows** `OperationCanceledException`:
 
 ```csharp
 using var client = new HttpClient();
@@ -212,7 +218,7 @@ The adapter creates nothing and owns nothing:
 - **The caller owns and disposes the `HttpClient`.** It is never created, disposed or replaced by the adapter.
 - **The caller owns and disposes the `HttpRequestMessage`.** It is never disposed by the adapter.
 - **The raw form transfers response ownership to the caller.** `SendResultAsync` (raw) and `ToResultAsync` (raw) return the response untouched for the caller to inspect and dispose.
-- **The typed form disposes its response.** `SendResultAsync` (typed) disposes the response exactly once, after it has been deserialized. `ToResultAsync` (typed) never disposes the response it was handed.
+- **The typed form disposes its response.** `SendResultAsync` (typed) disposes the response exactly once, including rejected or interrupted conversion. `ToResultAsync` never disposes the response it was handed. Its read may consume the body stream; the caller must dispose the supplied response and cannot assume the stream is rereadable.
 
 ```csharp
 using var client = new HttpClient();   // yours to dispose
@@ -234,7 +240,7 @@ Result<Product, HttpClientError> typed =
 
 ## No retries
 
-The adapter performs exactly one send per call and never retries, and it never catches an arbitrary application exception thrown by the handler. A non-HTTP exception propagates unchanged; only `HttpRequestException` is mapped to `Transport`, only `OperationCanceledException` with an inner `TimeoutException` is mapped to `Timeout`, and a plain `OperationCanceledException` is rethrown.
+The adapter performs exactly one send per call and never retries, and it never catches an arbitrary application exception thrown by the handler. A non-HTTP exception from the handler propagates unchanged. `HttpRequestException` (including wrapped body I/O failures) maps to `Transport`; an elapsed client deadline maps to `Timeout`. Caller cancellation and unrelated `OperationCanceledException` are rethrown.
 
 ## JSON: the Native AOT route versus the reflective convenience
 

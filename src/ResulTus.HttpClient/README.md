@@ -136,9 +136,9 @@ represents a failure.
 
 There is deliberately no cancellation member: a cancelled caller token rethrows
 `OperationCanceledException` rather than being captured as an error. Timeout and cancellation stay
-apart because the runtime nests a `TimeoutException` inside the `TaskCanceledException` only when
-`HttpClient.Timeout` elapses; a caller-cancelled token produces no such inner exception and is
-rethrown.
+apart: an elapsed `HttpClient.Timeout` is mapped to a timeout error with a `TimeoutException`
+inside the cancellation exception; the typed send also enforces that deadline during body reads.
+Caller cancellation takes precedence and is rethrown.
 
 ```csharp
 using System;
@@ -220,8 +220,37 @@ if (!isSuccess && error!.Kind == HttpClientFailureKind.StatusError)
 ```
 
 When the problem body is malformed, `ProblemDetails` stays `null` and the parsing exception is kept
-on `HttpClientError.Exception`; the status is never lost. Duplicate extension member names are
-rejected as malformed ProblemDetails.
+on `HttpClientError.Exception`; the status is never lost. Duplicate top-level names (both standard
+and extension members) are malformed, even when the values are equal or null. Names are decoded
+and compared ordinally, case-sensitively: `title` and `Title` differ, but a JSON-escaped spelling of
+`title` is the same name. Nested extension JSON keeps its own semantics.
+
+### ProblemDetails byte budget
+
+Conversions accept at most **1 MiB (1,048,576 bytes)** of problem JSON by default. Existing method
+signatures are unchanged. Supply the positive per-call `maximumProblemDetailsBytes` argument
+(no greater than `Array.MaxLength`) after the cancellation token to override the limit, independently
+of JSON serializer options. All three `ToResultAsync` routes and both typed `SendResultAsync`
+routes support the explicit budget. A problem body over the limit returns `StatusError` with
+the actual status, no `ProblemDetails`, and a `JsonException` with the fixed diagnostic
+"The problem details body exceeds the configured byte limit." No body content is included.
+
+A declared length over the limit is rejected before reading (even if inaccurate). An absent or
+understated length cannot bypass the cap: only bytes accepted by the parsing buffer count toward
+the budget. The body source may read ahead by a copy chunk before the first oversized write is
+rejected. Already-buffered content and buffering performed by a custom content producer or HTTP
+handler before conversion cannot be undone. The limit controls problem JSON only, not a successful
+typed result or the raw send.
+
+Typed sends use `HttpCompletionOption.ResponseHeadersRead` so HttpClient does not buffer the
+entire response before conversion; non-problem error bodies are not read. The caller's
+`HttpClient.Timeout` covers sending and consuming the body, while caller cancellation still
+propagates. Successful typed bodies retain the caller's separate
+`HttpClient.MaxResponseContentBufferSize` limit (overflow remains a transport failure). On a typed
+problem response the effective budget is the smaller of the per-call problem budget and that client
+limit, with overflow preserving the actual status. Raw sends
+retain normal HttpClient buffering, and a caller-supplied response may already have been buffered;
+the adapter cannot recover that resource cost.
 
 ## Ownership and disposal
 
@@ -232,7 +261,9 @@ The adapter creates nothing and owns nothing:
 - **The raw form transfers response ownership to the caller.** `SendResultAsync` and
   `ToResultAsync` return the response untouched for the caller to inspect and dispose.
 - **The typed `SendResultAsync` disposes its response** exactly once, after deserializing it. The
-  typed `ToResultAsync` never disposes the response it was handed.
+  typed `ToResultAsync` never disposes the response it was handed. Conversion may consume the body
+  stream, so callers should not assume it can be read again; disposing the supplied response is
+  their responsibility.
 
 ## No retries
 

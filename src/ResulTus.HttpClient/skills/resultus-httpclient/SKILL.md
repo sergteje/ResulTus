@@ -17,7 +17,9 @@ Use this skill when calling HTTP APIs with `HttpClient` and returning `Result<Ht
 - Failure kinds are closed: `Transport`, `Timeout`, `StatusError`, `InvalidResponse`. Caller cancellation (`OperationCanceledException`) propagates and is never a failure kind.
 - Raw `SendResultAsync` returns `HttpResponseMessage` and transfers ownership to the caller; dispose it. Raw form treats any received response, including non-2xx, as success ("a response arrived").
 - Typed `SendResultAsync`/`ToResultAsync` deserialize a 2xx JSON body. `SendResultAsync` disposes the response after consuming it; `ToResultAsync` never disposes a response handed to it.
-- Non-2xx is `StatusError` carrying parsed `HttpProblemDetails` when present; malformed 2xx JSON is `InvalidResponse`.
+- Non-2xx is `StatusError` carrying parsed `HttpProblemDetails` when present; malformed 2xx JSON is `InvalidResponse`. Duplicate decoded top-level problem names are malformed, using ordinal case-sensitive comparison.
+- ProblemDetails defaults to a 1 MiB byte budget. An oversized problem keeps the HTTP status, null details and a size-limit `JsonException`; no body text is copied into that error. Use the final required `maximumProblemDetailsBytes` after the cancellation token to change the budget for a single call.
+- Typed sends stream after headers with a client timeout spanning the body read. Raw sends retain BCL buffering; a conversion cannot undo prior buffering. The budget limits problem JSON, not successful values; typed success keeps the caller's separate `MaxResponseContentBufferSize` protection, and typed problem reads honor a stricter client cap.
 - The package performs no retries and no policy; use `ResulTus.Resilience` or caller policy for retries when needed.
 - For Native AOT or trimming use `SendResultAsync(request, jsonTypeInfo, ct)` or `ToResultAsync(jsonTypeInfo, ct)` with source-generated `JsonTypeInfo<T>`; do not rely on reflection-based options overloads.
 

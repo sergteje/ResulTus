@@ -32,9 +32,10 @@ namespace ResulTus.HttpClient;
 /// Cancellation is control flow, not an HTTP failure: a cancelled caller token surfaces as
 /// <see cref="System.OperationCanceledException"/> and is never converted into an
 /// <see cref="HttpClientError"/>. A client timeout is distinguished from caller cancellation by the
-/// <see cref="System.TimeoutException"/> the BCL nests inside the
-/// <see cref="System.Threading.Tasks.TaskCanceledException"/> when <c>HttpClient.Timeout</c> elapses;
-/// a caller-cancelled token produces no such inner exception and is rethrown instead.
+/// <see cref="System.TimeoutException"/> nested in the
+/// <see cref="System.Threading.Tasks.TaskCanceledException"/> when <c>HttpClient.Timeout</c> elapses.
+/// For typed sends a linked deadline also covers response body reads after the headers arrive;
+/// caller cancellation takes precedence and is rethrown instead.
 /// </para>
 /// </remarks>
 public static class HttpClientSendResultExtensions
@@ -91,25 +92,41 @@ public static class HttpClientSendResultExtensions
     /// <remarks>The received response is disposed exactly once, after it has been consumed.</remarks>
     /// <exception cref="ArgumentNullException"><paramref name="client"/>, <paramref name="request"/> or <paramref name="jsonTypeInfo"/> is <c>null</c>.</exception>
     /// <exception cref="OperationCanceledException">The <paramref name="cancellationToken"/> was cancelled.</exception>
-    public static async Task<Result<TSuccess, HttpClientError>> SendResultAsync<TSuccess>(
+    public static Task<Result<TSuccess, HttpClientError>> SendResultAsync<TSuccess>(
         this HttpCli client,
         HttpRequestMessage request,
         JsonTypeInfo<TSuccess> jsonTypeInfo,
         CancellationToken cancellationToken = default)
+        => client.SendResultAsync<TSuccess>(request, jsonTypeInfo, cancellationToken,
+            HttpResponseMessageResultExtensions.DefaultMaximumProblemDetailsBytes);
+
+    /// <summary>
+    /// Sends and converts a response using an explicit per-call ProblemDetails byte budget.
+    /// </summary>
+    /// <typeparam name="TSuccess">The type of the successful JSON value.</typeparam>
+    /// <param name="client">The caller-owned HTTP client. It is never disposed.</param>
+    /// <param name="request">The caller-owned request. It is never disposed.</param>
+    /// <param name="jsonTypeInfo">Source-generated metadata (the Native AOT route).</param>
+    /// <param name="cancellationToken">A token that cancels sending and reading.</param>
+    /// <param name="maximumProblemDetailsBytes">The bytes accepted in a problem body; positive and at most <see cref="Array.MaxLength"/>.</param>
+    /// <returns>The typed result, including transport, timeout and status failures.</returns>
+    /// <remarks>The received response is disposed exactly once.</remarks>
+    /// <exception cref="ArgumentNullException"><paramref name="client"/>, <paramref name="request"/> or <paramref name="jsonTypeInfo"/> is null.</exception>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="maximumProblemDetailsBytes"/> is outside the supported range.</exception>
+    /// <exception cref="OperationCanceledException">The caller cancelled the operation.</exception>
+    public static async Task<Result<TSuccess, HttpClientError>> SendResultAsync<TSuccess>(
+        this HttpCli client,
+        HttpRequestMessage request,
+        JsonTypeInfo<TSuccess> jsonTypeInfo,
+        CancellationToken cancellationToken,
+        int maximumProblemDetailsBytes)
     {
         ArgumentNullException.ThrowIfNull(client);
         ArgumentNullException.ThrowIfNull(request);
         ArgumentNullException.ThrowIfNull(jsonTypeInfo);
-
-        var send = await SendCoreAsync(client, request, cancellationToken).ConfigureAwait(false);
-        send.Deconstruct(out var isSuccess, out var response, out var error);
-        if (!isSuccess)
-        {
-            return Result<TSuccess, HttpClientError>.Failure(error!);
-        }
-
-        using var httpResponse = response!;
-        return await httpResponse.ToResultAsync(jsonTypeInfo, cancellationToken).ConfigureAwait(false);
+        HttpResponseMessageResultExtensions.ValidateProblemDetailsLimit(maximumProblemDetailsBytes);
+        return await SendTypedAsync<TSuccess>(client, request, jsonTypeInfo, null, cancellationToken, maximumProblemDetailsBytes)
+            .ConfigureAwait(false);
     }
 
     /// <summary>
@@ -136,25 +153,97 @@ public static class HttpClientSendResultExtensions
     /// </remarks>
     /// <exception cref="ArgumentNullException"><paramref name="client"/>, <paramref name="request"/> or <paramref name="options"/> is <c>null</c>.</exception>
     /// <exception cref="OperationCanceledException">The <paramref name="cancellationToken"/> was cancelled.</exception>
-    public static async Task<Result<TSuccess, HttpClientError>> SendResultAsync<TSuccess>(
+    public static Task<Result<TSuccess, HttpClientError>> SendResultAsync<TSuccess>(
         this HttpCli client,
         HttpRequestMessage request,
         JsonSerializerOptions options,
         CancellationToken cancellationToken = default)
+        => client.SendResultAsync<TSuccess>(request, options, cancellationToken,
+            HttpResponseMessageResultExtensions.DefaultMaximumProblemDetailsBytes);
+
+    /// <summary>
+    /// Sends and converts a response using an explicit per-call ProblemDetails byte budget.
+    /// </summary>
+    /// <typeparam name="TSuccess">The type of the successful JSON value.</typeparam>
+    /// <param name="client">The caller-owned HTTP client. It is never disposed.</param>
+    /// <param name="request">The caller-owned request. It is never disposed.</param>
+    /// <param name="options">Serializer options (the reflection-based route).</param>
+    /// <param name="cancellationToken">A token that cancels sending and reading.</param>
+    /// <param name="maximumProblemDetailsBytes">The bytes accepted in a problem body; positive and at most <see cref="Array.MaxLength"/>.</param>
+    /// <returns>The typed result, including transport, timeout and status failures.</returns>
+    /// <remarks>The received response is disposed exactly once.</remarks>
+    /// <exception cref="ArgumentNullException"><paramref name="client"/>, <paramref name="request"/> or <paramref name="options"/> is null.</exception>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="maximumProblemDetailsBytes"/> is outside the supported range.</exception>
+    /// <exception cref="OperationCanceledException">The caller cancelled the operation.</exception>
+    public static async Task<Result<TSuccess, HttpClientError>> SendResultAsync<TSuccess>(
+        this HttpCli client,
+        HttpRequestMessage request,
+        JsonSerializerOptions options,
+        CancellationToken cancellationToken,
+        int maximumProblemDetailsBytes)
     {
         ArgumentNullException.ThrowIfNull(client);
         ArgumentNullException.ThrowIfNull(request);
         ArgumentNullException.ThrowIfNull(options);
+        HttpResponseMessageResultExtensions.ValidateProblemDetailsLimit(maximumProblemDetailsBytes);
+        return await SendTypedAsync<TSuccess>(client, request, null, options, cancellationToken, maximumProblemDetailsBytes)
+            .ConfigureAwait(false);
+    }
 
-        var send = await SendCoreAsync(client, request, cancellationToken).ConfigureAwait(false);
-        send.Deconstruct(out var isSuccess, out var response, out var error);
-        if (!isSuccess)
+    private static async Task<Result<TSuccess, HttpClientError>> SendTypedAsync<TSuccess>(
+        HttpCli client,
+        HttpRequestMessage request,
+        JsonTypeInfo<TSuccess>? jsonTypeInfo,
+        JsonSerializerOptions? options,
+        CancellationToken cancellationToken,
+        int maximumProblemDetailsBytes)
+    {
+        // ResponseHeadersRead avoids HttpClient's earlier full-body buffering. Keep a single client
+        // timeout budget across both send and conversion; the BCL's own deadline only covers headers.
+        using var deadline = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+        deadline.CancelAfter(client.Timeout);
+        try
         {
-            return Result<TSuccess, HttpClientError>.Failure(error!);
+            using var response = await client.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, deadline.Token)
+                .ConfigureAwait(false);
+            try
+            {
+                var result = await HttpResponseMessageResultExtensions.ConvertOwnedResponseAsync(
+                    response, jsonTypeInfo, options, deadline.Token, maximumProblemDetailsBytes, client.MaxResponseContentBufferSize)
+                    .ConfigureAwait(false);
+                deadline.Token.ThrowIfCancellationRequested();
+                return result;
+            }
+            catch (IOException ex)
+            {
+                deadline.Token.ThrowIfCancellationRequested();
+                // In the buffered send, HttpClient maps failed body I/O to HttpRequestException.
+                // With headers-only completion the conversion observes that failure instead.
+                return Result<TSuccess, HttpClientError>.Failure(
+                    HttpClientError.Transport(new HttpRequestException("Failed to read the HTTP response body.", ex)));
+            }
         }
+        catch (OperationCanceledException ex) when (!cancellationToken.IsCancellationRequested
+            && (deadline.IsCancellationRequested || ex.InnerException is TimeoutException))
+        {
+            var timeout = ex.InnerException is TimeoutException
+                ? ex
+                : new TaskCanceledException("The configured HttpClient.Timeout elapsed.",
+                    new TimeoutException("The HTTP operation timed out.", ex), ex.CancellationToken);
+            return Result<TSuccess, HttpClientError>.Failure(HttpClientError.Timeout(timeout));
+        }
+        catch (HttpRequestException ex)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            if (deadline.IsCancellationRequested)
+            {
+                return Result<TSuccess, HttpClientError>.Failure(HttpClientError.Timeout(
+                    new TaskCanceledException("The configured HttpClient.Timeout elapsed.",
+                        new TimeoutException("The HTTP operation timed out.", ex), deadline.Token)));
+            }
 
-        using var httpResponse = response!;
-        return await httpResponse.ToResultAsync<TSuccess>(options, cancellationToken).ConfigureAwait(false);
+            return Result<TSuccess, HttpClientError>.Failure(HttpClientError.Transport(ex));
+        }
     }
 
     private static async Task<Result<HttpResponseMessage, HttpClientError>> SendCoreAsync(
@@ -167,7 +256,7 @@ public static class HttpClientSendResultExtensions
             var response = await client.SendAsync(request, cancellationToken).ConfigureAwait(false);
             return Result<HttpResponseMessage, HttpClientError>.Success(response);
         }
-        catch (OperationCanceledException ex) when (ex.InnerException is TimeoutException)
+        catch (OperationCanceledException ex) when (!cancellationToken.IsCancellationRequested && ex.InnerException is TimeoutException)
         {
             return Result<HttpResponseMessage, HttpClientError>.Failure(HttpClientError.Timeout(ex));
         }

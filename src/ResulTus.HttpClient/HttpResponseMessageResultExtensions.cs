@@ -16,7 +16,8 @@ namespace ResulTus.HttpClient;
 /// A 2xx response is a success: the typed conversions deserialize its JSON body, while the raw
 /// conversion returns the response itself. A non-2xx response is a
 /// <see cref="HttpClientFailureKind.StatusError"/> failure carrying the actual status and, when the
-/// content type is <c>application/problem+json</c>, a parsed <see cref="HttpProblemDetails"/>. A
+/// content type is <c>application/problem+json</c>, a parsed <see cref="HttpProblemDetails"/> within the
+/// default 1 MiB byte budget (or an explicit per-call budget). A
 /// malformed JSON body on a 2xx response is an <see cref="HttpClientFailureKind.InvalidResponse"/>
 /// failure. None of these conversions disposes the caller-owned response.
 /// </para>
@@ -48,6 +49,17 @@ namespace ResulTus.HttpClient;
 /// </remarks>
 public static class HttpResponseMessageResultExtensions
 {
+    internal const int DefaultMaximumProblemDetailsBytes = 1024 * 1024;
+
+    private const string ProblemDetailsLimitMessage = "The problem details body exceeds the configured byte limit.";
+    private const string SuccessBodyLimitMessage = "The response body exceeds HttpClient.MaxResponseContentBufferSize.";
+
+    internal static void ValidateProblemDetailsLimit(int maximumProblemDetailsBytes)
+    {
+        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(maximumProblemDetailsBytes);
+        ArgumentOutOfRangeException.ThrowIfGreaterThan(maximumProblemDetailsBytes, Array.MaxLength);
+    }
+
     /// <summary>
     /// Converts <paramref name="response"/> into a <c>Result&lt;TSuccess, HttpClientError&gt;</c> using
     /// source-generated metadata for the value type.
@@ -67,21 +79,41 @@ public static class HttpResponseMessageResultExtensions
     /// </returns>
     /// <exception cref="ArgumentNullException"><paramref name="response"/> or <paramref name="jsonTypeInfo"/> is <c>null</c>.</exception>
     /// <exception cref="OperationCanceledException">The <paramref name="cancellationToken"/> was cancelled.</exception>
-    public static async Task<Result<TSuccess, HttpClientError>> ToResultAsync<TSuccess>(
+    public static Task<Result<TSuccess, HttpClientError>> ToResultAsync<TSuccess>(
         this HttpResponseMessage response,
         JsonTypeInfo<TSuccess> jsonTypeInfo,
         CancellationToken cancellationToken = default)
+        => response.ToResultAsync<TSuccess>(jsonTypeInfo, cancellationToken, DefaultMaximumProblemDetailsBytes);
+
+    /// <summary>
+    /// Converts the response using an explicit per-call ProblemDetails byte budget.
+    /// </summary>
+    /// <typeparam name="TSuccess">The type of the successful JSON value.</typeparam>
+    /// <param name="response">The caller-owned response. It is never disposed.</param>
+    /// <param name="jsonTypeInfo">Source-generated metadata (the Native AOT route).</param>
+    /// <param name="cancellationToken">A token that cancels reading and deserializing the body.</param>
+    /// <param name="maximumProblemDetailsBytes">The bytes accepted in a problem body; positive and at most <see cref="Array.MaxLength"/>.</param>
+    /// <returns>The converted success or failure, preserving the actual HTTP status for a rejected problem body.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="response"/> or <paramref name="jsonTypeInfo"/> is null.</exception>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="maximumProblemDetailsBytes"/> is outside the supported range.</exception>
+    /// <exception cref="OperationCanceledException">The caller cancelled the body read.</exception>
+    public static async Task<Result<TSuccess, HttpClientError>> ToResultAsync<TSuccess>(
+        this HttpResponseMessage response,
+        JsonTypeInfo<TSuccess> jsonTypeInfo,
+        CancellationToken cancellationToken,
+        int maximumProblemDetailsBytes)
     {
         ArgumentNullException.ThrowIfNull(response);
         ArgumentNullException.ThrowIfNull(jsonTypeInfo);
+        ValidateProblemDetailsLimit(maximumProblemDetailsBytes);
 
         if (response.IsSuccessStatusCode)
         {
-            return await ReadValueAsync(response, jsonTypeInfo, cancellationToken).ConfigureAwait(false);
+            return await ReadValueAsync(response, jsonTypeInfo, null, cancellationToken).ConfigureAwait(false);
         }
 
         return Result<TSuccess, HttpClientError>.Failure(
-            await ReadStatusErrorAsync(response, cancellationToken).ConfigureAwait(false));
+            await ReadStatusErrorAsync(response, maximumProblemDetailsBytes, cancellationToken).ConfigureAwait(false));
     }
 
     /// <summary>
@@ -104,21 +136,41 @@ public static class HttpResponseMessageResultExtensions
     /// </remarks>
     /// <exception cref="ArgumentNullException"><paramref name="response"/> or <paramref name="options"/> is <c>null</c>.</exception>
     /// <exception cref="OperationCanceledException">The <paramref name="cancellationToken"/> was cancelled.</exception>
-    public static async Task<Result<TSuccess, HttpClientError>> ToResultAsync<TSuccess>(
+    public static Task<Result<TSuccess, HttpClientError>> ToResultAsync<TSuccess>(
         this HttpResponseMessage response,
         JsonSerializerOptions options,
         CancellationToken cancellationToken = default)
+        => response.ToResultAsync<TSuccess>(options, cancellationToken, DefaultMaximumProblemDetailsBytes);
+
+    /// <summary>
+    /// Converts the response using an explicit per-call ProblemDetails byte budget.
+    /// </summary>
+    /// <typeparam name="TSuccess">The type of the successful JSON value.</typeparam>
+    /// <param name="response">The caller-owned response. It is never disposed.</param>
+    /// <param name="options">Serializer options (the reflection-based route).</param>
+    /// <param name="cancellationToken">A token that cancels reading and deserializing the body.</param>
+    /// <param name="maximumProblemDetailsBytes">The bytes accepted in a problem body; positive and at most <see cref="Array.MaxLength"/>.</param>
+    /// <returns>The converted success or failure, preserving the actual HTTP status for a rejected problem body.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="response"/> or <paramref name="options"/> is null.</exception>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="maximumProblemDetailsBytes"/> is outside the supported range.</exception>
+    /// <exception cref="OperationCanceledException">The caller cancelled the body read.</exception>
+    public static async Task<Result<TSuccess, HttpClientError>> ToResultAsync<TSuccess>(
+        this HttpResponseMessage response,
+        JsonSerializerOptions options,
+        CancellationToken cancellationToken,
+        int maximumProblemDetailsBytes)
     {
         ArgumentNullException.ThrowIfNull(response);
         ArgumentNullException.ThrowIfNull(options);
+        ValidateProblemDetailsLimit(maximumProblemDetailsBytes);
 
         if (response.IsSuccessStatusCode)
         {
-            return await ReadValueAsync<TSuccess>(response, options, cancellationToken).ConfigureAwait(false);
+            return await ReadValueAsync<TSuccess>(response, null, options, cancellationToken).ConfigureAwait(false);
         }
 
         return Result<TSuccess, HttpClientError>.Failure(
-            await ReadStatusErrorAsync(response, cancellationToken).ConfigureAwait(false));
+            await ReadStatusErrorAsync(response, maximumProblemDetailsBytes, cancellationToken).ConfigureAwait(false));
     }
 
     /// <summary>
@@ -133,11 +185,28 @@ public static class HttpResponseMessageResultExtensions
     /// </returns>
     /// <exception cref="ArgumentNullException"><paramref name="response"/> is <c>null</c>.</exception>
     /// <exception cref="OperationCanceledException">The <paramref name="cancellationToken"/> was cancelled while reading a problem details body.</exception>
-    public static async Task<Result<HttpResponseMessage, HttpClientError>> ToResultAsync(
+    public static Task<Result<HttpResponseMessage, HttpClientError>> ToResultAsync(
         this HttpResponseMessage response,
         CancellationToken cancellationToken = default)
+        => response.ToResultAsync(cancellationToken, DefaultMaximumProblemDetailsBytes);
+
+    /// <summary>
+    /// Converts the raw response using an explicit per-call ProblemDetails byte budget.
+    /// </summary>
+    /// <param name="response">The caller-owned response. It is never disposed.</param>
+    /// <param name="cancellationToken">A token that cancels reading a problem body.</param>
+    /// <param name="maximumProblemDetailsBytes">The bytes accepted in a problem body; positive and at most <see cref="Array.MaxLength"/>.</param>
+    /// <returns>The raw response on success, or a status error on failure.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="response"/> is null.</exception>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="maximumProblemDetailsBytes"/> is outside the supported range.</exception>
+    /// <exception cref="OperationCanceledException">The caller cancelled the body read.</exception>
+    public static async Task<Result<HttpResponseMessage, HttpClientError>> ToResultAsync(
+        this HttpResponseMessage response,
+        CancellationToken cancellationToken,
+        int maximumProblemDetailsBytes)
     {
         ArgumentNullException.ThrowIfNull(response);
+        ValidateProblemDetailsLimit(maximumProblemDetailsBytes);
 
         if (response.IsSuccessStatusCode)
         {
@@ -145,50 +214,46 @@ public static class HttpResponseMessageResultExtensions
         }
 
         return Result<HttpResponseMessage, HttpClientError>.Failure(
-            await ReadStatusErrorAsync(response, cancellationToken).ConfigureAwait(false));
+            await ReadStatusErrorAsync(response, maximumProblemDetailsBytes, cancellationToken).ConfigureAwait(false));
     }
 
-    private static async Task<Result<TSuccess, HttpClientError>> ReadValueAsync<TSuccess>(
+    internal static async Task<Result<TSuccess, HttpClientError>> ConvertOwnedResponseAsync<TSuccess>(
         HttpResponseMessage response,
-        JsonTypeInfo<TSuccess> jsonTypeInfo,
-        CancellationToken cancellationToken)
+        JsonTypeInfo<TSuccess>? jsonTypeInfo,
+        JsonSerializerOptions? options,
+        CancellationToken cancellationToken,
+        int maximumProblemDetailsBytes,
+        long maximumBufferedBodyBytes)
     {
-        if (response.Content is null)
+        if (response.IsSuccessStatusCode)
         {
-            return Result<TSuccess, HttpClientError>.Failure(
-                HttpClientError.InvalidResponse(response.StatusCode, new JsonException("The response had no content to deserialize.")));
+            // Headers-only completion is necessary for error bodies, but must not remove the
+            // HttpClient.MaxResponseContentBufferSize protection from successful typed sends.
+            var limit = (int)Math.Min(maximumBufferedBodyBytes, Array.MaxLength);
+            return await ReadValueAsync(response, jsonTypeInfo, options, cancellationToken, limit)
+                .ConfigureAwait(false);
         }
 
-        try
-        {
-            await using var stream = await response.Content.ReadAsStreamAsync(cancellationToken).ConfigureAwait(false);
-            var value = await JsonSerializer.DeserializeAsync(stream, jsonTypeInfo, cancellationToken).ConfigureAwait(false);
-            return Result<TSuccess, HttpClientError>.Success(value!);
-        }
-        catch (OperationCanceledException)
-        {
-            // Cancellation is control flow, not an HTTP failure: preserve it untouched.
-            throw;
-        }
-        catch (JsonException ex)
-        {
-            return Result<TSuccess, HttpClientError>.Failure(
-                HttpClientError.InvalidResponse(response.StatusCode, ex));
-        }
+        // Respect a stricter caller-configured HttpClient buffer cap on error responses, too.
+        var problemLimit = (int)Math.Min(maximumProblemDetailsBytes, maximumBufferedBodyBytes);
+        return Result<TSuccess, HttpClientError>.Failure(
+            await ReadStatusErrorAsync(response, problemLimit, cancellationToken).ConfigureAwait(false));
     }
 
     [UnconditionalSuppressMessage(
         "Aot",
         "IL3050:RequiresDynamicCode",
-        Justification = "Only the JsonSerializerOptions overload reaches this path; it resolves an arbitrary TSuccess through ambient options. Native AOT callers use the JsonTypeInfo<TSuccess> overload instead.")]
+        Justification = "Only the JsonSerializerOptions overloads reach the reflection branch; the metadata overloads use JsonTypeInfo<TSuccess> exclusively.")]
     [UnconditionalSuppressMessage(
         "Trimming",
         "IL2026:RequiresUnreferencedCode",
-        Justification = "Only the JsonSerializerOptions overload reaches this path; it resolves an arbitrary TSuccess through ambient options. Native AOT callers use the JsonTypeInfo<TSuccess> overload instead.")]
+        Justification = "Only the JsonSerializerOptions overloads reach the reflection branch; the metadata overloads use JsonTypeInfo<TSuccess> exclusively.")]
     private static async Task<Result<TSuccess, HttpClientError>> ReadValueAsync<TSuccess>(
         HttpResponseMessage response,
-        JsonSerializerOptions options,
-        CancellationToken cancellationToken)
+        JsonTypeInfo<TSuccess>? jsonTypeInfo,
+        JsonSerializerOptions? options,
+        CancellationToken cancellationToken,
+        int? maximumBodyBytes = null)
     {
         if (response.Content is null)
         {
@@ -198,8 +263,32 @@ public static class HttpResponseMessageResultExtensions
 
         try
         {
-            await using var stream = await response.Content.ReadAsStreamAsync(cancellationToken).ConfigureAwait(false);
-            var value = await JsonSerializer.DeserializeAsync<TSuccess>(stream, options, cancellationToken).ConfigureAwait(false);
+            cancellationToken.ThrowIfCancellationRequested();
+            // The owned typed-send path used to let HttpClient buffer successful content with its
+            // configured cap. Keep that contract (with body cancellation); supplied responses
+            // still stream straight from the caller-owned content.
+            using var buffered = maximumBodyBytes is { } limit
+                ? new BoundedContentBuffer(limit, cancellationToken, isProblemDetails: false)
+                : null;
+            Stream stream;
+            if (buffered is not null)
+            {
+                if (response.Content.Headers.ContentLength > maximumBodyBytes)
+                {
+                    throw new HttpRequestException(SuccessBodyLimitMessage);
+                }
+
+                await response.Content.CopyToAsync(buffered, cancellationToken).ConfigureAwait(false);
+                stream = buffered.OpenRead();
+            }
+            else
+            {
+                stream = await response.Content.ReadAsStreamAsync(cancellationToken).ConfigureAwait(false);
+            }
+
+            var value = jsonTypeInfo is not null
+                ? await JsonSerializer.DeserializeAsync(stream, jsonTypeInfo, cancellationToken).ConfigureAwait(false)
+                : await JsonSerializer.DeserializeAsync<TSuccess>(stream, options, cancellationToken).ConfigureAwait(false);
             return Result<TSuccess, HttpClientError>.Success(value!);
         }
         catch (OperationCanceledException)
@@ -216,6 +305,7 @@ public static class HttpResponseMessageResultExtensions
 
     private static async Task<HttpClientError> ReadStatusErrorAsync(
         HttpResponseMessage response,
+        int maximumProblemDetailsBytes,
         CancellationToken cancellationToken)
     {
         var status = response.StatusCode;
@@ -233,14 +323,26 @@ public static class HttpResponseMessageResultExtensions
 
         try
         {
-            var bytes = await response.Content.ReadAsByteArrayAsync(cancellationToken).ConfigureAwait(false);
+            cancellationToken.ThrowIfCancellationRequested();
+            if (response.Content.Headers.ContentLength > maximumProblemDetailsBytes)
+            {
+                throw new JsonException(ProblemDetailsLimitMessage);
+            }
+
+            // CopyToAsync avoids ReadAsStreamAsync's implicit buffering for HttpContent implementations
+            // that only serialize to a destination. The destination refuses an oversized write before copying
+            // any of it, independent of Content-Length; the source may have read ahead by a copy chunk.
+            using var bytes = new BoundedContentBuffer(maximumProblemDetailsBytes, cancellationToken, isProblemDetails: true);
+            await response.Content.CopyToAsync(bytes, cancellationToken).ConfigureAwait(false);
+            cancellationToken.ThrowIfCancellationRequested();
+
             if (bytes.Length == 0)
             {
                 // Absent body: keep the status, leave ProblemDetails unset, no parsing exception.
                 return HttpClientError.StatusError(status);
             }
 
-            return HttpClientError.StatusError(status, ParseProblemDetails(bytes));
+            return HttpClientError.StatusError(status, ParseProblemDetails(bytes.Written));
         }
         catch (OperationCanceledException)
         {
@@ -254,7 +356,86 @@ public static class HttpResponseMessageResultExtensions
         }
     }
 
-    private static HttpProblemDetails ParseProblemDetails(byte[] utf8Json)
+    private sealed class BoundedContentBuffer(
+        int maximumBytes, CancellationToken cancellationToken, bool isProblemDetails) : Stream
+    {
+        private readonly MemoryStream _buffer = new();
+
+        public ReadOnlyMemory<byte> Written => _buffer.GetBuffer().AsMemory(0, (int)_buffer.Length);
+
+        public Stream OpenRead()
+        {
+            _buffer.Position = 0;
+            return _buffer;
+        }
+
+        public override long Length => _buffer.Length;
+        public override bool CanRead => false;
+        public override bool CanSeek => false;
+        public override bool CanWrite => true;
+        public override long Position
+        {
+            get => throw new NotSupportedException();
+            set => throw new NotSupportedException();
+        }
+
+        public override void Flush() { }
+        public override int Read(byte[] buffer, int offset, int count) => throw new NotSupportedException();
+        public override long Seek(long offset, SeekOrigin origin) => throw new NotSupportedException();
+        public override void SetLength(long value) => throw new NotSupportedException();
+
+        public override void Write(byte[] buffer, int offset, int count)
+            => Write(buffer.AsSpan(offset, count));
+
+        public override void Write(ReadOnlySpan<byte> buffer)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            var required = _buffer.Length + buffer.Length;
+            if (required > maximumBytes)
+            {
+                if (isProblemDetails)
+                {
+                    throw new JsonException(ProblemDetailsLimitMessage);
+                }
+
+                throw new HttpRequestException(SuccessBodyLimitMessage);
+            }
+
+            // Geometric growth stays inside the budget; parsing reuses this buffer, avoiding another copy.
+            if (required > _buffer.Capacity)
+            {
+                _buffer.Capacity = (int)Math.Min(maximumBytes, Math.Max(required, 2L * _buffer.Capacity));
+            }
+
+            _buffer.Write(buffer);
+        }
+
+        public override Task WriteAsync(byte[] buffer, int offset, int count, CancellationToken cancellationToken)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            Write(buffer, offset, count);
+            return Task.CompletedTask;
+        }
+
+        public override ValueTask WriteAsync(ReadOnlyMemory<byte> buffer, CancellationToken cancellationToken = default)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            Write(buffer.Span);
+            return ValueTask.CompletedTask;
+        }
+
+        protected override void Dispose(bool disposing)
+        {
+            if (disposing)
+            {
+                _buffer.Dispose();
+            }
+
+            base.Dispose(disposing);
+        }
+    }
+
+    private static HttpProblemDetails ParseProblemDetails(ReadOnlyMemory<byte> utf8Json)
     {
         using var document = JsonDocument.Parse(utf8Json);
 
@@ -270,10 +451,17 @@ public static class HttpResponseMessageResultExtensions
         string? detail = null;
         string? instance = null;
         Dictionary<string, JsonElement>? extensions = null;
+        var seen = new HashSet<string>(StringComparer.Ordinal);
 
         foreach (var property in root.EnumerateObject())
         {
-            switch (property.Name)
+            var name = property.Name;
+            if (!seen.Add(name))
+            {
+                throw new JsonException("A problem details member is duplicated.");
+            }
+
+            switch (name)
             {
                 case "type":
                     type = ReadProblemString(property, "type");
@@ -292,11 +480,8 @@ public static class HttpResponseMessageResultExtensions
                     break;
                 default:
                     // Clone detaches the JsonElement from the source document, which is disposed below.
-                    if (!(extensions ??= new Dictionary<string, JsonElement>(StringComparer.Ordinal))
-                        .TryAdd(property.Name, property.Value.Clone()))
-                    {
-                        throw new JsonException($"The problem details extension member '{property.Name}' is duplicated.");
-                    }
+                    (extensions ??= new Dictionary<string, JsonElement>(StringComparer.Ordinal))
+                        .Add(name, property.Value.Clone());
 
                     break;
             }
