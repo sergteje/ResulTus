@@ -34,7 +34,7 @@ public static class ValidationResultHttpExtensions
             return Results.Ok(value);
         }
 
-        return Results.Problem(ValidationProblemDetails.Create(errors!));
+        return Results.Problem(ValidationProblemDetails.Create(errors));
     }
 
     /// <summary>
@@ -55,7 +55,7 @@ public static class ValidationResultHttpExtensions
             return new ActionResult<T>(value!);
         }
 
-        return new ActionResult<T>(new ObjectResult(ValidationProblemDetails.Create(errors!))
+        return new ActionResult<T>(new ObjectResult(ValidationProblemDetails.Create(errors))
         {
             StatusCode = StatusCodes.Status400BadRequest,
         });
@@ -76,8 +76,13 @@ internal static class ValidationProblemDetails
     /// No <c>detail</c> is written: there is no single message that honestly summarizes several
     /// field failures. <c>type</c> is left unset so ASP.NET Core supplies the RFC 9110 section URI.
     /// </remarks>
-    internal static ProblemDetails Create(Validation.ValidationErrors errors)
+    internal static ProblemDetails Create(Validation.ValidationErrors? errors)
     {
+        if (errors is null)
+        {
+            throw new System.InvalidOperationException("A failed validation must include validation details.");
+        }
+
         var problem = new ProblemDetails
         {
             Status = StatusCodes.Status400BadRequest,

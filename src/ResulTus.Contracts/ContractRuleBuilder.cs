@@ -470,7 +470,7 @@ public sealed partial class ContractRuleBuilder<T, TProperty> : IContractRuleCha
         }
 
         var result = await validator.ValidateAsync((TChild)value, token).ConfigureAwait(false);
-        return result.TryGetError(out var errors) && errors is not null ? PrefixIssues(errors, path) : null;
+        return result.TryGetError(out var errors) ? PrefixIssues(errors, path) : null;
     }
 
     private static TValidator Resolve<TValidator>(Func<TValidator> factory)
@@ -492,7 +492,7 @@ public sealed partial class ContractRuleBuilder<T, TProperty> : IContractRuleCha
     {
         if (errors is null || errors.Issues.Count == 0)
         {
-            return null;
+            throw new InvalidOperationException("A failed validation must include at least one issue.");
         }
 
         var mapped = new List<ValidationIssue>(errors.Issues.Count);
@@ -507,7 +507,7 @@ public sealed partial class ContractRuleBuilder<T, TProperty> : IContractRuleCha
 
     private static List<ValidationIssue>? PrefixIssues<TChild>(
         Result<TChild, ValidationErrors> result, string prefix)
-        => result.TryGetError(out var errors) && errors is not null ? PrefixIssues(errors, prefix) : null;
+        => result.TryGetError(out var errors) ? PrefixIssues(errors, prefix) : null;
 
     private string RenderMessage(Rule rule, T instance, TProperty value, string propertyPath, string code)
     {

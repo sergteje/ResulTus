@@ -4,6 +4,10 @@ All notable changes to `ResulTus.AspNetCore` are documented in this file.
 
 ## [Unreleased]
 
+### Fixed
+
+- Report missing validation details explicitly in both HTTP adapters.
+
 ## [1.11.0] - 2026-12-25
 
 ### Added

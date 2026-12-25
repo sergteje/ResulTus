@@ -73,14 +73,17 @@ public sealed class ContractValidationBehavior<TRequest, TResponse> : IPipelineB
         if (_validator is not null && _mapper is not null)
         {
             var result = _validator.Validate(request);
-            if (result.TryGetError(out var errors) && errors is not null)
+            if (result.TryGetError(out var errors))
             {
-                return new ValueTask<TResponse>(_mapper.Map(errors));
+                return new ValueTask<TResponse>(_mapper.Map(RequireIssues(errors)));
             }
         }
 
         return next(request, cancellationToken);
     }
+
+    private static ValidationErrors RequireIssues(ValidationErrors? errors)
+        => errors is { HasErrors: true } ? errors : throw new InvalidOperationException("A failed validation must include at least one issue.");
 
     private static async ValueTask<TResponse> HandleAsync(
         IContractAsyncValidator<TRequest> validator,
@@ -90,9 +93,9 @@ public sealed class ContractValidationBehavior<TRequest, TResponse> : IPipelineB
         CancellationToken cancellationToken)
     {
         var result = await validator.ValidateAsync(request, cancellationToken).ConfigureAwait(false);
-        if (result.TryGetError(out var errors) && errors is not null)
+        if (result.TryGetError(out var errors))
         {
-            return mapper.Map(errors);
+            return mapper.Map(RequireIssues(errors));
         }
 
         return await next(request, cancellationToken).ConfigureAwait(false);
