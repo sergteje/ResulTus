@@ -17,6 +17,22 @@ namespace ResulTus.Serialization;
 /// </remarks>
 public sealed class UnitResultJsonConverter : JsonConverter<Result>
 {
+    private readonly bool _strictValidation;
+
+    /// <summary>Initializes a converter using the compatible, permissive envelope reader.</summary>
+    public UnitResultJsonConverter()
+    {
+    }
+
+    /// <summary>
+    /// Initializes a converter with optional strict Result envelope validation.
+    /// </summary>
+    /// <param name="strictValidation">Whether to reject duplicate, unknown or contradictory envelope fields.</param>
+    public UnitResultJsonConverter(bool strictValidation)
+    {
+        _strictValidation = strictValidation;
+    }
+
     /// <summary>
     /// Writes the unit <see cref="Result"/> as a JSON object.
     /// </summary>
@@ -52,6 +68,11 @@ public sealed class UnitResultJsonConverter : JsonConverter<Result>
         if (reader.TokenType != JsonTokenType.StartObject)
         {
             throw new JsonException($"Expected a Result object, found {reader.TokenType}.");
+        }
+
+        if (_strictValidation)
+        {
+            ResultJsonEnvelope.Validate(reader, allowsValue: false);
         }
 
         bool? isSuccess = null;

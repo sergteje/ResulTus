@@ -28,13 +28,20 @@ public static class ResultJsonSerializerOptionsExtensions
     /// </remarks>
     /// <exception cref="ArgumentNullException"><paramref name="options"/> is <c>null</c>.</exception>
     public static JsonSerializerOptions AddResulTusConverters(this JsonSerializerOptions options)
+        => options.AddResulTusConverters(strictValidation: false);
+
+    /// <summary>Registers ResulTus converters with optional strict Result envelope validation.</summary>
+    /// <param name="options">The options to configure, before their first use.</param>
+    /// <param name="strictValidation">Whether to reject duplicate, unknown or contradictory envelope fields.</param>
+    /// <returns>The same options instance, for chaining.</returns>
+    public static JsonSerializerOptions AddResulTusConverters(this JsonSerializerOptions options, bool strictValidation)
     {
         ArgumentNullException.ThrowIfNull(options);
 
         options.Converters.Add(new ErrorTypeJsonConverter());
         options.Converters.Add(new ErrorJsonConverter());
-        options.Converters.Add(new UnitResultJsonConverter());
-        options.Converters.Add(new ResultJsonConverterFactory());
+        options.Converters.Add(new UnitResultJsonConverter(strictValidation));
+        options.Converters.Add(new ResultJsonConverterFactory(strictValidation));
 
         return options;
     }

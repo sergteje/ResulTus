@@ -14,7 +14,7 @@ Use this skill when configuring `System.Text.Json` for `Result<T>`, `Result<TSuc
 ## Hard Rules
 
 - Wire format is fixed: `{"isSuccess":true,"value":<value>}` for success; `{"isSuccess":false,"error":{...}}` for shared-error failure; unit result has `isSuccess` and optional `error`.
-- Reading is strict: missing required properties throw `JsonException`; unknown properties are ignored; `ErrorType` names match case-insensitively.
+- By default missing required properties throw `JsonException`, unknown properties are ignored, and `ErrorType` names match case-insensitively. For strict envelope validation, opt in using `AddResulTusConverters(strictValidation: true)` or pass `strictValidation: true` to each closed metadata-bound converter (and `UnitResultJsonConverter`). The strict reader rejects duplicate, unknown and contradictory envelope fields; it does not change payload converters or the wire format.
 - Register converters with `options.AddResulTusConverters()` once, before first use of the options instance. Do not mutate frozen options.
 - In trimmed or Native AOT applications, use the public `ResultJsonConverter<T>` or `ResultJsonConverter<TSuccess, TError>` with source-generated `JsonTypeInfo<T>` values; the reflection-based serializer overloads emit `IL2026`/`IL3050`.
 - Never invent a different envelope shape or silently coerce a malformed result into failure; deserialization failures are exceptions by design.

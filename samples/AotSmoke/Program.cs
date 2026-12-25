@@ -39,7 +39,7 @@ if (failureResult.GetValueOrDefault(99) != 99)
     Fail("GetValueOrDefault on failure");
 }
 
-var converter = new ResultJsonConverter<int>(SmokeJsonContext.Default.Int32);
+var converter = new ResultJsonConverter<int>(SmokeJsonContext.Default.Int32, strictValidation: true);
 
 var successJson = RoundTrip(converter, successResult);
 const string ExpectedSuccess = """{"isSuccess":true,"value":41}""";
@@ -89,6 +89,23 @@ var carrierBack = JsonSerializer.Deserialize(carrierJson, carrierContext.Consume
 if (carrierBack is null || carrierBack.Tag != 1 || carrierBack.Result != successResult)
 {
     Fail("carrier JsonSerializer.Deserialize changed the payload");
+}
+
+// The strict envelope reader must reject contradictions and duplicates using metadata only.
+AssertRejectedEnvelope(converter, """{"isSuccess":true,"value":41,"value":42}""");
+AssertRejectedEnvelope(new UnitResultJsonConverter(strictValidation: true), """{"isSuccess":true,"value":null}""");
+AssertRejectedEnvelope(
+    new ResultJsonConverter<int, string>(SmokeJsonContext.Default.Int32, SmokeJsonContext.Default.String, strictValidation: true),
+    """{"isSuccess":true,"value":41,"error":"conflict"}""");
+try
+{
+    _ = JsonSerializer.Deserialize(
+        """{"Tag":1,"Result":{"isSuccess":true,"value":41,"unknown":0}}""", carrierContext.ConsumerCarrier);
+    Fail("strict source-generated carrier accepted an unknown member");
+}
+catch (JsonException)
+{
+    // Expected: the registered strict converter rejected the envelope.
 }
 
 // Mediator packages: one request, one open generic behavior and one handler, resolved from a
@@ -439,6 +456,22 @@ static Result<int> ReadResult(ResultJsonConverter<int> converter, string json)
     }
 
     return converter.Read(ref reader, typeof(Result<int>), new JsonSerializerOptions());
+}
+
+static void AssertRejectedEnvelope<T>(JsonConverter<T> converter, string json)
+{
+    var reader = new Utf8JsonReader(Encoding.UTF8.GetBytes(json));
+    reader.Read();
+
+    try
+    {
+        _ = converter.Read(ref reader, typeof(T), new JsonSerializerOptions());
+        Fail("strict converter accepted a malformed envelope");
+    }
+    catch (JsonException)
+    {
+        // Expected.
+    }
 }
 
 static void Fail(string reason)

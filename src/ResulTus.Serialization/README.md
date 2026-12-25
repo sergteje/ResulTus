@@ -112,13 +112,34 @@ a `null` reference value is `{"isSuccess":true,"value":null}`. A default
 `Result<TSuccess, TError>` is a failure carrying `Error.None`, so it round-trips as
 `{"isSuccess":false,"error":{"code":"","type":"None"}}`.
 
-### Reading is strict
+### Envelope validation
 
 A success without a `value`, a failure without an `error`, or an object without `isSuccess` throws
 a `JsonException` naming the missing property — for `Result<TSuccess, TError>` exactly as for
 `Result<T>`. Unknown properties are skipped, and `ErrorType` names are matched case-insensitively —
 but a numeric token or an unknown name is rejected with a `JsonException` instead of degrading to a
 default value.
+
+The default reader remains compatible: duplicate known fields can overwrite earlier values,
+and an inactive payload is ignored after reading it. For a strict envelope contract, opt in with
+`new JsonSerializerOptions().AddResulTusConverters(strictValidation: true)`.
+
+Strict mode validates the envelope before any payload converter runs:
+
+- `isSuccess` must appear exactly once and must be a boolean.
+- Unit success permits only `isSuccess`; unit failure also requires exactly one `error`.
+- Generic and typed success require exactly one `value` and forbid `error`; failure requires
+  exactly one `error` and forbids `value`.
+- Duplicate, unknown (including `isFailure`) and contradictory envelope fields throw
+  `JsonException`. Names are case-sensitive; property order is unrestricted.
+- Null values retain their existing payload semantics. Nested DTO and error content follows
+  its own converter; this option is not a recursive schema validator.
+
+For Native AOT, pass `strictValidation: true` to the metadata-bound
+`ResultJsonConverter<T>(valueTypeInfo, strictValidation: true)` or
+`ResultJsonConverter<TSuccess, TError>(successTypeInfo, errorTypeInfo, strictValidation: true)`,
+and use `new UnitResultJsonConverter(strictValidation: true)` for the unit tier.
+The encoded JSON is the same in both modes; only validation on read changes.
 
 ### Trimmed and Native AOT applications
 
