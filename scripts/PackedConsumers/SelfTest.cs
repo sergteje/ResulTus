@@ -15,7 +15,7 @@ internal static class SelfTest
         {
             ValidateManifests(root);
             ValidateRestore(root);
-            Console.WriteLine("Packed consumer guards passed (valid, missing edges, invalid floors, pruned platform dependency, private leak, wrong bytes and public fallback).");
+            Console.WriteLine("Packed consumer guards passed (valid, missing edges, invalid floors, pruned platform dependency, private leak, wrong bytes, public fallback and missing graph edge).");
         }
         finally
         {
@@ -34,6 +34,7 @@ internal static class SelfTest
               <ItemGroup>
                 <ProjectReference Include="Core.csproj" />
                 <PackageReference Include="Example.Logging" />
+                <FrameworkReference Include="Microsoft.AspNetCore.App" />
                 <PackageReference Include="Microsoft.CodeAnalysis.CSharp" PrivateAssets="all" />
               </ItemGroup>
             </Project>
@@ -47,17 +48,23 @@ internal static class SelfTest
         };
         const string dependency = """<dependency id="ResulTus.Core" version="1.0.0" />""";
         const string logging = """<dependency id="Example.Logging" version="2.0.0" />""";
-        void WriteManifest(string net8, string net9)
+        void WriteManifest(string net8, string net9, bool omitFramework = false)
         {
             if (File.Exists(package))
                 File.Delete(package);
             using var archive = ZipFile.Open(package, ZipArchiveMode.Create);
             using var writer = new StreamWriter(archive.CreateEntry("Consumer.nuspec").Open());
+            var frameworks = omitFramework ? "" : """
+                <frameworkReferences>
+                  <group targetFramework="net8.0"><frameworkReference name="Microsoft.AspNetCore.App" /></group>
+                  <group targetFramework="net9.0"><frameworkReference name="Microsoft.AspNetCore.App" /></group>
+                </frameworkReferences>
+                """;
             writer.Write($"""
                 <package><metadata><dependencies>
                   <group targetFramework="net8.0">{net8}</group>
                   <group targetFramework="net9.0">{net9}</group>
-                </dependencies></metadata></package>
+                </dependencies>{frameworks}</metadata></package>
                 """);
         }
         void Validate() => Feed.ValidateDependencies(project, package, projects, central, pruning);
@@ -66,6 +73,8 @@ internal static class SelfTest
         ExpectFailure(Validate, "net9.0): missing nuspec dependencies");
         WriteManifest(dependency + logging, dependency + logging);
         Validate();
+        WriteManifest(dependency + logging, dependency + logging, omitFramework: true);
+        ExpectFailure(Validate, "missing nuspec framework references");
         WriteManifest(dependency + logging, dependency);
         Validate(); // Only net9 can legitimately prune the platform dependency.
         WriteManifest(dependency, dependency + logging);
@@ -76,6 +85,8 @@ internal static class SelfTest
         ExpectFailure(Validate, "does not match inclusive minimum");
         WriteManifest(dependency.Replace("1.0.0", "[1.0.0]", StringComparison.Ordinal) + logging, dependency + logging);
         ExpectFailure(Validate, "does not match inclusive minimum");
+        WriteManifest(dependency + logging + """<dependency id="ResulTus.Unexpected" version="1.0.0" />""", dependency + logging);
+        ExpectFailure(Validate, "undeclared internal dependencies");
         WriteManifest(dependency + logging + """<dependency id="Microsoft.CodeAnalysis.CSharp" version="5.12.0" />""",
             dependency + logging);
         ExpectFailure(Validate, "private dependencies leaked");
@@ -129,6 +140,15 @@ internal static class SelfTest
         ExpectFailure(Check, "Restore selected");
         Assets(root, "1.0.0");
         ExpectFailure(Check, "Restore was not isolated");
+
+        // Matching local bytes alone are insufficient if the target graph lacks a nuspec edge.
+        File.Delete(candidate);
+        using (var archive = ZipFile.Open(candidate, ZipArchiveMode.Create))
+        using (var writer = new StreamWriter(archive.CreateEntry("Core.nuspec").Open()))
+            writer.Write("""<package><metadata><dependencies><dependency id="ResulTus.Dep" version="1.0.0" /></dependencies></metadata></package>""");
+        File.Copy(candidate, installed, overwrite: true);
+        Assets(cache, "1.0.0");
+        ExpectFailure(Check, "Resolved graph omitted a declared ResulTus edge");
     }
 
     private static void ExpectFailure(Action action, string message)

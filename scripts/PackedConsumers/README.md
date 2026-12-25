@@ -58,7 +58,7 @@ pruning ceilings for each group; unpruned external edges must exist and any prun
 only up to the evaluated inclusive ceiling. The isolated project is then restored using that exact
 candidate feed, verifies the cached NuGet source metadata and exact bytes, and checks ResulTus dependency
 edges in the resolved target graphs. Self-test fixtures reject missing edges, falsely low internal
-and external ranges, exact-only ranges, private leak, wrong cache bytes/version and public fallback;
+and external ranges, exact-only ranges, private leak, missing framework reference/graph edge, wrong cache bytes/version and public fallback;
 a legitimately SDK-pruned external edge is a positive control.
 
 

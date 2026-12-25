@@ -56,15 +56,26 @@ internal static class ConsumerMatrix
             throw new InvalidDataException("Every candidate must have exactly one isolated consumer case.");
         Directory.CreateDirectory(diagnostics);
         var clock = Stopwatch.StartNew();
+        var failed = new List<string>();
         foreach (var item in cases)
         {
             Console.WriteLine($"Isolated consumer: {item.Package}, {tfm}, "
                 + $"companions [{string.Join(", ", item.Companions)}], DI={item.IncludeDi}, "
                 + $"ASP.NET framework={item.AspNet}, fixture {item.Fixture ?? item.Package}");
-            RunConsumer(root, feed, Path.Combine(work, item.Package), diagnostics, tfm,
-                "isolated-" + item.Package, "", item, versions);
+            try
+            {
+                RunConsumer(root, feed, Path.Combine(work, item.Package), diagnostics, tfm,
+                    "isolated-" + item.Package, "", item, versions);
+            }
+            catch (Exception exception)
+            {
+                failed.Add(item.Package);
+                Console.Error.WriteLine($"{item.Package}/{tfm}: {exception}");
+            }
         }
-        Console.WriteLine($"Isolated consumer gate: {cases.Length} packages in {clock.Elapsed.TotalSeconds:F1}s.");
+        Console.WriteLine($"Isolated consumer gate: {cases.Length - failed.Count}/{cases.Length} packages passed in {clock.Elapsed.TotalSeconds:F1}s.");
+        if (failed.Count != 0)
+            throw new InvalidOperationException($"Failed isolated consumers: {string.Join(", ", failed)}");
     }
 
     private static void RunConsumer(string root, string feed, string work, string diagnostics, string tfm,

@@ -192,7 +192,17 @@ internal static class Feed
             }
         }
 
-        var dependencies = Manifest(package).Elements().SingleOrDefault(element => element.Name.LocalName == "dependencies");
+        var manifest = Manifest(package);
+        var frameworkReferences = xml.Descendants("FrameworkReference")
+            .Select(reference => (string?)reference.Attribute("Include")
+                ?? throw new InvalidDataException($"Missing FrameworkReference Include in {project}")).ToArray();
+        var frameworkGroups = manifest.Elements().SingleOrDefault(element => element.Name.LocalName == "frameworkReferences")
+            ?.Elements().Where(element => element.Name.LocalName == "group")
+            .ToDictionary(group => FrameworkName((string?)group.Attribute("targetFramework") ?? ""),
+                group => group.Elements().Where(element => element.Name.LocalName == "frameworkReference")
+                    .Select(element => (string?)element.Attribute("name") ?? "").ToHashSet(IdComparer),
+                IdComparer) ?? new Dictionary<string, HashSet<string>>(IdComparer);
+        var dependencies = manifest.Elements().SingleOrDefault(element => element.Name.LocalName == "dependencies");
         var groups = dependencies?.Elements().Where(element => element.Name.LocalName == "group")
             .ToDictionary(group => FrameworkName((string?)group.Attribute("targetFramework") ?? ""),
                 DependencyRanges, IdComparer) ?? new Dictionary<string, Dictionary<string, string>>(IdComparer);
@@ -204,11 +214,18 @@ internal static class Feed
 
         foreach (var tfm in tfms)
         {
+            var actualFrameworks = frameworkGroups.GetValueOrDefault(FrameworkName(tfm)) ?? new HashSet<string>(IdComparer);
+            if (frameworkReferences.Except(actualFrameworks, IdComparer).Any())
+                throw new InvalidDataException($"{Path.GetFileName(package)} ({tfm}): missing nuspec framework references");
             var actual = groups.Count == 0 ? ungrouped :
                 groups.GetValueOrDefault(FrameworkName(tfm)) ?? new Dictionary<string, string>(IdComparer);
             var missing = expected.Keys.Except(actual.Keys, IdComparer).ToArray();
             if (missing.Length != 0)
                 throw new InvalidDataException($"{Path.GetFileName(package)} ({tfm}): missing nuspec dependencies {string.Join(", ", missing)}");
+            var unexpected = actual.Keys.Where(IsInternalDependency)
+                .Except(expected.Keys.Concat(external.Keys), IdComparer).ToArray();
+            if (unexpected.Length != 0)
+                throw new InvalidDataException($"{Path.GetFileName(package)} ({tfm}): undeclared internal dependencies {string.Join(", ", unexpected)}");
             foreach (var (id, floor) in expected.Concat(external))
             {
                 if (actual.TryGetValue(id, out var range))
@@ -235,10 +252,12 @@ internal static class Feed
             .SingleOrDefault(element => FrameworkName((string?)element.Attribute("targetFramework") ?? "") == FrameworkName(tfm));
         // Runtime packages have all four TFMs. Compiler-only packages have no ResulTus
         // runtime dependencies, so an unmatched netstandard group is not an implicit edge.
-        return DependencyRanges(group ?? dependencies).Keys.Where(id =>
-            id.Equals("ResulTus", StringComparison.OrdinalIgnoreCase)
-            || id.StartsWith("ResulTus.", StringComparison.OrdinalIgnoreCase));
+        return DependencyRanges(group ?? dependencies).Keys.Where(IsInternalDependency);
     }
+
+    private static bool IsInternalDependency(string id)
+        => id.Equals("ResulTus", StringComparison.OrdinalIgnoreCase)
+            || id.StartsWith("ResulTus.", StringComparison.OrdinalIgnoreCase);
 
     private static Dictionary<string, string> DependencyRanges(XElement group)
         => group.Elements().Where(element => element.Name.LocalName == "dependency")

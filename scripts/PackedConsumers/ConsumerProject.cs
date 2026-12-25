@@ -177,6 +177,6 @@ internal static class ConsumerProject
 
         if (!direct.IsSubsetOf(resolved))
             throw new InvalidDataException($"Restore omitted direct package references: {string.Join(", ", direct.Except(resolved, IdComparer))}");
-        Console.WriteLine($"Verified {resolved.Count} local candidate packages, exact resolved versions and SHA512.");
+        Console.WriteLine($"Verified {resolved.Count} local candidate packages, exact resolved versions, source, SHA512 and graph edges.");
     }
 }

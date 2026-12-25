@@ -36,3 +36,14 @@ immutable feed, not a second pack.
 
 **L3 — Evidence.** Local SDK 11.0.100 Release build of the C# tool: zero warnings/errors;
 `PackedConsumers.dll self-test` PASS. Full candidate feed and consumer CI pending.
+
+**L4 — Evidence.** CI 51752975371 verified real manifest floors, combined net8–11,
+negative analyzer, trimmed and Native AOT candidate cases. It caught the nullable sequence
+fixture; add an explicit null guard. With the verified 25-package feed from CI 51752139824
+(artifact SHA256 checked), local isolated SDK11/net8.0.34 execution then passed 24/25 cases
+in 179.3 seconds. The only remaining compile failure was the dual-interface fluent contract
+validator registration overload: explicitly select the synchronous validator interface;
+focused corrected build and execution passed with zero warnings/errors. The matrix now attempts
+all 25 cases and reports failures collectively. Add missing framework-reference and resolved-graph
+edge fixtures; final tool self-test passed locally. No threshold, shipping version, tag or public
+publication changed.

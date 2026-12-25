@@ -7,7 +7,7 @@ using ResulTus.Contracts.Mediator;
 using ResulTus.Mediator;
 
 var services = new ServiceCollection()
-    .AddContractResultValidation<Form, string>(new FormValidator())
+    .AddContractResultValidation<Form, string>((IContractValidator<Form>)new FormValidator())
     .AddResulTusMediator();
 using var provider = services.BuildServiceProvider();
 using var scope = provider.CreateScope();
