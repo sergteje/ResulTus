@@ -149,10 +149,22 @@ operation.Measure("fetch-products");
 Nothing is written when nobody listens: the events are published only when the listener is enabled
 for that event, and the activity source returns `null` when no listener samples it.
 
+### Suppressing error messages in spans
+
+Pass a cached `ResultDiagnosticsOptions` with `SuppressErrorMessages = true` to any measure
+family to keep the span's error status and code/type tags but omit its status description,
+including the exception message on a throwing operation. This does not alter the operation,
+completed event payload, metric tags, operation name, custom tags, or automatic exception telemetry
+from another instrument. The default remains unchanged. Use safe codes and tags and review the
+sink's own export policy; a code can contain sensitive data (including the exception type from
+`Error.FromException`). See [Observability](../../docs/observability.md) for a combined production
+configuration and its relationship to HTTP ProblemDetails policies.
+
 ### Exceptions
 
 An operation that throws is recorded as an `ErrorType.Unexpected` failure with the code `exception`
-and the exception message, the completed event is published, and the exception is rethrown. A span
+and (unless suppressed) the exception message in the span status, the completed event is published,
+and the exception is rethrown. A span
 that reported success because the exception escaped the wrapper would be worse than no span at all.
 
 ## Metrics
@@ -167,13 +179,13 @@ with the framework, so subscribing adds no package: one outcome counter and one 
 | `resul_tus.result.duration` | `Histogram<double>` | `s` | `outcome`, plus `error_type` on a failure |
 
 `outcome` is exactly `success` or `failure`. `error_type` is the `ErrorType` name — `NotFound`,
-`Validation`, `Unexpected`, and the rest. Durations are recorded in seconds, which is the unit
+`Validation`, `Unexpected`, and the rest — or `Unknown` for an undefined value. Durations are recorded in seconds, which is the unit
 OpenTelemetry expects a duration histogram to use.
 
 ### The tag set is bounded
 
-Only those two tags exist, and both take their values from a closed set: two outcomes and the ten
-`ErrorType` names. The free-form `Error.Code` is deliberately **not** a tag. A code is chosen by the
+Only those two tags exist, and both take their values from a closed set: two outcomes, the ten
+`ErrorType` names, and a single `Unknown` fallback. The free-form `Error.Code` is deliberately **not** a tag. A code is chosen by the
 caller, so a metric tagged with it creates one time series per distinct code in every collector that
 keeps a series per attribute set, and those series are never removed — a handful of counters becomes
 an unbounded, permanent memory cost. Per-code detail stays in the spans, which are sampled instead of

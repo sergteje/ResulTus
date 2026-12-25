@@ -4,6 +4,12 @@ All notable changes to `ResulTus.Diagnostics` are documented in this file.
 
 ## [Unreleased]
 
+### Added
+
+- Opt-in `ResultDiagnosticsOptions.SuppressErrorMessages` to omit the library-generated activity
+  error status description for returned failures and thrown exceptions, without changing outcomes,
+  event payloads, codes or metrics.
+
 ### Fixed
 
 - Record undefined `ErrorType` values with a single bounded `Unknown` metric tag, without

@@ -153,6 +153,17 @@ ValueTask<Result<int>> pending = ValueTask.FromResult(Result<int>.Success(42));
 Result<int> observed = await pending.LogAllValueTaskAsync(logger);
 ```
 
+## Suppressing error messages in logs
+
+Use `logger.WithoutResultErrorMessages()` for an explicit, reusable logger that removes
+`ErrorMessage` from ResulTus structured fields and the corresponding detail from library-generated
+plain-text messages. Pass it to any sync, Task or ValueTask result logging overload, including typed
+error projectors. The original logger is unaffected, and the result, error code and type, log level
+and scope are preserved. Caller-supplied messages, error codes, ordinary `ILogger` calls, exception
+objects and other sources of telemetry are not scrubbed. In particular, `Error.FromException` uses
+its type name as an error code. Configure each channel independently and use safe codes and
+caller-owned text. See [Observability](../../docs/observability.md) for the combined policy.
+
 ## Related packages
 
 - [`ResulTus`](https://github.com/sergteje/ResulTus/blob/main/src/ResulTus/README.md) — required

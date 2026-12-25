@@ -248,7 +248,8 @@ referenced.
 seconds, the unit OpenTelemetry expects a duration histogram to use.
 
 **The tag set is bounded by construction.** Those two tags are the whole set, and both take their values from a
-closed list: two outcomes and the ten `ErrorType` names. The free-form `Error.Code` is deliberately not a tag,
+closed list: two outcomes, the ten `ErrorType` names, and one `Unknown` fallback for undefined byte values.
+The free-form `Error.Code` is deliberately not a tag,
 because it is chosen by the caller and a metric tagged with it creates one series per distinct code in every
 collector that keeps a series per attribute set — series that are never removed, so a handful of counters becomes
 an unbounded, permanent memory cost. Per-code detail stays in the spans, which are sampled rather than aggregated.
@@ -316,3 +317,48 @@ ResultMetrics.Record(reloaded.IsSuccess, default, elapsed);
 Pass the error on a failure and `default` on a success, where there is no error to classify. When only
 the outcome and `ErrorType` are known, `ResultMetrics.RecordOutcome(isSuccess, errorType, elapsed)`
 records the same instruments and ignores the type on success.
+
+
+## Production message suppression
+
+Select the policies independently and reuse them for the request or service lifetime. The existing
+defaults are unchanged. In a production service, wrap the injected logger once and cache the
+diagnostic options instead of creating them on every operation.
+
+```csharp
+using Microsoft.Extensions.Logging;
+using ResulTus;
+using ResulTus.Diagnostics;
+using ResulTus.Logging;
+
+public sealed class OrderService(ILogger<OrderService> logger)
+{
+    private readonly ILogger _resultLogger = logger.WithoutResultErrorMessages();
+    private static readonly ResultDiagnosticsOptions Diagnostics = new()
+    {
+        SuppressErrorMessages = true,
+    };
+
+    public Result Handle(Func<Result> operation)
+    {
+        return operation.Measure("orders.handle", Diagnostics).Result.LogAll(_resultLogger);
+    }
+}
+```
+
+The log state drops the library-owned `ErrorMessage` field, and the default rendered log message
+does not include the error text. The measured span keeps the error status and safe code/type tags
+but omits its status description, including a thrown exception's message. The result and exception
+propagation are unchanged. The diagnostic events still carry the operation name, elapsed time,
+error type and code; the two metric instruments retain their bounded tags and never export codes.
+Existing trace context and logger scopes are forwarded.
+
+The wrappers do **not** sanitise caller-provided log text, codes, operation names, custom tags,
+scopes, attached exception objects or independent instrumentation/exporters. For example,
+`Error.FromException` puts the exception type into its code. Choose safe stable codes, avoid
+sensitive data in caller-provided fields, and apply your sink/exporter's own redaction policy.
+
+A ProblemDetails response policy in ResulTus.AspNetCore (including the HTTP message controls)
+only changes the API response document. It does not configure logger providers or span exporters.
+Likewise, enabling these observability controls does not change the response document. Configure
+each channel intentionally.
