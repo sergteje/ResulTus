@@ -25,7 +25,7 @@ public sealed class UnionGenerator : IIncrementalGenerator
     private static readonly DiagnosticDescriptor InvalidShape = new(
         id: "RESULTUNION002",
         title: "Unsupported union type shape",
-        messageFormat: "The '[Union]' type '{0}' must be a non-static, non-generic class or record class",
+        messageFormat: "The '[Union]' type '{0}' must be a top-level, non-file-local, non-static, non-generic class or record class",
         category: "ResulTus.Union",
         defaultSeverity: DiagnosticSeverity.Error,
         isEnabledByDefault: true);
@@ -41,7 +41,7 @@ public sealed class UnionGenerator : IIncrementalGenerator
     private static readonly DiagnosticDescriptor InvalidVariant = new(
         id: "RESULTUNION004",
         title: "Unsupported union variant",
-        messageFormat: "The nested type '{0}' inside a '[Union]' type must be a non-static, non-generic type",
+        messageFormat: "The nested type '{0}' inside a '[Union]' type must be a non-static, non-generic, non-ref-like class, struct, enum or delegate at least as accessible as its union that does not derive directly from its union",
         category: "ResulTus.Union",
         defaultSeverity: DiagnosticSeverity.Error,
         isEnabledByDefault: true);

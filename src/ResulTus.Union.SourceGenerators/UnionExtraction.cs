@@ -38,7 +38,8 @@ internal static class UnionExtraction
 
         // Records are classes in Roslyn; a record struct has TypeKind.Struct and is rejected,
         // matching the generator scope: the generated layout stores one field per alternative.
-        var validShape = type.TypeKind == TypeKind.Class && !type.IsStatic && type.TypeParameters.Length == 0;
+        var validShape = type.TypeKind == TypeKind.Class && !type.IsStatic && type.TypeParameters.Length == 0
+            && type.ContainingType is null && !type.IsFileLocal;
         if (!validShape)
         {
             problems.Add(new UnionProblem(ShapeCode, location, type.Name));
@@ -56,7 +57,12 @@ internal static class UnionExtraction
                     continue;
                 }
 
-                if (nested.IsStatic || nested.TypeParameters.Length > 0)
+                var accessible = nested.DeclaredAccessibility == Accessibility.Public
+                    || (type.DeclaredAccessibility == Accessibility.Internal
+                        && nested.DeclaredAccessibility is Accessibility.Internal or Accessibility.ProtectedOrInternal);
+                if (!accessible || nested.IsStatic || nested.TypeParameters.Length > 0
+                    || nested.IsRefLikeType || nested.TypeKind == TypeKind.Interface
+                    || SymbolEqualityComparer.Default.Equals(nested.BaseType, type))
                 {
                     problems.Add(new UnionProblem(
                         VariantCode,
