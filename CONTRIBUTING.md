@@ -98,6 +98,28 @@ measures **only the rows the change affects** (`--filter "*Class.Method*"`); run
 only when explicitly asked. Never quote a number from memory, from another machine, or from an
 older run, and never present a series that was not measured.
 
+## Package release gates
+
+A package-specific tag (`<PackageId>-v<Version>`) points to a commit on `main` whose project
+version and changelog section match the tag. The release workflow checks commit ancestry and calls
+the same CI jobs (build/test, coverage, skills, snippets, Native AOT and docs) at that exact tagged
+commit. Missing or failed jobs stop release; a green check on a different commit is not enough.
+
+The read-only pack job explicitly installs SDK/runtime lines 8–11, builds and tests the solution,
+packs the tagged project, validates its contents and uploads the package, symbols (if present),
+release notes and SHA-256 manifest. The privileged publishing job downloads that exact immutable
+artifact ID, verifies its digest and file manifest, attests it and pushes it through the existing
+NuGet Trusted Publishing and GitHub Packages routes. It cannot change source or create a release.
+The final job creates the GitHub Release only after publication succeeds.
+
+The owner should protect release tag creation and require reviewed changes to the release workflow
+through GitHub rulesets; the ancestry check alone cannot protect against someone authorized to change
+the workflow itself. Verify the NuGet Trusted Publishing policy still authorizes this workflow
+before the first real release. A PR is not authorization to create a release tag or publish packages.
+
+All external workflow actions are pinned to full commit SHAs; version comments and the existing
+Dependabot GitHub Actions updates make deliberate updates reviewable.
+
 ## Source control
 
 - Conventional Commits only — `feat:`, `fix:`, `docs:`, `ci:`, `test:`, `chore:` — with no
