@@ -4,6 +4,10 @@ All notable changes to `ResulTus.SourceGenerators` are documented in this file.
 
 ## [Unreleased]
 
+### Fixed
+
+- Encode control characters in error codes and templates and preserve escaped factory identifiers.
+
 ## [1.9.0] - 2026-12-24
 
 ### Added

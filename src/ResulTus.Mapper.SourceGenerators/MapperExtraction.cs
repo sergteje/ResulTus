@@ -164,7 +164,7 @@ internal static class MapperExtraction
                 source.Append("namespace ").Append(namespaceName).Append(";\n\n");
             }
 
-            source.Append(accessibility).Append(" partial class ").Append(_mapper.Name).Append('\n');
+            source.Append(accessibility).Append(" partial class ").Append(MemberAccess(_mapper.Name)).Append('\n');
             source.Append("{\n");
 
             for (var index = 0; index < implementations.Count; index++)

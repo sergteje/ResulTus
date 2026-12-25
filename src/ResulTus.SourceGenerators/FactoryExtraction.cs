@@ -379,7 +379,7 @@ internal static class FactoryExtraction
 
         for (var current = containingNamespace; !current.IsGlobalNamespace; current = current.ContainingNamespace!)
         {
-            parts.Add(current.Name);
+            parts.Add(Identifier(current.Name));
         }
 
         parts.Reverse();
@@ -450,11 +450,14 @@ internal static class FactoryExtraction
 
             builder.Append(parameter.Type.ToDisplayString(TypeFormat));
             builder.Append(' ');
-            builder.Append(parameter.Name);
+            builder.Append(Identifier(parameter.Name));
         }
 
         return builder.ToString();
     }
+
+    internal static string Identifier(string name)
+        => SyntaxFacts.GetKeywordKind(name) == SyntaxKind.None ? name : "@" + name;
 
     private static string? ResolveEnumMemberName(INamedTypeSymbol type, int value)
     {
