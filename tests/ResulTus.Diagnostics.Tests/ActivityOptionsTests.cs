@@ -14,7 +14,13 @@ public class ActivityOptionsTests
     private static readonly ResultDiagnosticsOptions MediatorOptions = new()
     {
         ActivityKind = ActivityKind.Server,
-        Tags = [new("mediator.request", "CreateOrder"), new("resul_tus.success", "custom")],
+        Tags =
+        [
+            new("mediator.request", "CreateOrder"),
+            new("resul_tus.success", "custom"),
+            new("resul_tus.error_type", "FakeType"),
+            new("resul_tus.error_code", "FakeCode"),
+        ],
     };
 
     /// <summary>
@@ -36,6 +42,25 @@ public class ActivityOptionsTests
         activity.Kind.Should().Be(ActivityKind.Server);
         activity.Tags["mediator.request"].Should().Be("CreateOrder");
         activity.Tags["resul_tus.success"].Should().Be(true);
+        activity.Tags.Should().NotContainKey("resul_tus.error_type");
+        activity.Tags.Should().NotContainKey("resul_tus.error_code");
+    }
+
+    /// <summary>Failure writes the real reserved error tags, preserving unrelated custom tags.</summary>
+    [Fact]
+    public void MeasureFailure_WithOptions_ShouldOverwriteReservedErrorTags()
+    {
+        using var collector = new ActivityCollector();
+        Func<Result> operation = () => Result.Failure(Error.NotFound("missing"));
+
+        var timed = operation.Measure("DoWork", MediatorOptions);
+
+        timed.Result.IsFailure.Should().BeTrue();
+        var activity = collector.Activities.Should().ContainSingle().Subject;
+        activity.Tags["mediator.request"].Should().Be("CreateOrder");
+        activity.Tags["resul_tus.success"].Should().Be(false);
+        activity.Tags["resul_tus.error_type"].Should().Be(nameof(ErrorType.NotFound));
+        activity.Tags["resul_tus.error_code"].Should().Be("missing");
     }
 
     /// <summary>
@@ -66,6 +91,8 @@ public class ActivityOptionsTests
         collector.Activities[0].Kind.Should().Be(ActivityKind.Server);
         collector.Activities[0].Tags["mediator.request"].Should().Be("CreateOrder");
         collector.Activities[0].Tags["resul_tus.success"].Should().Be(true);
+        collector.Activities[0].Tags.Should().NotContainKey("resul_tus.error_type");
+        collector.Activities[0].Tags.Should().NotContainKey("resul_tus.error_code");
         collector.Activities[1].Kind.Should().Be(ActivityKind.Consumer);
         collector.Activities[1].Tags["mediator.request"].Should().Be("GetOrder");
         collector.Activities[1].Tags["resul_tus.success"].Should().Be(true);
