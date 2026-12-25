@@ -105,12 +105,18 @@ version and changelog section match the tag. The release workflow checks commit 
 the same CI jobs (build/test, coverage, skills, snippets, Native AOT and docs) at that exact tagged
 commit. Missing or failed jobs stop release; a green check on a different commit is not enough.
 
-The read-only pack job explicitly installs SDK/runtime lines 8–11, builds and tests the solution,
-packs the tagged project, validates its contents and uploads the package, symbols (if present),
-release notes and SHA-256 manifest. The privileged publishing job downloads that exact immutable
-artifact ID, verifies its digest and file manifest, attests it and pushes it through the existing
-NuGet Trusted Publishing and GitHub Packages routes. It cannot change source or create a release.
-The final job creates the GitHub Release only after publication succeeds.
+The read-only CI packed-consumer job explicitly installs SDK/runtime lines 8–11, builds the
+solution and packs all candidate packages to a fresh local feed. Consumers resolve the exact
+package versions and bytes with PackageReference (not ProjectReference), execute representative
+runtime, integration and generated API checks, prove analyzer discovery and publish/run trimmed
+and Native AOT consumers. The reusable CI workflow returns the immutable verified feed artifact ID.
+
+The release candidate job downloads that exact feed and selects the tagged package and symbols
+(if present), validates its contents and uploads those same bytes, release notes and SHA-256
+manifest without rebuilding or repacking. The privileged publishing job downloads that exact
+immutable artifact ID, verifies its digest and file manifest, attests it and pushes it through
+the existing NuGet Trusted Publishing and GitHub Packages routes. It cannot change source or
+create a release. The final job creates the GitHub Release only after publication succeeds.
 
 The owner should protect release tag creation and require reviewed changes to the release workflow
 through GitHub rulesets; the ancestry check alone cannot protect against someone authorized to change
