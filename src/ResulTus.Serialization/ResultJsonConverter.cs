@@ -51,6 +51,7 @@ namespace ResulTus.Serialization;
 /// </remarks>
 public sealed class ResultJsonConverter<T> : JsonConverter<Result<T>>
 {
+    private readonly bool _strictValidation;
     private readonly JsonTypeInfo<T>? _valueTypeInfo;
     private ConverterCache? _cachedConverter;
 
@@ -67,6 +68,15 @@ public sealed class ResultJsonConverter<T> : JsonConverter<Result<T>>
     }
 
     /// <summary>
+    /// Initializes a converter with optional strict Result envelope validation.
+    /// </summary>
+    /// <param name="strictValidation">Whether to reject duplicate, unknown or contradictory envelope fields.</param>
+    public ResultJsonConverter(bool strictValidation)
+    {
+        _strictValidation = strictValidation;
+    }
+
+    /// <summary>
     /// Initializes a converter bound to source-generated metadata for the payload type.
     /// </summary>
     /// <param name="valueTypeInfo">
@@ -79,10 +89,19 @@ public sealed class ResultJsonConverter<T> : JsonConverter<Result<T>>
     /// </remarks>
     /// <exception cref="ArgumentNullException"><paramref name="valueTypeInfo"/> is <c>null</c>.</exception>
     public ResultJsonConverter(JsonTypeInfo<T> valueTypeInfo)
+        : this(valueTypeInfo, strictValidation: false)
+    {
+    }
+
+    /// <summary>Initializes a metadata-bound converter with optional strict envelope validation.</summary>
+    /// <param name="valueTypeInfo">Source-generated metadata for the payload type.</param>
+    /// <param name="strictValidation">Whether to reject duplicate, unknown or contradictory envelope fields.</param>
+    public ResultJsonConverter(JsonTypeInfo<T> valueTypeInfo, bool strictValidation)
     {
         ArgumentNullException.ThrowIfNull(valueTypeInfo);
 
         _valueTypeInfo = valueTypeInfo;
+        _strictValidation = strictValidation;
     }
 
     /// <inheritdoc />
@@ -127,6 +146,11 @@ public sealed class ResultJsonConverter<T> : JsonConverter<Result<T>>
         if (reader.TokenType != JsonTokenType.StartObject)
         {
             throw new JsonException($"Expected a Result object, found {reader.TokenType}.");
+        }
+
+        if (_strictValidation)
+        {
+            ResultJsonEnvelope.Validate(reader, allowsValue: true);
         }
 
         bool? isSuccess = null;

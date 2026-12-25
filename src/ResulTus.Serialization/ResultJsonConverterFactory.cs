@@ -20,6 +20,20 @@ namespace ResulTus.Serialization;
 /// </remarks>
 public sealed class ResultJsonConverterFactory : JsonConverterFactory
 {
+    private readonly bool _strictValidation;
+
+    /// <summary>Initializes the factory using the compatible, permissive envelope reader.</summary>
+    public ResultJsonConverterFactory()
+    {
+    }
+
+    /// <summary>Initializes the factory with optional strict Result envelope validation.</summary>
+    /// <param name="strictValidation">Whether to reject duplicate, unknown or contradictory envelope fields.</param>
+    public ResultJsonConverterFactory(bool strictValidation)
+    {
+        _strictValidation = strictValidation;
+    }
+
     /// <summary>
     /// Determines whether <paramref name="typeToConvert"/> is a closed <see cref="Result{T}"/> or
     /// <see cref="Result{TSuccess, TError}"/>.
@@ -63,7 +77,7 @@ public sealed class ResultJsonConverterFactory : JsonConverterFactory
     [UnconditionalSuppressMessage(
         "Trimming",
         "IL2026:RequiresUnreferencedCode",
-        Justification = "The closed converter type is built from the result type and its type arguments only, and has a public parameterless constructor; no application members are reflected over.")]
+        Justification = "The closed converter type is built from the result type and its type arguments only, and has public constructors for default and strict envelope validation; no application members are reflected over.")]
     public override JsonConverter CreateConverter(Type typeToConvert, JsonSerializerOptions options)
     {
         ArgumentNullException.ThrowIfNull(typeToConvert);
@@ -73,6 +87,8 @@ public sealed class ResultJsonConverterFactory : JsonConverterFactory
             ? typeof(ResultJsonConverter<,>).MakeGenericType(typeArguments[0], typeArguments[1])
             : typeof(ResultJsonConverter<>).MakeGenericType(typeArguments[0]);
 
-        return (JsonConverter)Activator.CreateInstance(converterType)!;
+        return _strictValidation
+            ? (JsonConverter)Activator.CreateInstance(converterType, new object[] { true })!
+            : (JsonConverter)Activator.CreateInstance(converterType)!;
     }
 }
