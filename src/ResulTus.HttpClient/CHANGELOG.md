@@ -4,6 +4,13 @@ All notable changes to `ResulTus.HttpClient` are documented in this file.
 
 ## [Unreleased]
 
+### Fixed
+
+- Make structural ProblemDetails equality and hashing agree for reordered and nested JSON, including
+  equivalent numeric representations on frameworks that compare them mathematically.
+- Reject malformed Unicode throughout nested ProblemDetails extension names and strings, preserving
+  the actual HTTP status and JSON parsing exception.
+
 ## [1.9.1] - 2026-12-25
 
 ### Fixed

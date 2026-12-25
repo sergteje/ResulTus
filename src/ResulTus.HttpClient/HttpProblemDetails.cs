@@ -1,8 +1,8 @@
 // Copyright (c) ResulTus. All rights reserved.
 
 using System.Collections.ObjectModel;
+using System.Runtime.CompilerServices;
 using System.Text.Json;
-using System.Text.Json.Nodes;
 
 namespace ResulTus.HttpClient;
 
@@ -199,18 +199,75 @@ public sealed class HttpProblemDetails : IEquatable<HttpProblemDetails>
 #if NET9_0_OR_GREATER
         return JsonElement.DeepEquals(left, right);
 #else
-        return JsonNode.DeepEquals(JsonNode.Parse(left.GetRawText()), JsonNode.Parse(right.GetRawText()));
+        // The JsonNode fallback cannot materialize object members that repeat a name. Compare
+        // JsonElement directly, including the relative order of repeated names, and retain the
+        // .NET 8 fallback's lexical number comparison.
+        RuntimeHelpers.EnsureSufficientExecutionStack();
+        if (left.ValueKind != right.ValueKind)
+        {
+            return false;
+        }
+
+        switch (left.ValueKind)
+        {
+            case JsonValueKind.Object:
+                var leftProperties = OrderedProperties(left).ToArray();
+                var rightProperties = OrderedProperties(right).ToArray();
+                if (leftProperties.Length != rightProperties.Length)
+                {
+                    return false;
+                }
+
+                for (var index = 0; index < leftProperties.Length; index++)
+                {
+                    if (!string.Equals(leftProperties[index].Name, rightProperties[index].Name, StringComparison.Ordinal)
+                        || !ElementsEqual(leftProperties[index].Value, rightProperties[index].Value))
+                    {
+                        return false;
+                    }
+                }
+
+                return true;
+
+            case JsonValueKind.Array:
+                if (left.GetArrayLength() != right.GetArrayLength())
+                {
+                    return false;
+                }
+
+                var rightItems = right.EnumerateArray();
+                foreach (var item in left.EnumerateArray())
+                {
+                    rightItems.MoveNext();
+                    if (!ElementsEqual(item, rightItems.Current))
+                    {
+                        return false;
+                    }
+                }
+
+                return true;
+
+            case JsonValueKind.String:
+                return string.Equals(left.GetString(), right.GetString(), StringComparison.Ordinal);
+
+            case JsonValueKind.Number:
+                return string.Equals(left.GetRawText(), right.GetRawText(), StringComparison.Ordinal);
+
+            default:
+                return true;
+        }
 #endif
     }
+
+    // OrderBy is stable: property order is irrelevant except within occurrences of the same name.
+    private static IOrderedEnumerable<JsonProperty> OrderedProperties(JsonElement element)
+        => element.EnumerateObject().OrderBy(static property => property.Name, StringComparer.Ordinal);
 
     /// <summary>
     /// Computes a content-based hash over an extension dictionary, order-independent so that two
     /// structurally equal dictionaries hash alike regardless of insertion order.
     /// </summary>
     /// <param name="extensions">The dictionary to hash, or <c>null</c>.</param>
-    /// <remarks>
-    /// across separately parsed documents.
-    /// </remarks>
     /// <returns>The combined hash code, or <c>0</c> when <paramref name="extensions"/> is <c>null</c>.</returns>
     private static int ExtensionsHash(IReadOnlyDictionary<string, JsonElement>? extensions)
     {
@@ -223,9 +280,114 @@ public sealed class HttpProblemDetails : IEquatable<HttpProblemDetails>
         foreach (var pair in extensions.OrderBy(static pair => pair.Key, StringComparer.Ordinal))
         {
             hash.Add(pair.Key, StringComparer.Ordinal);
-            hash.Add(pair.Value.GetRawText(), StringComparer.Ordinal);
+            hash.Add(ElementHash(pair.Value));
         }
 
         return hash.ToHashCode();
+    }
+
+    private static int ElementHash(JsonElement value)
+    {
+        RuntimeHelpers.EnsureSufficientExecutionStack();
+        var hash = new HashCode();
+        hash.Add(value.ValueKind);
+        switch (value.ValueKind)
+        {
+            case JsonValueKind.Object:
+                foreach (var property in OrderedProperties(value))
+                {
+                    hash.Add(property.Name, StringComparer.Ordinal);
+                    hash.Add(ElementHash(property.Value));
+                }
+
+                break;
+
+            case JsonValueKind.Array:
+                foreach (var item in value.EnumerateArray())
+                {
+                    hash.Add(ElementHash(item));
+                }
+
+                break;
+
+            case JsonValueKind.String:
+                hash.Add(value.GetString(), StringComparer.Ordinal);
+                break;
+
+            case JsonValueKind.Number:
+                AddNumberHash(ref hash, value.GetRawText().AsSpan());
+                break;
+        }
+
+        return hash.ToHashCode();
+    }
+
+    // Hash the normal-form significand, sign and exponent. Equal numeric representations (for
+    // example 100 and 1e2) must hash alike on frameworks with mathematical JsonElement equality.
+    // The exponent is accumulated modulo 2^32: hashes need not distinguish unequal values, and
+    // untrusted exponents can have arbitrarily many digits without needing a wider numeric parser.
+    private static void AddNumberHash(ref HashCode hash, ReadOnlySpan<char> number)
+    {
+        var exponentIndex = number.IndexOfAny('e', 'E');
+        var significand = exponentIndex < 0 ? number : number[..exponentIndex];
+        var exponent = 0u;
+        if (exponentIndex >= 0)
+        {
+            var exponentText = number[(exponentIndex + 1)..];
+            var negativeExponent = exponentText[0] == '-';
+            if (exponentText[0] is '-' or '+')
+            {
+                exponentText = exponentText[1..];
+            }
+
+            foreach (var digit in exponentText)
+            {
+                exponent = unchecked(exponent * 10 + (uint)(digit - '0'));
+            }
+
+            if (negativeExponent)
+            {
+                exponent = unchecked(0u - exponent);
+            }
+        }
+
+        var point = significand.IndexOf('.');
+        if (point >= 0)
+        {
+            exponent = unchecked(exponent - (uint)(significand.Length - point - 1));
+        }
+
+        var last = significand.Length - 1;
+        while (last >= 0 && significand[last] is '0' or '.')
+        {
+            if (significand[last--] == '0')
+            {
+                exponent = unchecked(exponent + 1);
+            }
+        }
+
+        var negative = significand[0] == '-';
+        var first = negative ? 1 : 0;
+        while (first <= last && significand[first] is '0' or '.')
+        {
+            first++;
+        }
+
+        if (first > last)
+        {
+            // All spellings of zero, including negative zero, share one hash.
+            hash.Add(0);
+            return;
+        }
+
+        hash.Add(negative);
+        hash.Add(exponent);
+        for (; first <= last; first++)
+        {
+            if (significand[first] != '.')
+            {
+                hash.Add(significand[first]);
+            }
+        }
     }
 }

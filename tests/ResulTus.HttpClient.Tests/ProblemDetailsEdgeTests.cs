@@ -45,6 +45,60 @@ public class ProblemDetailsEdgeTests
     }
 
     /// <summary>
+    /// GIVEN independently parsed extensions whose structure is equal despite reordered properties,
+    /// escaped strings or interleaved duplicate names
+    /// WHEN used in a set or dictionary
+    /// THEN both the problem and its containing error are interchangeable keys.
+    /// </summary>
+    [Theory]
+    [InlineData("""{"a":1,"b":[true,null,{"word":"\u0061"}]}""", """{"b":[true,null,{"word":"a"}],"a":1}""")]
+    [InlineData("""{"x":1,"y":true,"x":2}""", """{"y":true,"x":1,"x":2}""")]
+#if NET9_0_OR_GREATER
+    [InlineData("""{"a":1,"b":[-0,1e1000,0.00120]}""", """{"b":[0.0,10e999,12e-4],"a":1.0}""")]
+    [InlineData("100", "1e2")]
+    [InlineData("-0e-100", "0")]
+#endif
+    public void Documents_WithStructurallyEquivalentExtensions_ShouldWorkAsHashKeys(string first, string second)
+    {
+        var left = new HttpProblemDetails(extensions: new Dictionary<string, JsonElement>
+        {
+            ["nested"] = JsonOf(first),
+            ["other"] = JsonOf("false"),
+        });
+        var right = new HttpProblemDetails(extensions: new Dictionary<string, JsonElement>
+        {
+            ["other"] = JsonOf("false"),
+            ["nested"] = JsonOf(second),
+        });
+
+        left.Should().Be(right);
+        left.GetHashCode().Should().Be(right.GetHashCode());
+        new HashSet<HttpProblemDetails> { left }.Contains(right).Should().BeTrue();
+        new Dictionary<HttpProblemDetails, int> { [left] = 42 }.TryGetValue(right, out var value).Should().BeTrue();
+        value.Should().Be(42);
+
+        var leftError = HttpClientError.StatusError(HttpStatusCode.Conflict, left);
+        var rightError = HttpClientError.StatusError(HttpStatusCode.Conflict, right);
+        leftError.Should().Be(rightError);
+        leftError.GetHashCode().Should().Be(rightError.GetHashCode());
+        new HashSet<HttpClientError> { leftError }.Contains(rightError).Should().BeTrue();
+    }
+
+    /// <summary>Arrays and the order of repeated property names remain significant.</summary>
+    [Theory]
+    [InlineData("[1,2]", "[2,1]")]
+    [InlineData("""{"x":1,"x":2}""", """{"x":2,"x":1}""")]
+    [InlineData("9007199254740992", "9007199254740993")]
+    [InlineData("1e1000", "2e1000")]
+    public void Documents_WithDifferentJsonContent_ShouldBeUnequal(string first, string second)
+    {
+        var left = new HttpProblemDetails(extensions: new Dictionary<string, JsonElement> { ["value"] = JsonOf(first) });
+        var right = new HttpProblemDetails(extensions: new Dictionary<string, JsonElement> { ["value"] = JsonOf(second) });
+
+        left.Should().NotBe(right);
+    }
+
+    /// <summary>
     /// GIVEN two documents whose extension members carry different values
     /// WHEN they are compared
     /// THEN they must be unequal, and the != operator must reflect it.
