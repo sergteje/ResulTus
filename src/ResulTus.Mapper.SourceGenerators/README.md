@@ -57,7 +57,10 @@ var dto = new CustomerMapper().ToDto(new Customer { Id = 1, Name = "Ann" });
 The generator matches source and target properties by name, flattens nested source properties
 (up to four segments) and accepts dotted `[MapProperty]` source paths, maps nested objects,
 collections, sets and dictionaries, supports positional record constructors, and produces one
-private helper per nested type pair so recursive object graphs compile. `[MapProperty]`, `[MapIgnoreSource]`,
+private helper per nested type pair. Recursive pairs preserve source reference identity when a
+target can be constructed before its recursive mutable members are mapped. A per-call context
+handles cycles and repeated references; non-recursive helper graphs keep the direct path.
+`[MapProperty]`, `[MapIgnoreSource]`,
 `[MapIgnoreTarget]`, `[MapCondition]` and `[MapConverter]` configure members; `Option<T>` and
 `Either<TLeft, TRight>` from `ResulTus.Union` map structurally when the consumer references the
 Union package.
@@ -86,7 +89,11 @@ compilation changes.
   `IReadOnlyList<T>`, `IReadOnlyCollection<T>`, `HashSet<T>`, `ISet<T>` and `IReadOnlySet<T>`,
   and dictionary targets are `Dictionary<TKey, TValue>`, `IDictionary<TKey, TValue>` and
   `IReadOnlyDictionary<TKey, TValue>`. Collection and dictionary helpers use generated loops with
-  pre-sized capacity instead of LINQ or delegates.
+  capacity from array lengths or collection-interface counts, not arbitrary enumerable properties.
+  Array results match the actual enumeration. Converted dictionary-key collisions retain the last
+  enumerated value.
+- Cycles that re-enter an unfinished constructor or `init`/`required` assignment, or a differently
+  configured mapping root, throw `InvalidOperationException`.
 - Readable/writable public instance fields map alongside properties; `init`/`required` targets are
   assigned in the initializer, and a nullable reference source with a nullable target returns
   `default` for `null`.

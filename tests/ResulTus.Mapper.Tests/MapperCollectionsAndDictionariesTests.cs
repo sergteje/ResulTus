@@ -204,6 +204,109 @@ public class MapperCollectionsAndDictionariesTests
         MapperGeneratorHarness.InvokeStatic(assembly, "Sample.Probe", "Run").Should().Be("1|2|seven");
     }
 
+    /// <summary>GIVEN a legal enumerable with a misleading Count THEN the actual elements determine the array.</summary>
+    [Fact]
+    public void ArrayMapping_ShouldUseEnumerationInsteadOfUnrelatedCount()
+    {
+        const string source = """
+            using System;
+            using System.Collections;
+            using System.Collections.Generic;
+            using System.Linq;
+            using ResulTus.Mapper;
+
+            public sealed class Arbitrary(int count) : IEnumerable<int>
+            {
+                public int Count => count;
+                public IEnumerator<int> GetEnumerator() { yield return 7; yield return 8; }
+                IEnumerator IEnumerable.GetEnumerator() => GetEnumerator();
+            }
+
+            // A collection count may be stale before enumeration (and is exposed explicitly here).
+            public sealed class Counted(int count) : IReadOnlyCollection<int>
+            {
+                int IReadOnlyCollection<int>.Count => count;
+                public IEnumerator<int> GetEnumerator() { yield return 9; yield return 10; }
+                IEnumerator IEnumerable.GetEnumerator() => GetEnumerator();
+            }
+
+            [Mapper]
+            public partial class M
+            {
+                public partial long[] Map(Arbitrary source);
+                public partial long[] MapCounted(Counted source);
+                public partial long[] MapUnknown(IEnumerable<int> source);
+                public partial long[]? MapNullable(IReadOnlyCollection<int>? source);
+                public partial long[] MapList(List<int> source);
+                public partial long[] MapArray(int[] source);
+                public partial long[][] MapJagged(List<int[]> source);
+            }
+
+            public static class Probe
+            {
+                public static string Run()
+                {
+                    var m = new M();
+                    return string.Join("|",
+                        string.Join(",", m.Map(new Arbitrary(0))),
+                        string.Join(",", m.Map(new Arbitrary(9))),
+                        string.Join(",", m.MapCounted(new Counted(0))),
+                        string.Join(",", m.MapCounted(new Counted(1))),
+                        string.Join(",", m.MapCounted(new Counted(12))),
+                        string.Join(",", m.MapUnknown(Enumerable.Range(1, 2))),
+                        m.MapNullable(null) is null,
+                        string.Join(",", m.MapNullable(new int[] { 13, 14 })!),
+                        string.Join(",", m.MapList([3, 4])),
+                        string.Join(",", m.MapArray([5, 6])),
+                        string.Join(",", m.MapJagged([[11, 12]])[0]));
+                }
+            }
+            """;
+
+        var run = MapperGeneratorHarness.Run(source);
+        run.Diagnostics.Should().BeEmpty();
+        var assembly = run.Emit();
+        run.Compilation.GetDiagnostics(TestContext.Current.CancellationToken)
+            .Where(diagnostic => diagnostic.Severity == DiagnosticSeverity.Warning)
+            .Should().BeEmpty();
+        MapperGeneratorHarness.InvokeStatic(assembly, "Probe", "Run")
+            .Should().Be("7,8|7,8|9,10|9,10|9,10|1,2|True|13,14|3,4|5,6|11,12");
+    }
+
+    /// <summary>GIVEN distinct source keys with the same converted key THEN the last enumerated value wins.</summary>
+    [Fact]
+    public void DictionaryMapping_ShouldKeepLastValueOnConvertedKeyCollision()
+    {
+        const string source = """
+            using System.Collections.Generic;
+            using System.Globalization;
+            using ResulTus.Mapper;
+
+            [Mapper]
+            public partial class M
+            {
+                public partial Dictionary<int, int> Map(IEnumerable<KeyValuePair<string, int>> source);
+                [MapConverter]
+                private static int ToInt(string key) => int.Parse(key, CultureInfo.InvariantCulture);
+            }
+
+            public static class Probe
+            {
+                public static string Run()
+                {
+                    var m = new M();
+                    var result = m.Map([new("1", 10), new("01", 20)]);
+                    return $"{result.Count}|{result[1]}";
+                }
+            }
+            """;
+
+        var run = MapperGeneratorHarness.Run(source);
+        run.Diagnostics.Should().BeEmpty();
+        var assembly = run.Emit();
+        MapperGeneratorHarness.InvokeStatic(assembly, "Probe", "Run").Should().Be("1|20");
+    }
+
     /// <summary>
     /// GIVEN a non-dictionary source
     /// WHEN the target member is a dictionary
