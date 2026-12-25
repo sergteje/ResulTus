@@ -65,6 +65,8 @@ jobs:
       # the fragments share between fences (see scripts/SnippetGate/Stubs).
       - name: Documentation snippet gate
         run: dotnet run --project scripts/SnippetGate -c Release
+      - name: Release verification self-tests (no publication)
+        run: dotnet run --project scripts/ReleaseVerification -c Release -- self-test
 
   # Publish-and-run proof for the claims annotated since 0.0.1: a console app
   # walking the AOT-safe System.Text.Json path is published trimmed and then

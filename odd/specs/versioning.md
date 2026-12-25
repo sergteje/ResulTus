@@ -73,7 +73,11 @@ verifies its `<Version>` equals the tag version, packs only that project, requir
 artifact to carry `<Package>.<Version>`, extracts the notes verbatim from `## [<Version>]` of
 `src/<Package>/CHANGELOG.md`, and only then publishes that package and its symbols to nuget.org
 (Trusted Publishing), mirrors the `.nupkg` to GitHub Packages and creates the GitHub Release. The
-root `CHANGELOG.md` remains the historical record before the split. A published version is
+root `CHANGELOG.md` remains the historical record before the split. A read-only public verification
+job polls the exact NuGet.org ID/version, validates the candidate's uncompressed file contents
+and performs an isolated public-only consumer restore before the mirror and GitHub release.
+A duplicate receipt is not a new publication; see [verification and recovery](../../scripts/ReleaseVerification/README.md).
+A published version is
 immutable; a defect never re-publishes the same version and ships under the next version instead.
 
 ## Package identity and cross-package compatibility

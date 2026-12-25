@@ -1,0 +1,214 @@
+// Copyright (c) ResulTus. All rights reserved.
+
+using System.Diagnostics;
+using System.Text.Json;
+using System.Text.RegularExpressions;
+using System.Xml.Linq;
+
+namespace ReleaseVerification;
+
+internal static class Consumer
+{
+    internal const string Source = "https://api.nuget.org/v3/index.json";
+
+    internal static (string Project, string Config) Prepare(string work, string repository, PackageIdentity identity)
+    {
+        // The temporary project lives outside the repository and does not inherit its MSBuild imports.
+        Directory.CreateDirectory(work);
+        var refs = new XElement("ItemGroup", Reference(identity.Id, identity.Version),
+            new XElement("FrameworkReference", new XAttribute("Include", "Microsoft.AspNetCore.App")));
+        var companion = identity.Id switch
+        {
+            "ResulTus.Analyzers" or "ResulTus.SourceGenerators" => "ResulTus",
+            _ when identity.Id.EndsWith(".SourceGenerators", StringComparison.Ordinal) => identity.Id[..^".SourceGenerators".Length],
+            _ => null,
+        };
+        if (companion is not null)
+        {
+            var version = XDocument.Load(Path.Combine(repository, "src", companion, $"{companion}.csproj"))
+                .Descendants("Version").Single().Value;
+            refs.Add(Reference(companion, version));
+        }
+
+        string project = Path.Combine(work, "Consumer.csproj");
+        new XDocument(new XElement("Project", new XAttribute("Sdk", "Microsoft.NET.Sdk"),
+            new XElement("PropertyGroup", new XElement("OutputType", "Exe"),
+                new XElement("TargetFramework", "net11.0"), new XElement("ImplicitUsings", "enable"),
+                new XElement("Nullable", "enable"), new XElement("TreatWarningsAsErrors", "true")), refs)).Save(project);
+        File.WriteAllText(Path.Combine(work, "Program.cs"), Smoke(identity.Id));
+
+        string config = Path.Combine(work, "NuGet.Config");
+        new XDocument(new XElement("configuration",
+            new XElement("packageSources", new XElement("clear"), new XElement("add",
+                new XAttribute("key", "nuget.org"), new XAttribute("value", Source))),
+            new XElement("fallbackPackageFolders", new XElement("clear")))).Save(config);
+        return (project, config);
+    }
+
+    internal static void VerifyRestore(string work, PackageIdentity identity, PackageProof candidate)
+    {
+        using var assets = JsonDocument.Parse(File.ReadAllText(Path.Combine(work, "obj", "project.assets.json")));
+        var folders = assets.RootElement.GetProperty("packageFolders").EnumerateObject().Select(folder =>
+            Path.TrimEndingDirectorySeparator(Path.GetFullPath(folder.Name))).ToArray();
+        var cache = Path.Combine(work, "packages");
+        if (folders.Length != 1 || folders[0] != cache)
+            throw new InvalidDataException("Restore used an unexpected package directory.");
+        var key = $"{identity.Id}/{identity.Version}";
+        var library = assets.RootElement.GetProperty("libraries").EnumerateObject()
+            .Where(entry => entry.Name.Equals(key, StringComparison.OrdinalIgnoreCase)).ToArray();
+        if (library.Length != 1 || library[0].Value.GetProperty("type").GetString() != "package")
+            throw new InvalidDataException("Restore did not resolve the exact public package.");
+
+        var id = identity.Id.ToLowerInvariant();
+        var version = identity.Version.ToLowerInvariant();
+        var installed = Path.Combine(cache, id, version, $"{id}.{version}.nupkg");
+        PackageProof.Read(File.ReadAllBytes(installed), identity).RequireSameContent(candidate);
+    }
+
+    internal static async Task RunAsync(string repository, PackageIdentity identity, PackageProof candidate,
+        CancellationToken cancellationToken)
+    {
+        var temp = Directory.CreateTempSubdirectory("resultus-public-");
+        try
+        {
+            var work = temp.FullName;
+            var (project, config) = Prepare(work, repository, identity);
+            var restore = await Execute(work, ["restore", project, "--configfile", config,
+                "--packages", Path.Combine(work, "packages"), "--source", Source, "--no-http-cache", "--force-evaluate"], cancellationToken);
+            RequireSuccess(restore, "public-only exact restore");
+            VerifyRestore(work, identity, candidate);
+
+            var build = await Execute(work, ["build", project, "-c", "Release", "--no-restore"], cancellationToken);
+            if (identity.Id == "ResulTus.Analyzers")
+            {
+                var errors = Regex.Matches(build.Output, @"\berror ([A-Z]+[0-9]+)\b")
+                    .Select(match => match.Groups[1].Value).ToHashSet(StringComparer.Ordinal);
+                if (build.ExitCode == 0 || !errors.SetEquals(["RESULT001"]))
+                    throw new InvalidOperationException("The public analyzer must report only RESULT001 on deliberate misuse.");
+            }
+            else
+            {
+                RequireSuccess(build, "public consumer build");
+                RequireSuccess(await Execute(work, ["run", "--project", project, "-c", "Release",
+                    "--no-restore", "--no-build"], cancellationToken), "public consumer execution");
+            }
+        }
+        finally
+        {
+            temp.Delete(recursive: true);
+        }
+    }
+
+    private static XElement Reference(string id, string version)
+        => new("PackageReference", new XAttribute("Include", id), new XAttribute("Version", $"[{version}]"));
+
+    private static async Task<(int ExitCode, string Output)> Execute(string work, string[] arguments,
+        CancellationToken cancellationToken)
+    {
+        var start = new ProcessStartInfo("dotnet")
+        {
+            WorkingDirectory = work, RedirectStandardOutput = true, RedirectStandardError = true,
+            UseShellExecute = false,
+        };
+        foreach (var argument in arguments)
+            start.ArgumentList.Add(argument);
+        start.Environment["NUGET_PACKAGES"] = Path.Combine(work, "packages");
+        start.Environment["NUGET_HTTP_CACHE_PATH"] = Path.Combine(work, "http-cache");
+        start.Environment["NUGET_PLUGINS_CACHE_PATH"] = Path.Combine(work, "plugin-cache");
+        using var process = Process.Start(start) ?? throw new InvalidOperationException("Could not start dotnet.");
+        var output = process.StandardOutput.ReadToEndAsync(cancellationToken);
+        var error = process.StandardError.ReadToEndAsync(cancellationToken);
+        try
+        {
+            await process.WaitForExitAsync(cancellationToken);
+            return (process.ExitCode, await output + await error);
+        }
+        catch (OperationCanceledException)
+        {
+            if (!process.HasExited)
+                process.Kill(entireProcessTree: true);
+            throw;
+        }
+    }
+
+    private static void RequireSuccess((int ExitCode, string Output) result, string phase)
+    {
+        if (result.ExitCode != 0)
+        {
+            Console.Error.WriteLine(result.Output);
+            throw new InvalidOperationException($"Failed {phase} (exit {result.ExitCode}).");
+        }
+    }
+
+    private static string Smoke(string id) => id switch
+    {
+        "ResulTus.Analyzers" => """
+            using ResulTus;
+            Result.Success();
+            """,
+        "ResulTus.SourceGenerators" => """
+            using ResulTus;
+            if (Errors.Missing().Code != "PUBLIC_MISSING") throw new Exception("Error factory");
+            [ResultErrors]
+            public static partial class Errors
+            {
+                [ErrorFactory("PUBLIC_MISSING", ErrorType.NotFound, null)]
+                public static partial Error Missing();
+            }
+            """,
+        "ResulTus.Union.SourceGenerators" => """
+            using ResulTus.Union;
+            var choice = Choice.FromNumber(new Choice.Number(42));
+            if (choice.Match(number => number.Value, text => text.Value.Length) != 42) throw new Exception("Union");
+            [Union]
+            public partial record Choice
+            {
+                public sealed record Number(int Value);
+                public sealed record Text(string Value);
+            }
+            """,
+        "ResulTus.Contracts.SourceGenerators" => """
+            using ResulTus.Contracts;
+            if (!FormValidator.Instance.Validate(new Form()).IsFailure) throw new Exception("Contract");
+            [Contract]
+            public sealed class Form
+            {
+                [ContractRequired]
+                public string? Name { get; set; }
+            }
+            """,
+        "ResulTus.Mapper.SourceGenerators" => """
+            using ResulTus.Mapper;
+            if (new SmokeMapper().ToDto(new Model { Id = 42 }).Id != 42) throw new Exception("Mapper");
+            public sealed class Model { public int Id { get; set; } }
+            public sealed class Dto { public int Id { get; set; } }
+            [Mapper]
+            public partial class SmokeMapper { public partial Dto ToDto(Model source); }
+            """,
+        "ResulTus.Mediator.SourceGenerators" => """
+            using Microsoft.Extensions.DependencyInjection;
+            using ResulTus;
+            using ResulTus.Mediator;
+            using var provider = new ServiceCollection().AddResulTusMediator().BuildServiceProvider();
+            using var scope = provider.CreateScope();
+            var result = await scope.ServiceProvider.GetRequiredService<IMediator>().Send(new Request());
+            if (!result.TryGetValue(out var value) || value != 42) throw new Exception("Mediator");
+            public sealed record Request : IRequest<Result<int>>;
+            public sealed class Handler : IRequestHandler<Request, Result<int>>
+            {
+                public ValueTask<Result<int>> Handle(Request request, CancellationToken cancellationToken)
+                    => new(Result<int>.Success(42));
+            }
+            """,
+        // Runtime smoke: load the exact package through its application's restored runtime graph,
+        // enumerate exported types (also resolving public signature dependencies), and execute.
+        // Behavioral regressions are covered by the pre-publication package-specific gates.
+        _ when !id.EndsWith(".SourceGenerators", StringComparison.Ordinal) => $$"""
+            using System.Reflection;
+            var assembly = Assembly.Load(new AssemblyName("{{id}}"));
+            if (assembly.GetName().Name != "{{id}}" || assembly.GetExportedTypes().Length == 0)
+                throw new Exception("Public runtime assembly not usable");
+            """,
+        _ => throw new InvalidDataException("A new generator requires an explicit public consumer fixture."),
+    };
+}

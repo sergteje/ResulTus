@@ -190,9 +190,11 @@ jobs:
   publish:
     needs: pack
     runs-on: ubuntu-24.04
+    outputs:
+      nuget-receipt: ${{ steps.push-nuget.outputs.receipt }}
+      nuget-outcome: ${{ steps.push-nuget.outcome }}
     permissions:
       contents: read
-      packages: write
       id-token: write
       attestations: write
     steps:
@@ -241,17 +243,94 @@ jobs:
           user: ${{ secrets.NUGET_USER }}
 
       - name: Push package and symbols to nuget.org
+        id: push-nuget
         env:
           NUGET_API_KEY: ${{ steps.nuget-login.outputs.NUGET_API_KEY }}
+          DOTNET_CLI_UI_LANGUAGE: en-US
         run: |
-          # dotnet nuget push uploads each package's adjacent .snupkg automatically; a separate
-          # *.snupkg push only produced duplicate conflicts.
-          dotnet nuget push "${{ env.ARTIFACTS }}/*.nupkg" --api-key "$NUGET_API_KEY" --source https://api.nuget.org/v3/index.json --skip-duplicate
+          # dotnet nuget push uploads each package's adjacent .snupkg automatically. The main
+          # package and symbol upload receipts are distinct. A zero exit with --skip-duplicate
+          # is not evidence that the version was created by this invocation.
+          log="$RUNNER_TEMP/nuget-push.log"
+          set +e
+          dotnet nuget push "${{ env.ARTIFACTS }}/*.nupkg" --api-key "$NUGET_API_KEY" --source https://api.nuget.org/v3/index.json --skip-duplicate 2>&1 | tee "$log"
+          status="${PIPESTATUS[0]}"
+          set -e
+          receipt=unknown
+          if grep -Eq '^ *Created https://www\.nuget\.org/api/v2/package/?[[:space:]]' "$log"; then
+            receipt=created
+          elif grep -Eq '^ *Conflict https://www\.nuget\.org/api/v2/package/?[[:space:]]' "$log"; then
+            receipt=already-present
+          fi
+          echo "receipt=$receipt" >> "$GITHUB_OUTPUT"
+          # Do not publish the temporary log as an artifact.
+          rm -f -- "$log"
+          exit "$status"
 
+  # Read-only verification runs even if the NuGet/symbol push failed. A green public
+  # verification cannot hide that partial failure: mirror and create-release still require publish.
+  verify-public:
+    needs: [pack, publish]
+    if: ${{ !cancelled() && needs.pack.result == 'success' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - name: Download the exact packaged candidate
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          artifact-ids: ${{ needs.pack.outputs.artifact-id }}
+          path: ${{ env.ARTIFACTS }}
+          digest-mismatch: error
+      - name: Verify candidate file digests
+        working-directory: ${{ env.ARTIFACTS }}
+        run: sha256sum --strict --check SHA256SUMS
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6
+        with:
+          dotnet-version: '11.0.x'
+      - name: Verify public package and isolated consumer
+        env:
+          PACKAGE: ${{ needs.pack.outputs.package }}
+          PACKAGE_VERSION: ${{ needs.pack.outputs.version }}
+          NUGET_RECEIPT: ${{ needs.publish.outputs.nuget-receipt }}
+          NUGET_OUTCOME: ${{ needs.publish.outputs.nuget-outcome }}
+          MIRROR_OUTCOME: pending
+        run: |
+          dotnet run --project scripts/ReleaseVerification -c Release -- verify \
+            "$ARTIFACTS/$PACKAGE.$PACKAGE_VERSION.nupkg" "$PACKAGE" "$PACKAGE_VERSION" "$GITHUB_SHA" \
+            "$NUGET_RECEIPT" "$NUGET_OUTCOME" "$MIRROR_OUTCOME"
+
+  # Only mirror a package after its exact NuGet.org contents and consumer have been verified.
+  # A conflicting public version cannot be propagated to the mirror; a mirror-only retry does
+  # not need to upload to NuGet again.
+  mirror:
+    needs: [pack, publish, verify-public]
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - name: Download the exact packaged candidate
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          artifact-ids: ${{ needs.pack.outputs.artifact-id }}
+          path: ${{ env.ARTIFACTS }}
+          digest-mismatch: error
+      - name: Verify candidate file digests
+        working-directory: ${{ env.ARTIFACTS }}
+        run: sha256sum --strict --check SHA256SUMS
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6
+        with:
+          dotnet-version: '11.0.x'
       # GitHub Packages mirror: makes the package appear on the repository's Packages tab.
       # Only .nupkg — GitHub Packages does not host .snupkg. The run's own token carries
       # packages:write; no secret to configure.
       - name: Push package to GitHub Packages
+        id: push-mirror
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
@@ -262,9 +341,16 @@ jobs:
             --store-password-in-clear-text \
             "https://nuget.pkg.github.com/${{ github.repository_owner }}/index.json"
           dotnet nuget push "${{ env.ARTIFACTS }}/*.nupkg" --source github --skip-duplicate
+      - name: Record mirror outcome
+        if: always()
+        env:
+          MIRROR_OUTCOME: ${{ steps.push-mirror.outcome }}
+        run: |
+          echo "### GitHub Packages mirror" >> "$GITHUB_STEP_SUMMARY"
+          echo "Public NuGet verification succeeded; mirror upload step: ${MIRROR_OUTCOME:-not confirmed}." >> "$GITHUB_STEP_SUMMARY"
 
   create-release:
-    needs: [pack, publish]
+    needs: [pack, publish, verify-public, mirror]
     runs-on: ubuntu-24.04
     permissions:
       contents: write
@@ -282,7 +368,7 @@ jobs:
         working-directory: ${{ env.ARTIFACTS }}
         run: sha256sum --strict --check SHA256SUMS
 
-      # The release is created only after both package pushes have succeeded.
+      # The release is created only after both package pushes and the public consumer have succeeded.
       - name: Create GitHub release
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
