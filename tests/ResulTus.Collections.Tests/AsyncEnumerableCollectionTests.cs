@@ -435,6 +435,99 @@ public class AsyncEnumerableCollectionTests
         midwayStream.Delivered.Should().Be(1);
     }
 
+    /// <summary>GIVEN a source that cancels on its final MoveNext or disposal WHEN streamed THEN cancellation wins.</summary>
+    [Theory]
+    [InlineData(false, false)]
+    [InlineData(false, true)]
+    [InlineData(true, false)]
+    [InlineData(true, true)]
+    public async Task StreamOperations_WhenCancelledAtEnd_ShouldThrow(bool empty, bool cancelOnDispose)
+    {
+        var items = empty ? Array.Empty<Result<int>>() : new[] { Result<int>.Success(1) };
+
+        using var sequence = new CancellationTokenSource();
+        await Assert.ThrowsAsync<OperationCanceledException>(() =>
+            new TerminalCancellingStream<Result<int>>(sequence, cancelOnDispose, items).SequenceAsync(sequence.Token));
+
+        using var traverse = new CancellationTokenSource();
+        await Assert.ThrowsAsync<OperationCanceledException>(() =>
+            new TerminalCancellingStream<Result<int>>(traverse, cancelOnDispose, items)
+                .TraverseAsync((value, _) => Task.FromResult(value), traverse.Token));
+
+        using var partition = new CancellationTokenSource();
+        await Assert.ThrowsAsync<OperationCanceledException>(() =>
+            new TerminalCancellingStream<Result<int>>(partition, cancelOnDispose, items).PartitionAsync(partition.Token));
+    }
+
+    /// <summary>GIVEN a selector that cancels but completes WHEN it returns THEN cancellation wins before another element.</summary>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task TraverseAsync_WhenFinalSelectorCancels_ShouldThrow(bool failure)
+    {
+        using var source = new CancellationTokenSource();
+        var stream = new TestAsyncStream<int>(1);
+        await Assert.ThrowsAsync<OperationCanceledException>(() => stream.TraverseAsync((value, _) =>
+        {
+            source.Cancel();
+            return Task.FromResult(failure ? Result<int>.Failure(Error.Validation("bad")) : Result<int>.Success(value));
+        }, source.Token));
+        stream.IsDisposed.Should().BeTrue();
+    }
+
+    /// <summary>GIVEN an early failure WHEN disposal cancels THEN cancellation wins without enumerating further.</summary>
+    [Fact]
+    public async Task SequenceAndTraverse_WhenFailureDisposalCancels_ShouldThrow()
+    {
+        var items = new[] { Result<int>.Failure(Error.NotFound("bad")), Result<int>.Success(2) };
+        using var sequence = new CancellationTokenSource();
+        await Assert.ThrowsAsync<OperationCanceledException>(() =>
+            new TerminalCancellingStream<Result<int>>(sequence, true, items).SequenceAsync(sequence.Token));
+
+        using var traverse = new CancellationTokenSource();
+        await Assert.ThrowsAsync<OperationCanceledException>(() =>
+            new TerminalCancellingStream<Result<int>>(traverse, true, items)
+                .TraverseAsync((value, _) => Task.FromResult(value), traverse.Token));
+    }
+
+    private sealed class TerminalCancellingStream<T>(CancellationTokenSource source, bool cancelOnDispose, T[] items)
+        : IAsyncEnumerable<T>
+    {
+        public IAsyncEnumerator<T> GetAsyncEnumerator(CancellationToken cancellationToken = default)
+            => new Enumerator(source, cancelOnDispose, items);
+
+        private sealed class Enumerator(CancellationTokenSource source, bool cancelOnDispose, T[] items) : IAsyncEnumerator<T>
+        {
+            private int index = -1;
+            public T Current => items[index];
+
+            public ValueTask<bool> MoveNextAsync()
+            {
+                if (++index < items.Length)
+                {
+                    return new ValueTask<bool>(true);
+                }
+
+                if (!cancelOnDispose)
+                {
+                    source.Cancel();
+                }
+
+                return new ValueTask<bool>(false);
+            }
+
+            public ValueTask DisposeAsync()
+            {
+                if (cancelOnDispose)
+                {
+                    source.Cancel();
+                }
+
+                return ValueTask.CompletedTask;
+            }
+        }
+    }
+
     private static TestAsyncStream<Result<int>> Mixed(int count)
     {
         var results = new Result<int>[count];
