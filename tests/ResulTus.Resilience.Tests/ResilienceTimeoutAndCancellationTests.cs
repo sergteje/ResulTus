@@ -221,4 +221,87 @@ public class ResilienceTimeoutAndCancellationTests
         calls.Should().Be(1);
         provider.RecordedDueTimes.Should().BeEmpty();
     }
+
+    /// <summary>GIVEN a timed operation ignores the token WHEN its wait is abandoned THEN a later fault does not replace the outcome.</summary>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Timeout_AbandonedOperationMayFaultLater(bool callerCanceled)
+    {
+        var provider = new TestTimeProvider();
+        using var source = new CancellationTokenSource();
+        var pending = new TaskCompletionSource<Result<int>>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var policy = new ResiliencePolicyBuilder()
+            .WithTimeProvider(provider)
+            .Timeout(TimeSpan.FromSeconds(5))
+            .Build();
+
+        var running = policy.ExecuteAsync<int>(_ => pending.Task, source.Token).AsTask();
+        try
+        {
+            if (callerCanceled)
+            {
+                source.Cancel();
+                await FluentActions.Awaiting(async () => await running)
+                    .Should().ThrowAsync<OperationCanceledException>();
+            }
+            else
+            {
+                provider.Advance(TimeSpan.FromSeconds(5));
+                var result = await running;
+                result.TryGetError(out var error).Should().BeTrue();
+                error.Code.Should().Be(ResilienceErrors.TimeoutCode);
+            }
+
+            pending.Task.IsCompleted.Should().BeFalse();
+            pending.SetException(new InvalidOperationException("late fault"));
+            running.IsCompleted.Should().BeTrue();
+        }
+        finally
+        {
+            pending.TrySetResult(Result<int>.Success(1));
+        }
+    }
+
+    /// <summary>GIVEN a typed timed operation ignores cancellation WHEN its wait is abandoned THEN the mapped outcome is preserved.</summary>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task TypedTimeout_AbandonedOperationMayFaultLater(bool callerCanceled)
+    {
+        var provider = new TestTimeProvider();
+        using var source = new CancellationTokenSource();
+        var pending = new TaskCompletionSource<Result<int, string>>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var policy = new ResiliencePolicyBuilder()
+            .WithTimeProvider(provider)
+            .Timeout(TimeSpan.FromSeconds(5))
+            .Build();
+
+        var running = policy.ExecuteAsync<int, string>(_ => pending.Task, error => error.Code,
+            cancellationToken: source.Token).AsTask();
+        try
+        {
+            if (callerCanceled)
+            {
+                source.Cancel();
+                await FluentActions.Awaiting(async () => await running)
+                    .Should().ThrowAsync<OperationCanceledException>();
+            }
+            else
+            {
+                provider.Advance(TimeSpan.FromSeconds(5));
+                var result = await running;
+                result.TryGetError(out var error).Should().BeTrue();
+                error.Should().Be(ResilienceErrors.TimeoutCode);
+            }
+
+            pending.Task.IsCompleted.Should().BeFalse();
+            pending.SetException(new InvalidOperationException("late fault"));
+            running.IsCompleted.Should().BeTrue();
+        }
+        finally
+        {
+            pending.TrySetResult(Result<int, string>.Success(1));
+        }
+    }
 }

@@ -128,7 +128,12 @@ breaker. Policy errors (timeout and open circuit) are mapped through `policyErro
 Caller cancellation always propagates as `OperationCanceledException`, is never retried and never
 becomes a `Result` failure. Only a timeout created by the policy becomes `ResilienceErrors.Timeout`.
 Exceptions thrown by the operation propagate unchanged and are not retried; operations are expected
-to return results.
+to return results. A throwing transient classifier also propagates unchanged; in a half-open
+probe, the slot is released so a later execution can probe again.
+
+Hedging and per-attempt timeouts can stop waiting even if the operation ignores its token. They
+cannot forcibly stop the underlying work; operations must cooperate with cancellation to avoid
+continued side effects. The policy observes faults from abandoned tasks.
 
 ## Limitations
 

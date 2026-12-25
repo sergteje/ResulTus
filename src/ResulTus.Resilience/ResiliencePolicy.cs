@@ -268,32 +268,34 @@ public sealed class ResiliencePolicy
             attempt++;
 
             Result<T> result;
+            Error error;
+            bool transient;
             try
             {
                 result = await ExecuteAttemptAsync(operation, cancellationToken, telemetry, attempt)
                     .ConfigureAwait(false);
+
+                if (result.IsSuccess)
+                {
+                    _circuitBreaker?.RecordSuccess(lease);
+                    return result;
+                }
+
+                result.TryGetError(out error);
+                transient = _isTransient(error);
+                if (transient)
+                {
+                    _circuitBreaker?.RecordFailure(lease, _timeProvider);
+                }
+                else
+                {
+                    _circuitBreaker?.RecordSuccess(lease);
+                }
             }
             catch
             {
                 _circuitBreaker?.ReleaseProbe(lease);
                 throw;
-            }
-
-            if (result.IsSuccess)
-            {
-                _circuitBreaker?.RecordSuccess(lease);
-                return result;
-            }
-
-            result.TryGetError(out var error);
-            var transient = _isTransient(error);
-            if (transient)
-            {
-                _circuitBreaker?.RecordFailure(lease, _timeProvider);
-            }
-            else
-            {
-                _circuitBreaker?.RecordSuccess(lease);
             }
 
             if (!transient || attempt >= _retryMaxAttempts)
@@ -408,6 +410,8 @@ public sealed class ResiliencePolicy
             attempt++;
 
             Result<TSuccess, TError> result;
+            TError? error;
+            bool transient;
             try
             {
                 result = await ExecuteAttemptAsync(
@@ -416,28 +420,28 @@ public sealed class ResiliencePolicy
                     cancellationToken,
                     telemetry,
                     attempt).ConfigureAwait(false);
+
+                if (result.IsSuccess)
+                {
+                    _circuitBreaker?.RecordSuccess(lease);
+                    return result;
+                }
+
+                result.TryGetError(out error);
+                transient = isRetryable is not null && error is not null && isRetryable(error!);
+                if (transient)
+                {
+                    _circuitBreaker?.RecordFailure(lease, _timeProvider);
+                }
+                else
+                {
+                    _circuitBreaker?.RecordSuccess(lease);
+                }
             }
             catch
             {
                 _circuitBreaker?.ReleaseProbe(lease);
                 throw;
-            }
-
-            if (result.IsSuccess)
-            {
-                _circuitBreaker?.RecordSuccess(lease);
-                return result;
-            }
-
-            result.TryGetError(out var error);
-            var transient = isRetryable is not null && error is not null && isRetryable(error!);
-            if (transient)
-            {
-                _circuitBreaker?.RecordFailure(lease, _timeProvider);
-            }
-            else
-            {
-                _circuitBreaker?.RecordSuccess(lease);
             }
 
             if (!transient || attempt >= _retryMaxAttempts)
@@ -629,9 +633,10 @@ public sealed class ResiliencePolicy
                 }
                 else
                 {
-                    completed = await Task.WhenAny(pending).ConfigureAwait(false);
+                    completed = await Task.WhenAny(pending).WaitAsync(cancellationToken).ConfigureAwait(false);
                 }
 
+                cancellationToken.ThrowIfCancellationRequested();
                 pending.Remove(completed);
                 var outcome = await completed.ConfigureAwait(false);
                 if (isSuccess(outcome))
@@ -671,13 +676,26 @@ public sealed class ResiliencePolicy
             Timeout.InfiniteTimeSpan);
         using var linked = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken, timeoutSource.Token);
 
+        Task<Result<T>>? operationTask = null;
         try
         {
-            return await operation(linked.Token).AsTask().WaitAsync(linked.Token).ConfigureAwait(false);
+            operationTask = operation(linked.Token).AsTask();
+            return await operationTask.WaitAsync(linked.Token).ConfigureAwait(false);
         }
-        catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested && timeoutSource.IsCancellationRequested)
+        catch (OperationCanceledException)
         {
-            return Result<T>.Failure(ResilienceErrors.Timeout());
+            // Cancellation can abandon the wait without completing a non-cooperative operation.
+            if (operationTask is not null)
+            {
+                Observe(operationTask);
+            }
+
+            if (!cancellationToken.IsCancellationRequested && timeoutSource.IsCancellationRequested)
+            {
+                return Result<T>.Failure(ResilienceErrors.Timeout());
+            }
+
+            throw;
         }
     }
 
@@ -699,14 +717,27 @@ public sealed class ResiliencePolicy
             Timeout.InfiniteTimeSpan);
         using var linked = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken, timeoutSource.Token);
 
+        Task<Result<TSuccess, TError>>? operationTask = null;
         try
         {
-            return await operation(linked.Token).AsTask().WaitAsync(linked.Token).ConfigureAwait(false);
+            operationTask = operation(linked.Token).AsTask();
+            return await operationTask.WaitAsync(linked.Token).ConfigureAwait(false);
         }
-        catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested && timeoutSource.IsCancellationRequested)
+        catch (OperationCanceledException)
         {
-            return Result<TSuccess, TError>.Failure(
-                policyErrorFactory(ResilienceErrors.Timeout()));
+            // Cancellation can abandon the wait without completing a non-cooperative operation.
+            if (operationTask is not null)
+            {
+                Observe(operationTask);
+            }
+
+            if (!cancellationToken.IsCancellationRequested && timeoutSource.IsCancellationRequested)
+            {
+                return Result<TSuccess, TError>.Failure(
+                    policyErrorFactory(ResilienceErrors.Timeout()));
+            }
+
+            throw;
         }
     }
 

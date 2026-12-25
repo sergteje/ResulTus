@@ -294,6 +294,11 @@ var mediatorPolicy = settingsProvider.GetRequiredKeyedService<ResiliencePolicy>(
   same way.
 - Only timeout-induced cancellation becomes `ResilienceErrors.Timeout()`.
 - Non-cancellation exceptions thrown by the operation propagate unchanged and are not retried.
+- Exceptions thrown by a transient classifier also propagate unchanged. A half-open probe slot
+  is released if classification throws, allowing a later call to probe again.
+- When a timeout or caller cancellation abandons a timed operation or a hedged wait, the policy
+  does not forcibly terminate non-cooperative work. It cancels the provided token and observes
+  faults from abandoned tasks; operations must cooperate to prevent continued side effects.
   Operations are expected to return results rather than throw.
 - `WithTimeProvider(TimeProvider)` replaces the clock used for retry delays, timeout timers,
   rate-limit windows and circuit-open windows (default `TimeProvider.System`); tests can drive time
