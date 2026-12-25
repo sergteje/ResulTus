@@ -352,4 +352,20 @@ public sealed class FluentNestedValidationTests
 
     private static IReadOnlyList<ValidationIssue> Issues(Result<GateModel, ValidationErrors> result)
         => result.TryGetError(out var errors) && errors is not null ? errors.Issues : [];
+
+    private sealed class IncompleteValidator(bool empty) : IContractValidator<Child>
+    {
+        public Result<Child, ValidationErrors> Validate(Child instance)
+            => empty ? Result<Child, ValidationErrors>.Failure(new ValidationErrors([])) : default;
+    }
+
+    /// <summary>Neither null nor empty failures can become a successful parent.</summary>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void IncompleteChild_ShouldThrow(bool empty)
+    {
+        var parent = new Inline<Parent>(r => r.For(x => x.Child).SetValidator(new IncompleteValidator(empty)));
+        Assert.Throws<InvalidOperationException>(() => parent.Validate(new Parent(null, new Child(null, 1), null)));
+    }
 }

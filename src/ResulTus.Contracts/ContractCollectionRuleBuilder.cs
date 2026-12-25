@@ -241,9 +241,14 @@ public sealed class ContractCollectionRuleBuilder<T, TElement> : IContractRuleCh
     private static void AppendIssues(
         ref List<ValidationIssue>? issues, Result<TElement, ValidationErrors> result, string elementPath)
     {
-        if (!result.TryGetError(out var errors) || errors is null)
+        if (!result.TryGetError(out var errors))
         {
             return;
+        }
+
+        if (errors is not { HasErrors: true })
+        {
+            throw new InvalidOperationException("A failed validation must include at least one issue.");
         }
 
         foreach (var issue in errors.Issues)

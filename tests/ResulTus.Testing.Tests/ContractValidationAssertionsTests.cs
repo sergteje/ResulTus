@@ -69,4 +69,23 @@ public sealed class ContractValidationAssertionsTests
                 return !string.IsNullOrEmpty(value);
             }).WithErrorCode("Contract.NotEmpty");
     }
+
+    private sealed class MissingDetails : IContractValidator<Sample>, IContractAsyncValidator<Sample>
+    {
+        public Result<Sample, ValidationErrors> Validate(Sample instance) => default;
+
+        public ValueTask<Result<Sample, ValidationErrors>> ValidateAsync(
+            Sample instance, CancellationToken cancellationToken) => default;
+    }
+
+    /// <summary>Missing error payloads cannot pass validation assertions.</summary>
+    [Fact]
+    public async Task MissingDetails_ShouldNotReportSuccess()
+    {
+        var validator = new MissingDetails();
+        var sample = new Sample(null, null);
+        Assert.Throws<InvalidOperationException>(() => validator.TestValidate(sample));
+        await Assert.ThrowsAsync<InvalidOperationException>(() =>
+            validator.TestValidateAsync(sample, TestContext.Current.CancellationToken));
+    }
 }

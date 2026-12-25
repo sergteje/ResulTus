@@ -105,4 +105,13 @@ public class ValidationHttpResultTests
         value.Should().BeNull();
         errors!.HasErrors.Should().BeTrue();
     }
+
+    /// <summary>Both adapters surface invalid result contracts explicitly.</summary>
+    [Fact]
+    public void MissingDetails_ShouldThrowContractError()
+    {
+        Result<int, ValidationErrors> result = default;
+        Assert.Throws<System.InvalidOperationException>(() => result.ToHttpResult());
+        Assert.Throws<System.InvalidOperationException>(() => result.ToActionResult());
+    }
 }

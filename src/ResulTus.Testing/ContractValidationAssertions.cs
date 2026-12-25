@@ -194,7 +194,7 @@ public static class ContractValidationTestingExtensions
     {
         ArgumentNullException.ThrowIfNull(validator);
         var result = validator.Validate(instance);
-        return new ContractTestResult<T>(result.TryGetError(out var errors) ? errors : null);
+        return FromResult(result);
     }
 
     /// <summary>Validates an instance asynchronously and wraps the result for assertions.</summary>
@@ -208,6 +208,21 @@ public static class ContractValidationTestingExtensions
     {
         ArgumentNullException.ThrowIfNull(validator);
         var result = await validator.ValidateAsync(instance, cancellationToken).ConfigureAwait(false);
-        return new ContractTestResult<T>(result.TryGetError(out var errors) ? errors : null);
+        return FromResult(result);
+    }
+
+    private static ContractTestResult<T> FromResult<T>(Result<T, ValidationErrors> result)
+    {
+        if (!result.TryGetError(out var errors))
+        {
+            return new ContractTestResult<T>(null);
+        }
+
+        if (errors is not { HasErrors: true })
+        {
+            throw new InvalidOperationException("A failed validation must include at least one issue.");
+        }
+
+        return new ContractTestResult<T>(errors);
     }
 }

@@ -253,4 +253,37 @@ public class ContractMediatorBehaviorTests
         calls.Should().Be(0);
         result.Should().Be("invalid:2");
     }
+
+    private sealed class MissingDetails : IContractValidator<ResultRequest>, IContractAsyncValidator<ResultRequest>
+    {
+        public Result<ResultRequest, ValidationErrors> Validate(ResultRequest instance) => default;
+
+        public ValueTask<Result<ResultRequest, ValidationErrors>> ValidateAsync(
+            ResultRequest instance, CancellationToken cancellationToken) => default;
+    }
+
+    /// <summary>A malformed failure cannot reach the business handler.</summary>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task MissingDetails_ShouldStopPipeline(bool useAsync)
+    {
+        var validator = new MissingDetails();
+        var services = new ServiceCollection();
+        services.AddContractResultValidation<ResultRequest, int>((IContractValidator<ResultRequest>)validator);
+        if (useAsync)
+        {
+            services.AddSingleton<IContractAsyncValidator<ResultRequest>>(validator);
+        }
+
+        using var provider = services.BuildServiceProvider();
+        var behavior = new ContractValidationBehavior<ResultRequest, Result<int>>(provider);
+        var calls = 0;
+        await Assert.ThrowsAsync<InvalidOperationException>(async () =>
+        {
+            await behavior.Handle(new ResultRequest(), (_, _) =>
+                new ValueTask<Result<int>>(Result<int>.Success(++calls)), TestContext.Current.CancellationToken);
+        });
+        calls.Should().Be(0);
+    }
 }

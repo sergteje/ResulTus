@@ -4,6 +4,10 @@ All notable changes to `ResulTus.Contracts` are documented in this file.
 
 ## [Unreleased]
 
+### Fixed
+
+- Reject nested validation failures without issues.
+
 ## [1.1.0] - 2026-12-24
 
 ### Added

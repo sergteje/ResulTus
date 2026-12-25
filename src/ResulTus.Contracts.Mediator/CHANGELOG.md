@@ -4,6 +4,10 @@ All notable changes to `ResulTus.Contracts.Mediator` are documented in this file
 
 ## [Unreleased]
 
+### Fixed
+
+- Stop the pipeline on failed validation without issues.
+
 ## [1.1.0] - 2026-12-24
 
 ### Added
