@@ -159,7 +159,8 @@ Result<IReadOnlyList<int>> streamed = await StreamRows().SequenceAsync();   // s
 ```
 
 Cancellation is control flow. The token is checked before enumeration starts, passed to the source through
-`WithCancellation` and to the `TraverseAsync` mapper, and checked again on every element. A cancelled token rethrows
+`WithCancellation` and to the `TraverseAsync` mapper, and checked again on every element, after the
+mapper, and after the final move and disposal. A cancelled token rethrows
 `OperationCanceledException`; it never becomes a failed `Result`, not even when the source ignores the token.
 
 ### `Combine` has two meanings

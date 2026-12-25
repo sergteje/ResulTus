@@ -50,6 +50,7 @@ public static class ResultCollectionAsyncExtensions
         cancellationToken.ThrowIfCancellationRequested();
 
         var completed = await Task.WhenAll(tasks).WaitAsync(cancellationToken).ConfigureAwait(false);
+        cancellationToken.ThrowIfCancellationRequested();
         return completed.Sequence();
     }
 
@@ -69,6 +70,7 @@ public static class ResultCollectionAsyncExtensions
         cancellationToken.ThrowIfCancellationRequested();
 
         var completed = await Task.WhenAll(tasks).WaitAsync(cancellationToken).ConfigureAwait(false);
+        cancellationToken.ThrowIfCancellationRequested();
         return completed.Combine();
     }
 
@@ -90,13 +92,16 @@ public static class ResultCollectionAsyncExtensions
         cancellationToken.ThrowIfCancellationRequested();
 
         var materialized = tasks as IReadOnlyList<Task<Result<T>>> ?? tasks.ToList();
+        cancellationToken.ThrowIfCancellationRequested();
         if (materialized.Count == 0)
         {
             throw new ArgumentException("The sequence contains no tasks.", nameof(tasks));
         }
 
         var completed = await Task.WhenAny(materialized).WaitAsync(cancellationToken).ConfigureAwait(false);
-        return await completed.ConfigureAwait(false);
+        var result = await completed.ConfigureAwait(false);
+        cancellationToken.ThrowIfCancellationRequested();
+        return result;
     }
 
     /// <summary>
@@ -116,13 +121,16 @@ public static class ResultCollectionAsyncExtensions
         cancellationToken.ThrowIfCancellationRequested();
 
         var materialized = tasks as IReadOnlyList<Task<Result>> ?? tasks.ToList();
+        cancellationToken.ThrowIfCancellationRequested();
         if (materialized.Count == 0)
         {
             throw new ArgumentException("The sequence contains no tasks.", nameof(tasks));
         }
 
         var completed = await Task.WhenAny(materialized).WaitAsync(cancellationToken).ConfigureAwait(false);
-        return await completed.ConfigureAwait(false);
+        var result = await completed.ConfigureAwait(false);
+        cancellationToken.ThrowIfCancellationRequested();
+        return result;
     }
 
     /// <summary>
@@ -137,8 +145,8 @@ public static class ResultCollectionAsyncExtensions
     /// <remarks>
     /// Enumeration stops at the first failure, exactly as <c>Sequence</c> does. The token reaches the
     /// source through <c>WithCancellation</c>, so an async iterator observes it, and it is also
-    /// checked per element so a source that ignores the token cannot turn a cancellation into a
-    /// success.
+    /// checked per element and after enumeration (including disposal) so a source that ignores the
+    /// token cannot turn a cancellation into a result.
     /// </remarks>
     public static async Task<Result<IReadOnlyList<T>>> SequenceAsync<T>(
         this IAsyncEnumerable<Result<T>> results,
@@ -150,6 +158,7 @@ public static class ResultCollectionAsyncExtensions
         var clearOnReturn = RuntimeHelpers.IsReferenceOrContainsReferences<T>();
         var buffer = ArrayPool<T>.Shared.Rent(DefaultCapacity);
         var count = 0;
+        Error? firstFailure = null;
 
         try
         {
@@ -159,7 +168,8 @@ public static class ResultCollectionAsyncExtensions
 
                 if (!result.TryGetValue(out var value, out var error))
                 {
-                    return Result<IReadOnlyList<T>>.Failure(error);
+                    firstFailure = error;
+                    break;
                 }
 
                 if (count == buffer.Length)
@@ -170,8 +180,16 @@ public static class ResultCollectionAsyncExtensions
                 buffer[count++] = value!;
             }
 
+            // The final MoveNext and DisposeAsync can both complete after ignoring cancellation.
+            cancellationToken.ThrowIfCancellationRequested();
+            if (firstFailure is { } failure)
+            {
+                return Result<IReadOnlyList<T>>.Failure(failure);
+            }
+
             var values = new T[count];
             Array.Copy(buffer, values, count);
+            cancellationToken.ThrowIfCancellationRequested();
             return Result<IReadOnlyList<T>>.Success(values);
         }
         finally
@@ -202,7 +220,8 @@ public static class ResultCollectionAsyncExtensions
     /// <remarks>
     /// Elements are mapped one at a time in stream order, never in parallel, so the collected values
     /// keep the source order and the selector stops being invoked after the first failure, exactly
-    /// as <c>Traverse</c> behaves.
+    /// as <c>Traverse</c> behaves. The token is checked after the selector and after enumeration,
+    /// even if the source or selector ignores cancellation.
     /// </remarks>
     public static async Task<Result<IReadOnlyList<TOut>>> TraverseAsync<TSource, TOut>(
         this IAsyncEnumerable<TSource> source,
@@ -216,6 +235,7 @@ public static class ResultCollectionAsyncExtensions
         var clearOnReturn = RuntimeHelpers.IsReferenceOrContainsReferences<TOut>();
         var buffer = ArrayPool<TOut>.Shared.Rent(DefaultCapacity);
         var count = 0;
+        Error? firstFailure = null;
 
         try
         {
@@ -224,9 +244,11 @@ public static class ResultCollectionAsyncExtensions
                 cancellationToken.ThrowIfCancellationRequested();
 
                 var result = await selector(element, cancellationToken).ConfigureAwait(false);
+                cancellationToken.ThrowIfCancellationRequested();
                 if (!result.TryGetValue(out var value, out var error))
                 {
-                    return Result<IReadOnlyList<TOut>>.Failure(error);
+                    firstFailure = error;
+                    break;
                 }
 
                 if (count == buffer.Length)
@@ -237,8 +259,16 @@ public static class ResultCollectionAsyncExtensions
                 buffer[count++] = value!;
             }
 
+            // The final MoveNext and DisposeAsync can both complete after ignoring cancellation.
+            cancellationToken.ThrowIfCancellationRequested();
+            if (firstFailure is { } failure)
+            {
+                return Result<IReadOnlyList<TOut>>.Failure(failure);
+            }
+
             var values = new TOut[count];
             Array.Copy(buffer, values, count);
+            cancellationToken.ThrowIfCancellationRequested();
             return Result<IReadOnlyList<TOut>>.Success(values);
         }
         finally
@@ -304,10 +334,12 @@ public static class ResultCollectionAsyncExtensions
                 }
             }
 
+            cancellationToken.ThrowIfCancellationRequested();
             var successes = new T[successCount];
             Array.Copy(successBuffer, successes, successCount);
             var failures = new Error[failureCount];
             Array.Copy(failureBuffer, failures, failureCount);
+            cancellationToken.ThrowIfCancellationRequested();
             return (successes, failures);
         }
         finally

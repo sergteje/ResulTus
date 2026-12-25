@@ -176,7 +176,8 @@ does. `PartitionAsync` consumes the whole stream because neither side may be los
 copies, never the rented pool buffer.
 
 Cancellation is control flow. The token is checked before enumeration starts, passed to the source through
-`WithCancellation` and to the `TraverseAsync` mapper, and checked again on every element, so a cancelled token
+`WithCancellation` and to the `TraverseAsync` mapper, and checked again on every element, after the
+mapper, and after the final move and disposal, so a cancelled token
 rethrows `OperationCanceledException`. It never becomes a failed `Result`, not even when the source itself ignores
 the token.
 

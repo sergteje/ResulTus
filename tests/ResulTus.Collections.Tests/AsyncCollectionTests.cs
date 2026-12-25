@@ -137,4 +137,30 @@ public class AsyncCollectionTests
         await whenAll.Should().ThrowAsync<OperationCanceledException>();
         await whenAny.Should().ThrowAsync<OperationCanceledException>();
     }
+
+
+    /// <summary>GIVEN a source that cancels while yielding completed tasks WHEN reduced THEN cancellation is observed.</summary>
+    [Fact]
+    public async Task AsyncCollectionMethods_WhenTaskEnumerationCancels_ShouldThrow()
+    {
+        using var all = new CancellationTokenSource();
+        using var any = new CancellationTokenSource();
+        using var unitAll = new CancellationTokenSource();
+        using var unitAny = new CancellationTokenSource();
+
+        await Assert.ThrowsAsync<OperationCanceledException>(() =>
+            CancelAndYield(all, Result<int>.Success(1)).WhenAllAsync(all.Token));
+        await Assert.ThrowsAsync<OperationCanceledException>(() =>
+            CancelAndYield(any, Result<int>.Success(1)).WhenAnyAsync(any.Token));
+        await Assert.ThrowsAsync<OperationCanceledException>(() =>
+            CancelAndYield(unitAll, Result.Success()).WhenAllAsync(unitAll.Token));
+        await Assert.ThrowsAsync<OperationCanceledException>(() =>
+            CancelAndYield(unitAny, Result.Success()).WhenAnyAsync(unitAny.Token));
+    }
+
+    private static IEnumerable<Task<T>> CancelAndYield<T>(CancellationTokenSource source, T result)
+    {
+        source.Cancel();
+        yield return Task.FromResult(result);
+    }
 }
