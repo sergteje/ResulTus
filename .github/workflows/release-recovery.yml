@@ -1,0 +1,335 @@
+name: Release recovery
+
+# This workflow cannot publish to NuGet.org. It only resumes public verification,
+# GitHub mirroring and exact-commit release finalization of an already-created batch.
+on:
+  push:
+    branches: [ main ]
+    paths: [ '.github/release-recoveries/*.json' ]
+
+permissions:
+  contents: read
+
+env:
+  ARTIFACTS: packaging
+
+jobs:
+  recover:
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+      actions: read
+    outputs:
+      source-sha: ${{ steps.source.outputs.sha }}
+      artifact-id: ${{ steps.candidate.outputs.artifact-id }}
+      receipt-artifact-id: ${{ steps.receipts.outputs.artifact-id }}
+      matrix: ${{ steps.plan.outputs.matrix }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Require an explicitly reviewed, new recovery manifest at current main
+        id: source
+        env:
+          BEFORE: ${{ github.event.before }}
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          test "$(git rev-parse origin/main)" = "$GITHUB_SHA"
+          [[ "$BEFORE" =~ ^[0-9a-f]{40}$ ]]
+          git merge-base --is-ancestor "$BEFORE" "$GITHUB_SHA"
+          changed="$(git diff --name-status --no-renames "$BEFORE" "$GITHUB_SHA" -- '.github/release-recoveries/*.json' '.github/release-batches/*.json')"
+          mapfile -t changes <<< "$changed"
+          test "${#changes[@]}" -eq 1
+          IFS=$'\t' read -r status manifest extra <<< "${changes[0]}"
+          test "$status" = A
+          test -z "$extra"
+          [[ "$manifest" =~ ^\.github/release-recoveries/[A-Za-z0-9._-]+\.json$ ]]
+          test -f "$manifest"
+          test ! -L "$manifest"
+          test -z "$(git log -1 --format=%H "$BEFORE" -- "$manifest")"
+          test "$(wc -c < "$manifest")" -le 4096
+          jq -e 'type == "object" and (keys == ["attempt","candidate","candidateDigest","receipts","receiptsDigest","run","sha"]) and
+            ([.run,.attempt,.candidate,.receipts] | all(type == "string" and test("^[1-9][0-9]{0,15}$"))) and
+            (.sha | type == "string" and test("^[0-9a-f]{40}$")) and
+            ([.candidateDigest,.receiptsDigest] | all(type == "string" and test("^sha256:[0-9a-f]{64}$")))' "$manifest" >/dev/null
+          run="$(jq -r .run "$manifest")"
+          attempt="$(jq -r .attempt "$manifest")"
+          sha="$(jq -r .sha "$manifest")"
+          candidate="$(jq -r .candidate "$manifest")"
+          receipts="$(jq -r .receipts "$manifest")"
+          test "$run" != "$GITHUB_RUN_ID"
+          test "$candidate" != "$receipts"
+          git merge-base --is-ancestor "$sha" "$BEFORE"
+          # The original run must be the repository's Release workflow, on main,
+          # with the exact source SHA and attempt, not a PR or fork artifact.
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/$run" |
+            jq -e --arg sha "$sha" --arg attempt "$attempt" --arg repo "$GITHUB_REPOSITORY" '
+              .path == ".github/workflows/release.yml" and .event == "push" and .head_branch == "main" and
+              .head_sha == $sha and .repository.full_name == $repo and .head_repository.full_name == $repo and
+              (.run_attempt | tostring) == $attempt and .status == "completed"' >/dev/null
+          gh api --paginate "repos/$GITHUB_REPOSITORY/actions/runs/$run/attempts/$attempt/jobs?per_page=100" |
+            jq -se '[.[].jobs[]] as $jobs |
+              ["validate-batch","batch-pack","batch-publish"] |
+              all(. as $name | [$jobs[] | select(.name == $name)] | length == 1 and .[0].conclusion == "success")' >/dev/null
+          check_artifact() {
+            local id="$1" name="$2" digest="$3"
+            gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/$id" |
+              jq -e --arg id "$id" --arg run "$run" --arg sha "$sha" --arg name "$name" --arg digest "$digest" '
+                (.id | tostring) == $id and .name == $name and .digest == $digest and (.expired | not) and
+                (.workflow_run.id | tostring) == $run and .workflow_run.head_sha == $sha and
+                .workflow_run.head_branch == "main" and .workflow_run.repository_id == .workflow_run.head_repository_id' >/dev/null
+          }
+          check_artifact "$candidate" "release-batch-$run-$attempt" "$(jq -r .candidateDigest "$manifest")"
+          check_artifact "$receipts" "batch-receipts-$run-$attempt" "$(jq -r .receiptsDigest "$manifest")"
+          {
+            echo "run=$run"
+            echo "sha=$sha"
+            echo "candidate=$candidate"
+            echo "receipts=$receipts"
+          } >> "$GITHUB_OUTPUT"
+      - name: Download original immutable candidate
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+          run-id: ${{ steps.source.outputs.run }}
+          artifact-ids: ${{ steps.source.outputs.candidate }}
+          path: ${{ env.ARTIFACTS }}
+          digest-mismatch: error
+      - name: Download original immutable receipt labels
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+          run-id: ${{ steps.source.outputs.run }}
+          artifact-ids: ${{ steps.source.outputs.receipts }}
+          path: ${{ runner.temp }}/batch-receipts
+          digest-mismatch: error
+      - name: Validate candidate files and complete Created receipts
+        id: plan
+        run: |
+          bash scripts/validate-release-recovery.sh "$ARTIFACTS" "$RUNNER_TEMP/batch-receipts/batch-receipts.tsv" >> "$GITHUB_OUTPUT"
+      # Re-seal the exact original extracted files in this run. Later jobs need
+      # no cross-run credentials, and only this read-only job can choose the inputs.
+      - name: Retain original candidate files
+        id: candidate
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: recovery-candidate-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ${{ env.ARTIFACTS }}/
+          if-no-files-found: error
+          retention-days: 7
+      - name: Retain original receipt labels
+        id: receipts
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: recovery-receipts-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/batch-receipts/batch-receipts.tsv
+          if-no-files-found: error
+          retention-days: 7
+
+  batch-verify-public:
+    needs: recover
+    if: ${{ !cancelled() && needs.recover.result == 'success' }}
+    strategy:
+      fail-fast: false
+      matrix: ${{ fromJSON(needs.recover.outputs.matrix) }}
+    runs-on: ubuntu-24.04
+    defaults:
+      run:
+        shell: bash
+    timeout-minutes: 25
+    permissions:
+      contents: read
+    env:
+      SOURCE_SHA: ${{ needs.recover.outputs.source-sha }}
+      PACKAGE: ${{ matrix.package }}
+      PACKAGE_VERSION: ${{ matrix.version }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          ref: ${{ needs.recover.outputs.source-sha }}
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          artifact-ids: ${{ needs.recover.outputs.artifact-id }}
+          path: ${{ env.ARTIFACTS }}
+          digest-mismatch: error
+      - name: Verify candidate and plan digests
+        working-directory: ${{ env.ARTIFACTS }}
+        run: sha256sum --strict --check SHA256SUMS
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          artifact-ids: ${{ needs.recover.outputs.receipt-artifact-id }}
+          path: ${{ runner.temp }}/batch-receipts
+          digest-mismatch: error
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6
+        with:
+          dotnet-version: '11.0.x'
+      - name: Verify exact public package and consumer (read-only)
+        run: |
+          row="$(awk -F '\t' -v p="$PACKAGE" -v v="$PACKAGE_VERSION" '$1==p && $2==v {print}' "$RUNNER_TEMP/batch-receipts/batch-receipts.tsv")"
+          if [[ -z "$row" ]]; then
+            echo "::error::No upload attempted for $PACKAGE $PACKAGE_VERSION."
+            exit 1
+          fi
+          IFS=$'\t' read -r package version receipt outcome <<< "$row"
+          dotnet run --project scripts/ReleaseVerification -c Release -- verify \
+            "$ARTIFACTS/$PACKAGE/$PACKAGE.$PACKAGE_VERSION.nupkg" "$PACKAGE" "$PACKAGE_VERSION" \
+            "$SOURCE_SHA" "$receipt" "$outcome" pending
+          # Public content proof alone cannot hide a failed symbol upload or a batch
+          # duplicate. Only a proven Created receipt with successful push can finalize.
+          test "$receipt" = created
+          test "$outcome" = success
+          digest="$(sha256sum "$ARTIFACTS/$PACKAGE/$PACKAGE.$PACKAGE_VERSION.nupkg" | cut -d ' ' -f 1)"
+          printf '%s\t%s\t%s\t%s\n' "$PACKAGE" "$PACKAGE_VERSION" "$SOURCE_SHA" "$digest" > "$RUNNER_TEMP/$PACKAGE.$PACKAGE_VERSION.public-proof.tsv"
+      - name: Seal successful exact public proof
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: batch-public-proof-${{ needs.recover.outputs.artifact-id }}-${{ matrix.package }}-${{ matrix.version }}
+          path: ${{ runner.temp }}/${{ matrix.package }}.${{ matrix.version }}.public-proof.tsv
+          if-no-files-found: error
+          retention-days: 7
+
+  # Successful earlier packages may finalize even if a later upload failed; each
+  # member must download its own exact immutable proof. An unattempted or failed
+  # verification member has no proof artifact and cannot use package-write permissions.
+  batch-mirror:
+    needs: [recover, batch-verify-public]
+    if: ${{ !cancelled() && needs.recover.result == 'success' && (needs.batch-verify-public.result == 'success' || needs.batch-verify-public.result == 'failure') }}
+    strategy:
+      fail-fast: false
+      matrix: ${{ fromJSON(needs.recover.outputs.matrix) }}
+    runs-on: ubuntu-24.04
+    defaults:
+      run:
+        shell: bash
+    permissions:
+      contents: read
+      packages: write
+    env:
+      SOURCE_SHA: ${{ needs.recover.outputs.source-sha }}
+      PACKAGE: ${{ matrix.package }}
+      PACKAGE_VERSION: ${{ matrix.version }}
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          artifact-ids: ${{ needs.recover.outputs.artifact-id }}
+          path: ${{ env.ARTIFACTS }}
+          digest-mismatch: error
+      - name: Verify candidate and plan digests
+        working-directory: ${{ env.ARTIFACTS }}
+        run: sha256sum --strict --check SHA256SUMS
+      - name: Download public proofs from this immutable candidate set
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: batch-public-proof-${{ needs.recover.outputs.artifact-id }}-*
+          merge-multiple: true
+          path: ${{ runner.temp }}/batch-public-proof
+          digest-mismatch: error
+      - name: Require exact package and selected prerequisite proofs
+        env:
+          PROOFS: ${{ runner.temp }}/batch-public-proof
+        run: |
+          require_proof() {
+            local package="$1" version="$2" digest expected
+            digest="$(sha256sum "$ARTIFACTS/$package/$package.$version.nupkg" | cut -d ' ' -f 1)"
+            expected="$(printf '%s\t%s\t%s\t%s' "$package" "$version" "$SOURCE_SHA" "$digest")"
+            test "$(cat "$PROOFS/$package.$version.public-proof.tsv")" = "$expected"
+          }
+          require_proof "$PACKAGE" "$PACKAGE_VERSION"
+          while IFS=$'\t' read -r dependent dependency version; do
+            if [[ "$dependent" == "$PACKAGE" ]]; then require_proof "$dependency" "$version"; fi
+          done < "$ARTIFACTS/batch-dependencies.tsv"
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6
+        with:
+          dotnet-version: '11.0.x'
+      - name: Mirror publicly verified package
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          dotnet nuget add source --name github --username "$GITHUB_REPOSITORY_OWNER" \
+            --password "$GITHUB_TOKEN" --store-password-in-clear-text \
+            "https://nuget.pkg.github.com/$GITHUB_REPOSITORY_OWNER/index.json"
+          # GitHub Packages takes nupkg only; NuGet.org received symbols in batch-publish.
+          dotnet nuget push "$ARTIFACTS/$PACKAGE/$PACKAGE.$PACKAGE_VERSION.nupkg" --source github --skip-duplicate
+      - name: Seal successful mirror proof
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: batch-mirror-proof-${{ needs.recover.outputs.artifact-id }}-${{ matrix.package }}-${{ matrix.version }}
+          path: ${{ runner.temp }}/batch-public-proof/${{ matrix.package }}.${{ matrix.version }}.public-proof.tsv
+          if-no-files-found: error
+          retention-days: 7
+
+  batch-create-release:
+    needs: [recover, batch-mirror]
+    if: ${{ !cancelled() && needs.recover.result == 'success' && (needs.batch-mirror.result == 'success' || needs.batch-mirror.result == 'failure') }}
+    strategy:
+      fail-fast: false
+      matrix: ${{ fromJSON(needs.recover.outputs.matrix) }}
+    runs-on: ubuntu-24.04
+    defaults:
+      run:
+        shell: bash
+    permissions:
+      contents: write
+    env:
+      SOURCE_SHA: ${{ needs.recover.outputs.source-sha }}
+      PACKAGE: ${{ matrix.package }}
+      PACKAGE_VERSION: ${{ matrix.version }}
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          artifact-ids: ${{ needs.recover.outputs.artifact-id }}
+          path: ${{ env.ARTIFACTS }}
+          digest-mismatch: error
+      - name: Verify candidate and plan digests
+        working-directory: ${{ env.ARTIFACTS }}
+        run: sha256sum --strict --check SHA256SUMS
+      - name: Download mirror proofs from this immutable candidate set
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: batch-mirror-proof-${{ needs.recover.outputs.artifact-id }}-*
+          merge-multiple: true
+          path: ${{ runner.temp }}/batch-mirror-proof
+          digest-mismatch: error
+      - name: Require exact package and selected prerequisite proofs
+        env:
+          PROOFS: ${{ runner.temp }}/batch-mirror-proof
+        run: |
+          require_proof() {
+            local package="$1" version="$2" digest expected
+            digest="$(sha256sum "$ARTIFACTS/$package/$package.$version.nupkg" | cut -d ' ' -f 1)"
+            expected="$(printf '%s\t%s\t%s\t%s' "$package" "$version" "$SOURCE_SHA" "$digest")"
+            test "$(cat "$PROOFS/$package.$version.public-proof.tsv")" = "$expected"
+          }
+          require_proof "$PACKAGE" "$PACKAGE_VERSION"
+          while IFS=$'\t' read -r dependent dependency version; do
+            if [[ "$dependent" == "$PACKAGE" ]]; then require_proof "$dependency" "$version"; fi
+          done < "$ARTIFACTS/batch-dependencies.tsv"
+      - name: Create immutable exact-commit tag and release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          tag="$PACKAGE-v$PACKAGE_VERSION"
+          # This package alone has a successful public proof and mirror. A failed
+          # sibling cannot require re-uploading this package or create its own tag.
+          # POST is atomic: never force update, delete, or move an existing ref.
+          if result="$(gh api "repos/$GITHUB_REPOSITORY/git/ref/tags/$tag" 2>&1)"; then
+            echo "$result" | jq -e --arg sha "$SOURCE_SHA" '.object.type == "commit" and .object.sha == $sha'
+          elif [[ "$result" == *"HTTP 404"* ]]; then
+            gh api --method POST "repos/$GITHUB_REPOSITORY/git/refs" \
+              -f ref="refs/tags/$tag" -f sha="$SOURCE_SHA"
+          else
+            echo "::error::Failed to read $tag."
+            exit 1
+          fi
+          gh api "repos/$GITHUB_REPOSITORY/git/ref/tags/$tag" |
+            jq -e --arg sha "$SOURCE_SHA" '.object.type == "commit" and .object.sha == $sha'
+          # A retry of only this job may already have created its release.
+          if release="$(gh release view "$tag" --repo "$GITHUB_REPOSITORY" --json tagName,isDraft 2>/dev/null)"; then
+            echo "$release" | jq -e --arg tag "$tag" '.tagName == $tag and (.isDraft | not)'
+          else
+            gh release create "$tag" --repo "$GITHUB_REPOSITORY" --verify-tag \
+              --title "$PACKAGE $PACKAGE_VERSION" --notes-file "$ARTIFACTS/$PACKAGE/release-notes.md"
+          fi
