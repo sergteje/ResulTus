@@ -1,0 +1,9 @@
+{
+  "run": "51797900994",
+  "attempt": "1",
+  "sha": "ddb0be3e9b7834633e1201eaa3b6ed57d8d49fbc",
+  "candidate": "17853925672",
+  "candidateDigest": "sha256:84ac287e3349f20effab77b45beabc7088d66488b34dc625d2b363259fdd7199",
+  "receipts": "17853333874",
+  "receiptsDigest": "sha256:bfd5a1e5dfb0a445e5a0cd4fa730cc15ffd4352e6fd05e311add53da6c0dfb83"
+}
