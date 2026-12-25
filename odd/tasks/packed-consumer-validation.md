@@ -33,7 +33,9 @@ is separate and reuses the candidate feed.
 **L2 — Decision.** Use one independent runtime fixture across all supported runtime TFMs,
 a small negative analyzer build, and the already executable AOT sample copied outside its
 project-reference source tree. Test the five generators by calling their generated APIs. Use
-strict package source mapping, a fresh global package cache and exact byte comparison. Upload
+strict package source mapping, a fresh global package cache and exact byte comparison. Check
+ordinary production dependencies in every package's nuspec target group, including an explicit
+negative guard test, so omnibus references cannot mask missing metadata. Upload
 the validated feed once; release selects its tagged package/symbols without repack, and the
 separate compiler compatibility matrix can download the same feed by immutable artifact ID.
 

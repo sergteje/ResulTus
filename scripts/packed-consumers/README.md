@@ -19,7 +19,10 @@ and no project references. NuGet source mapping allows ResulTus and ResulTus.* s
 the local candidate feed; third-party dependencies may resolve from NuGet.org. Each restore
 uses an isolated global-packages directory; the checker compares every resolved ResulTus package's
 ID, version and actual cached .nupkg SHA512 against that feed. This catches accidental public
-fallback, even for an already released version. All commands fail on errors; logs are retained
+fallback, even for an already released version. The pack step checks ordinary production project
+and package dependencies in each target framework's nuspec group and rejects leaked private
+dependencies, so a consumer's direct references cannot conceal missing manifest edges. The
+manifest guard has a negative unit test. All commands fail on errors; logs are retained
 in the diagnostics directory and printed in Actions.
 
 The release workflow receives the immutable feed artifact ID from the same complete reusable CI

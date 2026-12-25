@@ -42,7 +42,7 @@ Check(JsonSerializer.Deserialize<Result<int>>(json, jsonOptions).ShouldSucceed()
     "Serialization");
 
 // ASP.NET Core mapping without network/server, including failure code.
-var endpoint = Result<string>.Failure(Error.NotFound("MISSING")).ToHttpResult();
+var endpoint = Result<string>.Failure(PackedErrors.Missing()).ToHttpResult();
 Check(endpoint is IStatusCodeHttpResult { StatusCode: 404 }, "AspNetCore");
 
 // Both built-in validation and FluentValidation adapter.
@@ -52,7 +52,7 @@ var invalid = new PackedCustomer { Name = "" }.Validate(new PackedCustomerValida
 Check(invalid.ShouldFail().HasErrors, "Validation.FluentValidation");
 
 // Logging and diagnostics work with consumer-supplied logger/delegate, no network/clock assertion.
-Check(Result<int>.Failure(Error.NotFound("MISSING"))
+Check(Result<int>.Failure(PackedErrors.Missing())
     .LogFailure(NullLogger.Instance, "Lookup").ShouldFail().Code == "MISSING", "Logging");
 Func<Result<int>> operation = () => Result<int>.Success(42);
 Check(operation.Measure("packed").Result.ShouldSucceed() == 42, "Diagnostics");
@@ -127,6 +127,9 @@ public static partial class PackedErrors
 {
     [ErrorFactory("INVALID_NAME", ErrorType.Validation, null)]
     public static partial Error InvalidName();
+
+    [ErrorFactory("MISSING", ErrorType.NotFound, null)]
+    public static partial Error Missing();
 }
 
 [Union]
