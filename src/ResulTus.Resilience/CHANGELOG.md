@@ -4,6 +4,11 @@ All notable changes to `ResulTus.Resilience` are documented in this file.
 
 ## [Unreleased]
 
+### Fixed
+
+- Prevent multiple queued rate-limit callers from repeatedly deferring one another. Grant permits
+  in FIFO order and hand off to the next waiter on cancellation (#108).
+
 ## [1.1.1] - 2026-12-25
 
 ### Fixed

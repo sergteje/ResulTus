@@ -70,9 +70,11 @@ var outcome = await policy.ExecuteAsync(async cancellationToken =>
   (`Timeout` and `Unexpected` are transient).
 - `Hedge(maxHedgedAttempts, hedgeDelay)`: runs up to `maxHedgedAttempts` staggered copies inside
   each attempt; the first success wins and cancels the remaining copies.
-- `RateLimit(permitLimit, window, queueLimit = 0)`: fixed-window limiter; overflow callers wait up to
-  `queueLimit` positions for the next window before failing fast with
-  `ResilienceErrors.RateLimited()` (`Resilience.RateLimited`).
+- `RateLimit(permitLimit, window, queueLimit = 0)`: fixed-window limiter. Up to
+  `queueLimit` callers wait for permits in arrival order across windows. Cancelling a wait
+  releases its slot. A full or disabled queue rejects overflow immediately with
+  `ResilienceErrors.RateLimited()` (`Resilience.RateLimited`). Ordering applies to permit
+  grants, not operation completion.
 - `WithTelemetry(policyName)`: opt-in in-box `ActivitySource`/`Meter` instrumentation named
   `ResulTus.Resilience` (`Resilience.Execute`, `Resilience.Attempt`, execution/attempt counters and
   a duration histogram); no extra package.

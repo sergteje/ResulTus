@@ -258,6 +258,94 @@ public class ResilienceRateLimitingTests
         (await Guard(second)).IsSuccess.Should().BeTrue();
     }
 
+    /// <summary>Each window admits exactly the next batch, even under sustained queue pressure.</summary>
+    [Theory]
+    [InlineData(2, 1)]
+    [InlineData(2, 3)]
+    [InlineData(5, 1)]
+    [InlineData(5, 3)]
+    [InlineData(100, 1)]
+    [InlineData(100, 3)]
+    public async Task RateLimit_ShouldDrainInBoundedBatches(int count, int permits)
+    {
+        var clock = new TestTimeProvider();
+        var window = TimeSpan.FromSeconds(10);
+        var policy = new ResiliencePolicyBuilder().WithTimeProvider(clock).RateLimit(permits, window, count).Build();
+        Task<Result<int>> Run() => policy.RunAsync(_ => Task.FromResult(Result<int>.Success(1))).AsTask();
+
+        for (var i = 0; i < permits; i++)
+        {
+            (await Run()).IsSuccess.Should().BeTrue();
+        }
+
+        var pending = Enumerable.Range(0, count).Select(_ => Run()).ToArray();
+        (await Guard(Run())).IsFailure.Should().BeTrue();
+        for (var i = 0; i < count; i += permits)
+        {
+            await Guard(clock.TimerCreated.Task);
+            pending.Skip(i).Should().OnlyContain(task => !task.IsCompleted);
+            clock.Advance(window);
+            foreach (var task in pending.Skip(i).Take(permits))
+            {
+                (await Guard(task)).IsSuccess.Should().BeTrue();
+            }
+        }
+    }
+
+    /// <summary>Cancelling the head and a middle caller frees exactly two slots behind the survivor.</summary>
+    [Fact]
+    public async Task RateLimit_Cancellation_ShouldPreserveSurvivorOrder()
+    {
+        var clock = new TestTimeProvider();
+        var window = TimeSpan.FromSeconds(10);
+        var policy = new ResiliencePolicyBuilder().WithTimeProvider(clock).RateLimit(1, window, 3).Build();
+        Task<Result<int>> Run(CancellationToken token) =>
+            policy.ExecuteAsync<int>(_ => Task.FromResult(Result<int>.Success(1)), token).AsTask();
+        Task<Result<int, string>> Typed() => policy.RunAsync<int, string>(
+            _ => Task.FromResult(Result<int, string>.Success(1)), error => error.Code).AsTask();
+
+        using var head = new CancellationTokenSource();
+        using var middle = new CancellationTokenSource();
+        (await Typed()).IsSuccess.Should().BeTrue();
+        var first = Run(head.Token);
+        var second = Run(middle.Token);
+        var survivor = Typed();
+        middle.Cancel();
+        await FluentActions.Awaiting(async () => await Guard(second)).Should().ThrowAsync<OperationCanceledException>();
+        clock.Advance(TimeSpan.Zero);
+        head.Cancel();
+        await FluentActions.Awaiting(async () => await Guard(first)).Should().ThrowAsync<OperationCanceledException>();
+
+        var replacement = Typed();
+        var last = Typed();
+        (await Guard(Typed())).IsFailure.Should().BeTrue();
+        foreach (var task in new[] { survivor, replacement, last })
+        {
+            await Guard(clock.TimerCreated.Task);
+            task.IsCompleted.Should().BeFalse();
+            clock.Advance(window);
+            (await Guard(task)).IsSuccess.Should().BeTrue();
+        }
+    }
+
+    /// <summary>A cancellation after the clock rolls over but before the timer fires preserves capacity.</summary>
+    [Fact]
+    public async Task RateLimit_CancelAtBoundary_ShouldAdmitSuccessorInSameWindow()
+    {
+        var clock = new TestTimeProvider();
+        var window = TimeSpan.FromSeconds(10);
+        var policy = new ResiliencePolicyBuilder().WithTimeProvider(clock).RateLimit(1, window, 2).Build();
+        using var source = new CancellationTokenSource();
+        Task<Result<int>> Run() => policy.RunAsync(_ => Task.FromResult(Result<int>.Success(1))).AsTask();
+
+        (await Run()).IsSuccess.Should().BeTrue();
+        var head = policy.ExecuteAsync<int>(_ => Task.FromResult(Result<int>.Success(1)), source.Token).AsTask();
+        var next = Run();
+        clock.Advance(window, beforeFire: source.Cancel);
+        await FluentActions.Awaiting(async () => await Guard(head)).Should().ThrowAsync<OperationCanceledException>();
+        (await Guard(next)).IsSuccess.Should().BeTrue();
+    }
+
     private static Task<T> Guard<T>(Task<T> task) =>
         task.WaitAsync(TimeSpan.FromSeconds(5), TestContext.Current.CancellationToken);
 }

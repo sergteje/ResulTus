@@ -16,7 +16,7 @@ internal sealed class FixedWindowRateLimiter
     private readonly TimeProvider _timeProvider;
     private DateTimeOffset _windowStart;
     private int _used;
-    private int _queued;
+    private readonly LinkedList<TaskCompletionSource<bool>> _waiters = new();
 
     internal FixedWindowRateLimiter(int permitLimit, TimeSpan window, int queueLimit, TimeProvider timeProvider)
     {
@@ -36,56 +36,75 @@ internal sealed class FixedWindowRateLimiter
     /// </returns>
     internal async ValueTask<bool> TryAcquireAsync(CancellationToken cancellationToken)
     {
-        while (true)
+        LinkedListNode<TaskCompletionSource<bool>>? position = null;
+        try
         {
-            cancellationToken.ThrowIfCancellationRequested();
-
-            TimeSpan wait;
-            lock (_gate)
+            while (true)
             {
-                var now = _timeProvider.GetUtcNow();
-                if (now >= _windowStart + _window)
+                Task wait;
+                lock (_gate)
                 {
-                    _windowStart = now;
-                    _used = 0;
+                    cancellationToken.ThrowIfCancellationRequested();
+                    var now = _timeProvider.GetUtcNow();
+                    if (now >= _windowStart + _window)
+                    {
+                        _windowStart = now;
+                        _used = 0;
+                    }
+
+                    // Two nulls mean an uncontended arrival. Otherwise only the head can enter.
+                    if (_waiters.First == position && _used < _permitLimit)
+                    {
+                        _used++;
+                        if (position is not null)
+                        {
+                            Remove(position);
+                            position = null;
+                        }
+
+                        return true;
+                    }
+
+                    if (position is null)
+                    {
+                        if (_waiters.Count >= _queueLimit)
+                        {
+                            return false;
+                        }
+
+                        position = _waiters.AddLast(new TaskCompletionSource<bool>(
+                            TaskCreationOptions.RunContinuationsAsynchronously));
+                    }
+
+                    // Only the head needs a timer. Its successor rechecks the budget on handoff.
+                    wait = _waiters.First == position
+                        ? Task.Delay(_windowStart + _window - now, _timeProvider, cancellationToken)
+                        : position.Value.Task.WaitAsync(cancellationToken);
                 }
 
-                if (_queued == 0 && _used < _permitLimit)
-                {
-                    _used++;
-                    return true;
-                }
-
-                if (_queued >= _queueLimit)
-                {
-                    return false;
-                }
-
-                _queued++;
-                wait = _windowStart + _window - now;
+                await wait.ConfigureAwait(false);
             }
-
-            try
-            {
-                if (wait > TimeSpan.Zero)
-                {
-                    await Task.Delay(wait, _timeProvider, cancellationToken).ConfigureAwait(false);
-                }
-            }
-            catch
+        }
+        finally
+        {
+            if (position is not null)
             {
                 lock (_gate)
                 {
-                    _queued--;
+                    Remove(position);
                 }
-
-                throw;
             }
+        }
+    }
 
-            lock (_gate)
-            {
-                _queued--;
-            }
+    // Called with _gate held for both admission and cancellation.
+    private void Remove(LinkedListNode<TaskCompletionSource<bool>> position)
+    {
+        var wasFirst = _waiters.First == position;
+        _waiters.Remove(position);
+        if (wasFirst)
+        {
+            _waiters.First?.Value.TrySetResult(true);
         }
     }
 }

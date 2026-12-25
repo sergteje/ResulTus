@@ -64,7 +64,7 @@ internal sealed class TestTimeProvider : TimeProvider
         return timer;
     }
 
-    internal void Advance(TimeSpan delta, bool firstOnly = false)
+    internal void Advance(TimeSpan delta, bool firstOnly = false, Action? beforeFire = null)
     {
         List<TestTimer> due;
 
@@ -87,6 +87,7 @@ internal sealed class TestTimeProvider : TimeProvider
             }
         }
 
+        beforeFire?.Invoke();
         foreach (var timer in due)
         {
             timer.Fire();
