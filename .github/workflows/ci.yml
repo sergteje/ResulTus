@@ -75,6 +75,10 @@ jobs:
       # the fragments share between fences (see scripts/SnippetGate/Stubs).
       - name: Documentation snippet gate
         run: dotnet run --project scripts/SnippetGate -c Release
+      - name: Validate all workflow action pins
+        run: bash scripts/validate-action-pins.sh .github/workflows/*.yml
+      - name: Release recovery fixtures (no publication)
+        run: bash scripts/validate-release-recovery-tests.sh
       - name: Release verification self-tests (no publication)
         run: dotnet run --project scripts/ReleaseVerification -c Release -- self-test
 
