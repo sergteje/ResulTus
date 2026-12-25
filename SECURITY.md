@@ -30,6 +30,21 @@ Reports are acknowledged as soon as the owner sees them. A confirmed issue gets 
 test that fails before it, and a release note in `CHANGELOG.md` that describes the impact without
 publishing the exploit. Credit is given in the advisory unless you ask otherwise.
 
+## Dependency monitoring
+
+The NuGet dependency audit workflow runs weekly and on manual dispatch. It restores the solution
+with direct and transitive auditing against an explicit nuget.org advisory source, with no HTTP
+cache. High/critical advisories and unavailable vulnerability data fail the run. The existing
+pull-request dependency review remains a separate control.
+
+Investigate the affected package, version, advisory and project in the restore diagnostics. Use
+`dotnet nuget why` on the affected project and package to identify a transitive dependency path;
+prefer updating the direct dependency or selecting a patched compatible version. Follow the
+upstream project's reporting policy for third-party vulnerabilities. If a temporary suppression is
+necessary, document the advisory identifier, rationale, owner, mitigation and a review/expiry date
+in a separately reviewed change; never blanket-suppress audit warnings or treat source failures as
+clean results.
+
 ## Scope
 
 In scope: the published packages under `src/`, the analyzers and source generator, and the
