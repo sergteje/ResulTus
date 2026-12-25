@@ -49,7 +49,10 @@ internal sealed record HandlerModel(
     FactSet Facts,
     string HandlerTypeName,
     string HandlerDisplayName,
-    DiagnosticLocation Location);
+    DiagnosticLocation Location)
+{
+    internal int Specificity { get; init; }
+}
 
 /// <summary>One pipeline behavior or decorator declared in the compilation.</summary>
 /// <param name="IsOpenGeneric">Whether the behavior is generic over request and response.</param>
@@ -88,7 +91,10 @@ internal sealed record AppliedBehavior(string ClosedTypeName);
 /// <param name="Key">The fully qualified type name used to match handlers.</param>
 /// <param name="DisplayName">The type name as a diagnostic shows it.</param>
 /// <param name="Location">Where the notification is declared.</param>
-internal sealed record NotificationModel(string Key, string DisplayName, DiagnosticLocation Location);
+internal sealed record NotificationModel(string Key, string DisplayName, DiagnosticLocation Location)
+{
+    internal int Specificity { get; init; }
+}
 
 /// <summary>One notification handler declared in the compilation or a referenced assembly.</summary>
 /// <param name="NotificationKey">The fully qualified notification type it handles.</param>
@@ -99,7 +105,10 @@ internal sealed record NotificationHandlerModel(
     string NotificationKey,
     string HandlerTypeName,
     string HandlerDisplayName,
-    DiagnosticLocation Location);
+    DiagnosticLocation Location)
+{
+    internal int Specificity { get; init; }
+}
 
 /// <summary>One streaming request type declared in the compilation.</summary>
 internal sealed record StreamRequestModel(string Key, string DisplayName, DiagnosticLocation Location);
@@ -111,7 +120,10 @@ internal sealed record StreamHandlerModel(
     string ResponseKey,
     string HandlerTypeName,
     string HandlerDisplayName,
-    DiagnosticLocation Location);
+    DiagnosticLocation Location)
+{
+    internal int Specificity { get; init; }
+}
 
 /// <summary>A component shape the generator cannot support, with the reason.</summary>
 /// <param name="Message">The complete diagnostic message naming the offending type.</param>

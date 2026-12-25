@@ -51,4 +51,20 @@ public class MediatorStreamTests
 
         values.Should().Equal(0, 1, 2);
     }
+
+    /// <summary>Duplicate stream handlers are a compile-time error.</summary>
+    [Fact]
+    public void DuplicateStreamHandlers_ShouldReportBothNames()
+    {
+        var run = MediatorHarness.Run(Source + """
+
+            public sealed class OtherHandler : IStreamRequestHandler<StreamPing, int>
+            {
+                public IAsyncEnumerable<int> Handle(StreamPing request, CancellationToken token)
+                    => throw new System.NotSupportedException();
+            }
+            """);
+        var error = run.Diagnostics.Should().ContainSingle(d => d.Id == "RESULTMED002").Subject;
+        error.GetMessage().Should().Contain("StreamPingHandler").And.Contain("OtherHandler");
+    }
 }
