@@ -47,3 +47,8 @@ net10.0 and net11.0 (352 executions, no failures or skips); builds were warning-
 regressions cover graph identity, unsupported cycles, counted and unknown-length enumerables,
 nullable collections, nested arrays and converted key collisions. No numeric benchmarks were
 executed; repository-wide build, AOT, snippet and compatibility gates remain part of PR CI.
+
+**L4 - Review hardening.** Graph call placeholders use NUL-delimited internal sentinels (not
+C# comment-shaped text), validate helper references and assert no sentinel reaches generated
+source. A consumer fixture preserves comment-shaped and NUL-delimited string values while mapping
+a real cycle. Release suite now passes 89/89 on each supported TFM (356 executions).

@@ -222,8 +222,14 @@ internal static class MapperExtraction
             source.Append("}\n");
 
             var hintName = (namespaceName is null ? string.Empty : namespaceName + ".") + _mapper.Name + ".g.cs";
+            var rendered = source.ToString();
+            if (rendered.IndexOf('\0') >= 0)
+            {
+                throw new InvalidOperationException("An internal mapper graph marker reached generated source.");
+            }
+
             return new MapperCandidate(
-                new MapperModel(hintName, source.ToString()),
+                new MapperModel(hintName, rendered),
                 ImmutableArray<MapperDiagnostic>.Empty);
         }
 
@@ -709,9 +715,12 @@ internal static class MapperExtraction
             return builder.ToString();
         }
 
-        private const string GraphParameterMarker = "/*__mapper_graph_parameter__*/";
-        private const string GraphCallPrefix = "/*__mapper_graph_call_";
-        private const string GraphCallSuffix = "__*/";
+        // A NUL is not a C# identifier character (or a metadata-name character).
+        // Unlike comments, these internal sentinels cannot collide with emitted symbol names
+        // or with correctly escaped string literals and must never reach generated C#.
+        private const string GraphParameterMarker = "\0__mapper_graph_parameter__\0";
+        private const string GraphCallPrefix = "\0__mapper_graph_call_";
+        private const string GraphCallSuffix = "__\0";
 
         private static string GraphCall(string helper, string argument)
             => helper + "(" + argument + GraphCallPrefix + helper + GraphCallSuffix + ")";
@@ -728,6 +737,11 @@ internal static class MapperExtraction
             {
                 var nameStart = offset + GraphCallPrefix.Length;
                 var nameEnd = body.IndexOf(GraphCallSuffix, nameStart, StringComparison.Ordinal);
+                if (nameEnd <= nameStart)
+                {
+                    throw new InvalidOperationException("Unterminated mapper graph call marker.");
+                }
+
                 var length = nameEnd + GraphCallSuffix.Length - offset;
                 yield return (offset, length, body.Substring(nameStart, nameEnd - nameStart));
                 offset += length;
@@ -772,7 +786,13 @@ internal static class MapperExtraction
             var edges = new Dictionary<string, List<string>>(StringComparer.Ordinal);
             foreach (var pair in bodies)
             {
-                edges.Add(pair.Key, GraphCalls(pair.Value).Select(call => call.Helper).ToList());
+                var calls = GraphCalls(pair.Value).Select(call => call.Helper).ToList();
+                if (calls.Any(call => !bodies.ContainsKey(call)))
+                {
+                    throw new InvalidOperationException("Mapper graph call references an unknown helper.");
+                }
+
+                edges.Add(pair.Key, calls);
             }
 
             // Only helpers reachable from a recursive call graph receive the mapping context.

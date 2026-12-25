@@ -98,6 +98,20 @@ public class MapperGraphTests
                 return $"{dto.Name}|{dto.Next!.Name}|{ReferenceEquals(dto.Next, dto.Children[0])}|{left == right}|{ReferenceEquals(dto.Children[0], dto.Children[1])}|{dto.Next.Next is null}";
             }
 
+            public static bool MarkerLikeLiterals()
+            {
+                const string call = "/*__mapper_graph_call___Map0__*/";
+                const string parameter = "/*__mapper_graph_parameter__*/";
+                const string sentinel = "\0__mapper_graph_call___Map0__\0";
+                var root = new Node(call) { Children = [new Node(parameter), new Node(sentinel)] };
+                root.Next = root;
+                var dto = new GraphMapper().Map(root);
+                return dto.Name == call
+                    && dto.Children[0].Name == parameter
+                    && dto.Children[1].Name == sentinel
+                    && ReferenceEquals(dto, dto.Next);
+            }
+
             public static string Unsupported()
             {
                 var value = new Immutable();
@@ -159,6 +173,19 @@ public class MapperGraphTests
 
         MapperGeneratorHarness.InvokeStatic(assembly, "Sample.Probe", "Unsupported")
             .Should().Be("True|True|True|True");
+    }
+
+    /// <summary>GIVEN marker-like literals THEN consumer values are preserved and no internal sentinel is emitted.</summary>
+    [Fact]
+    public void GraphMarkers_ShouldNotAffectConsumerLiterals()
+    {
+        var run = MapperGeneratorHarness.Run(GraphSource);
+        run.Diagnostics.Should().BeEmpty();
+        run.Text.Should().NotContain("\0");
+        var assembly = run.Emit();
+
+        MapperGeneratorHarness.InvokeStatic(assembly, "Sample.Probe", "MarkerLikeLiterals")
+            .Should().Be(true);
     }
 
     /// <summary>GIVEN an acyclic helper graph THEN generated code does not allocate graph tracking state.</summary>
