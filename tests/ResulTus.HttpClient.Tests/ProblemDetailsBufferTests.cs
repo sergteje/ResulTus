@@ -639,4 +639,25 @@ public class ProblemDetailsBufferTests
         public override ValueTask<int> ReadAsync(Memory<byte> buffer, CancellationToken cancellationToken = default)
             => throw new IOException("Synthetic transport failure.");
     }
+
+    /// <summary>Invalid Unicode in names or text must not replace the status with an exception.</summary>
+    [Theory]
+    [InlineData("raw")]
+    [InlineData("options")]
+    [InlineData("metadata")]
+    [InlineData("send-options")]
+    [InlineData("send-metadata")]
+    public async Task InvalidUnicode_ShouldRetainStatus(string route)
+    {
+        foreach (var body in new[] { """{"title":"\uD800"}""", """{"\uDC00":"value"}""" })
+        {
+            using var response = new TrackingResponse(
+                new StringContent(body, Encoding.UTF8, "application/problem+json"),
+                HttpStatusCode.UnprocessableEntity);
+            var error = await ConvertAsync(route, response, null, TestContext.Current.CancellationToken);
+            error.Status.Should().Be(HttpStatusCode.UnprocessableEntity);
+            error.ProblemDetails.Should().BeNull();
+            error.Exception.Should().BeOfType<JsonException>();
+        }
+    }
 }

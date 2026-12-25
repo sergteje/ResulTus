@@ -455,7 +455,7 @@ public static class HttpResponseMessageResultExtensions
 
         foreach (var property in root.EnumerateObject())
         {
-            var name = property.Name;
+            var name = DecodeText(property, readName: true)!;
             if (!seen.Add(name))
             {
                 throw new JsonException("A problem details member is duplicated.");
@@ -490,12 +490,25 @@ public static class HttpResponseMessageResultExtensions
         return new HttpProblemDetails(type, title, status, detail, instance, extensions);
     }
 
+    // JsonDocument defers Unicode decoding until a name or string is materialized.
+    private static string? DecodeText(JsonProperty property, bool readName)
+    {
+        try
+        {
+            return readName ? property.Name : property.Value.GetString();
+        }
+        catch (InvalidOperationException exception)
+        {
+            throw new JsonException("Invalid Unicode in the problem details document.", exception);
+        }
+    }
+
     private static string? ReadProblemString(JsonProperty property, string name)
     {
         return property.Value.ValueKind switch
         {
             JsonValueKind.Null => null,
-            JsonValueKind.String => property.Value.GetString(),
+            JsonValueKind.String => DecodeText(property, readName: false),
             _ => throw new JsonException($"The '{name}' member of a problem details document must be a string or null."),
         };
     }
