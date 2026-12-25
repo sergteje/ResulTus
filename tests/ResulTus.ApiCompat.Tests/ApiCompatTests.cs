@@ -14,6 +14,53 @@ namespace ResulTus.ApiCompat.Tests;
 
 public class ApiCompatTests
 {
+    private sealed class Fixture
+    {
+        public int Value { get; private set; }
+
+        public void Run() { }
+
+        public void Run<T>() { }
+
+        public void Run<T, U>() { }
+
+        public void Configure<T>(int limit = 42) where T : class, IDisposable, new() { }
+    }
+
+    /// <summary>Removing any one arity must identify exactly the missing signature.</summary>
+    [Fact]
+    public void GenericOverloads_ShouldRemainDistinct()
+    {
+        var lines = Surface.MemberLines(typeof(Fixture)).Where(line => line.Contains(".Run")).ToArray();
+        Assert.Equal(3, lines.Length);
+        foreach (var signature in new[] { ".Run()", ".Run<T>()", ".Run<T, U>()" })
+        {
+            var removed = Assert.Single(lines, line => line.Contains(signature, StringComparison.Ordinal));
+            var remaining = lines.Where(line => line != removed).ToArray();
+            Assert.Equal(removed, Assert.Single(Surface.Difference(lines, remaining)));
+            Assert.Empty(Surface.Difference(remaining, lines));
+        }
+    }
+
+    /// <summary>Repeated entries must not disappear during comparison.</summary>
+    [Fact]
+    public void Difference_ShouldPreserveMultiplicity()
+    {
+        Assert.Equal("Run", Assert.Single(Surface.Difference(["Run", "Run"], ["Run"])));
+        Assert.Empty(Surface.Difference(["Run"], ["Run", "Run"]));
+    }
+
+    /// <summary>Record runtime constraints and defaults while excluding non-public accessors.</summary>
+    [Fact]
+    public void Metadata_ShouldDescribeTheCallableContract()
+    {
+        var lines = Surface.MemberLines(typeof(Fixture)).ToArray();
+        Assert.Contains(lines, line => line.EndsWith(".Value { get; }", StringComparison.Ordinal));
+        Assert.Contains(lines, line => line.EndsWith(
+            ".Configure<T>(System.Int32 limit = 42) -> System.Void where T : class, System.IDisposable, new()",
+            StringComparison.Ordinal));
+    }
+
     public static IEnumerable<object[]> SnapshotNames()
         => Directory.GetFiles(
                 Path.Combine(AppContext.BaseDirectory, "PublicApi"), "*.txt")

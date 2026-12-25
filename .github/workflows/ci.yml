@@ -15,37 +15,6 @@ permissions:
   contents: read
 
 jobs:
-  render-contracts:
-    if: github.head_ref == 'fix/api-snapshot-identity-112'
-    runs-on: ubuntu-24.04
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
-      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6
-        with:
-          # SDK 11 compiles every TFM (net8.0..net11.0). The other three lines
-          # install the runtimes the test projects execute on: every test
-          # project multi-targets net8.0;net9.0;net10.0;net11.0, so a missing
-          # runtime would turn a supported-TFM guarantee into an untested claim.
-          dotnet-version: |
-            11.0.x
-            10.0.x
-            9.0.x
-            8.0.x
-      - name: Verify repeatable public API generation
-        run: |
-          dotnet run --project scripts/ApiSnapshot -c Release -- --write
-          sha256sum tests/ResulTus.ApiCompat.Tests/PublicApi/*.txt > "$RUNNER_TEMP/contracts.sha256"
-          dotnet run --project scripts/ApiSnapshot -c Release --no-build -- --write
-          sha256sum -c "$RUNNER_TEMP/contracts.sha256"
-          dotnet run --project scripts/ApiSnapshot -c Release --no-build -- --check
-          python3 - <<'PY'
-          import pathlib, gzip, base64
-          for p in pathlib.Path('tests/ResulTus.ApiCompat.Tests/PublicApi').glob('ResulTus*.txt'):
-              data = base64.b64encode(gzip.compress(p.read_bytes())).decode()
-              for i in range(0, len(data), 1000):
-                  print('SNAP:' + p.name + ':' + data[i:i+1000])
-          PY
-
   # Build, test and measure in one job on purpose: the coverage gate needs the Release build the
   # test step already produced, so a second job would check out, install four SDKs, restore and
   # rebuild the same solution only to run the same projects again with coverage collection.

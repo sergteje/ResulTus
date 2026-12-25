@@ -83,3 +83,18 @@ that references another ResulTus package declares a compatible dependency versio
 project/package reference, and a coordinated change to a shared dependency uses compatible version
 ranges or coordinated releases. Every ResulTus package keeps the same target frameworks so any
 package version can resolve the core and siblings.
+
+## Public snapshot format
+
+The CLI and contract tests compare ordinal line counts, independent of order. An ambiguous
+rendered signature stops generation. Generic method parameters appear in declaration order,
+followed after the return type by runtime constraints. Constraint types use ordinal order.
+Only public accessors appear. Optional constants use invariant formatting and escaped strings.
+A null metadata default is spelled `default`.
+
+These reflection snapshots do not distinguish nullable annotations, `notnull`, `unmanaged`
+versus `struct`, or init-only versus ordinary public setters. Keep package validation and
+source review as complementary checks.
+
+Regenerate with `dotnet run --project scripts/ApiSnapshot -- --write`, repeat to check
+stability, and run `dotnet run --project scripts/ApiSnapshot -- --check` before reviewing the diff.

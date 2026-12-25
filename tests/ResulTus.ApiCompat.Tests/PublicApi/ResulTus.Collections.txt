@@ -1,56 +1,56 @@
 ﻿T: ResulTus.Collections.ResultCollectionAsyncExtensions
-M: ResulTus.Collections.ResultCollectionAsyncExtensions.WhenAllAsync(IEnumerable<Task<Result<T>>> tasks, System.Threading.CancellationToken cancellationToken) -> Task<Result<IReadOnlyList<T>>>
-M: ResulTus.Collections.ResultCollectionAsyncExtensions.WhenAllAsync(System.Collections.Generic.IEnumerable<System.Threading.Tasks.Task<ResulTus.Result>> tasks, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.Task<ResulTus.Result>
-M: ResulTus.Collections.ResultCollectionAsyncExtensions.WhenAnyAsync(IEnumerable<Task<Result<T>>> tasks, System.Threading.CancellationToken cancellationToken) -> Task<Result<T>>
-M: ResulTus.Collections.ResultCollectionAsyncExtensions.WhenAnyAsync(System.Collections.Generic.IEnumerable<System.Threading.Tasks.Task<ResulTus.Result>> tasks, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.Task<ResulTus.Result>
-M: ResulTus.Collections.ResultCollectionAsyncExtensions.SequenceAsync(IAsyncEnumerable<Result<T>> results, System.Threading.CancellationToken cancellationToken) -> Task<Result<IReadOnlyList<T>>>
-M: ResulTus.Collections.ResultCollectionAsyncExtensions.TraverseAsync(IAsyncEnumerable<TSource> source, Func<TSource, System.Threading.CancellationToken, Task<Result<TOut>>> selector, System.Threading.CancellationToken cancellationToken) -> Task<Result<IReadOnlyList<TOut>>>
-M: ResulTus.Collections.ResultCollectionAsyncExtensions.PartitionAsync(IAsyncEnumerable<Result<T>> results, System.Threading.CancellationToken cancellationToken) -> Task<ValueTuple<T[], ResulTus.Error[]>>
+M: ResulTus.Collections.ResultCollectionAsyncExtensions.WhenAllAsync<T>(IEnumerable<Task<Result<T>>> tasks, System.Threading.CancellationToken cancellationToken = default) -> Task<Result<IReadOnlyList<T>>>
+M: ResulTus.Collections.ResultCollectionAsyncExtensions.WhenAllAsync(System.Collections.Generic.IEnumerable<System.Threading.Tasks.Task<ResulTus.Result>> tasks, System.Threading.CancellationToken cancellationToken = default) -> System.Threading.Tasks.Task<ResulTus.Result>
+M: ResulTus.Collections.ResultCollectionAsyncExtensions.WhenAnyAsync<T>(IEnumerable<Task<Result<T>>> tasks, System.Threading.CancellationToken cancellationToken = default) -> Task<Result<T>>
+M: ResulTus.Collections.ResultCollectionAsyncExtensions.WhenAnyAsync(System.Collections.Generic.IEnumerable<System.Threading.Tasks.Task<ResulTus.Result>> tasks, System.Threading.CancellationToken cancellationToken = default) -> System.Threading.Tasks.Task<ResulTus.Result>
+M: ResulTus.Collections.ResultCollectionAsyncExtensions.SequenceAsync<T>(IAsyncEnumerable<Result<T>> results, System.Threading.CancellationToken cancellationToken = default) -> Task<Result<IReadOnlyList<T>>>
+M: ResulTus.Collections.ResultCollectionAsyncExtensions.TraverseAsync<TSource, TOut>(IAsyncEnumerable<TSource> source, Func<TSource, System.Threading.CancellationToken, Task<Result<TOut>>> selector, System.Threading.CancellationToken cancellationToken = default) -> Task<Result<IReadOnlyList<TOut>>>
+M: ResulTus.Collections.ResultCollectionAsyncExtensions.PartitionAsync<T>(IAsyncEnumerable<Result<T>> results, System.Threading.CancellationToken cancellationToken = default) -> Task<ValueTuple<T[], ResulTus.Error[]>>
 T: ResulTus.Collections.ResultCollectionExtensions
-M: ResulTus.Collections.ResultCollectionExtensions.Sequence(IEnumerable<Result<T>> results) -> Result<IReadOnlyList<T>>
-M: ResulTus.Collections.ResultCollectionExtensions.Traverse(IEnumerable<TSource> source, Func<TSource, Result<TOut>> selector) -> Result<IReadOnlyList<TOut>>
-M: ResulTus.Collections.ResultCollectionExtensions.Fold(IEnumerable<Result<T>> results, TAcc seed, Func<TAcc, T, TAcc> accumulate) -> Result<TAcc>
-M: ResulTus.Collections.ResultCollectionExtensions.FirstFailure(IEnumerable<Result<T>> results) -> System.Nullable<ResulTus.Error>
-M: ResulTus.Collections.ResultCollectionExtensions.FirstSuccess(IEnumerable<Result<T>> results) -> Result<T>
-M: ResulTus.Collections.ResultCollectionExtensions.Partition(IEnumerable<Result<T>> results) -> ValueTuple<T[], ResulTus.Error[]>
-M: ResulTus.Collections.ResultCollectionExtensions.Flatten(IEnumerable<Result<T>> results) -> IEnumerable<T>
-M: ResulTus.Collections.ResultCollectionExtensions.ForEach(IEnumerable<Result<T>> results, Action<T> action) -> ResulTus.Result
-M: ResulTus.Collections.ResultCollectionExtensions.AllSucceeded(IEnumerable<Result<T>> results) -> System.Boolean
-M: ResulTus.Collections.ResultCollectionExtensions.AnySucceeded(IEnumerable<Result<T>> results) -> System.Boolean
-M: ResulTus.Collections.ResultCollectionExtensions.NoneSucceeded(IEnumerable<Result<T>> results) -> System.Boolean
-M: ResulTus.Collections.ResultCollectionExtensions.Sequence(Result results) -> Result<IReadOnlyList<T>>
-M: ResulTus.Collections.ResultCollectionExtensions.Sequence(IReadOnlyList<Result<T>> results) -> Result<IReadOnlyList<T>>
-M: ResulTus.Collections.ResultCollectionExtensions.Traverse(TSource[] source, Func<TSource, Result<TOut>> selector) -> Result<IReadOnlyList<TOut>>
-M: ResulTus.Collections.ResultCollectionExtensions.Traverse(IReadOnlyList<TSource> source, Func<TSource, Result<TOut>> selector) -> Result<IReadOnlyList<TOut>>
-M: ResulTus.Collections.ResultCollectionExtensions.Fold(Result results, TAcc seed, Func<TAcc, T, TAcc> accumulate) -> Result<TAcc>
-M: ResulTus.Collections.ResultCollectionExtensions.Fold(IReadOnlyList<Result<T>> results, TAcc seed, Func<TAcc, T, TAcc> accumulate) -> Result<TAcc>
-M: ResulTus.Collections.ResultCollectionExtensions.FirstFailure(Result results) -> System.Nullable<ResulTus.Error>
-M: ResulTus.Collections.ResultCollectionExtensions.FirstFailure(IReadOnlyList<Result<T>> results) -> System.Nullable<ResulTus.Error>
-M: ResulTus.Collections.ResultCollectionExtensions.FirstSuccess(Result results) -> Result<T>
-M: ResulTus.Collections.ResultCollectionExtensions.FirstSuccess(IReadOnlyList<Result<T>> results) -> Result<T>
-M: ResulTus.Collections.ResultCollectionExtensions.Partition(Result results) -> ValueTuple<T[], ResulTus.Error[]>
-M: ResulTus.Collections.ResultCollectionExtensions.Partition(IReadOnlyList<Result<T>> results) -> ValueTuple<T[], ResulTus.Error[]>
-M: ResulTus.Collections.ResultCollectionExtensions.ForEach(Result results, Action<T> action) -> ResulTus.Result
-M: ResulTus.Collections.ResultCollectionExtensions.ForEach(IReadOnlyList<Result<T>> results, Action<T> action) -> ResulTus.Result
-M: ResulTus.Collections.ResultCollectionExtensions.AllSucceeded(Result results) -> System.Boolean
-M: ResulTus.Collections.ResultCollectionExtensions.AllSucceeded(IReadOnlyList<Result<T>> results) -> System.Boolean
-M: ResulTus.Collections.ResultCollectionExtensions.AnySucceeded(Result results) -> System.Boolean
-M: ResulTus.Collections.ResultCollectionExtensions.AnySucceeded(IReadOnlyList<Result<T>> results) -> System.Boolean
-M: ResulTus.Collections.ResultCollectionExtensions.NoneSucceeded(Result results) -> System.Boolean
-M: ResulTus.Collections.ResultCollectionExtensions.NoneSucceeded(IReadOnlyList<Result<T>> results) -> System.Boolean
+M: ResulTus.Collections.ResultCollectionExtensions.Sequence<T>(IEnumerable<Result<T>> results) -> Result<IReadOnlyList<T>>
+M: ResulTus.Collections.ResultCollectionExtensions.Traverse<TSource, TOut>(IEnumerable<TSource> source, Func<TSource, Result<TOut>> selector) -> Result<IReadOnlyList<TOut>>
+M: ResulTus.Collections.ResultCollectionExtensions.Fold<T, TAcc>(IEnumerable<Result<T>> results, TAcc seed, Func<TAcc, T, TAcc> accumulate) -> Result<TAcc>
+M: ResulTus.Collections.ResultCollectionExtensions.FirstFailure<T>(IEnumerable<Result<T>> results) -> System.Nullable<ResulTus.Error>
+M: ResulTus.Collections.ResultCollectionExtensions.FirstSuccess<T>(IEnumerable<Result<T>> results) -> Result<T>
+M: ResulTus.Collections.ResultCollectionExtensions.Partition<T>(IEnumerable<Result<T>> results) -> ValueTuple<T[], ResulTus.Error[]>
+M: ResulTus.Collections.ResultCollectionExtensions.Flatten<T>(IEnumerable<Result<T>> results) -> IEnumerable<T>
+M: ResulTus.Collections.ResultCollectionExtensions.ForEach<T>(IEnumerable<Result<T>> results, Action<T> action) -> ResulTus.Result
+M: ResulTus.Collections.ResultCollectionExtensions.AllSucceeded<T>(IEnumerable<Result<T>> results) -> System.Boolean
+M: ResulTus.Collections.ResultCollectionExtensions.AnySucceeded<T>(IEnumerable<Result<T>> results) -> System.Boolean
+M: ResulTus.Collections.ResultCollectionExtensions.NoneSucceeded<T>(IEnumerable<Result<T>> results) -> System.Boolean
+M: ResulTus.Collections.ResultCollectionExtensions.Sequence<T>(Result results) -> Result<IReadOnlyList<T>>
+M: ResulTus.Collections.ResultCollectionExtensions.Sequence<T>(IReadOnlyList<Result<T>> results) -> Result<IReadOnlyList<T>>
+M: ResulTus.Collections.ResultCollectionExtensions.Traverse<TSource, TOut>(TSource[] source, Func<TSource, Result<TOut>> selector) -> Result<IReadOnlyList<TOut>>
+M: ResulTus.Collections.ResultCollectionExtensions.Traverse<TSource, TOut>(IReadOnlyList<TSource> source, Func<TSource, Result<TOut>> selector) -> Result<IReadOnlyList<TOut>>
+M: ResulTus.Collections.ResultCollectionExtensions.Fold<T, TAcc>(Result results, TAcc seed, Func<TAcc, T, TAcc> accumulate) -> Result<TAcc>
+M: ResulTus.Collections.ResultCollectionExtensions.Fold<T, TAcc>(IReadOnlyList<Result<T>> results, TAcc seed, Func<TAcc, T, TAcc> accumulate) -> Result<TAcc>
+M: ResulTus.Collections.ResultCollectionExtensions.FirstFailure<T>(Result results) -> System.Nullable<ResulTus.Error>
+M: ResulTus.Collections.ResultCollectionExtensions.FirstFailure<T>(IReadOnlyList<Result<T>> results) -> System.Nullable<ResulTus.Error>
+M: ResulTus.Collections.ResultCollectionExtensions.FirstSuccess<T>(Result results) -> Result<T>
+M: ResulTus.Collections.ResultCollectionExtensions.FirstSuccess<T>(IReadOnlyList<Result<T>> results) -> Result<T>
+M: ResulTus.Collections.ResultCollectionExtensions.Partition<T>(Result results) -> ValueTuple<T[], ResulTus.Error[]>
+M: ResulTus.Collections.ResultCollectionExtensions.Partition<T>(IReadOnlyList<Result<T>> results) -> ValueTuple<T[], ResulTus.Error[]>
+M: ResulTus.Collections.ResultCollectionExtensions.ForEach<T>(Result results, Action<T> action) -> ResulTus.Result
+M: ResulTus.Collections.ResultCollectionExtensions.ForEach<T>(IReadOnlyList<Result<T>> results, Action<T> action) -> ResulTus.Result
+M: ResulTus.Collections.ResultCollectionExtensions.AllSucceeded<T>(Result results) -> System.Boolean
+M: ResulTus.Collections.ResultCollectionExtensions.AllSucceeded<T>(IReadOnlyList<Result<T>> results) -> System.Boolean
+M: ResulTus.Collections.ResultCollectionExtensions.AnySucceeded<T>(Result results) -> System.Boolean
+M: ResulTus.Collections.ResultCollectionExtensions.AnySucceeded<T>(IReadOnlyList<Result<T>> results) -> System.Boolean
+M: ResulTus.Collections.ResultCollectionExtensions.NoneSucceeded<T>(Result results) -> System.Boolean
+M: ResulTus.Collections.ResultCollectionExtensions.NoneSucceeded<T>(IReadOnlyList<Result<T>> results) -> System.Boolean
 T: ResulTus.Collections.TypedResultCollectionExtensions
-M: ResulTus.Collections.TypedResultCollectionExtensions.Sequence(IEnumerable<Result<TSuccess, TError>> results) -> Result<IReadOnlyList<TSuccess>, TError>
-M: ResulTus.Collections.TypedResultCollectionExtensions.Traverse(IEnumerable<TSource> source, Func<TSource, Result<TSuccess, TError>> selector) -> Result<IReadOnlyList<TSuccess>, TError>
-M: ResulTus.Collections.TypedResultCollectionExtensions.Fold(IEnumerable<Result<TSuccess, TError>> results, TAcc seed, Func<TAcc, TSuccess, TAcc> accumulate) -> Result<TAcc, TError>
-M: ResulTus.Collections.TypedResultCollectionExtensions.Sequence(Result results) -> Result<IReadOnlyList<TSuccess>, TError>
-M: ResulTus.Collections.TypedResultCollectionExtensions.Sequence(IReadOnlyList<Result<TSuccess, TError>> results) -> Result<IReadOnlyList<TSuccess>, TError>
-M: ResulTus.Collections.TypedResultCollectionExtensions.Traverse(TSource[] source, Func<TSource, Result<TSuccess, TError>> selector) -> Result<IReadOnlyList<TSuccess>, TError>
-M: ResulTus.Collections.TypedResultCollectionExtensions.Traverse(IReadOnlyList<TSource> source, Func<TSource, Result<TSuccess, TError>> selector) -> Result<IReadOnlyList<TSuccess>, TError>
-M: ResulTus.Collections.TypedResultCollectionExtensions.Fold(Result results, TAcc seed, Func<TAcc, TSuccess, TAcc> accumulate) -> Result<TAcc, TError>
-M: ResulTus.Collections.TypedResultCollectionExtensions.Fold(IReadOnlyList<Result<TSuccess, TError>> results, TAcc seed, Func<TAcc, TSuccess, TAcc> accumulate) -> Result<TAcc, TError>
+M: ResulTus.Collections.TypedResultCollectionExtensions.Sequence<TSuccess, TError>(IEnumerable<Result<TSuccess, TError>> results) -> Result<IReadOnlyList<TSuccess>, TError>
+M: ResulTus.Collections.TypedResultCollectionExtensions.Traverse<TSource, TSuccess, TError>(IEnumerable<TSource> source, Func<TSource, Result<TSuccess, TError>> selector) -> Result<IReadOnlyList<TSuccess>, TError>
+M: ResulTus.Collections.TypedResultCollectionExtensions.Fold<TSuccess, TError, TAcc>(IEnumerable<Result<TSuccess, TError>> results, TAcc seed, Func<TAcc, TSuccess, TAcc> accumulate) -> Result<TAcc, TError>
+M: ResulTus.Collections.TypedResultCollectionExtensions.Sequence<TSuccess, TError>(Result results) -> Result<IReadOnlyList<TSuccess>, TError>
+M: ResulTus.Collections.TypedResultCollectionExtensions.Sequence<TSuccess, TError>(IReadOnlyList<Result<TSuccess, TError>> results) -> Result<IReadOnlyList<TSuccess>, TError>
+M: ResulTus.Collections.TypedResultCollectionExtensions.Traverse<TSource, TSuccess, TError>(TSource[] source, Func<TSource, Result<TSuccess, TError>> selector) -> Result<IReadOnlyList<TSuccess>, TError>
+M: ResulTus.Collections.TypedResultCollectionExtensions.Traverse<TSource, TSuccess, TError>(IReadOnlyList<TSource> source, Func<TSource, Result<TSuccess, TError>> selector) -> Result<IReadOnlyList<TSuccess>, TError>
+M: ResulTus.Collections.TypedResultCollectionExtensions.Fold<TSuccess, TError, TAcc>(Result results, TAcc seed, Func<TAcc, TSuccess, TAcc> accumulate) -> Result<TAcc, TError>
+M: ResulTus.Collections.TypedResultCollectionExtensions.Fold<TSuccess, TError, TAcc>(IReadOnlyList<Result<TSuccess, TError>> results, TAcc seed, Func<TAcc, TSuccess, TAcc> accumulate) -> Result<TAcc, TError>
 T: ResulTus.Collections.UnitResultCollectionExtensions
 M: ResulTus.Collections.UnitResultCollectionExtensions.Combine(System.Collections.Generic.IEnumerable<ResulTus.Result> results) -> ResulTus.Result
-M: ResulTus.Collections.UnitResultCollectionExtensions.Fold(System.Collections.Generic.IEnumerable<ResulTus.Result> results, TAcc seed, Func<TAcc, TAcc> accumulate) -> Result<TAcc>
+M: ResulTus.Collections.UnitResultCollectionExtensions.Fold<TAcc>(System.Collections.Generic.IEnumerable<ResulTus.Result> results, TAcc seed, Func<TAcc, TAcc> accumulate) -> Result<TAcc>
 M: ResulTus.Collections.UnitResultCollectionExtensions.FirstFailure(System.Collections.Generic.IEnumerable<ResulTus.Result> results) -> System.Nullable<ResulTus.Error>
 M: ResulTus.Collections.UnitResultCollectionExtensions.ForEach(System.Collections.Generic.IEnumerable<ResulTus.Result> results, System.Action action) -> ResulTus.Result
 M: ResulTus.Collections.UnitResultCollectionExtensions.AllSucceeded(System.Collections.Generic.IEnumerable<ResulTus.Result> results) -> System.Boolean
@@ -58,8 +58,8 @@ M: ResulTus.Collections.UnitResultCollectionExtensions.AnySucceeded(System.Colle
 M: ResulTus.Collections.UnitResultCollectionExtensions.NoneSucceeded(System.Collections.Generic.IEnumerable<ResulTus.Result> results) -> System.Boolean
 M: ResulTus.Collections.UnitResultCollectionExtensions.Combine(ResulTus.Result[] results) -> ResulTus.Result
 M: ResulTus.Collections.UnitResultCollectionExtensions.Combine(System.Collections.Generic.IReadOnlyList<ResulTus.Result> results) -> ResulTus.Result
-M: ResulTus.Collections.UnitResultCollectionExtensions.Fold(ResulTus.Result[] results, TAcc seed, Func<TAcc, TAcc> accumulate) -> Result<TAcc>
-M: ResulTus.Collections.UnitResultCollectionExtensions.Fold(System.Collections.Generic.IReadOnlyList<ResulTus.Result> results, TAcc seed, Func<TAcc, TAcc> accumulate) -> Result<TAcc>
+M: ResulTus.Collections.UnitResultCollectionExtensions.Fold<TAcc>(ResulTus.Result[] results, TAcc seed, Func<TAcc, TAcc> accumulate) -> Result<TAcc>
+M: ResulTus.Collections.UnitResultCollectionExtensions.Fold<TAcc>(System.Collections.Generic.IReadOnlyList<ResulTus.Result> results, TAcc seed, Func<TAcc, TAcc> accumulate) -> Result<TAcc>
 M: ResulTus.Collections.UnitResultCollectionExtensions.FirstFailure(ResulTus.Result[] results) -> System.Nullable<ResulTus.Error>
 M: ResulTus.Collections.UnitResultCollectionExtensions.FirstFailure(System.Collections.Generic.IReadOnlyList<ResulTus.Result> results) -> System.Nullable<ResulTus.Error>
 M: ResulTus.Collections.UnitResultCollectionExtensions.ForEach(ResulTus.Result[] results, System.Action action) -> ResulTus.Result
