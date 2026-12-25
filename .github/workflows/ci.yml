@@ -52,8 +52,18 @@ jobs:
       # prints one row per package and fails the job below threshold. Analyzers and the source
       # generator are excluded by design: Roslyn projects earn coverage in their own suites.
       # It reuses the Release build above: the script passes --framework net10.0 --no-build.
+      - name: Coverage calculator and provenance fixtures
+        run: pwsh -File scripts/coverage-report-tests.ps1
       - name: Coverage gate (90% lines per package)
-        run: pwsh -File scripts/coverage-gate.ps1 -Threshold 0.90
+        run: pwsh -File scripts/coverage-gate.ps1 -Threshold 0.90 -CompareLegacy
+      - name: Retain failing coverage reports
+        if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: coverage-reports-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/resultus-coverage-*/
+          if-no-files-found: warn
+          retention-days: 7
       # Package agent skills: every package has one mapped skill with valid frontmatter,
       # self-contained references and consumer-only instructions.
       - name: Package skill gate
