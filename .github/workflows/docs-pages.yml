@@ -28,6 +28,10 @@ concurrency:
 jobs:
   deploy:
     runs-on: ubuntu-24.04
+    # Reruns keep the same run ID and may retain previous artifacts. Both steps
+    # are in this job so a failed-job retry always uploads its own artifact.
+    env:
+      PAGES_ARTIFACT_NAME: github-pages-${{ github.run_id }}-${{ github.run_attempt }}
     environment:
       name: github-pages
       url: ${{ steps.deployment.outputs.page_url }}
@@ -46,6 +50,9 @@ jobs:
         uses: actions/upload-pages-artifact@184611a949513b20f61dfa428290541c8711cfdf # v5
         with:
           path: docs/_site
+          name: ${{ env.PAGES_ARTIFACT_NAME }}
       - name: Deploy to GitHub Pages
         id: deployment
         uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346 # v5
+        with:
+          artifact_name: ${{ env.PAGES_ARTIFACT_NAME }}
