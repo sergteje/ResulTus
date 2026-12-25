@@ -48,6 +48,60 @@ public class ApiCompatTests
             line => line.EndsWith(".Maximum = 18446744073709551615", StringComparison.Ordinal));
     }
 
+    private static class OriginalConstants
+    {
+        public const string Source = "ResulTus";
+        public const int Limit = 42;
+    }
+
+    private static class ChangedConstants
+    {
+        public const string Source = "ResulTus.Other";
+        public const int Limit = 43;
+    }
+
+    private static class RuntimeFields
+    {
+        public static readonly string Source = "ResulTus";
+    }
+
+    private static class TextConstants
+    {
+        public const string? Nothing = null;
+        public const string NullText = "null";
+        public const string Escaped = "line\n\"quoted\"";
+        public const char Letter = 'x';
+    }
+
+    [Fact]
+    public void LiteralValues_ShouldDetectChangedConstantsWithUnchangedNames()
+    {
+        static string[] Normalize(Type type) => Surface.MemberLines(type)
+            .Select(line => line.Replace(type.FullName!, "Contract", StringComparison.Ordinal)).ToArray();
+
+        var before = Normalize(typeof(OriginalConstants));
+        var after = Normalize(typeof(ChangedConstants));
+
+        Assert.Contains("F: static System.String Contract.Source = \"ResulTus\"", Surface.Difference(before, after));
+        Assert.Contains("F: static System.Int32 Contract.Limit = 42", Surface.Difference(before, after));
+        Assert.Contains("F: static System.String Contract.Source = \"ResulTus.Other\"", Surface.Difference(after, before));
+        Assert.Contains("F: static System.Int32 Contract.Limit = 43", Surface.Difference(after, before));
+
+        Assert.Contains("F: static System.String Contract.Source", Normalize(typeof(RuntimeFields)));
+        Assert.DoesNotContain("F: static System.String Contract.Source", before);
+    }
+
+    [Fact]
+    public void LiteralValues_ShouldPreserveNullAndEscapedText()
+    {
+        var lines = Surface.MemberLines(typeof(TextConstants)).ToArray();
+        Assert.Contains(lines, line => line.EndsWith(".Nothing = null", StringComparison.Ordinal));
+        Assert.Contains(lines, line => line.EndsWith(".NullText = \"null\"", StringComparison.Ordinal));
+        Assert.Contains(lines, line => line.EndsWith(".Escaped = " +
+            System.Text.Json.JsonSerializer.Serialize(TextConstants.Escaped), StringComparison.Ordinal));
+        Assert.Contains(lines, line => line.EndsWith(".Letter = \"x\"", StringComparison.Ordinal));
+    }
+
     private sealed class Fixture
     {
         public static void Arrays(List<int>[] values, List<string>[,] matrix) { }

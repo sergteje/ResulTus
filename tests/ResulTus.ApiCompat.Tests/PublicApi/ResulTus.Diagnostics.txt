@@ -1,7 +1,7 @@
 ﻿T: static class ResulTus.Diagnostics.ResultDiagnostics : System.Object
-F: static System.String ResulTus.Diagnostics.ResultDiagnostics.SourceName
-F: static System.String ResulTus.Diagnostics.ResultDiagnostics.OperationStartedEvent
-F: static System.String ResulTus.Diagnostics.ResultDiagnostics.OperationCompletedEvent
+F: static System.String ResulTus.Diagnostics.ResultDiagnostics.SourceName = "ResulTus"
+F: static System.String ResulTus.Diagnostics.ResultDiagnostics.OperationStartedEvent = "ResultOperationStarted"
+F: static System.String ResulTus.Diagnostics.ResultDiagnostics.OperationCompletedEvent = "ResultOperationCompleted"
 P: static System.Diagnostics.ActivitySource ResulTus.Diagnostics.ResultDiagnostics.ActivitySource { get; }
 P: static System.Diagnostics.DiagnosticListener ResulTus.Diagnostics.ResultDiagnostics.Listener { get; }
 T: static class ResulTus.Diagnostics.ResultDiagnosticsExtensions : System.Object
@@ -29,13 +29,13 @@ P: System.Diagnostics.ActivityKind ResulTus.Diagnostics.ResultDiagnosticsOptions
 P: System.Collections.Generic.IReadOnlyList<System.Collections.Generic.KeyValuePair<System.String, System.Object>> ResulTus.Diagnostics.ResultDiagnosticsOptions.Tags { get; init; }
 P: System.Boolean ResulTus.Diagnostics.ResultDiagnosticsOptions.SuppressErrorMessages { get; init; }
 T: static class ResulTus.Diagnostics.ResultMetrics : System.Object
-F: static System.String ResulTus.Diagnostics.ResultMetrics.MeterName
-F: static System.String ResulTus.Diagnostics.ResultMetrics.OutcomeCounterName
-F: static System.String ResulTus.Diagnostics.ResultMetrics.DurationHistogramName
-F: static System.String ResulTus.Diagnostics.ResultMetrics.OutcomeTagName
-F: static System.String ResulTus.Diagnostics.ResultMetrics.ErrorTypeTagName
-F: static System.String ResulTus.Diagnostics.ResultMetrics.SuccessOutcome
-F: static System.String ResulTus.Diagnostics.ResultMetrics.FailureOutcome
+F: static System.String ResulTus.Diagnostics.ResultMetrics.MeterName = "ResulTus"
+F: static System.String ResulTus.Diagnostics.ResultMetrics.OutcomeCounterName = "resul_tus.result.outcomes"
+F: static System.String ResulTus.Diagnostics.ResultMetrics.DurationHistogramName = "resul_tus.result.duration"
+F: static System.String ResulTus.Diagnostics.ResultMetrics.OutcomeTagName = "outcome"
+F: static System.String ResulTus.Diagnostics.ResultMetrics.ErrorTypeTagName = "error_type"
+F: static System.String ResulTus.Diagnostics.ResultMetrics.SuccessOutcome = "success"
+F: static System.String ResulTus.Diagnostics.ResultMetrics.FailureOutcome = "failure"
 P: static System.Diagnostics.Metrics.Meter ResulTus.Diagnostics.ResultMetrics.Meter { get; }
 P: static System.Diagnostics.Metrics.Counter<System.Int64> ResulTus.Diagnostics.ResultMetrics.OutcomeCounter { get; }
 P: static System.Diagnostics.Metrics.Histogram<System.Double> ResulTus.Diagnostics.ResultMetrics.DurationHistogram { get; }
