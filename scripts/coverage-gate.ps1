@@ -2,10 +2,12 @@
 # Excluded deliberately: Analyzers and SourceGenerators (contract-driven coverage).
 param(
     [string]$Root = (Split-Path $PSScriptRoot -Parent),
-    [double]$Threshold = 0.90
+    [double]$Threshold = 0.90,
+    [switch]$CompareLegacy
 )
 
 $ErrorActionPreference = 'Stop'
+. (Join-Path $PSScriptRoot 'coverage-report.ps1')
 $projects = @(
     @{ pkg = 'ResulTus';                 prefix = 'ResulTus/';                 tests = 'tests/ResulTus.Tests/ResulTus.Tests.csproj' },
     @{ pkg = 'ResulTus.Extensions';      prefix = 'ResulTus.Extensions/';      tests = 'tests/ResulTus.Extensions.Tests/ResulTus.Extensions.Tests.csproj' },
@@ -28,51 +30,38 @@ $projects = @(
     @{ pkg = 'ResulTus.Mapper'; prefix = 'ResulTus.Mapper/'; tests = 'tests/ResulTus.Mapper.Tests/ResulTus.Mapper.Tests.csproj' }
 )
 
+
+$tempRoot = if ($env:RUNNER_TEMP) { $env:RUNNER_TEMP } else { [IO.Path]::GetTempPath() }
+$resultsRoot = Join-Path $tempRoot "resultus-coverage-$([Guid]::NewGuid().ToString('N'))"
+[void](New-Item -ItemType Directory -Path $resultsRoot)
 $failures = 0
 foreach ($entry in $projects) {
     $testProject = Join-Path $Root $entry.tests
-    # The allocation audits measure exact byte counts and the coverage collector instruments the
-    # assembly under test, which perturbs those measurements: the same suite passed 206/206 in the
-    # plain Test step and then failed inside this run minutes later. They are excluded here and
-    # keep their own assertion pass in `dotnet test`, because coverage needs their lines covered,
-    # not their allocation numbers reproduced under instrumentation.
-    dotnet test $testProject -c Release --no-build --framework net10.0 --nologo --filter "FullyQualifiedName!~AsyncAllocationAuditTests" --collect "XPlat Code Coverage" 2>&1 | Out-Null
-    if ($LASTEXITCODE -ne 0) { Write-Host "::error::$($entry.pkg): the own test project failed"; $failures++; continue }
-
-    $file = Get-ChildItem (Join-Path $Root 'tests') -Recurse -Filter coverage.cobertura.xml |
-        Sort-Object LastWriteTime -Descending | Select-Object -First 1 -ExpandProperty FullName
-    if (-not $file) { Write-Host "::error::$($entry.pkg): no cobertura produced"; $failures++; continue }
-
-    $raw = [System.IO.File]::ReadAllText($file)
-    $covered = 0.0; $valid = 0.0
-    foreach ($classMatch in [regex]::Matches($raw, '<class .*?</class>', 'Singleline')) {
-        $file2 = [regex]::Match($classMatch.Value, 'filename="([^"]+)"').Groups[1].Value
-        if ($entry.prefix -eq 'ResulTus/') {
-            if ($file2 -notmatch '^ResulTus/[A-Z]' -and $file2.Contains('/')) { continue }
-            if ($file2 -match '^(ResulTus\.(?!Error\.cs))') { continue }
-        } elseif (-not $file2.StartsWith($entry.prefix)) { continue }
-
-        foreach ($lineMatch in [regex]::Matches($classMatch.Value, '<line number="\d+" hits="(\d+)')) {
-            $valid++
-            if ([int]$lineMatch.Groups[1].Value -gt 0) { $covered++ }
+    try {
+        $file = Invoke-CoverageReport -Module $entry.pkg -TestProject $testProject -ResultsRoot $resultsRoot
+        $counts = Get-ModuleCoverage -Module $entry.pkg -Report $file
+        if ($CompareLegacy) {
+            $legacy = Get-LegacyCoverage -Prefix $entry.prefix -Report $file
+            Write-Host "[comparison] $($entry.pkg): legacy $($legacy.Covered)/$($legacy.Valid); unique $($counts.Covered)/$($counts.Valid)"
         }
-    }
-
-    if ($valid -eq 0) { Write-Host "::error::$($entry.pkg): no own-module lines traced"; $failures++; continue }
-
-    $rate = $covered / $valid
-    $display = ($rate * 100).ToString('0.00')
-    if ($rate -ge $Threshold) {
-        Write-Host "[gate] $($entry.pkg): $display% >= $([Math]::Round($Threshold * 100, 2))%  PASS"
-    } else {
-        Write-Host "::error::[gate] $($entry.pkg): $display% < $([Math]::Round($Threshold * 100, 2))% (own-module line threshold)"
+        $rate = $counts.Covered / $counts.Valid
+        $display = ($rate * 100).ToString('0.00')
+        $outcome = "[gate] $($entry.pkg): $display% ($($counts.Covered)/$($counts.Valid))"
+        if ($rate -ge $Threshold) {
+            Write-Host "$outcome >= $([Math]::Round($Threshold * 100, 2))% PASS"
+        } else {
+            Write-Host "::error::$outcome < $([Math]::Round($Threshold * 100, 2))% (own-module line threshold)"
+            $failures++
+        }
+    } catch {
+        Write-Host "::error::$($entry.pkg): $($_.Exception.Message)"
         $failures++
     }
 }
 
-if ($failures -gt 0)
-{
-    Write-Host "::error::[gate] $failures package(s) below threshold or broken"
+if ($failures -gt 0) {
+    Write-Host "::error::[gate] $failures package(s) below threshold or broken; reports retained in $resultsRoot"
     exit 1
 }
+Remove-Item -LiteralPath $resultsRoot -Recurse -Force
 Write-Host "[gate] all packages at or above $([Math]::Round($Threshold * 100, 2))% lines"
