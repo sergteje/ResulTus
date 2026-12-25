@@ -184,7 +184,7 @@ public class MediatorDiagnosticTests
     [InlineData("IStreamRequest<int>", "IStreamRequestHandler<A, int>, IStreamRequestHandler<B, int>", "IAsyncEnumerable<int>")]
     public void MultipleRoles_ShouldReportUnsupportedShape(string message, string roles, string response)
     {
-        var run = MediatorHarness.Run($"""
+        var run = MediatorHarness.Run($$"""
             using ResulTus.Mediator;
             using System.Threading;
             using System.Threading.Tasks;
