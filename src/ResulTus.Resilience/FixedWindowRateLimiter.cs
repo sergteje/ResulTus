@@ -14,7 +14,7 @@ internal sealed class FixedWindowRateLimiter
     private readonly TimeSpan _window;
     private readonly int _queueLimit;
     private readonly TimeProvider _timeProvider;
-    private DateTimeOffset _windowStart;
+    private DateTimeOffset? _windowStart;
     private int _used;
     private readonly LinkedList<TaskCompletionSource<bool>> _waiters = new();
 
@@ -46,10 +46,18 @@ internal sealed class FixedWindowRateLimiter
                 {
                     cancellationToken.ThrowIfCancellationRequested();
                     var now = _timeProvider.GetUtcNow();
-                    if (now >= _windowStart + _window)
+                    var elapsed = _windowStart is { } start ? now - start : _window;
+                    if (elapsed >= _window)
                     {
                         _windowStart = now;
                         _used = 0;
+                        elapsed = TimeSpan.Zero;
+                    }
+
+                    // A wall-clock correction backwards cannot demand a delay longer than a window.
+                    if (elapsed < TimeSpan.Zero)
+                    {
+                        elapsed = TimeSpan.Zero;
                     }
 
                     // Two nulls mean an uncontended arrival. Otherwise only the head can enter.
@@ -77,9 +85,19 @@ internal sealed class FixedWindowRateLimiter
                     }
 
                     // Only the head needs a timer. Its successor rechecks the budget on handoff.
-                    wait = _waiters.First == position
-                        ? Task.Delay(_windowStart + _window - now, _timeProvider, cancellationToken)
-                        : position.Value.Task.WaitAsync(cancellationToken);
+                    if (_waiters.First == position)
+                    {
+                        // Task.Delay truncates sub-millisecond durations. Round positive waits up
+                        // so a coarse or manually advanced clock cannot spin at a window boundary.
+                        var remainingTicks = (_window - elapsed).Ticks;
+                        var delay = TimeSpan.FromMilliseconds(
+                            (remainingTicks + TimeSpan.TicksPerMillisecond - 1) / TimeSpan.TicksPerMillisecond);
+                        wait = Task.Delay(delay, _timeProvider, cancellationToken);
+                    }
+                    else
+                    {
+                        wait = position.Value.Task.WaitAsync(cancellationToken);
+                    }
                 }
 
                 await wait.ConfigureAwait(false);
