@@ -69,6 +69,15 @@ credentials, does not create releases, and never modifies a tag. Do not retry a 
 workflow from the beginning merely to check availability. Artifacts expire; without the
 original verified candidate, do not claim that the public bytes match that candidate.
 
+## Approved batch manifests
+
+A reviewed PR can add a single new manifest under `.github/release-batches/`. This runs
+the same gates once against the manifest's exact main commit, stages the immutable feed,
+publishes new versions in dependency order and runs this public proof separately for
+each attempted package. Existing tags and versions are not authorized by a new batch.
+See [manifest format, security boundary and partial-failure recovery](../../.github/release-batches/README.md).
+The original tagged-release workflow remains available independently.
+
 ## Offline validation
 
 ```bash
@@ -79,5 +88,7 @@ CI runs this dependency-free C# fixture against fake HTTP responses and archives
 404 then success, permanent 404, 429 with Retry-After, transient 503, signed archive
 equivalence, conflicting identity/content, cancellation, duplicate/partial push summaries,
 positive/negative exact isolated restore graph checks, and scripted restore-only index lag,
-clean retries, persistent absence, unrelated/mixed diagnostics and cancellation. It does not perform a live
+clean retries, persistent absence, unrelated/mixed diagnostics and cancellation, and batch
+manifest identity, dependency/companion order, immutable staging bytes and missing
+notes/skill validation. It does not perform a live
 publication or use network credentials.
