@@ -4,6 +4,11 @@ All notable changes to `ResulTus.Resilience` are documented in this file.
 
 ## [Unreleased]
 
+### Fixed
+
+- Classify all typed failure payloads, including permitted null values.
+- Measure fixed-window rate-limit and circuit-recovery intervals with monotonic timestamps, independent of UTC corrections.
+
 ## [1.1.4] - 2026-12-25
 
 ### Fixed

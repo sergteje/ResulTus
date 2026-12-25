@@ -175,4 +175,37 @@ public class ResilienceTypedResultTests
         (await policy.RunAsync<int, TestError>(_ => Success(9),
             error => new TestError(error.Code))).IsSuccess.Should().BeTrue();
     }
+
+
+    /// <summary>GIVEN a permitted null failure WHEN classified THEN the classifier chooses whether to retry.</summary>
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task Typed_NullFailure_ShouldInvokeClassifier(bool retryable)
+    {
+        var calls = 0;
+        var classified = 0;
+        var policy = new ResiliencePolicyBuilder().Retry(2, TimeSpan.Zero).Build();
+
+        var result = await policy.RunAsync<int, string?>(
+            _ => Task.FromResult(++calls == 1
+                ? Result<int, string?>.Failure(null)
+                : Result<int, string?>.Success(42)),
+            policyErrorFactory: error => error.Code,
+            isRetryable: error =>
+            {
+                classified++;
+                error.Should().BeNull();
+                return retryable;
+            });
+
+        classified.Should().Be(1);
+        calls.Should().Be(retryable ? 2 : 1);
+        result.IsSuccess.Should().Be(retryable);
+        if (!retryable)
+        {
+            result.TryGetError(out var error).Should().BeTrue();
+            error.Should().BeNull();
+        }
+    }
 }

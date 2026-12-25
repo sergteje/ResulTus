@@ -11,6 +11,7 @@ internal sealed class TestTimeProvider : TimeProvider
 {
     private readonly object _gate = new();
     private readonly List<TestTimer> _timers = [];
+    private long _timestamp;
     private DateTimeOffset _utcNow = new(2026, 1, 1, 0, 0, 0, TimeSpan.Zero);
 
     internal bool AutoFire { get; set; }
@@ -24,6 +25,24 @@ internal sealed class TestTimeProvider : TimeProvider
         lock (_gate)
         {
             return _utcNow;
+        }
+    }
+
+    public override long TimestampFrequency => TimeSpan.TicksPerSecond;
+
+    public override long GetTimestamp()
+    {
+        lock (_gate)
+        {
+            return _timestamp;
+        }
+    }
+
+    internal void AdjustUtc(TimeSpan delta)
+    {
+        lock (_gate)
+        {
+            _utcNow += delta;
         }
     }
 
@@ -45,7 +64,7 @@ internal sealed class TestTimeProvider : TimeProvider
                 }
                 else
                 {
-                    timer.Schedule(_utcNow + dueTime);
+                    timer.Schedule(_timestamp + dueTime.Ticks);
                 }
             }
         }
@@ -72,10 +91,11 @@ internal sealed class TestTimeProvider : TimeProvider
         {
             TimerCreated = new(TaskCreationOptions.RunContinuationsAsynchronously);
             _utcNow += delta;
+            _timestamp += delta.Ticks;
             due = [];
             foreach (var timer in _timers)
             {
-                if (timer.IsDue(_utcNow))
+                if (timer.IsDue(_timestamp))
                 {
                     timer.ClearSchedule();
                     due.Add(timer);
@@ -107,7 +127,7 @@ internal sealed class TestTimeProvider : TimeProvider
         private readonly TestTimeProvider _provider;
         private readonly TimerCallback _callback;
         private readonly object? _state;
-        private DateTimeOffset? _dueAt;
+        private long? _dueAt;
 
         internal TestTimer(TestTimeProvider provider, TimerCallback callback, object? state)
         {
@@ -116,9 +136,9 @@ internal sealed class TestTimeProvider : TimeProvider
             _state = state;
         }
 
-        internal void Schedule(DateTimeOffset dueAt) => _dueAt = dueAt;
+        internal void Schedule(long dueAt) => _dueAt = dueAt;
 
-        internal bool IsDue(DateTimeOffset now) => _dueAt is { } due && due <= now;
+        internal bool IsDue(long now) => _dueAt is { } due && due <= now;
 
         internal void ClearSchedule() => _dueAt = null;
 
@@ -132,7 +152,7 @@ internal sealed class TestTimeProvider : TimeProvider
             }
             else
             {
-                Schedule(_provider.GetUtcNow() + dueTime);
+                Schedule(_provider.GetTimestamp() + dueTime.Ticks);
             }
 
             return true;

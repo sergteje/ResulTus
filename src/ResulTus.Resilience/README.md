@@ -123,7 +123,8 @@ var typedOutcome = await typedPolicy.ExecuteAsync<string, string>(
 ```
 
 When `isRetryable` is `null`, typed failures are never retried and never count against the circuit
-breaker. Policy errors (timeout and open circuit) are mapped through `policyErrorFactory`.
+breaker. A supplied classifier receives every failed payload, including null when the error type
+permits it. Policy errors (timeout and open circuit) are mapped through `policyErrorFactory`.
 
 ## Cancellation and exceptions
 
@@ -150,8 +151,8 @@ Retry base and maximum delays, per-attempt timeout, hedge delay and a rate-limit
 waiting queue are limited to 4,294,967,294 ms (the .NET timer limit). The builder and options
 registration reject out-of-range values before execution. Timer scheduling has millisecond
 precision; a queued rate-limit wait rounds a positive remainder up to the next millisecond.
-Circuit-open windows and fail-fast rate-limit windows use elapsed clock comparisons, not timer
-scheduling, and accept any positive `TimeSpan`.
+Circuit-open and rate-limit windows use monotonic timestamps, independent of UTC corrections.
+Circuit-open and fail-fast rate-limit windows are not timer-backed and accept any positive `TimeSpan`.
 
 ## Limitations
 

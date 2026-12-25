@@ -346,6 +346,24 @@ public class ResilienceRateLimitingTests
         (await Guard(next)).IsSuccess.Should().BeTrue();
     }
 
+    /// <summary>GIVEN UTC jumps without elapsed time WHEN the window is exhausted THEN only elapsed time refreshes permits.</summary>
+    [Theory]
+    [InlineData(1)]
+    [InlineData(-1)]
+    public async Task RateLimit_ShouldIgnoreUtcCorrections(int hours)
+    {
+        var clock = new TestTimeProvider();
+        var window = TimeSpan.FromSeconds(10);
+        var policy = new ResiliencePolicyBuilder().WithTimeProvider(clock).RateLimit(1, window).Build();
+        ValueTask<Result<int>> Run() => policy.RunAsync(_ => Task.FromResult(Result<int>.Success(1)));
+
+        (await Run()).IsSuccess.Should().BeTrue();
+        clock.AdjustUtc(TimeSpan.FromHours(hours));
+        (await Run()).IsFailure.Should().BeTrue();
+        clock.Advance(window);
+        (await Run()).IsSuccess.Should().BeTrue();
+    }
+
     private static Task<T> Guard<T>(Task<T> task) =>
         task.WaitAsync(TimeSpan.FromSeconds(5), TestContext.Current.CancellationToken);
 }
