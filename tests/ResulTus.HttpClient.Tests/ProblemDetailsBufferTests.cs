@@ -649,15 +649,47 @@ public class ProblemDetailsBufferTests
     [InlineData("send-metadata")]
     public async Task InvalidUnicode_ShouldRetainStatus(string route)
     {
-        foreach (var body in new[] { """{"title":"\uD800"}""", """{"\uDC00":"value"}""" })
+        foreach (var body in new[]
+        {
+            """{"title":"\uD800"}""",
+            """{"\uDC00":"value"}""",
+            """{"errors":{"field":["\uD800"]}}""",
+            """{"extra":[{"\uDC00":"value"}]}""",
+            """{"extra":[[{"value":"\uDC00"}]]}""",
+        })
         {
             using var response = new TrackingResponse(
                 new StringContent(body, Encoding.UTF8, "application/problem+json"),
                 HttpStatusCode.UnprocessableEntity);
             var error = await ConvertAsync(route, response, null, TestContext.Current.CancellationToken);
+            error.Kind.Should().Be(HttpClientFailureKind.StatusError);
             error.Status.Should().Be(HttpStatusCode.UnprocessableEntity);
             error.ProblemDetails.Should().BeNull();
             error.Exception.Should().BeOfType<JsonException>();
         }
+    }
+
+    /// <summary>Valid nested Unicode must remain available, including escaped property names and pairs.</summary>
+    [Theory]
+    [InlineData("raw")]
+    [InlineData("options")]
+    [InlineData("metadata")]
+    [InlineData("send-options")]
+    [InlineData("send-metadata")]
+    public async Task ValidNestedUnicode_ShouldRetainValues(string route)
+    {
+        using var response = new TrackingResponse(
+            new StringContent(
+                """{"extra":[{"\uD83D\uDE00":"\uD83D\uDE03","x":"\u00E9"}]}""",
+                Encoding.UTF8, "application/problem+json"),
+            HttpStatusCode.UnprocessableEntity);
+        var error = await ConvertAsync(route, response, null, TestContext.Current.CancellationToken);
+
+        error.Kind.Should().Be(HttpClientFailureKind.StatusError);
+        error.Status.Should().Be(HttpStatusCode.UnprocessableEntity);
+        error.Exception.Should().BeNull();
+        var nested = error.ProblemDetails!.Extensions!["extra"][0];
+        nested.GetProperty("😀").GetString().Should().Be("😃");
+        nested.GetProperty("x").GetString().Should().Be("é");
     }
 }

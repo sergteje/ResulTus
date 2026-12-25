@@ -479,15 +479,57 @@ public static class HttpResponseMessageResultExtensions
                     instance = ReadProblemString(property, "instance");
                     break;
                 default:
-                    // Clone detaches the JsonElement from the source document, which is disposed below.
                     (extensions ??= new Dictionary<string, JsonElement>(StringComparer.Ordinal))
-                        .Add(name, property.Value.Clone());
+                        .Add(name, CloneExtension(property.Value));
 
                     break;
             }
         }
 
         return new HttpProblemDetails(type, title, status, detail, instance, extensions);
+    }
+
+    private static JsonElement CloneExtension(JsonElement value)
+    {
+        try
+        {
+            // The input document already has bounded bytes and the parser's maximum depth. Walk
+            // the extensions once to reject malformed text without changing their JSON structure.
+            ValidateExtensionText(value);
+            // Clone detaches the JsonElement from the source document, which is disposed below.
+            return value.Clone();
+        }
+        catch (InvalidOperationException exception)
+        {
+            throw new JsonException("Invalid Unicode in the problem details document.", exception);
+        }
+    }
+
+    private static void ValidateExtensionText(JsonElement value)
+    {
+        switch (value.ValueKind)
+        {
+            case JsonValueKind.String:
+                _ = value.GetString();
+                break;
+
+            case JsonValueKind.Object:
+                foreach (var property in value.EnumerateObject())
+                {
+                    _ = property.Name;
+                    ValidateExtensionText(property.Value);
+                }
+
+                break;
+
+            case JsonValueKind.Array:
+                foreach (var item in value.EnumerateArray())
+                {
+                    ValidateExtensionText(item);
+                }
+
+                break;
+        }
     }
 
     // JsonDocument defers Unicode decoding until a name or string is materialized.
