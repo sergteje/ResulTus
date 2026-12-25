@@ -36,6 +36,32 @@ pruning remains NuGet's per-framework decision. Restoring exact direct candidate
 all declared dependency ranges accept those candidate versions. The manifest guard has a negative self-test.
 All commands fail on errors; logs are retained in the diagnostics directory and printed in Actions.
 
+The combined integration case can still satisfy an edge with a direct dependency. Therefore the
+gate also runs one declared case per packable ID (25 today) on net8.0 with SDK 11: the oldest
+supported runtime exercises the framework-specific dependency groups without latest-framework
+pruning. Each case has a new project/cache and only its primary package, plus explicit consumer-owned
+prerequisites. All cases and prerequisites are declared in `IsolatedCase.cs`: the ASP.NET framework
+for AspNetCore; the DI implementation for Mediator, Contracts.Mediator and Resilience DI; the
+documented compiler/runtime companions for error factories, generated mediator, mapper, union and
+contracts. The analyzer case must produce RESULT001 on a deliberately ignored result. All other
+cases build and execute a representative API. The existing all-TFM combined and stock compiler
+matrix, trimmed and Native AOT cases remain unchanged. Output records each package, TFM, companion,
+fixture and elapsed added gate time. The `isolated` command reruns that matrix separately on a fresh
+work path, optionally with `--tfm net8.0`.
+
+Separately from candidate restore, the manifest guard compares dependency floors with the referenced
+project's source Version and external PackageVersion from Directory.Packages.props. Current SDK pack
+policy is inclusive minimum without an upper bound; a future intentional different range requires an
+explicitly reviewed source policy. This rejects a falsely lowered minimum even when the candidate
+restores successfully. At pack/run time the restored source project assets supply the SDK's evaluated
+pruning ceilings for each group; unpruned external edges must exist and any pruned exemption applies
+only up to the evaluated inclusive ceiling. The isolated project is then restored using that exact
+candidate feed, verifies the cached NuGet source metadata and exact bytes, and checks ResulTus dependency
+edges in the resolved target graphs. Self-test fixtures reject missing edges, falsely low internal
+and external ranges, exact-only ranges, private leak, missing framework reference/graph edge, wrong cache bytes/version and public fallback;
+a legitimately SDK-pruned external edge is a positive control.
+
+
 The release workflow receives the immutable feed artifact ID from the same complete reusable CI
 run at the tagged commit, downloads it with digest validation, selects the package/symbol bytes
 by exact version and retains their digests for publishing. It does not rebuild or repack after

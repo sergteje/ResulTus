@@ -1,5 +1,6 @@
 // Copyright (c) ResulTus. All rights reserved.
 
+using System.Diagnostics;
 using System.Text.RegularExpressions;
 using System.Xml.Linq;
 
@@ -25,7 +26,8 @@ internal static class ConsumerMatrix
         feed = Path.GetFullPath(feed);
         work = Path.GetFullPath(work);
         diagnostics = Path.GetFullPath(diagnostics);
-        var packages = Feed.Read(root, feed).Keys.ToHashSet(StringComparer.OrdinalIgnoreCase);
+        var versions = Feed.Read(root, feed, validateExternal: true);
+        var packages = versions.Keys.ToHashSet(StringComparer.OrdinalIgnoreCase);
         if (!packages.SetEquals(ExpectedPackages))
             throw new InvalidDataException("Update representative consumer coverage for the changed source package set.");
 
@@ -35,15 +37,61 @@ internal static class ConsumerMatrix
         RunConsumer(root, feed, Path.Combine(work, "analyzer"), diagnostics, "net10.0", "analyzer", runtime);
         foreach (var kind in new[] { "trimmed", "native" })
             RunConsumer(root, feed, Path.Combine(work, kind), diagnostics, "net10.0", kind, runtime);
+        RunIsolated(root, feed, Path.Combine(work, "isolated"), diagnostics, "net8.0", versions);
+    }
+
+    public static void RunIsolated(string root, string feed, string work, string diagnostics, string tfm,
+        IReadOnlyDictionary<string, CandidatePackage>? versions = null)
+    {
+        root = Path.GetFullPath(root);
+        feed = Path.GetFullPath(feed);
+        work = Path.GetFullPath(work);
+        diagnostics = Path.GetFullPath(diagnostics);
+        if (!Frameworks.Contains(tfm))
+            throw new ArgumentException($"Unsupported isolated consumer TFM: {tfm}");
+        versions ??= Feed.Read(root, feed, validateExternal: true);
+        var packages = versions.Keys.ToHashSet(StringComparer.OrdinalIgnoreCase);
+        var cases = IsolatedCase.All;
+        if (cases.Length != packages.Count || !packages.SetEquals(cases.Select(item => item.Package)))
+            throw new InvalidDataException("Every candidate must have exactly one isolated consumer case.");
+        Directory.CreateDirectory(diagnostics);
+        var clock = Stopwatch.StartNew();
+        var failed = new List<string>();
+        foreach (var item in cases)
+        {
+            Console.WriteLine($"Isolated consumer: {item.Package}, {tfm}, "
+                + $"companions [{string.Join(", ", item.Companions)}], DI={item.IncludeDi}, "
+                + $"ASP.NET framework={item.AspNet}, fixture {item.Fixture ?? item.Package}");
+            try
+            {
+                RunConsumer(root, feed, Path.Combine(work, item.Package), diagnostics, tfm,
+                    "isolated-" + item.Package, "", item, versions);
+            }
+            catch (Exception exception)
+            {
+                failed.Add(item.Package);
+                Console.Error.WriteLine($"{item.Package}/{tfm}: {exception}");
+            }
+        }
+        Console.WriteLine($"Isolated consumer gate: {cases.Length - failed.Count}/{cases.Length} packages passed in {clock.Elapsed.TotalSeconds:F1}s.");
+        if (failed.Count != 0)
+            throw new InvalidOperationException($"Failed isolated consumers: {string.Join(", ", failed)}");
     }
 
     private static void RunConsumer(string root, string feed, string work, string diagnostics, string tfm,
-        string kind, string runtime)
+        string kind, string runtime, IsolatedCase? isolated = null,
+        IReadOnlyDictionary<string, CandidatePackage>? versions = null)
     {
         var fixture = Path.Combine(root, "scripts/PackedConsumers/Consumer");
         string[]? packageNames = null;
         var aspnet = true;
-        if (kind == "analyzer")
+        if (isolated is not null)
+        {
+            fixture = Path.Combine(root, "scripts/PackedConsumers/Isolated", isolated.Fixture ?? isolated.Package);
+            packageNames = new[] { isolated.Package }.Concat(isolated.Companions).ToArray();
+            aspnet = isolated.AspNet;
+        }
+        else if (kind == "analyzer")
         {
             fixture = Path.Combine(root, "scripts/PackedConsumers/Analyzer");
             packageNames = new[] { "ResulTus", "ResulTus.Extensions", "ResulTus.Analyzers" };
@@ -62,7 +110,8 @@ internal static class ConsumerMatrix
             aspnet = false;
         }
 
-        var project = ConsumerProject.Prepare(root, feed, work, tfm, fixture, packageNames, aspnet);
+        var project = ConsumerProject.Prepare(root, feed, work, tfm, fixture, packageNames, aspnet,
+            isolated?.IncludeDi ?? true, versions);
         // Ordinary package tests intentionally use the repository's SDK 11. The separate
         // compiler compatibility matrix pins its own SDK in its independent work directory.
         File.Copy(Path.Combine(root, "global.json"), Path.Combine(work, "global.json"));
@@ -91,7 +140,7 @@ internal static class ConsumerMatrix
 
         string Log(string phase) => Path.Combine(diagnostics, $"{kind}-{tfm}-{phase}.log");
         Command.RequireSuccess(Command.Run(directory, restore, environment, Log("restore")), $"{kind}/{tfm} restore");
-        ConsumerProject.Check(root, feed, work, project);
+        ConsumerProject.Check(root, feed, work, project, versions);
 
         if (publishing)
         {
@@ -102,7 +151,7 @@ internal static class ConsumerMatrix
             };
             arguments.AddRange(publishOptions);
             Command.RequireSuccess(Command.Run(directory, arguments, environment, Log("publish")), $"{kind}/{tfm} publish");
-            ConsumerProject.Check(root, feed, work, project);
+            ConsumerProject.Check(root, feed, work, project, versions);
             var binary = Path.Combine(publish, runtime.StartsWith("win-", StringComparison.Ordinal) ? "Consumer.exe" : "Consumer");
             Command.RequireSuccess(Command.RunProcess(binary, publish, Array.Empty<string>(), environment, Log("run")),
                 $"{kind}/{tfm} execute");
@@ -113,7 +162,7 @@ internal static class ConsumerMatrix
         {
             "build", project, "-c", "Release", "--no-restore", "--verbosity", "normal",
         }, environment, Log("build"));
-        if (kind == "analyzer")
+        if (kind == "analyzer" || isolated?.NegativeAnalyzer == true)
         {
             var errors = Regex.Matches(File.ReadAllText(Log("build")), @"\berror ([A-Z]+[0-9]+)\b")
                 .Cast<Match>().Select(match => match.Groups[1].Value).ToHashSet(StringComparer.Ordinal);

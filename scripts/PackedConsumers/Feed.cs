@@ -2,6 +2,7 @@
 
 using System.IO.Compression;
 using System.Security.Cryptography;
+using System.Text.Json;
 using System.Xml.Linq;
 
 namespace PackedConsumers;
@@ -32,9 +33,12 @@ internal static class Feed
         return projects;
     }
 
-    public static Dictionary<string, CandidatePackage> Read(string root, string feed)
+    public static Dictionary<string, CandidatePackage> Read(string root, string feed, bool validateExternal = false)
     {
         var source = SourceProjects(root);
+        var centralVersions = XDocument.Load(Path.Combine(root, "Directory.Packages.props"))
+            .Descendants("PackageVersion").ToDictionary(item => (string)item.Attribute("Include")!,
+                item => (string)item.Attribute("Version")!, IdComparer);
         var packages = new Dictionary<string, CandidatePackage>(IdComparer);
         foreach (var path in Directory.GetFiles(feed, "*.nupkg").Order(StringComparer.Ordinal))
         {
@@ -46,7 +50,8 @@ internal static class Feed
             if (Path.GetFileName(path) != $"{name}.{version}.nupkg")
                 throw new InvalidDataException($"Package filename does not match manifest: {path}");
             packages.Add(name, new CandidatePackage(version, Path.GetFullPath(path)));
-            ValidateDependencies(expected.Project, path, source);
+            ValidateDependencies(expected.Project, path, source, centralVersions,
+                validateExternal ? ReadPruning(expected.Project) : null);
         }
 
         var missing = source.Keys.Except(packages.Keys, IdComparer).ToArray();
@@ -68,7 +73,7 @@ internal static class Feed
             }), $"Pack {package.Project}");
         }
 
-        foreach (var (name, package) in Read(root, feed))
+        foreach (var (name, package) in Read(root, feed, validateExternal: true))
             Console.WriteLine($"{name} {package.Version}: SHA512 {Hash(package.Path)}");
     }
 
@@ -104,21 +109,47 @@ internal static class Feed
         => tfm.ToLowerInvariant().Replace(".netcoreapp,version=v", "net", StringComparison.Ordinal)
             .Replace(".netcoreapp", "net", StringComparison.Ordinal);
 
-    /// <summary>
-    /// Check ordinary production project dependency edges in each target group so the omnibus
-    /// consumer cannot conceal missing metadata. External dependency pruning is decided by
-    /// NuGet per target; check private reference leaks, not its platform pruning decisions.
-    /// The repository's references are unconditional; a future conditional reference must be
-    /// handled explicitly.
-    /// </summary>
+    // The independently declared compatibility floor is the referenced source project's
+    // version or the central external PackageVersion. Ordinary SDK packing emits an inclusive
+    // minimum with no upper bound. Any explicitly narrower or different future policy must
+    // be represented in source and reviewed rather than inferred from the candidate itself.
+    private static bool IsExpectedRange(string range, string floor)
+        => range == floor || range.Replace(" ", "", StringComparison.Ordinal) == $"[{floor},)";
+
+    private static Dictionary<string, Dictionary<string, string>> ReadPruning(string project)
+    {
+        // The build has already restored all source TFMs. NuGet records the SDK's independently
+        // evaluated pruning policy in these assets (not the generated nuspec under test).
+        using var assets = JsonDocument.Parse(File.ReadAllText(Path.Combine(Path.GetDirectoryName(project)!,
+            "obj", "project.assets.json")));
+        return assets.RootElement.GetProperty("project").GetProperty("frameworks").EnumerateObject()
+            .ToDictionary(framework => FrameworkName(framework.Name),
+                framework => framework.Value.TryGetProperty("packagesToPrune", out var prune)
+                    ? prune.EnumerateObject().ToDictionary(item => item.Name, item => item.Value.GetString()!, IdComparer)
+                    : new Dictionary<string, string>(IdComparer), IdComparer);
+    }
+
+    private static bool IsPruned(string id, string floor, IReadOnlyDictionary<string, string> policy)
+    {
+        // NuGet's stable SDK pruning ceilings are inclusive "(,version]". A prerelease or
+        // other future policy shape is not silently accepted as permission to omit an edge.
+        if (!policy.TryGetValue(id, out var range) || !range.StartsWith("(,", StringComparison.Ordinal)
+            || !range.EndsWith(']'))
+            return false;
+        return Version.TryParse(floor, out var min) && Version.TryParse(range[2..^1], out var max) && min <= max;
+    }
+
     public static void ValidateDependencies(string project, string package,
-        IReadOnlyDictionary<string, SourcePackage> projects)
+        IReadOnlyDictionary<string, SourcePackage> projects,
+        IReadOnlyDictionary<string, string>? centralVersions = null,
+        IReadOnlyDictionary<string, Dictionary<string, string>>? pruning = null)
     {
         var xml = XDocument.Load(project);
         var tfms = ((string?)xml.Descendants("TargetFrameworks").FirstOrDefault()
                     ?? (string?)xml.Descendants("TargetFramework").FirstOrDefault()
                     ?? throw new InvalidDataException($"Missing target framework: {project}")).Split(';');
-        var expected = new HashSet<string>(IdComparer);
+        var expected = new Dictionary<string, string>(IdComparer);
+        var external = new Dictionary<string, string>(IdComparer);
         var privateDependencies = new HashSet<string>(IdComparer);
         var projectIds = projects.ToDictionary(pair => Path.GetFullPath(pair.Value.Project), pair => pair.Key,
             OperatingSystem.IsWindows() ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal);
@@ -153,33 +184,85 @@ internal static class Feed
                 if (hidden || noOutput || suppress)
                     privateDependencies.Add(name);
                 else if (reference.Name.LocalName == "ProjectReference")
-                    expected.Add(name);
+                    expected.Add(name, projects[name].Version);
+                else if (centralVersions is not null)
+                    external.Add(name, Value(reference, "VersionOverride") ?? Value(reference, "Version")
+                        ?? centralVersions.GetValueOrDefault(name)
+                        ?? throw new InvalidDataException($"Missing declared compatibility floor for {name} in {project}"));
             }
         }
 
-        var dependencies = Manifest(package).Elements().SingleOrDefault(element => element.Name.LocalName == "dependencies");
+        var manifest = Manifest(package);
+        var frameworkReferences = xml.Descendants("FrameworkReference")
+            .Select(reference => (string?)reference.Attribute("Include")
+                ?? throw new InvalidDataException($"Missing FrameworkReference Include in {project}")).ToArray();
+        var frameworkGroups = manifest.Elements().SingleOrDefault(element => element.Name.LocalName == "frameworkReferences")
+            ?.Elements().Where(element => element.Name.LocalName == "group")
+            .ToDictionary(group => FrameworkName((string?)group.Attribute("targetFramework") ?? ""),
+                group => group.Elements().Where(element => element.Name.LocalName == "frameworkReference")
+                    .Select(element => (string?)element.Attribute("name") ?? "").ToHashSet(IdComparer),
+                IdComparer) ?? new Dictionary<string, HashSet<string>>(IdComparer);
+        var dependencies = manifest.Elements().SingleOrDefault(element => element.Name.LocalName == "dependencies");
         var groups = dependencies?.Elements().Where(element => element.Name.LocalName == "group")
             .ToDictionary(group => FrameworkName((string?)group.Attribute("targetFramework") ?? ""),
-                DependencyIds, IdComparer) ?? new Dictionary<string, HashSet<string>>(IdComparer);
-        var ungrouped = dependencies is null ? new HashSet<string>(IdComparer) : DependencyIds(dependencies);
-        var declared = ungrouped.Concat(groups.Values.SelectMany(ids => ids)).ToHashSet(IdComparer);
-        var leaked = privateDependencies.Intersect(declared, IdComparer).Except(expected, IdComparer).ToArray();
+                DependencyRanges, IdComparer) ?? new Dictionary<string, Dictionary<string, string>>(IdComparer);
+        var ungrouped = dependencies is null ? new Dictionary<string, string>(IdComparer) : DependencyRanges(dependencies);
+        var declared = ungrouped.Keys.Concat(groups.Values.SelectMany(ranges => ranges.Keys)).ToHashSet(IdComparer);
+        var leaked = privateDependencies.Intersect(declared, IdComparer).Except(expected.Keys, IdComparer).ToArray();
         if (leaked.Length != 0)
             throw new InvalidDataException($"{Path.GetFileName(package)}: private dependencies leaked into nuspec: {string.Join(", ", leaked)}");
 
         foreach (var tfm in tfms)
         {
+            var actualFrameworks = frameworkGroups.GetValueOrDefault(FrameworkName(tfm)) ?? new HashSet<string>(IdComparer);
+            if (frameworkReferences.Except(actualFrameworks, IdComparer).Any())
+                throw new InvalidDataException($"{Path.GetFileName(package)} ({tfm}): missing nuspec framework references");
             var actual = groups.Count == 0 ? ungrouped :
-                groups.GetValueOrDefault(FrameworkName(tfm)) ?? new HashSet<string>(IdComparer);
-            var missing = expected.Except(actual, IdComparer).ToArray();
+                groups.GetValueOrDefault(FrameworkName(tfm)) ?? new Dictionary<string, string>(IdComparer);
+            var missing = expected.Keys.Except(actual.Keys, IdComparer).ToArray();
             if (missing.Length != 0)
                 throw new InvalidDataException($"{Path.GetFileName(package)} ({tfm}): missing nuspec dependencies {string.Join(", ", missing)}");
+            var unexpected = actual.Keys.Where(IsInternalDependency)
+                .Except(expected.Keys.Concat(external.Keys), IdComparer).ToArray();
+            if (unexpected.Length != 0)
+                throw new InvalidDataException($"{Path.GetFileName(package)} ({tfm}): undeclared internal dependencies {string.Join(", ", unexpected)}");
+            foreach (var (id, floor) in expected.Concat(external))
+            {
+                if (actual.TryGetValue(id, out var range))
+                {
+                    if (!IsExpectedRange(range, floor))
+                        throw new InvalidDataException($"{Path.GetFileName(package)} ({tfm}): {id} range '{range}' does not match inclusive minimum '{floor}'");
+                }
+                else if (pruning is not null)
+                {
+                    if (!pruning.TryGetValue(FrameworkName(tfm), out var policy) || !IsPruned(id, floor, policy))
+                        throw new InvalidDataException($"{Path.GetFileName(package)} ({tfm}): missing required external dependency {id} ({floor})");
+                    Console.WriteLine($"{Path.GetFileName(package)} ({tfm}): SDK-pruned {id} {floor}");
+                }
+            }
         }
     }
 
-    private static HashSet<string> DependencyIds(XElement group)
+    public static IEnumerable<string> InternalDependencies(string package, string tfm)
+    {
+        var dependencies = Manifest(package).Elements().SingleOrDefault(element => element.Name.LocalName == "dependencies");
+        if (dependencies is null)
+            return Array.Empty<string>();
+        var group = dependencies.Elements().Where(element => element.Name.LocalName == "group")
+            .SingleOrDefault(element => FrameworkName((string?)element.Attribute("targetFramework") ?? "") == FrameworkName(tfm));
+        // Runtime packages have all four TFMs. Compiler-only packages have no ResulTus
+        // runtime dependencies, so an unmatched netstandard group is not an implicit edge.
+        return DependencyRanges(group ?? dependencies).Keys.Where(IsInternalDependency);
+    }
+
+    private static bool IsInternalDependency(string id)
+        => id.Equals("ResulTus", StringComparison.OrdinalIgnoreCase)
+            || id.StartsWith("ResulTus.", StringComparison.OrdinalIgnoreCase);
+
+    private static Dictionary<string, string> DependencyRanges(XElement group)
         => group.Elements().Where(element => element.Name.LocalName == "dependency")
-            .Select(element => (string?)element.Attribute("id")
-                ?? throw new InvalidDataException("Null dependency id in nuspec"))
-            .ToHashSet(IdComparer);
+            .ToDictionary(element => (string?)element.Attribute("id")
+                ?? throw new InvalidDataException("Null dependency id in nuspec"),
+                element => (string?)element.Attribute("version")
+                ?? throw new InvalidDataException("Null dependency version in nuspec"), IdComparer);
 }
