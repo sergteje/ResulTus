@@ -55,6 +55,7 @@ list.
 | `When(condition, branch)` | Runs the branch only when the predicate accepts the current state. |
 | `Branch(condition, onTrue, onFalse)` | Runs one of two branches depending on the current state. |
 | `Recover(handler)` | Configures a terminal recovery handler that runs when no compensation failed. |
+| `CompensateOnExceptionalTermination(cleanupTimeout, reportFailure)` | Opt into bounded cooperative cleanup when forward execution throws or is canceled. |
 | `Build()` | Snapshots the configured nodes and recovery handler into a `Workflow<TState>`. |
 
 ## Compensations and errors
@@ -63,7 +64,7 @@ On failure, the compensations of the steps that succeeded and declared one run i
 each with the last successful state. Every compensation is attempted and failed ones are collected
 in execution order in `WorkflowError.CompensationErrors`. A recovery handler runs only when no
 compensation failed; its success yields a successful workflow and its failure reports the recovery
-error. Exceptions, including `OperationCanceledException`, propagate unchanged and do not run
+error. By default, exceptions, including `OperationCanceledException`, propagate unchanged and do not run
 compensations.
 
 ```csharp
@@ -84,6 +85,29 @@ if (failed.TryGetError(out var error) && error is not null)
     Console.WriteLine($"{error.Error.Code}:{error.HasCompensationErrors}");
 }
 ```
+
+### Exceptional termination (opt-in)
+
+The default remains unchanged: a thrown exception or cancellation propagates immediately and
+does not compensate. Call `CompensateOnExceptionalTermination(cleanupTimeout, reportFailure)`
+on the builder to compensate completed steps if a forward step or predicate throws, or caller
+cancellation is observed (including after a successful final step). The cleanup timeout must be
+positive and finite; a separate token, not linked to the caller's token, is shared by the cleanup.
+An optional `TimeProvider` supports deterministic deadlines.
+
+Only steps that returned success are recorded. Their compensations run in reverse order with the
+last successful state, including completed nested branch steps. Returned compensation errors
+and thrown compensation exceptions are sent to the optional observer, which receives the
+original exception and either the returned `Error` or the cleanup exception. The original
+exception is always rethrown, even if an observer throws; a recovery handler is not called.
+Once the deadline is observed, remaining compensations are skipped and the observer receives a
+`TimeoutException`. Ordinary returned `Result` failures retain their existing behavior.
+
+The cleanup deadline is cooperative, not a hard interruption: synchronous delegates and async
+delegates ignoring the token may run past it. Make compensations idempotent and safe to retry.
+A step that changes external state before throwing is not recorded automatically. Compensation
+cannot guarantee atomicity or provide persistence, and it is not replayed for an exception
+already thrown during ordinary rollback or recovery.
 
 ## Limitations
 

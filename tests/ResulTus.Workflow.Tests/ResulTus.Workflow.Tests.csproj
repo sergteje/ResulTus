@@ -11,6 +11,11 @@
   </PropertyGroup>
 
   <ItemGroup>
+    <!-- Reuse the deterministic clock already used by the resilience suites. -->
+    <Compile Include="../ResulTus.Resilience.Tests/TestTimeProvider.cs" Link="TestTimeProvider.cs" />
+  </ItemGroup>
+
+  <ItemGroup>
     <ProjectReference Include="..\..\src\ResulTus\ResulTus.csproj" />
     <ProjectReference Include="..\..\src\ResulTus.Workflow\ResulTus.Workflow.csproj" />
   </ItemGroup>

@@ -18,7 +18,7 @@ Use this skill when composing sequential in-process steps over a typed state tha
 - Steps short-circuit on the first failure; `Then` accepts synchronous or asynchronous `Result` steps.
 - `ThenCompensated(step, compensation)` records a compensation that runs if a later step fails. On failure, compensations of succeeded steps run in reverse order with the last successful state.
 - Every compensation is attempted; failed compensations are collected in execution order in `WorkflowError.CompensationErrors`. `Recover(handler)` runs only when no compensation failed; recovery success makes the workflow succeed, recovery failure reports its error.
-- Exceptions, including `OperationCanceledException`, propagate unchanged and do not run compensations.
+- Exceptions, including `OperationCanceledException`, propagate unchanged and do not run compensations by default. Opt into `CompensateOnExceptionalTermination(cleanupTimeout, reportFailure)` for best-effort reverse cleanup of completed steps on a forward exception or cancellation. The independent deadline is cooperative; the original exception is rethrown, recovery does not run, and the optional observer receives cleanup errors/exceptions. Compensations must be idempotent; no atomicity is guaranteed.
 - `When(condition, branch)` runs a branch only when the predicate accepts current state; `Branch(condition, onTrue, onFalse)` runs one of two branches.
 - Workflow is not distributed: no persistence, scheduling or parallel fan-out. Retry/timeout/circuit breaker stay in `ResulTus.Resilience`.
 

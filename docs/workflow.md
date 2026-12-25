@@ -174,12 +174,35 @@ var branchedOutcome = await branched.ExecuteAsync(5);
   before the next node starts.
 - Exceptions thrown by a step, a predicate, a compensation or a recovery handler propagate unchanged;
   an `OperationCanceledException` is never converted into a workflow failure. Compensations do not
-  run when a step throws; only a `Result` failure starts the rollback.
+  run when a step throws by default; only a `Result` failure starts the default rollback.
 - Pass the caller's token to asynchronous steps, compensations and recovery handlers; synchronous
-  delegates do not receive it.
+  delegates do not receive it. The optional exceptional-termination policy uses a separate cleanup token.
 - A built workflow is immutable and can be reused sequentially or concurrently; each execution
   creates its own compensation list. Each compensation receives the last successful state; if a
   compensation needs the state produced by its own step, capture it in the delegate closure.
+
+### Exceptional termination (opt-in)
+
+The default remains unchanged: a thrown exception or cancellation propagates immediately and
+does not compensate. Call `CompensateOnExceptionalTermination(cleanupTimeout, reportFailure)`
+on the builder to compensate completed steps if a forward step or predicate throws, or caller
+cancellation is observed (including after a successful final step). The cleanup timeout must be
+positive and finite; a separate token, not linked to the caller's token, is shared by the cleanup.
+An optional `TimeProvider` supports deterministic deadlines.
+
+Only steps that returned success are recorded. Their compensations run in reverse order with the
+last successful state, including completed nested branch steps. Returned compensation errors
+and thrown compensation exceptions are sent to the optional observer, which receives the
+original exception and either the returned `Error` or the cleanup exception. The original
+exception is always rethrown, even if an observer throws; a recovery handler is not called.
+Once the deadline is observed, remaining compensations are skipped and the observer receives a
+`TimeoutException`. Ordinary returned `Result` failures retain their existing behavior.
+
+The cleanup deadline is cooperative, not a hard interruption: synchronous delegates and async
+delegates ignoring the token may run past it. Make compensations idempotent and safe to retry.
+A step that changes external state before throwing is not recorded automatically. Compensation
+cannot guarantee atomicity or provide persistence, and it is not replayed for an exception
+already thrown during ordinary rollback or recovery.
 
 ## Mediator integration
 

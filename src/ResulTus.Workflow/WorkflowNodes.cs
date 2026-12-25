@@ -17,7 +17,8 @@ internal sealed class SyncStepNode<TState> : WorkflowNode<TState>
     internal override ValueTask<NodeOutcome<TState>> ExecuteAsync(
         TState state,
         CancellationToken cancellationToken,
-        List<CompensationEntry<TState>> compensations)
+        List<CompensationEntry<TState>> compensations,
+        WorkflowExecutionProgress<TState>? progress)
     {
         var result = _step(state);
         if (!result.TryGetValue(out var nextState, out var error))
@@ -51,7 +52,8 @@ internal sealed class AsyncStepNode<TState> : WorkflowNode<TState>
     internal override async ValueTask<NodeOutcome<TState>> ExecuteAsync(
         TState state,
         CancellationToken cancellationToken,
-        List<CompensationEntry<TState>> compensations)
+        List<CompensationEntry<TState>> compensations,
+        WorkflowExecutionProgress<TState>? progress)
     {
         var result = await _step(state, cancellationToken).ConfigureAwait(false);
         if (!result.TryGetValue(out var nextState, out var error))
@@ -83,9 +85,10 @@ internal sealed class ConditionalNode<TState> : WorkflowNode<TState>
     internal override ValueTask<NodeOutcome<TState>> ExecuteAsync(
         TState state,
         CancellationToken cancellationToken,
-        List<CompensationEntry<TState>> compensations)
+        List<CompensationEntry<TState>> compensations,
+        WorkflowExecutionProgress<TState>? progress)
         => _condition(state)
-            ? WorkflowExecution<TState>.RunNodesAsync(_branch, state, cancellationToken, compensations)
+            ? WorkflowExecution<TState>.RunNodesAsync(_branch, state, cancellationToken, compensations, progress)
             : new ValueTask<NodeOutcome<TState>>(NodeOutcome<TState>.Success(state));
 }
 
@@ -109,9 +112,10 @@ internal sealed class BranchNode<TState> : WorkflowNode<TState>
     internal override ValueTask<NodeOutcome<TState>> ExecuteAsync(
         TState state,
         CancellationToken cancellationToken,
-        List<CompensationEntry<TState>> compensations)
+        List<CompensationEntry<TState>> compensations,
+        WorkflowExecutionProgress<TState>? progress)
     {
         var selected = _condition(state) ? _onTrue : _onFalse;
-        return WorkflowExecution<TState>.RunNodesAsync(selected, state, cancellationToken, compensations);
+        return WorkflowExecution<TState>.RunNodesAsync(selected, state, cancellationToken, compensations, progress);
     }
 }
