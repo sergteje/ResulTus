@@ -209,4 +209,50 @@ public class ResilienceHedgingTests
         result.TryGetValue(out var value).Should().BeTrue();
         value.Should().Be(3);
     }
+
+    /// <summary>GIVEN all hedge copies ignore cancellation WHEN the caller cancels THEN the policy stops waiting.</summary>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Hedge_CallerCancellationShouldAbandonNonCooperativeCopies(bool typed)
+    {
+        using var source = new CancellationTokenSource();
+        var release = new TaskCompletionSource<int>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var tokens = new List<CancellationToken>();
+        var policy = new ResiliencePolicyBuilder()
+            .WithTimeProvider(new TestTimeProvider())
+            .Hedge(maxHedgedAttempts: 2, hedgeDelay: TimeSpan.Zero)
+            .Build();
+
+        Task running = typed
+            ? policy.ExecuteAsync<int, string>(
+                async token =>
+                {
+                    tokens.Add(token);
+                    return Result<int, string>.Success(await release.Task);
+                },
+                error => error.Code,
+                cancellationToken: source.Token).AsTask()
+            : policy.ExecuteAsync<int>(async token =>
+            {
+                tokens.Add(token);
+                return Result<int>.Success(await release.Task);
+            }, source.Token).AsTask();
+
+        try
+        {
+            tokens.Should().HaveCount(2);
+            source.Cancel();
+
+            await FluentActions.Awaiting(() => running.WaitAsync(
+                    TimeSpan.FromSeconds(5), TestContext.Current.CancellationToken))
+                .Should().ThrowAsync<OperationCanceledException>();
+            release.Task.IsCompleted.Should().BeFalse();
+            tokens.Should().OnlyContain(token => token.IsCancellationRequested);
+        }
+        finally
+        {
+            release.TrySetResult(1);
+        }
+    }
 }

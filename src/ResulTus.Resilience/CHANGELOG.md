@@ -4,6 +4,12 @@ All notable changes to `ResulTus.Resilience` are documented in this file.
 
 ## [Unreleased]
 
+### Fixed
+
+- Release a half-open circuit probe when a transient classifier throws (untyped and typed).
+- Stop waiting on pending hedge copies when the caller cancels, even when copies ignore cancellation.
+- Observe late faults of operations abandoned by per-attempt timeout or caller cancellation.
+
 ## [1.1.0] - 2026-12-24
 
 ### Added

@@ -147,4 +147,32 @@ public class ResilienceTypedResultTests
         next.TryGetValue(out var value).Should().BeTrue();
         value.Should().Be(5);
     }
+
+    /// <summary>GIVEN a half-open typed probe WHEN its classifier throws THEN the next call may probe again.</summary>
+    [Fact]
+    public async Task Typed_ClassifierExceptionDuringProbeShouldReleaseSlot()
+    {
+        var provider = new TestTimeProvider();
+        var classifierException = new InvalidOperationException("typed classifier");
+        var policy = new ResiliencePolicyBuilder()
+            .WithTimeProvider(provider)
+            .CircuitBreaker(failureThreshold: 1, openDuration: TimeSpan.FromSeconds(10))
+            .Build();
+
+        (await policy.RunAsync<int, TestError>(_ => Failure("T"),
+            error => new TestError(error.Code), error => error.Code == "T")).IsFailure.Should().BeTrue();
+        provider.Advance(TimeSpan.FromSeconds(10));
+
+        var thrown = await FluentActions.Awaiting(async () =>
+            await policy.RunAsync<int, TestError>(_ => Failure("THROW"),
+                error => new TestError(error.Code), _ => throw classifierException))
+            .Should().ThrowAsync<InvalidOperationException>();
+        thrown.Which.Should().BeSameAs(classifierException);
+
+        var recovered = await policy.RunAsync<int, TestError>(_ => Success(8),
+            error => new TestError(error.Code));
+        recovered.IsSuccess.Should().BeTrue();
+        (await policy.RunAsync<int, TestError>(_ => Success(9),
+            error => new TestError(error.Code))).IsSuccess.Should().BeTrue();
+    }
 }

@@ -258,4 +258,29 @@ public class ResilienceCircuitBreakerTests
         var next = await policy.RunAsync(_ => Success(3));
         next.IsSuccess.Should().BeTrue();
     }
+
+    /// <summary>GIVEN a half-open probe WHEN its transient classifier throws THEN the next call may probe again.</summary>
+    [Fact]
+    public async Task Circuit_ClassifierExceptionDuringProbeShouldReleaseSlot()
+    {
+        var provider = new TestTimeProvider();
+        var classifierException = new InvalidOperationException("classifier");
+        var policy = new ResiliencePolicyBuilder()
+            .WithTimeProvider(provider)
+            .WithTransientClassifier(error => error.Code == "THROW" ? throw classifierException : true)
+            .CircuitBreaker(failureThreshold: 1, openDuration: TimeSpan.FromSeconds(10))
+            .Build();
+
+        (await policy.RunAsync(_ => Transient())).IsFailure.Should().BeTrue();
+        provider.Advance(TimeSpan.FromSeconds(10));
+
+        var thrown = await FluentActions.Awaiting(async () => await policy.RunAsync(
+            _ => Task.FromResult(Result<int>.Failure(Error.Timeout("THROW")))))
+            .Should().ThrowAsync<InvalidOperationException>();
+        thrown.Which.Should().BeSameAs(classifierException);
+
+        var recovered = await policy.RunAsync(_ => Success(8));
+        recovered.IsSuccess.Should().BeTrue();
+        (await policy.RunAsync(_ => Success(9))).IsSuccess.Should().BeTrue();
+    }
 }
