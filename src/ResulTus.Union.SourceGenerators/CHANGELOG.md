@@ -4,6 +4,8 @@ All notable changes to `ResulTus.Union.SourceGenerators` are documented in this 
 
 ## [Unreleased]
 
+## [0.2.2] - 2026-12-25
+
 ### Fixed
 
 - Escape keyword identifiers in generated union declarations and use safe source hint names. Report RESULTUNION002 for abstract unions and primary constructors (including positional records) before emitting source.

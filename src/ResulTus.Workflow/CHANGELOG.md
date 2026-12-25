@@ -4,6 +4,8 @@ All notable changes to `ResulTus.Workflow` are documented in this file.
 
 ## [Unreleased]
 
+## [0.3.1] - 2026-12-25
+
 ### Fixed
 
 - Contain throwing cancellation callbacks from the exceptional compensation deadline timer; report callback failures without replacing the original termination.

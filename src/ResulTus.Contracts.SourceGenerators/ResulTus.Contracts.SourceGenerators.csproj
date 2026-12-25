@@ -1,7 +1,7 @@
 <Project Sdk="Microsoft.NET.Sdk" TreatAsLocalProperty="PublishTrimmed;PublishAot">
 
   <PropertyGroup>
-    <Version>1.1.0</Version>
+    <Version>1.1.1</Version>
     <TargetFramework>netstandard2.0</TargetFramework>
     <RootNamespace>ResulTus.Contracts.SourceGenerators</RootNamespace>
     <AssemblyName>ResulTus.Contracts.SourceGenerators</AssemblyName>

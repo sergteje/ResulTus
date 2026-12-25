@@ -4,6 +4,8 @@ All notable changes to `ResulTus.Diagnostics` are documented in this file.
 
 ## [Unreleased]
 
+## [1.11.1] - 2026-12-25
+
 ### Fixed
 
 - Remove reserved activity error tags on success, even when custom options supplied them, without
