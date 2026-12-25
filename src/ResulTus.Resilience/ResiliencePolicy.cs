@@ -1,5 +1,7 @@
 // Copyright (c) ResulTus. All rights reserved.
 
+using System.Diagnostics;
+
 namespace ResulTus.Resilience;
 
 /// <summary>
@@ -23,7 +25,8 @@ namespace ResulTus.Resilience;
 /// than throw. Caller cancellation propagates as <see cref="OperationCanceledException"/> and is
 /// never converted to a failure or retried; only a timeout produced by the policy becomes
 /// <see cref="ResilienceErrors.Timeout"/>. Non-cancellation exceptions propagate unchanged and are
-/// not retried.
+/// not retried. A returned result is committed only after checking caller cancellation; a
+/// cancellation already requested at that boundary leaves the circuit outcome unrecorded.
 /// </para>
 /// </remarks>
 public sealed class ResiliencePolicy
@@ -274,6 +277,7 @@ public sealed class ResiliencePolicy
             {
                 result = await ExecuteAttemptAsync(operation, cancellationToken, telemetry, attempt)
                     .ConfigureAwait(false);
+                cancellationToken.ThrowIfCancellationRequested();
 
                 if (result.IsSuccess)
                 {
@@ -420,6 +424,7 @@ public sealed class ResiliencePolicy
                     cancellationToken,
                     telemetry,
                     attempt).ConfigureAwait(false);
+                cancellationToken.ThrowIfCancellationRequested();
 
                 if (result.IsSuccess)
                 {
@@ -489,6 +494,7 @@ public sealed class ResiliencePolicy
         try
         {
             var result = await ExecuteAttemptCoreAsync(operation, cancellationToken).ConfigureAwait(false);
+            cancellationToken.ThrowIfCancellationRequested();
             outcome = result.IsSuccess ? "success" : "failure";
             return result;
         }
@@ -537,6 +543,7 @@ public sealed class ResiliencePolicy
         {
             var result = await ExecuteAttemptCoreAsync(operation, policyErrorFactory, cancellationToken)
                 .ConfigureAwait(false);
+            cancellationToken.ThrowIfCancellationRequested();
             outcome = result.IsSuccess ? "success" : "failure";
             return result;
         }
@@ -641,7 +648,6 @@ public sealed class ResiliencePolicy
                 var outcome = await completed.ConfigureAwait(false);
                 if (isSuccess(outcome))
                 {
-                    hedgeSource.Cancel();
                     return outcome;
                 }
 
@@ -651,10 +657,28 @@ public sealed class ResiliencePolicy
         }
         finally
         {
-            hedgeSource.Cancel();
-            foreach (var task in pending)
+            try
             {
-                Observe(task);
+                hedgeSource.Cancel();
+            }
+            catch (AggregateException)
+            {
+                // User callbacks registered on the internal token may throw. Cleanup must not
+                // replace a selected result, operation exception or caller cancellation.
+                if (_telemetryName is not null
+                    && Activity.Current is { } activity
+                    && activity.Source == ResilienceTelemetry.ActivitySource
+                    && activity.OperationName == "Resilience.Attempt")
+                {
+                    activity.AddEvent(new ActivityEvent("resilience.hedge.cancellation_callback_failed"));
+                }
+            }
+            finally
+            {
+                foreach (var task in pending)
+                {
+                    Observe(task);
+                }
             }
         }
     }

@@ -440,13 +440,13 @@ public static class ResultDiagnosticsExtensions
             var elapsed = Stopwatch.GetElapsedTime(startedAt);
 
             result.TryGetError(out var error);
-            RecordOutcome(activity, result.IsSuccess, error, elapsed, operationName);
+            RecordOutcome(activity, result.IsSuccess, error, elapsed, operationName, options.SuppressErrorMessages);
 
             return new TimedUnitResult(result, elapsed);
         }
         catch (Exception exception)
         {
-            RecordException(activity, exception, startedAt, operationName);
+            RecordException(activity, exception, startedAt, operationName, options.SuppressErrorMessages);
             throw;
         }
     }
@@ -482,13 +482,13 @@ public static class ResultDiagnosticsExtensions
             var elapsed = Stopwatch.GetElapsedTime(startedAt);
 
             result.TryGetValue(out _, out var error);
-            RecordOutcome(activity, result.IsSuccess, error, elapsed, operationName);
+            RecordOutcome(activity, result.IsSuccess, error, elapsed, operationName, options.SuppressErrorMessages);
 
             return new TimedResult<T>(result, elapsed);
         }
         catch (Exception exception)
         {
-            RecordException(activity, exception, startedAt, operationName);
+            RecordException(activity, exception, startedAt, operationName, options.SuppressErrorMessages);
             throw;
         }
     }
@@ -528,12 +528,12 @@ public static class ResultDiagnosticsExtensions
             var elapsed = Stopwatch.GetElapsedTime(startedAt);
             var error = ProjectFailure(result, errorSelector);
 
-            RecordOutcome(activity, result.IsSuccess, error, elapsed, operationName);
+            RecordOutcome(activity, result.IsSuccess, error, elapsed, operationName, options.SuppressErrorMessages);
             return new TimedResult<TSuccess, TError>(result, elapsed);
         }
         catch (Exception exception)
         {
-            RecordException(activity, exception, startedAt, operationName);
+            RecordException(activity, exception, startedAt, operationName, options.SuppressErrorMessages);
             throw;
         }
     }
@@ -568,13 +568,13 @@ public static class ResultDiagnosticsExtensions
             var elapsed = Stopwatch.GetElapsedTime(startedAt);
 
             result.TryGetError(out var error);
-            RecordOutcome(activity, result.IsSuccess, error, elapsed, operationName);
+            RecordOutcome(activity, result.IsSuccess, error, elapsed, operationName, options.SuppressErrorMessages);
 
             return new TimedUnitResult(result, elapsed);
         }
         catch (Exception exception)
         {
-            RecordException(activity, exception, startedAt, operationName);
+            RecordException(activity, exception, startedAt, operationName, options.SuppressErrorMessages);
             throw;
         }
     }
@@ -610,13 +610,13 @@ public static class ResultDiagnosticsExtensions
             var elapsed = Stopwatch.GetElapsedTime(startedAt);
 
             result.TryGetValue(out _, out var error);
-            RecordOutcome(activity, result.IsSuccess, error, elapsed, operationName);
+            RecordOutcome(activity, result.IsSuccess, error, elapsed, operationName, options.SuppressErrorMessages);
 
             return new TimedResult<T>(result, elapsed);
         }
         catch (Exception exception)
         {
-            RecordException(activity, exception, startedAt, operationName);
+            RecordException(activity, exception, startedAt, operationName, options.SuppressErrorMessages);
             throw;
         }
     }
@@ -656,12 +656,12 @@ public static class ResultDiagnosticsExtensions
             var elapsed = Stopwatch.GetElapsedTime(startedAt);
             var error = ProjectFailure(result, errorSelector);
 
-            RecordOutcome(activity, result.IsSuccess, error, elapsed, operationName);
+            RecordOutcome(activity, result.IsSuccess, error, elapsed, operationName, options.SuppressErrorMessages);
             return new TimedResult<TSuccess, TError>(result, elapsed);
         }
         catch (Exception exception)
         {
-            RecordException(activity, exception, startedAt, operationName);
+            RecordException(activity, exception, startedAt, operationName, options.SuppressErrorMessages);
             throw;
         }
     }
@@ -696,13 +696,13 @@ public static class ResultDiagnosticsExtensions
             var elapsed = Stopwatch.GetElapsedTime(startedAt);
 
             result.TryGetError(out var error);
-            RecordOutcome(activity, result.IsSuccess, error, elapsed, operationName);
+            RecordOutcome(activity, result.IsSuccess, error, elapsed, operationName, options.SuppressErrorMessages);
 
             return new TimedUnitResult(result, elapsed);
         }
         catch (Exception exception)
         {
-            RecordException(activity, exception, startedAt, operationName);
+            RecordException(activity, exception, startedAt, operationName, options.SuppressErrorMessages);
             throw;
         }
     }
@@ -738,13 +738,13 @@ public static class ResultDiagnosticsExtensions
             var elapsed = Stopwatch.GetElapsedTime(startedAt);
 
             result.TryGetValue(out _, out var error);
-            RecordOutcome(activity, result.IsSuccess, error, elapsed, operationName);
+            RecordOutcome(activity, result.IsSuccess, error, elapsed, operationName, options.SuppressErrorMessages);
 
             return new TimedResult<T>(result, elapsed);
         }
         catch (Exception exception)
         {
-            RecordException(activity, exception, startedAt, operationName);
+            RecordException(activity, exception, startedAt, operationName, options.SuppressErrorMessages);
             throw;
         }
     }
@@ -784,12 +784,12 @@ public static class ResultDiagnosticsExtensions
             var elapsed = Stopwatch.GetElapsedTime(startedAt);
             var error = ProjectFailure(result, errorSelector);
 
-            RecordOutcome(activity, result.IsSuccess, error, elapsed, operationName);
+            RecordOutcome(activity, result.IsSuccess, error, elapsed, operationName, options.SuppressErrorMessages);
             return new TimedResult<TSuccess, TError>(result, elapsed);
         }
         catch (Exception exception)
         {
-            RecordException(activity, exception, startedAt, operationName);
+            RecordException(activity, exception, startedAt, operationName, options.SuppressErrorMessages);
             throw;
         }
     }
@@ -857,7 +857,8 @@ public static class ResultDiagnosticsExtensions
         bool isSuccess,
         Error error,
         TimeSpan elapsed,
-        string operationName)
+        string operationName,
+        bool suppressErrorMessages = false)
     {
         if (activity is not null)
         {
@@ -867,7 +868,7 @@ public static class ResultDiagnosticsExtensions
             {
                 activity.SetTag(ErrorTypeTag, error.Type.ToString());
                 activity.SetTag(ErrorCodeTag, error.Code);
-                activity.SetStatus(ActivityStatusCode.Error, error.Message ?? error.Code);
+                activity.SetStatus(ActivityStatusCode.Error, suppressErrorMessages ? null : error.Message ?? error.Code);
             }
         }
 
@@ -892,11 +893,13 @@ public static class ResultDiagnosticsExtensions
         Activity? activity,
         Exception exception,
         long startedAt,
-        string operationName)
+        string operationName,
+        bool suppressErrorMessages = false)
         => RecordOutcome(
             activity,
             false,
             Error.Unexpected(ExceptionCode, exception.Message),
             Stopwatch.GetElapsedTime(startedAt),
-            operationName);
+            operationName,
+            suppressErrorMessages);
 }

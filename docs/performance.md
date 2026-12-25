@@ -80,6 +80,58 @@ A loss in *as-used* with a win in *fair* is a documentation task, not an enginee
 
 > Current example: ResulTus `Result<int>` is **32 B** — a 24-byte `Error` inline (code, message, type) plus the payload and a flag. ZeroResult's `Result<int, SingleError>` is **16 B**, but those 16 bytes hold a **reference to a class**, not an inline error: `SingleError` is a class. ErrorOr's 16 B holds a `List<Error>`, and `ErrorOr.Error` itself is 32 B. These are not the same type. The comparison is still valid, but the reason for a gap must be stated, never hand-waved.
 
+### Strict JSON envelope comparison (measurements pending)
+
+The paired `StrictEnvelopeReadBenchmark.Compatible` / `StrictEnvelopeReadBenchmark.Strict`
+rows measure equivalent successful **reads** (including deserialization of an ordinary failure
+result). `SourceGenerated=false` uses the ambient factory; `true` uses generated metadata
+and directly registered converters, including the nested result. Each pair gets the same UTF-8
+buffer, warmed options and a result sink. Setup compares round-trip bytes, checks unchanged
+writing and reports input byte counts.
+
+The current fixtures have these UTF-8 sizes (not timing measurements):
+
+| Scenario | Bytes | Shape |
+| --- | ---: | --- |
+| UnitSuccess | 18 | Unit success |
+| UnitFailure | 78 | Unit failure |
+| GenericSmall | 34 | String success |
+| GenericMedium | 572 | 32-element array, discriminator last |
+| GenericLarge | 17,436 | 1,024-element array |
+| GenericFailure | 78 | Structured error, discriminator last |
+| GenericNull | 31 | Successful null |
+| Nested | 62 | Result of Result, outer discriminator last |
+| TypedSuccess | 34 | String success |
+| TypedFailure | 36 | String error, discriminator last |
+| TypedNull | 31 | Typed successful null |
+
+`StrictEnvelopeInvalidBenchmark` is separate: late duplicate (17,453 bytes), late unknown
+(17,448 bytes), and contradictory payload (17,495 bytes) are accepted by the compatible reader
+and rejected by the strict reader. Do not compare these as equivalent successful semantics.
+The strict row includes the cost of raising and catching the JSON exception; no exception
+work is timed in the ordinary read rows. Strict preflight is independently tested before
+payload converters run.
+
+Compile or validate fixtures without running a benchmark:
+
+```bash
+dotnet build tests/ResulTus.Benchmarks -c Release
+dotnet run --project tests/ResulTus.Benchmarks -c Release --no-build -- --verify-strict-envelope-fixtures
+```
+
+Only after explicit maintainer authorization, run the focused rows on the repository's .NET 10
+benchmark runtime:
+
+```bash
+dotnet run --project tests/ResulTus.Benchmarks -c Release -- --filter "*StrictEnvelopeReadBenchmark.*"
+dotnet run --project tests/ResulTus.Benchmarks -c Release -- --filter "*StrictEnvelopeInvalidBenchmark.*"
+```
+
+Record commit, machine, OS, SDK/runtime, exact invocation, scenario/byte size, nesting,
+metadata path, mean, error, standard deviation, paired ratio (ordinary reads only) and allocated
+bytes/op from the BenchmarkDotNet reports. Reproduce differences under §2 before claiming a
+regression. Numeric performance measurements remain pending; no optimization is inferred.
+
 ## 4. Baseline
 
 Machine: Windows, .NET SDK 10.0.403, `Release`, `DefaultJob`, `MemoryDiagnoser`.

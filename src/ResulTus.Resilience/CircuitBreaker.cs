@@ -26,7 +26,7 @@ internal sealed class CircuitBreaker
     private readonly TimeSpan _openDuration;
     private int _state = ClosedState;
     private int _consecutiveFailures;
-    private DateTimeOffset _openUntil;
+    private DateTimeOffset _openedAt;
     private bool _probeInFlight;
     private long _generation;
 
@@ -50,7 +50,7 @@ internal sealed class CircuitBreaker
 
             if (_state == OpenState)
             {
-                if (timeProvider.GetUtcNow() < _openUntil)
+                if (timeProvider.GetUtcNow() - _openedAt < _openDuration)
                 {
                     return CircuitLease.Rejected;
                 }
@@ -138,10 +138,12 @@ internal sealed class CircuitBreaker
 
     private void Open(TimeProvider timeProvider)
     {
+        // Store the starting instant, not an absolute deadline that may overflow the date range.
+        var openedAt = timeProvider.GetUtcNow();
         _state = OpenState;
         _probeInFlight = false;
         _consecutiveFailures = 0;
-        _openUntil = timeProvider.GetUtcNow() + _openDuration;
+        _openedAt = openedAt;
         _generation++;
     }
 }

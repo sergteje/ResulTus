@@ -20,8 +20,9 @@ Use this skill when an operation returning `Result`/`Result<T>`/`Result<TSuccess
 - Default transient classifier `ResilienceErrors.IsTransient` treats `Timeout` and `Unexpected` as transient; customize with `WithTransientClassifier(Func<Error,bool>)`.
 - `OnRetry(Action<RetryAttempt>)` runs once per retry after a transient failure before delay; `OnRetry<TError>(Action<RetryAttempt<TError>>)` observes typed failures. It never runs on success, non-transient failure, final attempt, rate-limit/circuit rejection, cancellation or exceptions.
 - Typed executions pass `errorSelector` and optional `isRetryable`; when `isRetryable` is null typed failures are never retried or counted by the breaker, and policy errors map through `policyErrorFactory`.
-- Caller cancellation propagates as `OperationCanceledException` and is never retried; operation exceptions propagate unchanged; only policy timeouts become results.
-- `Hedge(maxHedgedAttempts, hedgeDelay)` races staggered copies and returns the first success, cancelling the rest. `RateLimit(permitLimit, window, queueLimit = 0)` fails fast with `ResilienceErrors.RateLimited()` (`Resilience.RateLimited`) when the queue is full.
+- Caller cancellation observed before result commitment propagates as `OperationCanceledException` and is never retried or counted against the breaker; operation exceptions propagate unchanged; only policy timeouts become results.
+- `Hedge(maxHedgedAttempts, hedgeDelay)` races staggered copies and returns the first success, cancelling the rest. Throwing registrations during internal cleanup cannot replace the selected outcome; abandoned faults are observed. `RateLimit(permitLimit, window, queueLimit = 0)` fails fast with `ResilienceErrors.RateLimited()` (`Resilience.RateLimited`) when the queue is full.
+- Timer-backed retry cap/base, timeout, hedge delay and queued rate-limit windows are bounded by 4,294,967,294 ms; validate options before execution. Elapsed circuit and fail-fast windows allow any positive `TimeSpan`.
 - Recovery/fallback belongs to `ResulTus.Extensions.Recover`; do not duplicate it here.
 
 ## Decision Gates

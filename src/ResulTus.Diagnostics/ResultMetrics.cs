@@ -19,7 +19,8 @@ namespace ResulTus.Diagnostics;
 /// <para>
 /// The tag set is bounded by construction. Every measurement carries <see cref="OutcomeTagName"/>,
 /// whose value is exactly <see cref="SuccessOutcome"/> or <see cref="FailureOutcome"/>, and a
-/// failure also carries <see cref="ErrorTypeTagName"/>, one of the <see cref="ErrorType"/> names.
+/// failure also carries <see cref="ErrorTypeTagName"/>, one of the <see cref="ErrorType"/> names
+/// or the single fallback <c>Unknown</c> for an undefined value.
 /// The free-form <see cref="Error.Code"/> is deliberately absent: it is unbounded, so a metric
 /// tagged with it creates one time series per distinct code in every collector that keeps a series
 /// per attribute set, and that series never goes away — a memory leak that grows with traffic and
@@ -55,7 +56,7 @@ public static class ResultMetrics
     public const string OutcomeTagName = "outcome";
 
     /// <summary>
-    /// The tag that carries the <see cref="ErrorType"/> name on a failure.
+    /// The tag that carries the <see cref="ErrorType"/> name, or <c>Unknown</c>, on a failure.
     /// </summary>
     public const string ErrorTypeTagName = "error_type";
 
@@ -136,6 +137,7 @@ public static class ResultMetrics
     /// This is the overload for a caller whose typed error has no <see cref="Error"/> value to
     /// project, or who only knows the <see cref="ErrorType"/>. On a success
     /// <paramref name="errorType"/> is ignored; on a failure it selects the bounded error-type tag.
+    /// Undefined values share the cached <c>Unknown</c> tag.
     /// It is named differently from <see cref="Record(bool, Error, TimeSpan)"/> so existing
     /// <c>Record(isSuccess, default, elapsed)</c> calls do not become ambiguous.
     /// </remarks>
@@ -153,31 +155,22 @@ public static class ResultMetrics
             return;
         }
 
-        // ErrorType is a contiguous byte enum and Error has no public constructor, so an Error's
-        // type is always a name this table already holds.
         var errorTypeTag = ErrorTypeTags[(byte)errorType];
         OutcomeCounter.Add(1, FailureTag, errorTypeTag);
         DurationHistogram.Record(seconds, FailureTag, errorTypeTag);
     }
 
     /// <summary>
-    /// Builds one tag per <see cref="ErrorType"/> once for the process, so a measurement never
-    /// formats an enum, never builds a collection and never allocates. The table is sized from the
-    /// highest member rather than from the member count, so a later gap in the enum stays a hole
-    /// instead of an out-of-range read.
+    /// Builds tags for every possible byte value once, so a measurement never formats an enum,
+    /// never builds a collection and never allocates. Unnamed values (including future gaps)
+    /// retain the one bounded fallback tag.
     /// </summary>
-    /// <returns>One tag per defined <see cref="ErrorType"/>, indexed by its value.</returns>
+    /// <returns>Cached tags indexed by the underlying byte value.</returns>
     private static KeyValuePair<string, object?>[] CreateErrorTypeTags()
     {
         var values = Enum.GetValues<ErrorType>();
-
-        var highest = 0;
-        foreach (var value in values)
-        {
-            highest = Math.Max(highest, (int)value);
-        }
-
-        var tags = new KeyValuePair<string, object?>[highest + 1];
+        var tags = new KeyValuePair<string, object?>[byte.MaxValue + 1];
+        Array.Fill(tags, new KeyValuePair<string, object?>(ErrorTypeTagName, "Unknown"));
         foreach (var value in values)
         {
             tags[(byte)value] = new KeyValuePair<string, object?>(ErrorTypeTagName, value.ToString());

@@ -4,6 +4,12 @@ All notable changes to `ResulTus.Logging` are documented in this file.
 
 ## [Unreleased]
 
+### Added
+
+- `ILogger.WithoutResultErrorMessages()` from `ResulTus.Logging` to omit the library-owned
+  error message field and default rendered text detail for every result logging overload, while
+  preserving the result, its code and type, caller messages and unrelated log entries.
+
 ## [1.9.0] - 2026-12-24
 
 ### Added

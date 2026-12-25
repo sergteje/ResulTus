@@ -25,7 +25,9 @@ internal sealed class ResultLogState : IReadOnlyList<KeyValuePair<string, object
 {
     private readonly string _resultType;
     private readonly bool _isSuccess;
-    private readonly Error _error;
+    private readonly string _errorCode;
+    private readonly ErrorType _errorType;
+    private readonly string? _errorMessage;
     private readonly string? _message;
 
     /// <summary>
@@ -36,27 +38,36 @@ internal sealed class ResultLogState : IReadOnlyList<KeyValuePair<string, object
     /// <param name="error">The result's error; ignored when <paramref name="isSuccess"/> is <c>true</c>.</param>
     /// <param name="message">A caller-supplied message that replaces the rendered default.</param>
     internal ResultLogState(string resultType, bool isSuccess, Error error, string? message)
+        : this(resultType, isSuccess, error.Code, error.Type, isSuccess ? null : error.Message, message)
+    {
+    }
+
+    private ResultLogState(
+        string resultType, bool isSuccess, string errorCode, ErrorType errorType,
+        string? errorMessage, string? message)
     {
         _resultType = resultType;
         _isSuccess = isSuccess;
-        _error = error;
+        _errorCode = errorCode;
+        _errorType = errorType;
+        _errorMessage = errorMessage;
         _message = message;
     }
 
     /// <inheritdoc />
     public int Count => _isSuccess
         ? 2
-        : _error.Message is null ? 4 : 5;
+        : _errorMessage is null ? 4 : 5;
 
     /// <inheritdoc />
     public KeyValuePair<string, object?> this[int index] => index switch
     {
         0 => new KeyValuePair<string, object?>("ResultType", _resultType),
         1 => new KeyValuePair<string, object?>("IsSuccess", _isSuccess),
-        2 when !_isSuccess => new KeyValuePair<string, object?>("ErrorType", _error.Type.ToString()),
-        3 when !_isSuccess => new KeyValuePair<string, object?>("ErrorCode", _error.Code),
-        4 when !_isSuccess && _error.Message is not null
-            => new KeyValuePair<string, object?>("ErrorMessage", _error.Message),
+        2 when !_isSuccess => new KeyValuePair<string, object?>("ErrorType", _errorType.ToString()),
+        3 when !_isSuccess => new KeyValuePair<string, object?>("ErrorCode", _errorCode),
+        4 when !_isSuccess && _errorMessage is not null
+            => new KeyValuePair<string, object?>("ErrorMessage", _errorMessage),
         _ => throw new ArgumentOutOfRangeException(nameof(index)),
     };
 
@@ -64,6 +75,13 @@ internal sealed class ResultLogState : IReadOnlyList<KeyValuePair<string, object
     /// Gets the text rendered for a plain-text sink, using the caller's message when one was given.
     /// </summary>
     internal string Message => _message ?? BuildDefaultMessage();
+
+    /// <summary>
+    /// Returns state without the result's error message, preserving caller-supplied rendered text.
+    /// </summary>
+    internal ResultLogState WithoutErrorMessage() => _errorMessage is null
+        ? this
+        : new ResultLogState(_resultType, _isSuccess, _errorCode, _errorType, null, _message);
 
     /// <inheritdoc />
     public IEnumerator<KeyValuePair<string, object?>> GetEnumerator()
@@ -84,8 +102,8 @@ internal sealed class ResultLogState : IReadOnlyList<KeyValuePair<string, object
             return "Result succeeded.";
         }
 
-        return _error.Message is null
-            ? $"Result failed: {_error.Code}"
-            : $"Result failed: {_error.Code} ({_error.Message})";
+        return _errorMessage is null
+            ? $"Result failed: {_errorCode}"
+            : $"Result failed: {_errorCode} ({_errorMessage})";
     }
 }

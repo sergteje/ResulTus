@@ -153,4 +153,26 @@ public class ResilienceOptionsRegistrationTests
             .Should().Throw<ArgumentOutOfRangeException>();
         _ = section;
     }
+
+    /// <summary>GIVEN an out-of-range timer duration THEN DI options and bound configuration reject it eagerly.</summary>
+    [Fact]
+    public void OptionsRegistrations_ShouldRejectUnsupportedTimerDuration()
+    {
+        var tooLong = TimeSpan.FromMilliseconds(4_294_967_295);
+        var services = new ServiceCollection();
+        var options = new ResilienceOptions { Timeout = tooLong };
+        var section = new ConfigurationBuilder()
+            .AddInMemoryCollection(new Dictionary<string, string?>
+            {
+                ["resilience:Timeout"] = tooLong.ToString("c"),
+            })
+            .Build().GetSection("resilience");
+
+        Assert.Equal("timeout", Assert.Throws<ArgumentOutOfRangeException>(
+            () => services.AddResiliencePolicy(options)).ParamName);
+        Assert.Equal("timeout", Assert.Throws<ArgumentOutOfRangeException>(
+            () => services.AddResiliencePolicy("named", Options.Create(options))).ParamName);
+        Assert.Equal("timeout", Assert.Throws<ArgumentOutOfRangeException>(
+            () => services.AddResiliencePolicy<SampleRequest>(section)).ParamName);
+    }
 }

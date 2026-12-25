@@ -167,6 +167,62 @@ public class MetricsTests
     }
 
     /// <summary>
+    /// GIVEN every underlying byte value, WHEN metrics are recorded without a listener,
+    /// THEN neither successful nor failed outcomes throw.
+    /// </summary>
+    [Fact]
+    public void RecordOutcome_AllByteValuesWithoutListener_ShouldNotThrow()
+    {
+        for (var value = 0; value <= byte.MaxValue; value++)
+        {
+            ResultMetrics.RecordOutcome(true, (ErrorType)value, TimeSpan.Zero);
+            ResultMetrics.RecordOutcome(false, (ErrorType)value, TimeSpan.Zero);
+        }
+    }
+
+    /// <summary>
+    /// GIVEN a meter listener, WHEN every byte value is recorded,
+    /// THEN both instruments have matching bounded tags and successes ignore error type.
+    /// </summary>
+    [Fact]
+    public void RecordOutcome_AllByteValuesWithListener_ShouldUseBoundedTags()
+    {
+        using var collector = new MeterCollector();
+
+        for (var value = 0; value <= byte.MaxValue; value++)
+        {
+            ResultMetrics.RecordOutcome(false, (ErrorType)value, TimeSpan.FromSeconds(2));
+            ResultMetrics.RecordOutcome(true, (ErrorType)value, TimeSpan.FromSeconds(2));
+        }
+
+        var counts = collector.For(OutcomeCounter);
+        var durations = collector.For(DurationHistogram);
+        counts.Should().HaveCount(512);
+        durations.Should().HaveCount(512);
+
+        for (var value = 0; value <= byte.MaxValue; value++)
+        {
+            var name = Enum.GetName((ErrorType)value) ?? "Unknown";
+            var failure = counts[2 * value];
+            var success = counts[2 * value + 1];
+
+            failure.Value.Should().Be(1L);
+            failure.Unit.Should().Be("{result}");
+            failure.Tags.Should().HaveCount(2);
+            failure.Tags[OutcomeTag].Should().Be("failure");
+            failure.Tags[ErrorTypeTag].Should().Be(name);
+            success.Value.Should().Be(1L);
+            success.Tags.Should().HaveCount(1);
+            success.Tags[OutcomeTag].Should().Be("success");
+
+            durations[2 * value].Unit.Should().Be("s");
+            durations[2 * value].Value.Should().Be(2.0);
+            durations[2 * value].Tags.Should().BeEquivalentTo(failure.Tags);
+            durations[2 * value + 1].Tags.Should().BeEquivalentTo(success.Tags);
+        }
+    }
+
+    /// <summary>
     /// GIVEN no measurement yet
     /// WHEN the listener attaches to the library's meter
     /// THEN the meter MUST be named <c>ResulTus</c> and versioned after the assembly, and both

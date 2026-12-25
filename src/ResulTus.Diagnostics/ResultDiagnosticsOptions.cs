@@ -32,4 +32,14 @@ public sealed class ResultDiagnosticsOptions
     /// Gets the custom tags written to the activity, or <c>null</c> for none.
     /// </summary>
     public IReadOnlyList<KeyValuePair<string, object?>>? Tags { get; init; }
+
+    /// <summary>
+    /// Gets whether to omit the library-generated error status description from activities,
+    /// including exception messages. Defaults to <c>false</c> for compatibility.
+    /// </summary>
+    /// <remarks>
+    /// Error codes and types, custom tags, operation names, diagnostic events and metrics remain
+    /// unchanged. This option is not a general-purpose telemetry sanitizer.
+    /// </remarks>
+    public bool SuppressErrorMessages { get; init; }
 }

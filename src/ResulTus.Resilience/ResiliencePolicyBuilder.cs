@@ -9,6 +9,9 @@ namespace ResulTus.Resilience;
 /// </summary>
 public sealed class ResiliencePolicyBuilder
 {
+    // Task.Delay and platform timers support at most 2^32 - 2 milliseconds.
+    private static readonly TimeSpan _maximumTimerDelay = TimeSpan.FromMilliseconds(4_294_967_294);
+
     private Func<Error, bool> _isTransient = ResilienceErrors.IsTransient;
     private TimeProvider _timeProvider = TimeProvider.System;
     private int _retryMaxAttempts = 1;
@@ -34,9 +37,9 @@ public sealed class ResiliencePolicyBuilder
     /// Configures retry with exponential backoff.
     /// </summary>
     /// <param name="maxAttempts">The total number of attempts, including the first; must be at least 1.</param>
-    /// <param name="baseDelay">The delay before the first retry; defaults to 100 ms.</param>
+    /// <param name="baseDelay">The delay before the first retry; defaults to 100 ms (maximum 4294967294 ms).</param>
     /// <param name="backoffFactor">The exponential multiplier; must be at least 1; defaults to 2.</param>
-    /// <param name="maxDelay">The delay cap; defaults to 30 s, or to <paramref name="baseDelay"/> when that is larger. When supplied it must be at least <paramref name="baseDelay"/>.</param>
+    /// <param name="maxDelay">The delay cap; defaults to 30 s, or to <paramref name="baseDelay"/> when that is larger. When supplied it must be at least <paramref name="baseDelay"/> and at most 4294967294 ms.</param>
     /// <returns>The same builder, for chaining.</returns>
     /// <exception cref="ArgumentOutOfRangeException">An option is out of range.</exception>
     public ResiliencePolicyBuilder Retry(
@@ -53,9 +56,9 @@ public sealed class ResiliencePolicyBuilder
         var resolvedBaseDelay = baseDelay ?? TimeSpan.FromMilliseconds(100);
         var resolvedMaxDelay = maxDelay
             ?? (resolvedBaseDelay > TimeSpan.FromSeconds(30) ? resolvedBaseDelay : TimeSpan.FromSeconds(30));
-        if (resolvedBaseDelay < TimeSpan.Zero)
+        if (resolvedBaseDelay < TimeSpan.Zero || resolvedBaseDelay > _maximumTimerDelay)
         {
-            throw new ArgumentOutOfRangeException(nameof(baseDelay), resolvedBaseDelay, "BaseDelay must not be negative.");
+            throw new ArgumentOutOfRangeException(nameof(baseDelay), resolvedBaseDelay, "BaseDelay must be between zero and the platform timer limit (4294967294 ms).");
         }
 
         if (backoffFactor < 1.0 || double.IsNaN(backoffFactor) || double.IsInfinity(backoffFactor))
@@ -63,9 +66,9 @@ public sealed class ResiliencePolicyBuilder
             throw new ArgumentOutOfRangeException(nameof(backoffFactor), backoffFactor, "BackoffFactor must be a finite value of at least 1.");
         }
 
-        if (resolvedMaxDelay < resolvedBaseDelay)
+        if (resolvedMaxDelay < resolvedBaseDelay || resolvedMaxDelay > _maximumTimerDelay)
         {
-            throw new ArgumentOutOfRangeException(nameof(maxDelay), resolvedMaxDelay, "MaxDelay must be at least BaseDelay.");
+            throw new ArgumentOutOfRangeException(nameof(maxDelay), resolvedMaxDelay, "MaxDelay must be at least BaseDelay and at most the platform timer limit (4294967294 ms).");
         }
 
         _retryMaxAttempts = maxAttempts;
@@ -183,14 +186,14 @@ public sealed class ResiliencePolicyBuilder
     /// <summary>
     /// Configures a per-attempt timeout. Each retry gets a fresh timeout.
     /// </summary>
-    /// <param name="timeout">The attempt timeout; must be greater than zero.</param>
+    /// <param name="timeout">The attempt timeout; must be positive and at most 4294967294 ms.</param>
     /// <returns>The same builder, for chaining.</returns>
-    /// <exception cref="ArgumentOutOfRangeException"><paramref name="timeout"/> is not positive.</exception>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="timeout"/> is outside the supported timer range.</exception>
     public ResiliencePolicyBuilder Timeout(TimeSpan timeout)
     {
-        if (timeout <= TimeSpan.Zero)
+        if (timeout <= TimeSpan.Zero || timeout > _maximumTimerDelay)
         {
-            throw new ArgumentOutOfRangeException(nameof(timeout), timeout, "Timeout must be greater than zero.");
+            throw new ArgumentOutOfRangeException(nameof(timeout), timeout, "Timeout must be positive and at most the platform timer limit (4294967294 ms).");
         }
 
         _timeout = timeout;
@@ -228,7 +231,7 @@ public sealed class ResiliencePolicyBuilder
     /// result wins and cancels the remaining copies.
     /// </summary>
     /// <param name="maxHedgedAttempts">Total copies per round, including the first; 1 disables hedging.</param>
-    /// <param name="hedgeDelay">The delay between staggered copy starts; must not be negative.</param>
+    /// <param name="hedgeDelay">The delay between staggered copy starts; must be between zero and 4294967294 ms.</param>
     /// <returns>The same builder, for chaining.</returns>
     /// <exception cref="ArgumentOutOfRangeException">An option is out of range.</exception>
     public ResiliencePolicyBuilder Hedge(int maxHedgedAttempts, TimeSpan hedgeDelay)
@@ -238,9 +241,9 @@ public sealed class ResiliencePolicyBuilder
             throw new ArgumentOutOfRangeException(nameof(maxHedgedAttempts), maxHedgedAttempts, "MaxHedgedAttempts must be at least 1.");
         }
 
-        if (hedgeDelay < TimeSpan.Zero)
+        if (hedgeDelay < TimeSpan.Zero || hedgeDelay > _maximumTimerDelay)
         {
-            throw new ArgumentOutOfRangeException(nameof(hedgeDelay), hedgeDelay, "HedgeDelay must not be negative.");
+            throw new ArgumentOutOfRangeException(nameof(hedgeDelay), hedgeDelay, "HedgeDelay must be between zero and the platform timer limit (4294967294 ms).");
         }
 
         _hedgeMaxAttempts = maxHedgedAttempts;
@@ -254,7 +257,7 @@ public sealed class ResiliencePolicyBuilder
     /// next window before failing fast.
     /// </summary>
     /// <param name="permitLimit">Permits available per window; must be at least 1.</param>
-    /// <param name="window">The window length; must be greater than zero.</param>
+    /// <param name="window">The window length; must be positive and at most 4294967294 ms when queueing is enabled.</param>
     /// <param name="queueLimit">Maximum callers waiting for the next window; defaults to 0 (fail fast).</param>
     /// <returns>The same builder, for chaining.</returns>
     /// <exception cref="ArgumentOutOfRangeException">An option is out of range.</exception>
@@ -265,9 +268,9 @@ public sealed class ResiliencePolicyBuilder
             throw new ArgumentOutOfRangeException(nameof(permitLimit), permitLimit, "PermitLimit must be at least 1.");
         }
 
-        if (window <= TimeSpan.Zero)
+        if (window <= TimeSpan.Zero || (queueLimit > 0 && window > _maximumTimerDelay))
         {
-            throw new ArgumentOutOfRangeException(nameof(window), window, "Window must be greater than zero.");
+            throw new ArgumentOutOfRangeException(nameof(window), window, "Window must be positive and, when queueing is enabled, at most the platform timer limit (4294967294 ms).");
         }
 
         if (queueLimit < 0)

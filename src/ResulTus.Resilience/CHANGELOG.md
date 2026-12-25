@@ -4,6 +4,15 @@ All notable changes to `ResulTus.Resilience` are documented in this file.
 
 ## [Unreleased]
 
+### Fixed
+
+- Preserve hedging's primary outcome and observe abandoned copies when internal cancellation
+  callbacks throw, with an opt-in diagnostic event (#109).
+- Validate timer-backed durations against the .NET timer limit; compare elapsed circuit and
+  rate-limit windows without overflowing absolute date arithmetic (#110).
+- Check caller cancellation before committing a returned attempt outcome, preserving the
+  half-open probe lease and avoiding canceled-result retry or breaker bookkeeping (#111).
+
 ## [1.1.2] - 2026-12-25
 
 ### Fixed
