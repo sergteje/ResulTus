@@ -14,7 +14,8 @@ namespace ResulTus.Diagnostics;
 /// Custom tags reach only the activity, never the metrics or the DiagnosticListener events: metric
 /// series stay bounded by the outcome and error type, and the events keep their fixed shape. The
 /// library's reserved <c>resul_tus.*</c> tags are written after the custom tags, so a custom tag
-/// with the same key is overwritten by the measured outcome.
+/// with the same key is overwritten by the measured outcome. Successful outcomes remove
+/// reserved error tags.
 /// </para>
 /// <para>
 /// Reuse one instance across calls; creating it in a hot path allocates the object and its tag

@@ -870,6 +870,12 @@ public static class ResultDiagnosticsExtensions
                 activity.SetTag(ErrorCodeTag, error.Code);
                 activity.SetStatus(ActivityStatusCode.Error, suppressErrorMessages ? null : error.Message ?? error.Code);
             }
+            else
+            {
+                // A successful outcome has no error tags, including when custom tags supplied them.
+                activity.SetTag(ErrorTypeTag, null);
+                activity.SetTag(ErrorCodeTag, null);
+            }
         }
 
         // The span above keeps the error code, which is per-span and therefore bounded by traffic;
