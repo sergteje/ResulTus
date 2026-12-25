@@ -248,7 +248,8 @@ ResultMetrics.Record(loaded.IsSuccess, default, elapsed);
 Pass the error on a failure — `ResultMetrics.Record(failed.IsSuccess, error, elapsed)` — and `default`
 on a success, where there is no error to classify. The error's `Code` is never recorded either way.
 When only the outcome and the `ErrorType` are known, `ResultMetrics.RecordOutcome(isSuccess,
-errorType, elapsed)` records the same instruments and ignores the type on success.
+errorType, elapsed)` records the same instruments and ignores the type on success. Undefined
+failure categories share the `Unknown` tag rather than creating new metric series.
 
 ## Related packages
 

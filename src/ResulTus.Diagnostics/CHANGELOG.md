@@ -4,6 +4,11 @@ All notable changes to `ResulTus.Diagnostics` are documented in this file.
 
 ## [Unreleased]
 
+### Fixed
+
+- Record undefined `ErrorType` values with a single bounded `Unknown` metric tag, without
+  changing the tags of defined values or successful outcomes.
+
 ## [1.10.0] - 2026-12-24
 
 ### Added
