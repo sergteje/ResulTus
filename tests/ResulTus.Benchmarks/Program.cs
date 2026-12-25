@@ -6,6 +6,20 @@ using BenchmarkDotNet.Loggers;
 using BenchmarkDotNet.Running;
 using ResulTus.Benchmarks;
 
+// Validate only the inputs and untimed correctness checks; never start BenchmarkDotNet here.
+if (args is ["--verify-strict-envelope-fixtures"])
+{
+    foreach (var sourceGenerated in new[] { false, true })
+    {
+        foreach (var scenario in StrictEnvelopeReadBenchmark.Scenarios)
+            new StrictEnvelopeReadBenchmark { Scenario = scenario, SourceGenerated = sourceGenerated }.Setup();
+        foreach (var scenario in StrictEnvelopeInvalidBenchmark.Scenarios)
+            new StrictEnvelopeInvalidBenchmark { Scenario = scenario, SourceGenerated = sourceGenerated }.Setup();
+    }
+
+    return;
+}
+
 // The command line is parsed into filters and applied on top of DefaultConfig, so that
 // `--filter` keeps working for the explicit Run<T>() calls below. ConfigParser on its own
 // returns a sparse config with no logger and no column providers, which would print nothing.
@@ -27,6 +41,8 @@ BenchmarkRunner.Run<AllocationBenchmark>(config);
 BenchmarkRunner.Run<FailurePathAllocationBenchmark>(config);
 BenchmarkRunner.Run<CollectionOperationBenchmark>(config);
 BenchmarkRunner.Run<SerializationOperationBenchmark>(config);
+BenchmarkRunner.Run<StrictEnvelopeReadBenchmark>(config);
+BenchmarkRunner.Run<StrictEnvelopeInvalidBenchmark>(config);
 BenchmarkRunner.Run<LoggingOperationBenchmark>(config);
 BenchmarkRunner.Run<ValidationOperationBenchmark>(config);
 BenchmarkRunner.Run<ContractFluentBenchmark>(config);
