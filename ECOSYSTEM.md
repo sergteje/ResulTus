@@ -14,6 +14,8 @@ por los criterios de la sección 16.
 **Idioma de trabajo:** el documento se mantiene en español; el código, XML docs, READMEs de paquetes
 y artefactos técnicos siguen la convención en inglés del repositorio.
 
+**Hoja de ruta de evolución funcional de los paquetes existentes:** [EVOLUTION.md](EVOLUTION.md). Complementa esta visión con IDs de tareas, dependencias, diseños propuestos, criterios de aceptación y pruebas para los 25 paquetes ya publicados; no inicia nuevos paquetes.
+
 ## 1. Visión del ecosistema
 
 ResulTus evolucionará desde una biblioteca de Result Pattern hacia un ecosistema modular de
