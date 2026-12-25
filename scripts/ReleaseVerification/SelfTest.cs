@@ -78,6 +78,7 @@ internal static class SelfTest
             && Receipt.Summary("already-present") == "Already present and verified"
             && Receipt.Summary("unknown").Contains("inconclusive", StringComparison.Ordinal)
             && Receipt.Step("failure") == "Failed", "partial success and duplicate receipt summaries");
+        await VerifyRestoreIndexRetryAsync();
         VerifyConsumerIsolation(candidate, signed);
         VerifyMediatorCompanions();
         Console.WriteLine("Release verification self-tests passed (no network or publication).");
@@ -117,6 +118,87 @@ internal static class SelfTest
                 Write(".signature.p7s", "simulated repository signature");
         }
         return buffer.ToArray();
+    }
+
+    private static async Task VerifyRestoreIndexRetryAsync()
+    {
+        const string pending = "/tmp/Consumer.csproj : error NU1102: Unable to find package ResulTus with version (= 1.2.3)\n"
+            + "  - Found 4 version(s) in nuget.org [ Nearest version: 1.2.2 ]";
+        var temp = Directory.CreateTempSubdirectory("resultus-restore-retry-test-");
+        try
+        {
+            var delays = new List<TimeSpan>();
+            var calls = 0;
+            var caches = new[] { "packages", "http-cache", "plugin-cache", "obj" };
+            Task<(int ExitCode, string Output)> Restore(CancellationToken _)
+            {
+                // Every attempt must start without the previous attempt's packages, indexes or assets.
+                foreach (var cache in caches)
+                {
+                    var directory = Path.Combine(temp.FullName, cache);
+                    Check(!Directory.Exists(directory), "fresh restore state on retry");
+                    Directory.CreateDirectory(directory);
+                    File.WriteAllText(Path.Combine(directory, "partial"), "fixture");
+                }
+                return Task.FromResult(++calls == 1 ? (1, pending) : (0, "restored"));
+            }
+
+            Task Wait(TimeSpan delay, CancellationToken _)
+            {
+                delays.Add(delay);
+                return Task.CompletedTask;
+            }
+
+            var recovered = await Consumer.RestoreWithIndexRetryAsync(temp.FullName, Identity, Restore, Wait,
+                CancellationToken.None);
+            Check(recovered.ExitCode == 0 && calls == 2 && delays.SequenceEqual([TimeSpan.FromSeconds(5)]),
+                "archive visible while restore index propagates, then exact restore succeeds");
+
+            calls = 0;
+            delays.Clear();
+            Task<(int ExitCode, string Output)> Missing(CancellationToken _)
+            {
+                calls++;
+                return Task.FromResult((1, pending));
+            }
+            var exhausted = await Consumer.RestoreWithIndexRetryAsync(temp.FullName, Identity, Missing, Wait,
+                CancellationToken.None, attempts: 3);
+            Check(exhausted.ExitCode == 1 && calls == 3 && delays.SequenceEqual(
+                [TimeSpan.FromSeconds(5), TimeSpan.FromSeconds(10)]), "permanent exact-version absence remains a failure");
+
+            foreach (var other in new[] { pending.Replace("ResulTus with", "ResulTus.Other with", StringComparison.Ordinal),
+                pending.Replace("1.2.3", "1.2.4", StringComparison.Ordinal),
+                pending + "\nerror NU1301: service index unavailable", "error NU1101: Unable to find package ResulTus",
+                "unexpected failure" })
+            {
+                calls = 0;
+                delays.Clear();
+                var failed = await Consumer.RestoreWithIndexRetryAsync(temp.FullName, Identity,
+                    _ => { calls++; return Task.FromResult((1, other)); }, Wait, CancellationToken.None);
+                Check(failed.ExitCode == 1 && calls == 1 && delays.Count == 0, "unrelated restore failure is not retried");
+            }
+
+            using var cancelled = new CancellationTokenSource();
+            calls = 0;
+            try
+            {
+                await Consumer.RestoreWithIndexRetryAsync(temp.FullName, Identity, Missing, (_, token) =>
+                {
+                    cancelled.Cancel();
+                    token.ThrowIfCancellationRequested();
+                    return Task.CompletedTask;
+                }, cancelled.Token);
+                throw new InvalidOperationException("Restore retry ignored cancellation.");
+            }
+            catch (OperationCanceledException)
+            {
+                Check(calls == 1, "restore retry cancelled before another attempt");
+            }
+        }
+        finally
+        {
+            temp.Delete(recursive: true);
+        }
     }
 
     private static void VerifyConsumerIsolation(PackageProof candidate, byte[] signed)
