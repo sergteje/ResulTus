@@ -4,6 +4,13 @@ All notable changes to `ResulTus.SourceGenerators` are documented in this file.
 
 ## [Unreleased]
 
+## [1.9.3] - 2026-12-25
+
+### Fixed
+
+- Preserve partial interface containers when generating error factories and error code catalogs.
+  Covers ordinary and generic partial interfaces (#206, #209).
+
 ## [1.9.2] - 2026-12-25
 
 ### Fixed
