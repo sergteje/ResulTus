@@ -4,6 +4,8 @@ All notable changes to `ResulTus.Testing` are documented in this file.
 
 ## [Unreleased]
 
+## [1.10.1] - 2026-12-25
+
 ### Fixed
 
 - Do not report malformed validation failures as successful.

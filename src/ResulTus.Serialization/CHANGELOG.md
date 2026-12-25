@@ -4,6 +4,12 @@ All notable changes to `ResulTus.Serialization` are documented in this file.
 
 ## [Unreleased]
 
+## [1.9.1] - 2026-12-25
+
+### Changed
+
+- Document the boundary between strict Result envelope validation and the compatible nested Error reader.
+
 ## [1.9.0] - 2026-12-25
 
 ### Added

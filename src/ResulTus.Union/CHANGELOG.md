@@ -4,6 +4,12 @@ All notable changes to `ResulTus.Union` are documented in this file.
 
 ## [Unreleased]
 
+## [0.2.1] - 2026-12-25
+
+### Changed
+
+- Document duplicate member handling and discarded Option payload semantics, preserving the existing JSON contract.
+
 ## [0.2.0] - 2026-12-24
 
 ### Added

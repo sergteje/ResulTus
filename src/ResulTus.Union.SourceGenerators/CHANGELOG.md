@@ -4,6 +4,8 @@ All notable changes to `ResulTus.Union.SourceGenerators` are documented in this 
 
 ## [Unreleased]
 
+## [0.2.1] - 2026-12-25
+
 ### Fixed
 
 - Report unsupported union containers and invalid variant types before emitting source.

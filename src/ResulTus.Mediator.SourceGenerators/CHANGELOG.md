@@ -4,6 +4,8 @@ All notable changes to `ResulTus.Mediator.SourceGenerators` are documented in th
 
 ## [Unreleased]
 
+## [1.10.1] - 2026-12-25
+
 ### Fixed
 
 - Dispatch derived messages before ancestors and report duplicate stream handlers and ambiguous multi-message implementations.

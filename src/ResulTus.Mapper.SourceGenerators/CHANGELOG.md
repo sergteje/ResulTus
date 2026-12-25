@@ -4,6 +4,8 @@ All notable changes to `ResulTus.Mapper.SourceGenerators` are documented in this
 
 ## [Unreleased]
 
+## [1.1.1] - 2026-12-25
+
 ### Fixed
 
 - Preserve reserved identifiers in generated partial mapper declarations.
