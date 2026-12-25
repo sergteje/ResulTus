@@ -14,6 +14,7 @@ M: ResulTus.Logging.ResultLoggingAsyncExtensions.LogInformationAsync<T>(Task<Res
 M: ResulTus.Logging.ResultLoggingAsyncExtensions.LogAllAsync<T>(Task<Result<T>> task, Microsoft.Extensions.Logging.ILogger logger, System.String message = default) -> Task<Result<T>>
 M: ResulTus.Logging.ResultLoggingAsyncExtensions.LogAllAsync<T>(Task<Result<T>> task, Microsoft.Extensions.Logging.ILogger logger, System.Func<ResulTus.Error, Microsoft.Extensions.Logging.LogLevel> levelSelector, System.String message = default) -> Task<Result<T>>
 T: ResulTus.Logging.ResultLoggingExtensions
+M: ResulTus.Logging.ResultLoggingExtensions.WithoutResultErrorMessages(Microsoft.Extensions.Logging.ILogger logger) -> Microsoft.Extensions.Logging.ILogger
 M: ResulTus.Logging.ResultLoggingExtensions.LogSuccess(ResulTus.Result result, Microsoft.Extensions.Logging.ILogger logger, System.String message = default) -> ResulTus.Result
 M: ResulTus.Logging.ResultLoggingExtensions.LogFailure(ResulTus.Result result, Microsoft.Extensions.Logging.ILogger logger, System.String message = default) -> ResulTus.Result
 M: ResulTus.Logging.ResultLoggingExtensions.LogError(ResulTus.Result result, Microsoft.Extensions.Logging.ILogger logger, System.String message = default) -> ResulTus.Result

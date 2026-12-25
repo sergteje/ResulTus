@@ -32,6 +32,24 @@ namespace ResulTus.Logging;
 public static class ResultLoggingExtensions
 {
     /// <summary>
+    /// Returns a logger that omits the result's error message from both the library-generated
+    /// rendered text and structured state. All result logging overloads can use it unchanged.
+    /// </summary>
+    /// <remarks>
+    /// Cache the returned logger for the desired scope. The original logger is not modified.
+    /// Error codes, caller-supplied messages, scopes, attached exceptions and unrelated log entries
+    /// remain unchanged; this is not a general-purpose logging sanitizer.
+    /// </remarks>
+    /// <param name="logger">The logger that receives the redacted entries.</param>
+    /// <returns>A logger that suppresses only the library-owned result error messages.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="logger"/> is <c>null</c>.</exception>
+    public static ILogger WithoutResultErrorMessages(this ILogger logger)
+    {
+        ArgumentNullException.ThrowIfNull(logger);
+        return logger is RedactingLogger ? logger : new RedactingLogger(logger);
+    }
+
+    /// <summary>
     /// Logs a successful unit result at <see cref="LogLevel.Debug"/>.
     /// </summary>
     /// <param name="result">The result to log.</param>
@@ -408,5 +426,30 @@ public static class ResultLoggingExtensions
             new ResultLogState(resultType, isSuccess, error, message),
             null,
             static (state, _) => state.Message);
+    }
+
+    private sealed class RedactingLogger(ILogger logger) : ILogger
+    {
+        public IDisposable? BeginScope<TState>(TState state) where TState : notnull
+            => logger.BeginScope(state);
+
+        public bool IsEnabled(LogLevel logLevel) => logger.IsEnabled(logLevel);
+
+        public void Log<TState>(
+            LogLevel logLevel,
+            EventId eventId,
+            TState state,
+            Exception? exception,
+            Func<TState, Exception?, string> formatter)
+        {
+            if (state is ResultLogState resultState)
+            {
+                logger.Log(logLevel, eventId, resultState.WithoutErrorMessage(), exception,
+                    static (redacted, _) => redacted.Message);
+                return;
+            }
+
+            logger.Log(logLevel, eventId, state, exception, formatter);
+        }
     }
 }

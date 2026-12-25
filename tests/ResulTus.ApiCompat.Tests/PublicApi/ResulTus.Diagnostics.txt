@@ -26,6 +26,7 @@ M: ResulTus.Diagnostics.ResultDiagnosticsExtensions.MeasureValueTaskAsync<TSucce
 T: ResulTus.Diagnostics.ResultDiagnosticsOptions
 M: ResulTus.Diagnostics.ResultDiagnosticsOptions.ctor()
 P: System.Diagnostics.ActivityKind ResulTus.Diagnostics.ResultDiagnosticsOptions.ActivityKind { get; set; }
+P: System.Boolean ResulTus.Diagnostics.ResultDiagnosticsOptions.SuppressErrorMessages { get; set; }
 P: System.Collections.Generic.IReadOnlyList<System.Collections.Generic.KeyValuePair<System.String, System.Object>> ResulTus.Diagnostics.ResultDiagnosticsOptions.Tags { get; set; }
 T: ResulTus.Diagnostics.ResultMetrics
 F: System.String ResulTus.Diagnostics.ResultMetrics.MeterName
