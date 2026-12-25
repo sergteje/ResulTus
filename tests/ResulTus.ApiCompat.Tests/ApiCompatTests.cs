@@ -88,6 +88,71 @@ public class ApiCompatTests
         Assert.Contains(lines, line => line.Contains(".Item[System.Int32 index]", StringComparison.Ordinal));
     }
 
+    private class Plain { }
+    private abstract class Abstract { }
+    private sealed class Sealed { }
+    private interface IContract { }
+    private class Implements : IContract { }
+    private class Inherits : Plain { }
+
+    private class Writable
+    {
+        public int Value { get; set; }
+        public void Read(ref int value) { }
+        public ref int Borrow(ref int value) => ref value;
+    }
+
+    private class InitOnly
+    {
+        public int Value { get; init; }
+        public void Read(in int value) { }
+        public ref readonly int Borrow(ref int value) => ref value;
+    }
+
+    private static string Fingerprint(Type type) => Surface.TypeLine(type)
+        .Replace(type.FullName!, "Contract", StringComparison.Ordinal);
+
+    /// <summary>Each isolated type edit must change the fingerprint, even with no member edits.</summary>
+    [Fact]
+    public void TypeMetadata_ShouldDetectContractChanges()
+    {
+        var plain = Fingerprint(typeof(Plain));
+        foreach (var changed in new[] { typeof(Abstract), typeof(Sealed), typeof(Implements), typeof(Inherits) })
+        {
+            var next = Fingerprint(changed);
+            Assert.NotEqual(plain, next);
+            Assert.Equal(plain, Assert.Single(Surface.Difference([plain], [next])));
+        }
+
+        Assert.Contains("abstract class Contract", Fingerprint(typeof(Abstract)), StringComparison.Ordinal);
+        Assert.Contains("sealed class Contract", Fingerprint(typeof(Sealed)), StringComparison.Ordinal);
+        Assert.Contains(typeof(IContract).FullName!, Fingerprint(typeof(Implements)), StringComparison.Ordinal);
+        Assert.Contains(typeof(Plain).FullName!, Fingerprint(typeof(Inherits)), StringComparison.Ordinal);
+    }
+
+    /// <summary>Setter mutability and by-reference direction are part of the callable contract.</summary>
+    [Fact]
+    public void MemberMetadata_ShouldDetectMutabilityAndByRefChanges()
+    {
+        static string[] Normalize(Type type) => Surface.MemberLines(type)
+            .Select(line => line.Replace(type.FullName!, "Contract", StringComparison.Ordinal)).ToArray();
+
+        var writable = Normalize(typeof(Writable));
+        var initOnly = Normalize(typeof(InitOnly));
+
+        var removed = Surface.Difference(writable, initOnly);
+        var added = Surface.Difference(initOnly, writable);
+
+        Assert.Equal(3, removed.Length);
+        Assert.Equal(3, added.Length);
+        Assert.Contains("P: System.Int32 Contract.Value { get; set; }", removed);
+        Assert.Contains("P: System.Int32 Contract.Value { get; init; }", added);
+        Assert.Contains("M: Contract.Read(ref System.Int32 value) -> System.Void", removed);
+        Assert.Contains("M: Contract.Read(in System.Int32 value) -> System.Void", added);
+        Assert.Contains("M: Contract.Borrow(ref System.Int32 value) -> ref System.Int32", removed);
+        Assert.Contains("M: Contract.Borrow(ref System.Int32 value) -> ref readonly System.Int32", added);
+    }
+
     public static IEnumerable<object[]> SnapshotNames()
         => ShippedAssemblies.Names.Select(static name => new object[] { name });
 

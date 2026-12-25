@@ -1,4 +1,4 @@
-﻿T: ResulTus.Error
+﻿T: struct ResulTus.Error : System.ValueType, System.IEquatable<ResulTus.Error>
 P: System.String ResulTus.Error.Code { get; }
 P: System.String ResulTus.Error.Message { get; }
 P: ResulTus.ErrorType ResulTus.Error.Type { get; }
@@ -19,12 +19,12 @@ M: ResulTus.Error.ToString() -> System.String
 O: ResulTus.Error.op_Inequality(ResulTus.Error left, ResulTus.Error right) -> System.Boolean
 O: ResulTus.Error.op_Equality(ResulTus.Error left, ResulTus.Error right) -> System.Boolean
 M: ResulTus.Error.Equals(System.Object obj) -> System.Boolean
-T: ResulTus.ErrorFactoryAttribute
+T: sealed class ResulTus.ErrorFactoryAttribute : System.Attribute
 M: ResulTus.ErrorFactoryAttribute.ctor(System.String code, ResulTus.ErrorType type, System.String message)
 P: System.String ResulTus.ErrorFactoryAttribute.Code { get; }
 P: ResulTus.ErrorType ResulTus.ErrorFactoryAttribute.Type { get; }
 P: System.String ResulTus.ErrorFactoryAttribute.Message { get; }
-T: ResulTus.ErrorType
+T: enum ResulTus.ErrorType : System.Byte
 F: System.Byte ResulTus.ErrorType.value__
 F: static ResulTus.ErrorType ResulTus.ErrorType.None
 F: static ResulTus.ErrorType ResulTus.ErrorType.Failure
@@ -36,30 +36,30 @@ F: static ResulTus.ErrorType ResulTus.ErrorType.Forbidden
 F: static ResulTus.ErrorType ResulTus.ErrorType.Timeout
 F: static ResulTus.ErrorType ResulTus.ErrorType.Cancelled
 F: static ResulTus.ErrorType ResulTus.ErrorType.Unexpected
-T: ResulTus.IResultOutcome
+T: interface ResulTus.IResultOutcome
 P: System.Boolean ResulTus.IResultOutcome.IsSuccess { get; }
 P: System.String ResulTus.IResultOutcome.ResultType { get; }
 M: ResulTus.IResultOutcome.TryGetError(out ResulTus.Error error) -> System.Boolean
-T: ResulTus.Result
+T: struct ResulTus.Result : System.ValueType, ResulTus.IResultOutcome, System.IEquatable<ResulTus.Result>
 P: System.Boolean ResulTus.Result.IsSuccess { get; }
 P: System.String ResulTus.Result.ResultType { get; }
 P: System.Boolean ResulTus.Result.IsFailure { get; }
 M: static ResulTus.Result.Success() -> ResulTus.Result
 M: static ResulTus.Result.Failure(ResulTus.Error error) -> ResulTus.Result
 O: ResulTus.Result.op_Implicit(ResulTus.Error error) -> ResulTus.Result
-M: ResulTus.Result.Match<TResult>(Func<TResult> onSuccess, Func<ResulTus.Error, TResult> onFailure) -> TResult
+M: ResulTus.Result.Match<TResult>(System.Func<TResult> onSuccess, System.Func<ResulTus.Error, TResult> onFailure) -> TResult
 M: ResulTus.Result.Deconstruct(out System.Boolean isSuccess, out ResulTus.Error error) -> System.Void
 M: ResulTus.Result.TryGetError(out ResulTus.Error error) -> System.Boolean
-M: static ResulTus.Result.Try<T>(Func<T> action) -> Result<T>
-M: static ResulTus.Result.Try<T>(Func<T> action, System.Func<System.Exception, ResulTus.Error> map) -> Result<T>
+M: static ResulTus.Result.Try<T>(System.Func<T> action) -> ResulTus.Result<T>
+M: static ResulTus.Result.Try<T>(System.Func<T> action, System.Func<System.Exception, ResulTus.Error> map) -> ResulTus.Result<T>
 M: static ResulTus.Result.Try(System.Action action) -> ResulTus.Result
 M: static ResulTus.Result.Try(System.Action action, System.Func<System.Exception, ResulTus.Error> map) -> ResulTus.Result
-M: static ResulTus.Result.TryAsync<T>(Func<System.Threading.CancellationToken, Task<T>> action, System.Threading.CancellationToken cancellationToken = default) -> Task<Result<T>>
-M: static ResulTus.Result.TryAsync<T>(Func<System.Threading.CancellationToken, Task<T>> action, System.Func<System.Exception, ResulTus.Error> map, System.Threading.CancellationToken cancellationToken = default) -> Task<Result<T>>
+M: static ResulTus.Result.TryAsync<T>(System.Func<System.Threading.CancellationToken, System.Threading.Tasks.Task<T>> action, System.Threading.CancellationToken cancellationToken = default) -> System.Threading.Tasks.Task<ResulTus.Result<T>>
+M: static ResulTus.Result.TryAsync<T>(System.Func<System.Threading.CancellationToken, System.Threading.Tasks.Task<T>> action, System.Func<System.Exception, ResulTus.Error> map, System.Threading.CancellationToken cancellationToken = default) -> System.Threading.Tasks.Task<ResulTus.Result<T>>
 M: static ResulTus.Result.TryAsync(System.Func<System.Threading.CancellationToken, System.Threading.Tasks.Task> action, System.Threading.CancellationToken cancellationToken = default) -> System.Threading.Tasks.Task<ResulTus.Result>
 M: static ResulTus.Result.TryAsync(System.Func<System.Threading.CancellationToken, System.Threading.Tasks.Task> action, System.Func<System.Exception, ResulTus.Error> map, System.Threading.CancellationToken cancellationToken = default) -> System.Threading.Tasks.Task<ResulTus.Result>
-M: static ResulTus.Result.TryValueTaskAsync<T>(Func<System.Threading.CancellationToken, ValueTask<T>> action, System.Threading.CancellationToken cancellationToken = default) -> ValueTask<Result<T>>
-M: static ResulTus.Result.TryValueTaskAsync<T>(Func<System.Threading.CancellationToken, ValueTask<T>> action, System.Func<System.Exception, ResulTus.Error> map, System.Threading.CancellationToken cancellationToken = default) -> ValueTask<Result<T>>
+M: static ResulTus.Result.TryValueTaskAsync<T>(System.Func<System.Threading.CancellationToken, System.Threading.Tasks.ValueTask<T>> action, System.Threading.CancellationToken cancellationToken = default) -> System.Threading.Tasks.ValueTask<ResulTus.Result<T>>
+M: static ResulTus.Result.TryValueTaskAsync<T>(System.Func<System.Threading.CancellationToken, System.Threading.Tasks.ValueTask<T>> action, System.Func<System.Exception, ResulTus.Error> map, System.Threading.CancellationToken cancellationToken = default) -> System.Threading.Tasks.ValueTask<ResulTus.Result<T>>
 M: static ResulTus.Result.TryValueTaskAsync(System.Func<System.Threading.CancellationToken, System.Threading.Tasks.ValueTask> action, System.Threading.CancellationToken cancellationToken = default) -> System.Threading.Tasks.ValueTask<ResulTus.Result>
 M: static ResulTus.Result.TryValueTaskAsync(System.Func<System.Threading.CancellationToken, System.Threading.Tasks.ValueTask> action, System.Func<System.Exception, ResulTus.Error> map, System.Threading.CancellationToken cancellationToken = default) -> System.Threading.Tasks.ValueTask<ResulTus.Result>
 M: ResulTus.Result.ToString() -> System.String
@@ -68,7 +68,7 @@ O: ResulTus.Result.op_Equality(ResulTus.Result left, ResulTus.Result right) -> S
 M: ResulTus.Result.GetHashCode() -> System.Int32
 M: ResulTus.Result.Equals(System.Object obj) -> System.Boolean
 M: ResulTus.Result.Equals(ResulTus.Result other) -> System.Boolean
-T: ResulTus.Result<T>
+T: struct ResulTus.Result<T> : System.ValueType, ResulTus.IResultOutcome, System.IEquatable<ResulTus.Result<T>>
 P: System.Boolean ResulTus.Result<T>.IsSuccess { get; }
 P: System.String ResulTus.Result<T>.ResultType { get; }
 P: System.Boolean ResulTus.Result<T>.IsFailure { get; }
@@ -76,27 +76,27 @@ M: static ResulTus.Result<T>.Success(T value) -> ResulTus.Result<T>
 M: static ResulTus.Result<T>.Failure(ResulTus.Error error) -> ResulTus.Result<T>
 O: ResulTus.Result<T>.op_Implicit(T value) -> ResulTus.Result<T>
 O: ResulTus.Result<T>.op_Implicit(ResulTus.Error error) -> ResulTus.Result<T>
-M: ResulTus.Result<T>.Match<TResult>(Func<T, TResult> onSuccess, Func<ResulTus.Error, TResult> onFailure) -> TResult
+M: ResulTus.Result<T>.Match<TResult>(System.Func<T, TResult> onSuccess, System.Func<ResulTus.Error, TResult> onFailure) -> TResult
 M: ResulTus.Result<T>.Deconstruct(out System.Boolean isSuccess, out T value, out ResulTus.Error error) -> System.Void
 M: ResulTus.Result<T>.TryGetValue(out T value, out ResulTus.Error error) -> System.Boolean
 M: ResulTus.Result<T>.TryGetValue(out T value) -> System.Boolean
 M: ResulTus.Result<T>.TryGetError(out ResulTus.Error error) -> System.Boolean
 M: ResulTus.Result<T>.GetValueOrDefault(T defaultValue = default) -> T
-M: ResulTus.Result<T>.GetValueOr(Func<ResulTus.Error, T> fallback) -> T
+M: ResulTus.Result<T>.GetValueOr(System.Func<ResulTus.Error, T> fallback) -> T
 M: ResulTus.Result<T>.ToString() -> System.String
 O: ResulTus.Result<T>.op_Inequality(ResulTus.Result<T> left, ResulTus.Result<T> right) -> System.Boolean
 O: ResulTus.Result<T>.op_Equality(ResulTus.Result<T> left, ResulTus.Result<T> right) -> System.Boolean
 M: ResulTus.Result<T>.GetHashCode() -> System.Int32
 M: ResulTus.Result<T>.Equals(System.Object obj) -> System.Boolean
 M: ResulTus.Result<T>.Equals(ResulTus.Result<T> other) -> System.Boolean
-T: ResulTus.Result<TSuccess, TError>
+T: struct ResulTus.Result<TSuccess, TError> : System.ValueType, System.IEquatable<ResulTus.Result<TSuccess, TError>>
 P: System.Boolean ResulTus.Result<TSuccess, TError>.IsSuccess { get; }
 P: System.Boolean ResulTus.Result<TSuccess, TError>.IsFailure { get; }
 M: static ResulTus.Result<TSuccess, TError>.Success(TSuccess value) -> ResulTus.Result<TSuccess, TError>
 M: static ResulTus.Result<TSuccess, TError>.Failure(TError error) -> ResulTus.Result<TSuccess, TError>
 O: ResulTus.Result<TSuccess, TError>.op_Implicit(TSuccess value) -> ResulTus.Result<TSuccess, TError>
 O: ResulTus.Result<TSuccess, TError>.op_Implicit(TError error) -> ResulTus.Result<TSuccess, TError>
-M: ResulTus.Result<TSuccess, TError>.Match<TResult>(Func<TSuccess, TResult> onSuccess, Func<TError, TResult> onFailure) -> TResult
+M: ResulTus.Result<TSuccess, TError>.Match<TResult>(System.Func<TSuccess, TResult> onSuccess, System.Func<TError, TResult> onFailure) -> TResult
 M: ResulTus.Result<TSuccess, TError>.Deconstruct(out System.Boolean isSuccess, out TSuccess value, out TError error) -> System.Void
 M: ResulTus.Result<TSuccess, TError>.TryGetValue(out TSuccess value) -> System.Boolean
 M: ResulTus.Result<TSuccess, TError>.TryGetValue(out TSuccess value, out TError error) -> System.Boolean
@@ -107,5 +107,5 @@ O: ResulTus.Result<TSuccess, TError>.op_Equality(ResulTus.Result<TSuccess, TErro
 M: ResulTus.Result<TSuccess, TError>.GetHashCode() -> System.Int32
 M: ResulTus.Result<TSuccess, TError>.Equals(System.Object obj) -> System.Boolean
 M: ResulTus.Result<TSuccess, TError>.Equals(ResulTus.Result<TSuccess, TError> other) -> System.Boolean
-T: ResulTus.ResultErrorsAttribute
+T: sealed class ResulTus.ResultErrorsAttribute : System.Attribute
 M: ResulTus.ResultErrorsAttribute.ctor()

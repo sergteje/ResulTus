@@ -89,7 +89,7 @@ public static class Surface
     {
         var lines = new List<string>();
 
-        foreach (var type in PublicTypes(assembly).OrderBy(GetLine, StringComparer.Ordinal))
+        foreach (var type in PublicTypes(assembly).OrderBy(Clean, StringComparer.Ordinal))
         {
             lines.Add(GetLine(type));
 
@@ -131,8 +131,29 @@ public static class Surface
         return delta.ToArray();
     }
 
-    private static string GetLine(Type type)
-        => $"T: {Clean(type)}{Constraints(type.GetGenericArguments())}";
+    private static string GetLine(Type type) => TypeLine(type);
+
+    [System.Diagnostics.CodeAnalysis.UnconditionalSuppressMessage("Trimming", "IL2075",
+        Justification = "This reflection-only tool runs against full, untrimmed build assemblies.")]
+    internal static string TypeLine(Type type)
+    {
+        var kind = type.IsInterface ? "interface"
+            : type.IsEnum ? "enum"
+            : type.IsValueType ? "struct"
+            : type.IsAbstract && type.IsSealed ? "static class"
+            : type.IsAbstract ? "abstract class"
+            : type.IsSealed ? "sealed class"
+            : "class";
+        // Interfaces supplied by the base class are already covered by its identity. Do not
+        // fingerprint the framework's inherited interface inventory (which can vary by TFM).
+        var inherited = type.BaseType?.GetInterfaces() ?? Type.EmptyTypes;
+        var interfaces = type.GetInterfaces().Except(inherited)
+            .Select(Clean).OrderBy(name => name, StringComparer.Ordinal);
+        var baseType = type.IsEnum ? Enum.GetUnderlyingType(type) : type.BaseType;
+        var inheritance = baseType is null ? interfaces : new[] { Clean(baseType) }.Concat(interfaces);
+        var names = string.Join(", ", inheritance);
+        return $"T: {kind} {Clean(type)}{(names.Length == 0 ? "" : " : " + names)}{Constraints(type.GetGenericArguments())}";
+    }
 
     internal static IEnumerable<string> MemberLines(Type type)
     {
@@ -161,7 +182,10 @@ public static class Surface
         foreach (var property in type.GetProperties(Flags))
         {
             var getter = property.GetMethod?.IsPublic == true ? "get; " : string.Empty;
-            var setter = property.SetMethod?.IsPublic == true ? "set; " : string.Empty;
+            var setter = property.SetMethod?.IsPublic == true
+                ? (HasRequiredModifier(property.SetMethod.ReturnParameter, "System.Runtime.CompilerServices.IsExternalInit")
+                    ? "init; " : "set; ")
+                : string.Empty;
             var indices = property.GetIndexParameters();
             var index = indices.Length == 0 ? string.Empty : $"[{RenderParameters(indices)}]";
             var modifier = Modifier((property.GetMethod ?? property.SetMethod)!.IsStatic);
@@ -172,7 +196,7 @@ public static class Surface
         {
             if (method.IsSpecialName && method.Name.StartsWith("op_", StringComparison.Ordinal))
             {
-                yield return $"O: {owner}.{method.Name}({RenderParameters(method)}) -> {Clean(method.ReturnType)}";
+                yield return $"O: {owner}.{method.Name}({RenderParameters(method)}) -> {RenderReturn(method.ReturnParameter)}";
                 continue;
             }
 
@@ -183,7 +207,7 @@ public static class Surface
 
             var args = method.GetGenericArguments();
             var suffix = args.Length == 0 ? string.Empty : $"<{string.Join(", ", args.Select(a => a.Name))}>";
-            yield return $"M: {Modifier(method.IsStatic)}{owner}.{method.Name}{suffix}({RenderParameters(method)}) -> {Clean(method.ReturnType)}{Constraints(args)}";
+            yield return $"M: {Modifier(method.IsStatic)}{owner}.{method.Name}{suffix}({RenderParameters(method)}) -> {RenderReturn(method.ReturnParameter)}{Constraints(args)}";
         }
     }
 
@@ -205,7 +229,11 @@ public static class Surface
             return $"{Clean(type.GetElementType()!)}[{dimensions}]";
         }
 
-        var name = type.FullName ?? type.Name;
+        // Constructed open generics have no FullName, but their generic definition does.
+        // Keep the namespace: two distinct generic base/interface contracts must not collide.
+        var name = type.FullName
+            ?? (type.IsGenericType ? type.GetGenericTypeDefinition().FullName : null)
+            ?? type.Name;
         var arity = name.IndexOf('`');
         if (arity < 0)
         {
@@ -272,6 +300,17 @@ public static class Surface
         });
     }
 
+    private static bool HasRequiredModifier(ParameterInfo parameter, string name)
+        => parameter.GetRequiredCustomModifiers().Any(modifier => modifier.FullName == name);
+
+    private static string RenderReturn(ParameterInfo parameter)
+    {
+        var direction = parameter.ParameterType.IsByRef
+            ? (HasRequiredModifier(parameter, "System.Runtime.InteropServices.InAttribute") ? "ref readonly " : "ref ")
+            : string.Empty;
+        return direction + Clean(parameter.ParameterType);
+    }
+
     private static string RenderParameters(MethodBase method)
         => RenderParameters(method.GetParameters());
 
@@ -284,7 +323,11 @@ public static class Surface
                 parameters.Select(parameter =>
                 {
                     var direction = parameter.ParameterType.IsByRef
-                        ? (parameter.IsOut ? "out " : "ref ")
+                        ? (parameter.IsOut ? "out "
+                            : parameter.GetCustomAttributesData().Any(attribute =>
+                                attribute.AttributeType.FullName == "System.Runtime.CompilerServices.RequiresLocationAttribute")
+                                ? "ref readonly "
+                                : parameter.IsIn ? "in " : "ref ")
                         : string.Empty;
                     return $"{direction}{Clean(parameter.ParameterType)} {parameter.Name}{DefaultValue(parameter)}";
                 }));

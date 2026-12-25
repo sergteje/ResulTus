@@ -1,16 +1,16 @@
-﻿T: ResulTus.Validation.DataAnnotationsValidationExtensions
-M: static ResulTus.Validation.DataAnnotationsValidationExtensions.ValidateAnnotations<T>(T instance) -> Result<T, ResulTus.Validation.ValidationErrors>
-T: ResulTus.Validation.ValidationErrors
+﻿T: static class ResulTus.Validation.DataAnnotationsValidationExtensions : System.Object
+M: static ResulTus.Validation.DataAnnotationsValidationExtensions.ValidateAnnotations<T>(T instance) -> ResulTus.Result<T, ResulTus.Validation.ValidationErrors>
+T: sealed class ResulTus.Validation.ValidationErrors : System.Object
 M: ResulTus.Validation.ValidationErrors.ctor(System.Collections.Generic.IReadOnlyList<ResulTus.Validation.ValidationIssue> issues)
 P: System.Collections.Generic.IReadOnlyList<ResulTus.Validation.ValidationIssue> ResulTus.Validation.ValidationErrors.Issues { get; }
 P: System.Boolean ResulTus.Validation.ValidationErrors.HasErrors { get; }
 M: ResulTus.Validation.ValidationErrors.ToDictionary() -> System.Collections.Generic.IReadOnlyDictionary<System.String, System.String[]>
 M: ResulTus.Validation.ValidationErrors.ToError(System.String code = "Validation.Failed") -> ResulTus.Error
-T: ResulTus.Validation.ValidationIssue
+T: struct ResulTus.Validation.ValidationIssue : System.ValueType, System.IEquatable<ResulTus.Validation.ValidationIssue>
 M: ResulTus.Validation.ValidationIssue.ctor(System.String Field, System.String Message, System.String Code = default)
-P: System.String ResulTus.Validation.ValidationIssue.Field { get; set; }
-P: System.String ResulTus.Validation.ValidationIssue.Message { get; set; }
-P: System.String ResulTus.Validation.ValidationIssue.Code { get; set; }
+P: System.String ResulTus.Validation.ValidationIssue.Field { get; init; }
+P: System.String ResulTus.Validation.ValidationIssue.Message { get; init; }
+P: System.String ResulTus.Validation.ValidationIssue.Code { get; init; }
 M: ResulTus.Validation.ValidationIssue.ToString() -> System.String
 O: ResulTus.Validation.ValidationIssue.op_Inequality(ResulTus.Validation.ValidationIssue left, ResulTus.Validation.ValidationIssue right) -> System.Boolean
 O: ResulTus.Validation.ValidationIssue.op_Equality(ResulTus.Validation.ValidationIssue left, ResulTus.Validation.ValidationIssue right) -> System.Boolean
