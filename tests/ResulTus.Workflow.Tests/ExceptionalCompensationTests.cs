@@ -127,6 +127,181 @@ public class ExceptionalCompensationTests
         reported.Should().ContainSingle().Which.Should().BeOfType<TimeoutException>();
     }
 
+    /// <summary>GIVEN a throwing cleanup registration WHEN the deadline fires THEN the timer is safe and the primary failure survives.</summary>
+    [Fact]
+    public async Task Deadline_ThrowingCancellationCallback_ShouldReportAndPreservePrimary()
+    {
+        var clock = new TestTimeProvider();
+        var primary = new InvalidOperationException("primary");
+        var callbackFailure = new InvalidOperationException("cleanup callback");
+        var reported = new List<(Exception Original, Exception? Failure)>();
+        var callbacks = 0;
+        var earlierCalls = 0;
+        var timeout = TimeSpan.FromSeconds(5);
+        var started = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var finish = new TaskCompletionSource<Result>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var workflow = WorkflowBuilder<int>.Create()
+            .ThenCompensated(s => Result<int>.Success(s + 1), _ =>
+            {
+                earlierCalls++;
+                return Result.Success();
+            })
+            .ThenCompensated((s, _) => Task.FromResult(Result<int>.Success(s + 1)), async (_, token) =>
+            {
+                using var registration = token.Register(() =>
+                {
+                    callbacks++;
+                    throw callbackFailure;
+                });
+                started.SetResult(true);
+                return await finish.Task;
+            })
+            .Then(_ => throw primary)
+            .CompensateOnExceptionalTermination(timeout, (original, _, failure) => reported.Add((original, failure)), clock)
+            .Build();
+
+        var running = workflow.ExecuteAsync(0, TestContext.Current.CancellationToken).AsTask();
+        await started.Task.WaitAsync(TimeSpan.FromSeconds(5), TestContext.Current.CancellationToken);
+        var timerFailure = Record.Exception(() => clock.Advance(timeout));
+        finish.TrySetResult(Result.Success());
+
+        var thrown = await Assert.ThrowsAsync<InvalidOperationException>(
+            () => running.WaitAsync(TimeSpan.FromSeconds(5), TestContext.Current.CancellationToken));
+        timerFailure.Should().BeNull();
+        thrown.Should().BeSameAs(primary);
+        callbacks.Should().Be(1);
+        earlierCalls.Should().Be(0);
+        reported.Should().HaveCount(2);
+        reported.Should().OnlyContain(entry => entry.Original == primary);
+        reported.Select(entry => entry.Failure).OfType<AggregateException>().Should().ContainSingle()
+            .Which.InnerExceptions.Should().Contain(callbackFailure);
+        reported.Select(entry => entry.Failure).OfType<TimeoutException>().Should().ContainSingle();
+    }
+
+    /// <summary>GIVEN a compensation observer in flight WHEN the timer callback throws THEN observers never overlap.</summary>
+    [Fact]
+    public async Task Deadline_ThrowingCallback_ShouldNotInvokeObserverConcurrently()
+    {
+        var clock = new TestTimeProvider();
+        var primary = new InvalidOperationException("primary");
+        var callbackFailure = new InvalidOperationException("callback");
+        var timeout = TimeSpan.FromSeconds(5);
+        var observerStarted = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+        using var releaseObserver = new ManualResetEventSlim();
+        var observed = new System.Collections.Concurrent.ConcurrentQueue<Exception?>();
+        var active = 0;
+        var overlaps = 0;
+        var workflow = WorkflowBuilder<int>.Create()
+            .ThenCompensated((s, _) => Task.FromResult(Result<int>.Success(s + 1)), (_, token) =>
+            {
+                token.Register(() => throw callbackFailure);
+                return Task.FromResult(Result.Failure(Error.Failure("UNDO")));
+            })
+            .Then(_ => throw primary)
+            .CompensateOnExceptionalTermination(timeout, (_, error, failure) =>
+            {
+                if (Interlocked.Increment(ref active) != 1)
+                {
+                    Interlocked.Increment(ref overlaps);
+                }
+
+                try
+                {
+                    if (error is not null)
+                    {
+                        observerStarted.SetResult(true);
+                        releaseObserver.Wait(TimeSpan.FromSeconds(5));
+                    }
+
+                    observed.Enqueue(failure);
+                }
+                finally
+                {
+                    Interlocked.Decrement(ref active);
+                }
+            }, clock)
+            .Build();
+
+        var running = Task.Run(async () => await workflow.ExecuteAsync(0, TestContext.Current.CancellationToken),
+            TestContext.Current.CancellationToken);
+        try
+        {
+            await observerStarted.Task.WaitAsync(TimeSpan.FromSeconds(5), TestContext.Current.CancellationToken);
+            Record.Exception(() => clock.Advance(timeout)).Should().BeNull();
+            // The timer is done, but the observer is still blocked inside the compensation loop.
+            overlaps.Should().Be(0);
+        }
+        finally
+        {
+            releaseObserver.Set();
+        }
+
+        var thrown = await Assert.ThrowsAsync<InvalidOperationException>(
+            () => running.WaitAsync(TimeSpan.FromSeconds(5), TestContext.Current.CancellationToken));
+        thrown.Should().BeSameAs(primary);
+        observed.Should().HaveCount(2);
+        observed.OfType<AggregateException>().Should().ContainSingle()
+            .Which.InnerExceptions.Should().Contain(callbackFailure);
+    }
+
+    /// <summary>GIVEN a non-cooperative callback in flight WHEN compensation completes THEN its failure is reported once without delaying the primary.</summary>
+    [Fact]
+    public async Task Deadline_InFlightThrowingCallback_ShouldNotBlockOriginalTermination()
+    {
+        var clock = new TestTimeProvider();
+        var primary = new InvalidOperationException("primary");
+        var callbackFailure = new InvalidOperationException("late callback");
+        var timeout = TimeSpan.FromSeconds(5);
+        var compensationStarted = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var callbackStarted = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var finish = new TaskCompletionSource<Result>(TaskCreationOptions.RunContinuationsAsynchronously);
+        using var releaseCallback = new ManualResetEventSlim();
+        var observed = new System.Collections.Concurrent.ConcurrentQueue<Exception?>();
+        var workflow = WorkflowBuilder<int>.Create()
+            .ThenCompensated((s, _) => Task.FromResult(Result<int>.Success(s + 1)), (_, token) =>
+            {
+                token.Register(() =>
+                {
+                    callbackStarted.SetResult(true);
+                    if (!releaseCallback.Wait(TimeSpan.FromSeconds(10)))
+                    {
+                        throw new TimeoutException("test did not release callback");
+                    }
+
+                    throw callbackFailure;
+                });
+                compensationStarted.SetResult(true);
+                return finish.Task;
+            })
+            .Then(_ => throw primary)
+            .CompensateOnExceptionalTermination(timeout, (_, _, failure) => observed.Enqueue(failure), clock)
+            .Build();
+
+        var running = workflow.ExecuteAsync(0, TestContext.Current.CancellationToken).AsTask();
+        await compensationStarted.Task.WaitAsync(TimeSpan.FromSeconds(5), TestContext.Current.CancellationToken);
+        var firing = Task.Run(() => clock.Advance(timeout), TestContext.Current.CancellationToken);
+        try
+        {
+            await callbackStarted.Task.WaitAsync(TimeSpan.FromSeconds(5), TestContext.Current.CancellationToken);
+            finish.TrySetResult(Result.Success());
+
+            var thrown = await Assert.ThrowsAsync<InvalidOperationException>(
+                () => running.WaitAsync(TimeSpan.FromSeconds(5), TestContext.Current.CancellationToken));
+            thrown.Should().BeSameAs(primary);
+            firing.IsCompleted.Should().BeFalse();
+            observed.Should().BeEmpty();
+        }
+        finally
+        {
+            releaseCallback.Set();
+            finish.TrySetResult(Result.Success());
+        }
+
+        await firing.WaitAsync(TimeSpan.FromSeconds(5), TestContext.Current.CancellationToken);
+        observed.Should().ContainSingle().Which.Should().BeOfType<AggregateException>()
+            .Which.InnerExceptions.Should().Contain(callbackFailure);
+    }
+
     /// <summary>GIVEN a returned Result failure, WHEN opted in, THEN the existing compensation and recovery contract remains.</summary>
     [Fact]
     public async Task ReturnedFailure_ShouldKeepNormalPathAndCallerToken()
