@@ -27,9 +27,12 @@ dotnet add package ResulTus.Mediator.SourceGenerators
 This package declares no package dependency of its own. Its reference to the Roslyn API
 (`Microsoft.CodeAnalysis.CSharp`) is private and never enters your package graph.
 
-The generator is built against Roslyn 5.12.0, which is also its minimum: a compiler older than
-5.12 does not load the assembly, so no dispatcher is generated. Use an SDK or Visual Studio that
-ships Roslyn 5.12 or later.
+Compiler compatibility is separate from application runtime compatibility. This package is built
+against Roslyn 5.12.0 and ships `analyzers/dotnet/roslyn5.12/cs/` assets. Use the .NET 11 SDK
+(`11.0.x`, Roslyn 5.12 or later) for a supported build, even if your project targets .NET 8–10.
+Stock .NET 8, 9 and 10 SDK compilers are not supported for these assets: the compiler may skip
+them, resulting in missing source or diagnostics. A custom compiler or Visual Studio configuration
+is outside the verified SDK matrix. See the [compiler compatibility guide](https://github.com/sergteje/ResulTus/blob/main/docs/compiler-compatibility.md).
 
 ## What you get
 

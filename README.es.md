@@ -307,7 +307,14 @@ Cada número vive en el [charter de performance](docs/performance.md): las filas
 
 ## Compatibilidad de runtime
 
-Las bibliotecas apuntan a `net8.0`, `net9.0`, `net10.0` y `net11.0`; los analizadores y el generador de código apuntan a `netstandard2.0`. El trimming y el Native AOT están **verificados por un publish-and-run observado** en cada push de CI (jobs `aot-smoke` y `aot-smoke-linux`, runners `windows-latest` y `ubuntu-24.04`; p. ej. la corrida [43127928009](https://github.com/sergteje/ResulTus/actions/runs/43127928009)): una aplicación de consola, publicada tanto trimmed como nativamente —en Windows y en Linux—, ejecuta los tipos core del resultado, la superficie AOT-safe de System.Text.Json — `ResultJsonConverter<T>(JsonTypeInfo<T>)` — y la ruta end-to-end de `JsonSerializer` mediante un carrier source-generated con el conversor registrado en las opciones del contexto, pasando todas sus aserciones. En aplicaciones AOT, registra los convertidores por esa superficie; el registro por fábrica sigue siendo el camino ordinario para apps que no compilan AOT.
+Las bibliotecas apuntan a `net8.0`, `net9.0`, `net10.0` y `net11.0`; los seis paquetes de compilación apuntan a `netstandard2.0`. El trimming y el Native AOT están **verificados por un publish-and-run observado** en cada push de CI (jobs `aot-smoke` y `aot-smoke-linux`, runners `windows-latest` y `ubuntu-24.04`; p. ej. la corrida [43127928009](https://github.com/sergteje/ResulTus/actions/runs/43127928009)): una aplicación de consola, publicada tanto trimmed como nativamente —en Windows y en Linux—, ejecuta los tipos core del resultado, la superficie AOT-safe de System.Text.Json — `ResultJsonConverter<T>(JsonTypeInfo<T>)` — y la ruta end-to-end de `JsonSerializer` mediante un carrier source-generated con el conversor registrado en las opciones del contexto, pasando todas sus aserciones. En aplicaciones AOT, registra los convertidores por esa superficie; el registro por fábrica sigue siendo el camino ordinario para apps que no compilan AOT.
+
+Los analizadores y generadores de código tienen un requisito de compilador independiente: el SDK
+estándar compatible es .NET 11 (`11.0.x`, Roslyn 5.12 o posterior). Una aplicación que apunte a
+`net8.0`, `net9.0` o `net10.0` puede compilarse con ese SDK; los compiladores estándar de los SDK
+anteriores (8, 9 y 10) no seleccionan los recursos de análisis de Roslyn 5.12. Consulta la
+[compatibilidad del compilador](docs/compiler-compatibility.md) para ver la matriz de consumidores
+de paquetes y los diagnósticos.
 
 ## Respuestas HTTP como resultados
 
