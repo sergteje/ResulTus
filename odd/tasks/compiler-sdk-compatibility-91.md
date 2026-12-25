@@ -37,7 +37,8 @@ selection and documents the required upgrade rather than adding an error to pack
 
 ### L3 — verification
 
-The shared local-feed job supplies immutable package artifacts to positive and negative consumer
-builds. All evidence must come from the selected compiler's build and execution, not from project
+The shared local-feed job supplies the prebuilt C# orchestration tool and immutable package
+artifacts to positive and negative consumer builds. The orchestration runs independently from
+the stock compiler selected by each fixture. All evidence must come from the selected compiler's build and execution, not from project
 references or published package fallback. The CI job reports each actual SDK/compiler version,
 resolved analyzer paths and fixture outcome. No release or package publication is performed.

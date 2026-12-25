@@ -46,8 +46,10 @@ if it is within the supported runtime range.
 
 ## How CI proves the package contract
 
-The reusable compiler-package consumer workflow downloads the exact local NuGet feed built by
-the packed-consumer CI gate. The fixture lives outside the repository build hierarchy and
+The reusable compiler-package consumer workflow downloads the exact local NuGet feed and
+prebuilt C# consumer tool (`scripts/PackedConsumers`) built by the packed-consumer CI gate.
+The net8.0 orchestration executable is independent of the selected stock SDK: each fixture
+pins its own compiler in its isolated working directory. The fixture lives outside the repository build hierarchy and
 references the packages only by their identities and exact candidate versions. Restore verifies
 the isolated package graph; the build captures the actual `@(Analyzer)` items passed toward the
 compiler and requires the six versioned assemblies from that isolated package cache. A successful

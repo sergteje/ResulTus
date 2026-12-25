@@ -34,10 +34,22 @@ is separate and reuses the candidate feed.
 a small negative analyzer build, and the already executable AOT sample copied outside its
 project-reference source tree. Test the five generators by calling their generated APIs. Use
 strict package source mapping, a fresh global package cache and exact byte comparison. Check
-ordinary production dependencies in every package's nuspec target group, including an explicit
-negative guard test, so omnibus references cannot mask missing metadata. Upload
+ordinary production project dependencies in every package's nuspec target group, including an
+explicit negative guard test, so omnibus references cannot mask missing metadata. Private package
+references must not leak, while external dependency pruning remains NuGet's per-framework
+decision. Upload
 the validated feed once; release selects its tagged package/symbols without repack, and the
 separate compiler compatibility matrix can download the same feed by immutable artifact ID.
 
-**L3 — Evidence.** Repository versions and public READMEs/API surface reviewed; runtime checks
-require Actions execution. No tag or published package is created by the verification.
+**L3 — Evidence.** Repository versions and public READMEs/API surface reviewed. Initial CI
+successfully packed all packages, restored their exact bytes and built the net8 consumer. It
+identified two RESULT009 diagnostics and a raw HTTP transport-result misuse in the fixture;
+use generated error factories and the documented response-to-result status conversion instead.
+The initial dependency guard also treated SDK-pruned external dependencies as required edges;
+check production project edges and private dependency leaks instead.
+
+**L4 — Owner correction (verbatim).** "Los packed-consumers , no los podías haber hecho en c#???"
+Migrate the feed, consumer creation, manifest guard and orchestration to one dependency-free C#
+console tool (net8.0, independently built under SDK11), retaining the C# fixtures and exact
+package/restore checks. Upload the tool binaries separately for the distinct SDK matrix.
+No tag or published package is created by verification; the C# migration awaits CI.
