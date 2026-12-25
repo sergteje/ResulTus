@@ -112,6 +112,27 @@ public class UnionDiagnosticTests
         run.Sources.Should().BeEmpty();
     }
 
+    /// <summary>Unsupported constructors and abstract types cannot poison generation of valid unions.</summary>
+    [Theory]
+    [InlineData("public abstract partial class Shape { public record A; public record B; }")]
+    [InlineData("public partial record Shape(string Name) { public record A; public record B; }")]
+    [InlineData("public partial class Shape(int value) { public int Value => value; public record A; public record B; }")]
+    [InlineData("public partial class Shape { public record A; public record B; } public partial class Shape(int value) { public int Value => value; }")]
+    public void UnsupportedConstructorOrAbstractShape_ShouldReportResultUnion002(string declaration)
+    {
+        var source = "using ResulTus.Union;\nnamespace Sample;\n[Union]\n" + declaration
+            + "\n[Union] public partial class Valid { public record A; public record B; }";
+        var run = UnionGeneratorHarness.Run(source);
+
+        var diagnostic = run.Diagnostics.Should().ContainSingle(d => d.Id == "RESULTUNION002").Subject;
+        diagnostic.Severity.Should().Be(DiagnosticSeverity.Error);
+        diagnostic.GetMessage().Should().Contain("Shape");
+        run.Diagnostics.Should().NotContain(d => d.Id == "CS8785");
+        run.Sources.Should().ContainSingle().Which.HintName.Should().Be("Sample.Valid.g.cs");
+        // The rejected declaration should not introduce additional compiler errors.
+        run.ShouldCompile();
+    }
+
     /// <summary>A nested union must not be emitted as an unrelated top-level type.</summary>
     [Fact]
     public void NestedUnion_ShouldReportShapeDiagnostic()

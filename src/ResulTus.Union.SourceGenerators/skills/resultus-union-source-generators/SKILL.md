@@ -15,7 +15,7 @@ Use this skill when declaring `[Union]` discriminated unions, fixing `RESULTUNIO
 
 - Use the stock .NET 11 SDK (`11.0.x`, Roslyn 5.12 or later), even when the application targets .NET 8–10; older stock compilers skip the versioned analyzer asset. Check `dotnet --version` before diagnosing missing generation or diagnostics.
 - Reference `ResulTus.Union` for `[Union]`/`UnionAttribute` and `ResulTus.Union.SourceGenerators` for generation; generated unions need no reflection.
-- The `[Union]` type must be `partial`, non-static, non-generic class or record class (`RESULTUNION001`/`002`).
+- The `[Union]` type must be a top-level, non-file-local, non-static, non-abstract, non-generic `partial` class or record class without a primary constructor (`RESULTUNION001`/`002`).
 - Declare at least two nested variant types (`RESULTUNION003`); each variant must be non-static and non-generic (`RESULTUNION004`).
 - The generator produces exhaustive `Match`, safe `TryGet` access, value equality/hashing and factory methods such as `FromVariant(...)`; consume failures via `Match`, not arbitrary cast.
 - Prefer native .NET 11 `union` declarations for plain alternations; use `[Union]` when generated `Match`/`TryGet`/equality is needed or when targeting multiple frameworks.
@@ -26,7 +26,7 @@ Use this skill when declaring `[Union]` discriminated unions, fixing `RESULTUNIO
 | Diagnostic/situation | Action |
 | --- | --- |
 | `RESULTUNION001` | Add `partial` to the `[Union]` type |
-| `RESULTUNION002` | Use non-static, non-generic class or record class |
+| `RESULTUNION002` | Use a top-level, non-file-local, non-static, non-abstract, non-generic class or record class without a primary constructor |
 | `RESULTUNION003` | Declare at least two nested variants |
 | `RESULTUNION004` | Make each nested variant non-static and non-generic |
 | Plain type alternation on .NET 11 | Consider native `union`; use `[Union]` for generated helpers/multi-target |

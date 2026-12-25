@@ -38,8 +38,23 @@ internal static class UnionExtraction
 
         // Records are classes in Roslyn; a record struct has TypeKind.Struct and is rejected,
         // matching the generator scope: the generated layout stores one field per alternative.
-        var validShape = type.TypeKind == TypeKind.Class && !type.IsStatic && type.TypeParameters.Length == 0
-            && type.ContainingType is null && !type.IsFileLocal;
+        var validShape = type.TypeKind == TypeKind.Class && !type.IsStatic && !type.IsAbstract
+            && type.TypeParameters.Length == 0 && type.ContainingType is null && !type.IsFileLocal;
+
+        // A generated factory must instantiate the union, and its private constructor cannot
+        // supply arbitrary primary-constructor arguments. Check every partial declaration.
+        if (validShape)
+        {
+            foreach (var declaration in type.DeclaringSyntaxReferences)
+            {
+                if (declaration.GetSyntax(cancellationToken) is TypeDeclarationSyntax { ParameterList: not null })
+                {
+                    validShape = false;
+                    break;
+                }
+            }
+        }
+
         if (!validShape)
         {
             problems.Add(new UnionProblem(ShapeCode, location, type.Name));
@@ -89,20 +104,29 @@ internal static class UnionExtraction
             return new UnionCandidate(null, problems.ToImmutable());
         }
 
-        var ns = type.ContainingNamespace.IsGlobalNamespace
-            ? string.Empty
-            : type.ContainingNamespace.ToDisplayString();
         var fullyQualified = type.ToDisplayString(SymbolDisplayFormat.FullyQualifiedFormat);
-        var hintName = (fullyQualified.StartsWith("global::", StringComparison.Ordinal)
-                ? fullyQualified.Substring("global::".Length)
-                : fullyQualified)
-            + ".g.cs";
+        var qualifiedWithoutGlobal = fullyQualified.StartsWith("global::", StringComparison.Ordinal)
+            ? fullyQualified.Substring("global::".Length)
+            : fullyQualified;
+        var lastSeparator = qualifiedWithoutGlobal.LastIndexOf('.');
+        var ns = lastSeparator < 0 ? string.Empty : qualifiedWithoutGlobal.Substring(0, lastSeparator);
+        // A contextual keyword can be legal in a qualified reference but invalid in a
+        // declaration or constructor name (for example a type named @required).
+        var typeName = SyntaxFacts.GetKeywordKind(type.Name) != SyntaxKind.None
+            || SyntaxFacts.GetContextualKeywordKind(type.Name) != SyntaxKind.None
+            ? "@" + type.Name
+            : type.Name;
+        var qualifiedTypeName = "global::" + (ns.Length == 0 ? string.Empty : ns + ".") + typeName;
+
+        // C# escape markers belong in emitted identifiers, but not in Roslyn hint names.
+        // An escaped name has the same semantic identity as the corresponding unescaped name.
+        var hintName = qualifiedWithoutGlobal.Replace("@", string.Empty) + ".g.cs";
 
         var model = new UnionModel(
             ns,
             AccessibilityText(type.DeclaredAccessibility),
-            type.Name,
-            fullyQualified,
+            typeName,
+            qualifiedTypeName,
             type.IsRecord,
             type.IsSealed,
             hintName,

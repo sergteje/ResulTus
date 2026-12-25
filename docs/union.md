@@ -112,7 +112,8 @@ bool isCircle = shape.IsCircle;
 bool gotCircle = shape.TryGetCircle(out var circle);
 ```
 
-The attributed type must be a non-static, non-generic `partial` class or record class; alternatives
+The attributed type must be a top-level, non-file-local, non-static, non-abstract, non-generic
+`partial` class or record class without a primary constructor (positional records included); alternatives
 are the direct nested non-static, non-generic types, and at least two are required. Invalid shapes
 fail the build with `RESULTUNION001`–`RESULTUNION004`.
 
@@ -190,8 +191,9 @@ string aotOptionJson = JsonSerializer.Serialize(Option<int>.Some(42), unionAotOp
 
 - `Option<T>`, `Either<TLeft, TRight>` and `Union<T1, T2>` are two-alternative shapes; higher arities
   are expressed with `Either`/`Option` nesting or with a generated `[Union]` type.
-- `[Union]` supports non-static, non-generic class and record class declarations and direct nested
-  variants; generic unions, struct declarations and static/generic variants are compile-time errors.
+- `[Union]` supports top-level, non-file-local, non-static, non-abstract, non-generic class and
+  record class declarations without a primary constructor, and direct nested variants. Unsupported
+  containers and static/generic variants are compile-time errors.
 - A generated union has no public parameterless constructor; every instance is created through a
   factory or an implicit conversion.
 - The `UnionJsonConverterFactory` path resolves the closed converter at runtime; Native AOT callers

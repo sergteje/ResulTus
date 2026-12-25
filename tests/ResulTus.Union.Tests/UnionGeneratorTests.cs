@@ -250,6 +250,69 @@ public class UnionGeneratorTests
             .Should().Equal(second.Sources.Select(source => (source.HintName, source.Text)));
     }
 
+    /// <summary>Escaped namespaces, containers and variants retain valid generated identifiers.</summary>
+    [Fact]
+    public void EscapedIdentifiers_ShouldCompileAndDispatch()
+    {
+        var run = UnionGeneratorHarness.Run("""
+            using ResulTus.Union;
+            namespace @namespace;
+            [Union]
+            public partial class @event
+            {
+                public record @class(int Value);
+                public record @struct(string Value);
+            }
+            public static class Probe
+            {
+                public static bool Run()
+                {
+                    @event first = new @event.@class(3);
+                    var second = @event.Fromstruct(new @event.@struct("ok"));
+                    return first.Isclass && first.TryGetclass(out var a) && a.Value == 3
+                        && second.Isstruct && second.Match(c => c.Value.ToString(), s => s.Value) == "ok";
+                }
+            }
+            """);
+
+        run.Diagnostics.Should().BeEmpty();
+        run.Sources.Should().ContainSingle().Which.HintName.Should().Be("namespace.event.g.cs");
+        run.ShouldCompile();
+        Call(run.Emit().GetType("namespace.Probe")!, "Run").Should().Be(true);
+    }
+
+    /// <summary>Contextual keywords may require an escape in a generated declaration or constructor.</summary>
+    [Theory]
+    [InlineData("record")]
+    [InlineData("var")]
+    [InlineData("dynamic")]
+    [InlineData("unmanaged")]
+    [InlineData("nint")]
+    [InlineData("notnull")]
+    [InlineData("global")]
+    [InlineData("async")]
+    [InlineData("required")]
+    public void ContextualEscapedType_ShouldCompile(string name)
+    {
+        var run = UnionGeneratorHarness.Run($$"""
+            using ResulTus.Union;
+            namespace Sample;
+            [Union] public partial class @{{name}}
+            {
+                public record A;
+                public record B;
+            }
+            public static class Probe
+            {
+                public static bool Run() => @{{name}}.FromA(new @{{name}}.A()).IsA;
+            }
+            """);
+
+        run.Diagnostics.Should().BeEmpty();
+        run.ShouldCompile();
+        Call(run.Emit().GetType("Sample.Probe")!, "Run").Should().Be(true);
+    }
+
     private static object? Call(Type probe, string method, params object?[] arguments)
         => probe.GetMethod(method, BindingFlags.Public | BindingFlags.Static)!
             .Invoke(null, arguments);
