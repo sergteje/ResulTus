@@ -15,6 +15,7 @@ public sealed class WorkflowBuilder<TState>
 {
     private readonly WorkflowNodeList<TState> _nodes = new();
     private RecoveryHandler<TState>? _recovery;
+    private ExceptionalCompensationPolicy? _exceptionalCompensation;
 
     private WorkflowBuilder()
     {
@@ -142,8 +143,40 @@ public sealed class WorkflowBuilder<TState>
     }
 
     /// <summary>
+    /// Opts into compensating completed steps when forward execution throws or is canceled.
+    /// </summary>
+    /// <param name="cleanupTimeout">Positive finite duration of the shared, independent cleanup token.</param>
+    /// <param name="reportFailure">
+    /// Optional observer called with the primary exception and either a compensation Error or
+    /// a compensation exception (including timeout). Observer exceptions are ignored to preserve
+    /// the primary exception.
+    /// </param>
+    /// <param name="timeProvider">Optional clock for the cleanup token, defaulting to system time.</param>
+    /// <returns>The same builder, for chaining.</returns>
+    /// <remarks>
+    /// The deadline is cooperative; synchronous or non-cooperative compensations cannot be
+    /// forcibly interrupted. The original exception is rethrown, and recovery is not invoked.
+    /// Returned Result failures retain their existing contract.
+    /// </remarks>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="cleanupTimeout"/> is invalid.</exception>
+    public WorkflowBuilder<TState> CompensateOnExceptionalTermination(
+        TimeSpan cleanupTimeout,
+        Action<Exception, Error?, Exception?>? reportFailure = null,
+        TimeProvider? timeProvider = null)
+    {
+        if (cleanupTimeout <= TimeSpan.Zero || cleanupTimeout.TotalMilliseconds > uint.MaxValue - 1)
+        {
+            throw new ArgumentOutOfRangeException(nameof(cleanupTimeout));
+        }
+
+        _exceptionalCompensation = new ExceptionalCompensationPolicy(
+            cleanupTimeout, reportFailure, timeProvider ?? TimeProvider.System);
+        return this;
+    }
+
+    /// <summary>
     /// Builds an immutable workflow with a snapshot of the configured nodes and recovery handler.
     /// </summary>
     /// <returns>A new <see cref="Workflow{TState}"/>.</returns>
-    public Workflow<TState> Build() => new(_nodes.Snapshot(), _recovery);
+    public Workflow<TState> Build() => new(_nodes.Snapshot(), _recovery, _exceptionalCompensation);
 }

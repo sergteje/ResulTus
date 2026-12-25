@@ -17,6 +17,7 @@ M: ResulTus.Workflow.WorkflowBuilder<TState>.When(Func<TState, System.Boolean> c
 M: ResulTus.Workflow.WorkflowBuilder<TState>.Branch(Func<TState, System.Boolean> condition, Action<WorkflowBranchBuilder<TState>> onTrue, Action<WorkflowBranchBuilder<TState>> onFalse) -> ResulTus.Workflow.WorkflowBuilder<TState>
 M: ResulTus.Workflow.WorkflowBuilder<TState>.Recover(Func<TState, ResulTus.Error, Result<TState>> handler) -> ResulTus.Workflow.WorkflowBuilder<TState>
 M: ResulTus.Workflow.WorkflowBuilder<TState>.Recover(Func<TState, ResulTus.Error, System.Threading.CancellationToken, Task<Result<TState>>> handler) -> ResulTus.Workflow.WorkflowBuilder<TState>
+M: ResulTus.Workflow.WorkflowBuilder<TState>.CompensateOnExceptionalTermination(System.TimeSpan cleanupTimeout, System.Action<System.Exception, System.Nullable<ResulTus.Error>, System.Exception> reportFailure, System.TimeProvider timeProvider) -> ResulTus.Workflow.WorkflowBuilder<TState>
 M: ResulTus.Workflow.WorkflowBuilder<TState>.Build() -> Workflow<TState>
 T: ResulTus.Workflow.WorkflowError
 M: ResulTus.Workflow.WorkflowError.ctor(ResulTus.Error error, System.Collections.Generic.IReadOnlyList<ResulTus.Error> compensationErrors)

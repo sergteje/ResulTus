@@ -32,5 +32,6 @@ internal abstract class WorkflowNode<TState>
     internal abstract ValueTask<NodeOutcome<TState>> ExecuteAsync(
         TState state,
         CancellationToken cancellationToken,
-        List<CompensationEntry<TState>> compensations);
+        List<CompensationEntry<TState>> compensations,
+        WorkflowExecutionProgress<TState>? progress);
 }

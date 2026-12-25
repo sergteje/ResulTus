@@ -15,11 +15,15 @@ public sealed class Workflow<TState>
 {
     private readonly WorkflowNode<TState>[] _nodes;
     private readonly RecoveryHandler<TState>? _recovery;
+    private readonly ExceptionalCompensationPolicy? _exceptionalCompensation;
 
-    internal Workflow(WorkflowNode<TState>[] nodes, RecoveryHandler<TState>? recovery)
+    internal Workflow(
+        WorkflowNode<TState>[] nodes, RecoveryHandler<TState>? recovery,
+        ExceptionalCompensationPolicy? exceptionalCompensation)
     {
         _nodes = nodes;
         _recovery = recovery;
+        _exceptionalCompensation = exceptionalCompensation;
     }
 
     /// <summary>
@@ -38,7 +42,8 @@ public sealed class Workflow<TState>
     /// failed ones are collected in execution order. When no compensation failed and a recovery
     /// handler is configured, the handler runs with the last successful state and the primary error.
     /// Non-cancellation exceptions and <see cref="OperationCanceledException"/> propagate unchanged
-    /// and do not run compensations.
+    /// and do not run compensations by default. When the workflow opts into exceptional
+    /// compensation, completed steps are compensated before rethrowing the original exception.
     /// </remarks>
     /// <exception cref="OperationCanceledException"><paramref name="cancellationToken"/> is canceled.</exception>
     public async ValueTask<Result<TState, WorkflowError>> ExecuteAsync(
@@ -48,9 +53,26 @@ public sealed class Workflow<TState>
         cancellationToken.ThrowIfCancellationRequested();
 
         var compensations = new List<CompensationEntry<TState>>();
-        var outcome = await WorkflowExecution<TState>
-            .RunNodesAsync(_nodes, initialState, cancellationToken, compensations)
-            .ConfigureAwait(false);
+        var progress = _exceptionalCompensation is null ? null : new WorkflowExecutionProgress<TState>(initialState);
+        NodeOutcome<TState> outcome;
+        try
+        {
+            outcome = await WorkflowExecution<TState>
+                .RunNodesAsync(_nodes, initialState, cancellationToken, compensations, progress)
+                .ConfigureAwait(false);
+
+            if (progress is not null && outcome.IsSuccess)
+            {
+                cancellationToken.ThrowIfCancellationRequested();
+            }
+        }
+        catch (Exception original) when (progress is not null)
+        {
+            await _exceptionalCompensation!
+                .CompensateAsync(progress!.State, compensations, original)
+                .ConfigureAwait(false);
+            throw;
+        }
 
         if (outcome.IsSuccess)
         {
