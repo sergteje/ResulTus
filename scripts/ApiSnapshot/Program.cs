@@ -44,8 +44,8 @@ foreach (var name in ShippedAssemblies.Names)
         .Where(static line => line.Length > 0)
         .ToArray();
 
-    var missing = actual.Except(expected).ToArray();
-    var extra = expected.Except(actual).ToArray();
+    var missing = Surface.Difference(actual, expected);
+    var extra = Surface.Difference(expected, actual);
     if (missing.Length == 0 && extra.Length == 0)
     {
         Console.WriteLine($"[check] {name}: matches the snapshot");

@@ -2,25 +2,25 @@
 M: ResulTus.Mediator.HandlerDecoratorAttribute.ctor()
 M: ResulTus.Mediator.HandlerDecoratorAttribute.ctor(System.Int32 order)
 P: System.Int32 ResulTus.Mediator.HandlerDecoratorAttribute.Order { get; }
-T: ResulTus.Mediator.IHandlerDecorator<TRequest, TResponse>
+T: ResulTus.Mediator.IHandlerDecorator<TRequest, TResponse> where TRequest : IRequest<TResponse>
 M: ResulTus.Mediator.IHandlerDecorator<TRequest, TResponse>.Handle(TRequest request, RequestHandlerDelegate<TRequest, TResponse> next, System.Threading.CancellationToken cancellationToken) -> ValueTask<TResponse>
 T: ResulTus.Mediator.IMediator
-M: ResulTus.Mediator.IMediator.Send(IRequest<TResponse> request, System.Threading.CancellationToken cancellationToken) -> ValueTask<TResponse>
-M: ResulTus.Mediator.IMediator.Send(TRequest request, System.Threading.CancellationToken cancellationToken) -> ValueTask<TResponse>
+M: ResulTus.Mediator.IMediator.Send<TResponse>(IRequest<TResponse> request, System.Threading.CancellationToken cancellationToken = default) -> ValueTask<TResponse>
+M: ResulTus.Mediator.IMediator.Send<TRequest, TResponse>(TRequest request, System.Threading.CancellationToken cancellationToken = default) -> ValueTask<TResponse> where TRequest : IRequest<TResponse>
 T: ResulTus.Mediator.INotification
-T: ResulTus.Mediator.INotificationHandler<TNotification>
+T: ResulTus.Mediator.INotificationHandler<TNotification> where TNotification : ResulTus.Mediator.INotification
 M: ResulTus.Mediator.INotificationHandler<TNotification>.Handle(TNotification notification, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.ValueTask
 T: ResulTus.Mediator.INotificationPublisher
-M: ResulTus.Mediator.INotificationPublisher.Publish(TNotification notification, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.ValueTask
-T: ResulTus.Mediator.IPipelineBehavior<TRequest, TResponse>
+M: ResulTus.Mediator.INotificationPublisher.Publish<TNotification>(TNotification notification, System.Threading.CancellationToken cancellationToken = default) -> System.Threading.Tasks.ValueTask where TNotification : ResulTus.Mediator.INotification
+T: ResulTus.Mediator.IPipelineBehavior<TRequest, TResponse> where TRequest : IRequest<TResponse>
 M: ResulTus.Mediator.IPipelineBehavior<TRequest, TResponse>.Handle(TRequest request, RequestHandlerDelegate<TRequest, TResponse> next, System.Threading.CancellationToken cancellationToken) -> ValueTask<TResponse>
 T: ResulTus.Mediator.IRequest<TResponse>
-T: ResulTus.Mediator.IRequestHandler<TRequest, TResponse>
+T: ResulTus.Mediator.IRequestHandler<TRequest, TResponse> where TRequest : IRequest<TResponse>
 M: ResulTus.Mediator.IRequestHandler<TRequest, TResponse>.Handle(TRequest request, System.Threading.CancellationToken cancellationToken) -> ValueTask<TResponse>
 T: ResulTus.Mediator.IStreamMediator
-M: ResulTus.Mediator.IStreamMediator.CreateStream(IStreamRequest<TResponse> request, System.Threading.CancellationToken cancellationToken) -> IAsyncEnumerable<TResponse>
+M: ResulTus.Mediator.IStreamMediator.CreateStream<TResponse>(IStreamRequest<TResponse> request, System.Threading.CancellationToken cancellationToken = default) -> IAsyncEnumerable<TResponse>
 T: ResulTus.Mediator.IStreamRequest<TResponse>
-T: ResulTus.Mediator.IStreamRequestHandler<TRequest, TResponse>
+T: ResulTus.Mediator.IStreamRequestHandler<TRequest, TResponse> where TRequest : IStreamRequest<TResponse>
 M: ResulTus.Mediator.IStreamRequestHandler<TRequest, TResponse>.Handle(TRequest request, System.Threading.CancellationToken cancellationToken) -> IAsyncEnumerable<TResponse>
 T: ResulTus.Mediator.PipelineBehaviorAttribute
 M: ResulTus.Mediator.PipelineBehaviorAttribute.ctor(System.Int32 order)
