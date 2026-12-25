@@ -14,6 +14,24 @@ namespace ResulTus.Mediator.SourceGenerators;
 /// </summary>
 internal static class MediatorExtraction
 {
+    // A derived class has more base classes than its ancestors. Among interfaces,
+    // a derived interface also has more inherited interfaces than its parents.
+    private static int Specificity(ITypeSymbol type)
+    {
+        if (type.TypeKind == TypeKind.Interface)
+        {
+            return int.MinValue + type.AllInterfaces.Length;
+        }
+
+        var depth = 0;
+        for (var parent = type.BaseType; parent is not null; parent = parent.BaseType)
+        {
+            depth++;
+        }
+
+        return depth;
+    }
+
     private const string MediatorNamespace = "ResulTus.Mediator";
 
     private static readonly SymbolDisplayFormat TypeFormat = SymbolDisplayFormat.FullyQualifiedFormat
@@ -74,6 +92,16 @@ internal static class MediatorExtraction
                 continue;
             }
 
+            if ((definition.Name == "IRequestHandler" && definition.Arity == 2 && handler is not null)
+                || (definition.Name == "INotificationHandler" && definition.Arity == 1 && notificationHandler is not null)
+                || (definition.Name == "IStreamRequestHandler" && definition.Arity == 2 && streamHandler is not null))
+            {
+                unsupported ??= new UnsupportedModel(
+                    $"'{symbol.ToDisplayString()}' implements multiple {definition.Name} interfaces. Use a separate handler class per message.",
+                    diagnosticLocation);
+                continue;
+            }
+
             if (definition.Name == "IRequest" && definition.Arity == 1)
             {
                 if (includeRequest && request is null && symbol.Arity == 0 && !ContainsTypeParameter(iface))
@@ -101,7 +129,7 @@ internal static class MediatorExtraction
                         ConstraintFacts.Build(requestType, responseType),
                         RenderType(symbol),
                         symbol.ToDisplayString(),
-                        diagnosticLocation);
+                        diagnosticLocation) { Specificity = Specificity(requestType) };
                 }
                 else if (includeUnsupported
                     && unsupported is null
@@ -118,7 +146,7 @@ internal static class MediatorExtraction
             {
                 if (includeRequest && notification is null && symbol.Arity == 0)
                 {
-                    notification = new NotificationModel(RenderType(symbol), symbol.ToDisplayString(), diagnosticLocation);
+                    notification = new NotificationModel(RenderType(symbol), symbol.ToDisplayString(), diagnosticLocation) { Specificity = Specificity(symbol) };
                 }
             }
             else if (definition.Name == "INotificationHandler" && definition.Arity == 1)
@@ -135,7 +163,7 @@ internal static class MediatorExtraction
                         RenderType(notificationType),
                         RenderType(symbol),
                         symbol.ToDisplayString(),
-                        diagnosticLocation);
+                        diagnosticLocation) { Specificity = Specificity(notificationType) };
                 }
                 else if (includeUnsupported && unsupported is null && symbol.Arity > 0 && !symbol.IsAbstract && !symbol.IsStatic)
                 {
@@ -169,7 +197,7 @@ internal static class MediatorExtraction
                         RenderType(responseType),
                         RenderType(symbol),
                         symbol.ToDisplayString(),
-                        diagnosticLocation);
+                        diagnosticLocation) { Specificity = Specificity(requestType) };
                 }
             }
             else if (definition.Name == "IHandlerDecorator" && definition.Arity == 2)

@@ -263,3 +263,10 @@ requests, notifications, streaming, handlers, decorators and pipeline behaviors.
 - [`src/ResulTus.Mediator.SourceGenerators/README.md`](../src/ResulTus.Mediator.SourceGenerators/README.md)
   — generator package.
 - [Packages table](../README.md#packages) — the full package list.
+
+### Dispatch precedence and handler shape
+
+Class handlers are tried before interface handlers, with derived types before their ancestors.
+Equally specific unrelated types use ordinal type-name order. A stream request has exactly
+one handler (RESULTMED002). Use separate classes for different messages within one handler
+category (RESULTMED003). Multiple subscribers to the same notification remain supported.

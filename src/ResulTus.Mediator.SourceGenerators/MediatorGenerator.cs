@@ -117,6 +117,22 @@ public sealed class MediatorGenerator : IIncrementalGenerator
             }
         }
 
+        var validStreams = new List<StreamHandlerModel>();
+        foreach (var group in streamHandlers.Values.GroupBy(handler => handler.RequestKey, StringComparer.Ordinal))
+        {
+            var ordered = group.OrderBy(handler => handler.HandlerTypeName, StringComparer.Ordinal).ToList();
+            if (ordered.Count == 1)
+            {
+                validStreams.Add(ordered[0]);
+                continue;
+            }
+
+            var location = streamRequests.TryGetValue(group.Key, out var request)
+                ? request.Location : ordered[0].Location;
+            var names = string.Join(", ", ordered.Select(handler => "'" + handler.HandlerDisplayName + "'"));
+            diagnostics.Add((DuplicateHandler, location, new object[] { ordered[0].RequestDisplayName, names }));
+        }
+
         var handledStreamRequests = new HashSet<string>(
             streamHandlers.Values.Select(handler => handler.RequestKey),
             StringComparer.Ordinal);
@@ -144,11 +160,17 @@ public sealed class MediatorGenerator : IIncrementalGenerator
                 unsupported.Message));
         }
 
+        var notificationOrder = notifications.ToDictionary(
+            pair => pair.Key, pair => pair.Value.Specificity, StringComparer.Ordinal);
+        foreach (var handler in notificationHandlers.Values)
+        {
+            notificationOrder[handler.NotificationKey] = handler.Specificity;
+        }
+
         var notificationEntries = new List<NotificationEntry>();
-        foreach (var notificationKey in notifications.Keys
-            .Concat(notificationHandlers.Values.Select(handler => handler.NotificationKey))
-            .Distinct(StringComparer.Ordinal)
-            .OrderBy(key => key, StringComparer.Ordinal))
+        foreach (var notificationKey in notificationOrder.Keys
+            .OrderByDescending(key => notificationOrder[key])
+            .ThenBy(key => key, StringComparer.Ordinal))
         {
             var handlersForNotification = notificationHandlers.Values
                 .Where(handler => handler.NotificationKey == notificationKey)
@@ -157,10 +179,10 @@ public sealed class MediatorGenerator : IIncrementalGenerator
             notificationEntries.Add(new NotificationEntry(notificationEntries.Count, notificationKey, handlersForNotification));
         }
 
-        var streamEntries = streamHandlers.Values
-            .GroupBy(handler => handler.RequestKey, StringComparer.Ordinal)
-            .OrderBy(group => group.Key, StringComparer.Ordinal)
-            .Select((group, index) => new StreamEntry(index, group.OrderBy(handler => handler.HandlerTypeName, StringComparer.Ordinal).First()))
+        var streamEntries = validStreams
+            .OrderByDescending(handler => handler.Specificity)
+            .ThenBy(handler => handler.RequestKey, StringComparer.Ordinal)
+            .Select((handler, index) => new StreamEntry(index, handler))
             .ToList();
 
         if (validHandlers.Count == 0 && notificationEntries.Count == 0 && streamEntries.Count == 0)
@@ -178,7 +200,8 @@ public sealed class MediatorGenerator : IIncrementalGenerator
             .ToList();
 
         var entries = new List<MediatorEntry>();
-        foreach (var handler in validHandlers.OrderBy(handler => handler.RequestKey, StringComparer.Ordinal))
+        foreach (var handler in validHandlers.OrderByDescending(handler => handler.Specificity)
+            .ThenBy(handler => handler.RequestKey, StringComparer.Ordinal))
         {
             var applicable = new List<AppliedBehavior>();
             foreach (var behavior in orderedBehaviors)

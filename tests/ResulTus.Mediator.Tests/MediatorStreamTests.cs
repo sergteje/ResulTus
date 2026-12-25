@@ -51,4 +51,46 @@ public class MediatorStreamTests
 
         values.Should().Equal(0, 1, 2);
     }
+
+    /// <summary>Duplicate stream handlers are a compile-time error.</summary>
+    [Fact]
+    public void DuplicateStreamHandlers_ShouldReportBothNames()
+    {
+        var run = MediatorHarness.Run(Source + """
+
+            public sealed class OtherHandler : IStreamRequestHandler<StreamPing, int>
+            {
+                public IAsyncEnumerable<int> Handle(StreamPing request, CancellationToken token)
+                    => throw new System.NotSupportedException();
+            }
+            """);
+        var error = run.Diagnostics.Should().ContainSingle(d => d.Id == "RESULTMED002").Subject;
+        error.GetMessage().Should().Contain("StreamPingHandler").And.Contain("OtherHandler");
+    }
+
+    /// <summary>Specific stream handlers win over alphabetically earlier ancestors.</summary>
+    [Fact]
+    public async Task DerivedStream_ShouldPreferSpecificHandler()
+    {
+        var source = Source.Replace("public sealed record StreamPing(int Count) : IStreamRequest<int>;",
+            "public record ABase : IStreamRequest<int>; public sealed record StreamPing(int Count) : ABase;",
+            StringComparison.Ordinal) + """
+
+            public sealed class BaseHandler : IStreamRequestHandler<ABase, int>
+            {
+                public IAsyncEnumerable<int> Handle(ABase request, CancellationToken token)
+                    => throw new System.InvalidOperationException();
+            }
+            """;
+        var assembly = MediatorHarness.Run(source).Emit();
+        var mediator = (IStreamMediator)new DynamicMediator(assembly).Mediator;
+        var request = (IStreamRequest<int>)Activator.CreateInstance(assembly.GetType("Sample.StreamPing", true)!, 2)!;
+        var values = new List<int>();
+        await foreach (var value in mediator.CreateStream(request, TestContext.Current.CancellationToken))
+        {
+            values.Add(value);
+        }
+
+        values.Should().Equal(0, 1);
+    }
 }
