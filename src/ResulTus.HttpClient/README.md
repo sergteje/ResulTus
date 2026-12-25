@@ -220,7 +220,8 @@ if (!isSuccess && error!.Kind == HttpClientFailureKind.StatusError)
 ```
 
 When the problem body is malformed, `ProblemDetails` stays `null` and the parsing exception is kept
-on `HttpClientError.Exception`; the status is never lost.
+on `HttpClientError.Exception`; the status is never lost. Duplicate extension member names are
+rejected as malformed ProblemDetails.
 
 ## Ownership and disposal
 

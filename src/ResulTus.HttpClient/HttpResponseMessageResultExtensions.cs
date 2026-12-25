@@ -292,8 +292,12 @@ public static class HttpResponseMessageResultExtensions
                     break;
                 default:
                     // Clone detaches the JsonElement from the source document, which is disposed below.
-                    (extensions ??= new Dictionary<string, JsonElement>(StringComparer.Ordinal))
-                        .Add(property.Name, property.Value.Clone());
+                    if (!(extensions ??= new Dictionary<string, JsonElement>(StringComparer.Ordinal))
+                        .TryAdd(property.Name, property.Value.Clone()))
+                    {
+                        throw new JsonException($"The problem details extension member '{property.Name}' is duplicated.");
+                    }
+
                     break;
             }
         }
