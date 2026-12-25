@@ -4,6 +4,8 @@ All notable changes to `ResulTus.Resilience` are documented in this file.
 
 ## [Unreleased]
 
+## [1.1.3] - 2026-12-25
+
 ### Fixed
 
 - Preserve hedging's primary outcome and observe abandoned copies when internal cancellation

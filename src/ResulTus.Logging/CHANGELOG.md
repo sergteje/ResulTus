@@ -4,6 +4,8 @@ All notable changes to `ResulTus.Logging` are documented in this file.
 
 ## [Unreleased]
 
+## [1.10.0] - 2026-12-25
+
 ### Added
 
 - `ILogger.WithoutResultErrorMessages()` from `ResulTus.Logging` to omit the library-owned
