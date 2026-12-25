@@ -1,6 +1,6 @@
 ﻿T: ResulTus.Validation.FluentValidation.FluentValidationExtensions
-M: ResulTus.Validation.FluentValidation.FluentValidationExtensions.Validate<T>(T instance, IValidator<T> validator) -> Result<T, ResulTus.Validation.ValidationErrors>
-M: ResulTus.Validation.FluentValidation.FluentValidationExtensions.ValidateAsync<T>(T instance, IValidator<T> validator, System.Threading.CancellationToken cancellationToken = default) -> Task<Result<T, ResulTus.Validation.ValidationErrors>>
-M: ResulTus.Validation.FluentValidation.FluentValidationExtensions.ValidateAll<T>(T instance, IEnumerable<IValidator<T>> validators) -> Result<T, ResulTus.Validation.ValidationErrors>
-M: ResulTus.Validation.FluentValidation.FluentValidationExtensions.ValidateAllAsync<T>(T instance, IEnumerable<IValidator<T>> validators, System.Threading.CancellationToken cancellationToken = default) -> Task<Result<T, ResulTus.Validation.ValidationErrors>>
-M: ResulTus.Validation.FluentValidation.FluentValidationExtensions.ValidateAllValueTaskAsync<T>(T instance, IEnumerable<IValidator<T>> validators, System.Threading.CancellationToken cancellationToken = default) -> ValueTask<Result<T, ResulTus.Validation.ValidationErrors>>
+M: static ResulTus.Validation.FluentValidation.FluentValidationExtensions.Validate<T>(T instance, IValidator<T> validator) -> Result<T, ResulTus.Validation.ValidationErrors>
+M: static ResulTus.Validation.FluentValidation.FluentValidationExtensions.ValidateAsync<T>(T instance, IValidator<T> validator, System.Threading.CancellationToken cancellationToken = default) -> Task<Result<T, ResulTus.Validation.ValidationErrors>>
+M: static ResulTus.Validation.FluentValidation.FluentValidationExtensions.ValidateAll<T>(T instance, IEnumerable<IValidator<T>> validators) -> Result<T, ResulTus.Validation.ValidationErrors>
+M: static ResulTus.Validation.FluentValidation.FluentValidationExtensions.ValidateAllAsync<T>(T instance, IEnumerable<IValidator<T>> validators, System.Threading.CancellationToken cancellationToken = default) -> Task<Result<T, ResulTus.Validation.ValidationErrors>>
+M: static ResulTus.Validation.FluentValidation.FluentValidationExtensions.ValidateAllValueTaskAsync<T>(T instance, IEnumerable<IValidator<T>> validators, System.Threading.CancellationToken cancellationToken = default) -> ValueTask<Result<T, ResulTus.Validation.ValidationErrors>>

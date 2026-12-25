@@ -1,7 +1,7 @@
 ﻿T: ResulTus.Contracts.CascadeMode
 F: System.Int32 ResulTus.Contracts.CascadeMode.value__
-F: ResulTus.Contracts.CascadeMode ResulTus.Contracts.CascadeMode.Continue
-F: ResulTus.Contracts.CascadeMode ResulTus.Contracts.CascadeMode.Stop
+F: static ResulTus.Contracts.CascadeMode ResulTus.Contracts.CascadeMode.Continue
+F: static ResulTus.Contracts.CascadeMode ResulTus.Contracts.CascadeMode.Stop
 T: ResulTus.Contracts.ContractAttribute
 M: ResulTus.Contracts.ContractAttribute.ctor()
 T: ResulTus.Contracts.ContractChildRuleBuilder<T>
@@ -37,12 +37,12 @@ P: System.String ResulTus.Contracts.ContractCompareAttribute.Message { get; set;
 P: System.String ResulTus.Contracts.ContractCompareAttribute.Code { get; set; }
 T: ResulTus.Contracts.ContractComparison
 F: System.Int32 ResulTus.Contracts.ContractComparison.value__
-F: ResulTus.Contracts.ContractComparison ResulTus.Contracts.ContractComparison.Equal
-F: ResulTus.Contracts.ContractComparison ResulTus.Contracts.ContractComparison.NotEqual
-F: ResulTus.Contracts.ContractComparison ResulTus.Contracts.ContractComparison.LessThan
-F: ResulTus.Contracts.ContractComparison ResulTus.Contracts.ContractComparison.LessThanOrEqual
-F: ResulTus.Contracts.ContractComparison ResulTus.Contracts.ContractComparison.GreaterThan
-F: ResulTus.Contracts.ContractComparison ResulTus.Contracts.ContractComparison.GreaterThanOrEqual
+F: static ResulTus.Contracts.ContractComparison ResulTus.Contracts.ContractComparison.Equal
+F: static ResulTus.Contracts.ContractComparison ResulTus.Contracts.ContractComparison.NotEqual
+F: static ResulTus.Contracts.ContractComparison ResulTus.Contracts.ContractComparison.LessThan
+F: static ResulTus.Contracts.ContractComparison ResulTus.Contracts.ContractComparison.LessThanOrEqual
+F: static ResulTus.Contracts.ContractComparison ResulTus.Contracts.ContractComparison.GreaterThan
+F: static ResulTus.Contracts.ContractComparison ResulTus.Contracts.ContractComparison.GreaterThanOrEqual
 T: ResulTus.Contracts.ContractMaxLengthAttribute
 M: ResulTus.Contracts.ContractMaxLengthAttribute.ctor(System.Int32 length)
 P: System.Int32 ResulTus.Contracts.ContractMaxLengthAttribute.Length { get; }
@@ -126,8 +126,8 @@ T: ResulTus.Contracts.ContractRuleOutcome
 M: ResulTus.Contracts.ContractRuleOutcome.ctor(System.Boolean IsValid, System.String ErrorMessage)
 P: System.Boolean ResulTus.Contracts.ContractRuleOutcome.IsValid { get; set; }
 P: System.String ResulTus.Contracts.ContractRuleOutcome.ErrorMessage { get; set; }
-P: ResulTus.Contracts.ContractRuleOutcome ResulTus.Contracts.ContractRuleOutcome.Valid { get; }
-M: ResulTus.Contracts.ContractRuleOutcome.Invalid(System.String errorMessage = default) -> ResulTus.Contracts.ContractRuleOutcome
+P: static ResulTus.Contracts.ContractRuleOutcome ResulTus.Contracts.ContractRuleOutcome.Valid { get; }
+M: static ResulTus.Contracts.ContractRuleOutcome.Invalid(System.String errorMessage = default) -> ResulTus.Contracts.ContractRuleOutcome
 M: ResulTus.Contracts.ContractRuleOutcome.ToString() -> System.String
 O: ResulTus.Contracts.ContractRuleOutcome.op_Inequality(ResulTus.Contracts.ContractRuleOutcome left, ResulTus.Contracts.ContractRuleOutcome right) -> System.Boolean
 O: ResulTus.Contracts.ContractRuleOutcome.op_Equality(ResulTus.Contracts.ContractRuleOutcome left, ResulTus.Contracts.ContractRuleOutcome right) -> System.Boolean

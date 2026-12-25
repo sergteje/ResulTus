@@ -1,46 +1,46 @@
 ﻿T: ResulTus.Diagnostics.ResultDiagnostics
-F: System.String ResulTus.Diagnostics.ResultDiagnostics.SourceName
-F: System.String ResulTus.Diagnostics.ResultDiagnostics.OperationStartedEvent
-F: System.String ResulTus.Diagnostics.ResultDiagnostics.OperationCompletedEvent
-P: System.Diagnostics.ActivitySource ResulTus.Diagnostics.ResultDiagnostics.ActivitySource { get; }
-P: System.Diagnostics.DiagnosticListener ResulTus.Diagnostics.ResultDiagnostics.Listener { get; }
+F: static System.String ResulTus.Diagnostics.ResultDiagnostics.SourceName
+F: static System.String ResulTus.Diagnostics.ResultDiagnostics.OperationStartedEvent
+F: static System.String ResulTus.Diagnostics.ResultDiagnostics.OperationCompletedEvent
+P: static System.Diagnostics.ActivitySource ResulTus.Diagnostics.ResultDiagnostics.ActivitySource { get; }
+P: static System.Diagnostics.DiagnosticListener ResulTus.Diagnostics.ResultDiagnostics.Listener { get; }
 T: ResulTus.Diagnostics.ResultDiagnosticsExtensions
-M: ResulTus.Diagnostics.ResultDiagnosticsExtensions.Measure(System.Func<ResulTus.Result> operation, System.String operationName) -> ResulTus.Diagnostics.TimedUnitResult
-M: ResulTus.Diagnostics.ResultDiagnosticsExtensions.Measure<T>(Func<Result<T>> operation, System.String operationName) -> TimedResult<T>
-M: ResulTus.Diagnostics.ResultDiagnosticsExtensions.MeasureAsync(System.Func<System.Threading.Tasks.Task<ResulTus.Result>> operation, System.String operationName) -> System.Threading.Tasks.Task<ResulTus.Diagnostics.TimedUnitResult>
-M: ResulTus.Diagnostics.ResultDiagnosticsExtensions.MeasureAsync<T>(Func<Task<Result<T>>> operation, System.String operationName) -> Task<TimedResult<T>>
-M: ResulTus.Diagnostics.ResultDiagnosticsExtensions.Measure<TSuccess, TError>(Func<Result<TSuccess, TError>> operation, System.String operationName, Func<TError, ResulTus.Error> errorSelector) -> TimedResult<TSuccess, TError>
-M: ResulTus.Diagnostics.ResultDiagnosticsExtensions.MeasureAsync<TSuccess, TError>(Func<Task<Result<TSuccess, TError>>> operation, System.String operationName, Func<TError, ResulTus.Error> errorSelector) -> Task<TimedResult<TSuccess, TError>>
-M: ResulTus.Diagnostics.ResultDiagnosticsExtensions.MeasureValueTaskAsync(System.Func<System.Threading.Tasks.ValueTask<ResulTus.Result>> operation, System.String operationName) -> System.Threading.Tasks.ValueTask<ResulTus.Diagnostics.TimedUnitResult>
-M: ResulTus.Diagnostics.ResultDiagnosticsExtensions.MeasureValueTaskAsync<T>(Func<ValueTask<Result<T>>> operation, System.String operationName) -> ValueTask<TimedResult<T>>
-M: ResulTus.Diagnostics.ResultDiagnosticsExtensions.MeasureValueTaskAsync<TSuccess, TError>(Func<ValueTask<Result<TSuccess, TError>>> operation, System.String operationName, Func<TError, ResulTus.Error> errorSelector) -> ValueTask<TimedResult<TSuccess, TError>>
-M: ResulTus.Diagnostics.ResultDiagnosticsExtensions.Measure(System.Func<ResulTus.Result> operation, System.String operationName, ResulTus.Diagnostics.ResultDiagnosticsOptions options) -> ResulTus.Diagnostics.TimedUnitResult
-M: ResulTus.Diagnostics.ResultDiagnosticsExtensions.Measure<T>(Func<Result<T>> operation, System.String operationName, ResulTus.Diagnostics.ResultDiagnosticsOptions options) -> TimedResult<T>
-M: ResulTus.Diagnostics.ResultDiagnosticsExtensions.Measure<TSuccess, TError>(Func<Result<TSuccess, TError>> operation, System.String operationName, Func<TError, ResulTus.Error> errorSelector, ResulTus.Diagnostics.ResultDiagnosticsOptions options) -> TimedResult<TSuccess, TError>
-M: ResulTus.Diagnostics.ResultDiagnosticsExtensions.MeasureAsync(System.Func<System.Threading.Tasks.Task<ResulTus.Result>> operation, System.String operationName, ResulTus.Diagnostics.ResultDiagnosticsOptions options) -> System.Threading.Tasks.Task<ResulTus.Diagnostics.TimedUnitResult>
-M: ResulTus.Diagnostics.ResultDiagnosticsExtensions.MeasureAsync<T>(Func<Task<Result<T>>> operation, System.String operationName, ResulTus.Diagnostics.ResultDiagnosticsOptions options) -> Task<TimedResult<T>>
-M: ResulTus.Diagnostics.ResultDiagnosticsExtensions.MeasureAsync<TSuccess, TError>(Func<Task<Result<TSuccess, TError>>> operation, System.String operationName, Func<TError, ResulTus.Error> errorSelector, ResulTus.Diagnostics.ResultDiagnosticsOptions options) -> Task<TimedResult<TSuccess, TError>>
-M: ResulTus.Diagnostics.ResultDiagnosticsExtensions.MeasureValueTaskAsync(System.Func<System.Threading.Tasks.ValueTask<ResulTus.Result>> operation, System.String operationName, ResulTus.Diagnostics.ResultDiagnosticsOptions options) -> System.Threading.Tasks.ValueTask<ResulTus.Diagnostics.TimedUnitResult>
-M: ResulTus.Diagnostics.ResultDiagnosticsExtensions.MeasureValueTaskAsync<T>(Func<ValueTask<Result<T>>> operation, System.String operationName, ResulTus.Diagnostics.ResultDiagnosticsOptions options) -> ValueTask<TimedResult<T>>
-M: ResulTus.Diagnostics.ResultDiagnosticsExtensions.MeasureValueTaskAsync<TSuccess, TError>(Func<ValueTask<Result<TSuccess, TError>>> operation, System.String operationName, Func<TError, ResulTus.Error> errorSelector, ResulTus.Diagnostics.ResultDiagnosticsOptions options) -> ValueTask<TimedResult<TSuccess, TError>>
+M: static ResulTus.Diagnostics.ResultDiagnosticsExtensions.Measure(System.Func<ResulTus.Result> operation, System.String operationName) -> ResulTus.Diagnostics.TimedUnitResult
+M: static ResulTus.Diagnostics.ResultDiagnosticsExtensions.Measure<T>(Func<Result<T>> operation, System.String operationName) -> TimedResult<T>
+M: static ResulTus.Diagnostics.ResultDiagnosticsExtensions.MeasureAsync(System.Func<System.Threading.Tasks.Task<ResulTus.Result>> operation, System.String operationName) -> System.Threading.Tasks.Task<ResulTus.Diagnostics.TimedUnitResult>
+M: static ResulTus.Diagnostics.ResultDiagnosticsExtensions.MeasureAsync<T>(Func<Task<Result<T>>> operation, System.String operationName) -> Task<TimedResult<T>>
+M: static ResulTus.Diagnostics.ResultDiagnosticsExtensions.Measure<TSuccess, TError>(Func<Result<TSuccess, TError>> operation, System.String operationName, Func<TError, ResulTus.Error> errorSelector) -> TimedResult<TSuccess, TError>
+M: static ResulTus.Diagnostics.ResultDiagnosticsExtensions.MeasureAsync<TSuccess, TError>(Func<Task<Result<TSuccess, TError>>> operation, System.String operationName, Func<TError, ResulTus.Error> errorSelector) -> Task<TimedResult<TSuccess, TError>>
+M: static ResulTus.Diagnostics.ResultDiagnosticsExtensions.MeasureValueTaskAsync(System.Func<System.Threading.Tasks.ValueTask<ResulTus.Result>> operation, System.String operationName) -> System.Threading.Tasks.ValueTask<ResulTus.Diagnostics.TimedUnitResult>
+M: static ResulTus.Diagnostics.ResultDiagnosticsExtensions.MeasureValueTaskAsync<T>(Func<ValueTask<Result<T>>> operation, System.String operationName) -> ValueTask<TimedResult<T>>
+M: static ResulTus.Diagnostics.ResultDiagnosticsExtensions.MeasureValueTaskAsync<TSuccess, TError>(Func<ValueTask<Result<TSuccess, TError>>> operation, System.String operationName, Func<TError, ResulTus.Error> errorSelector) -> ValueTask<TimedResult<TSuccess, TError>>
+M: static ResulTus.Diagnostics.ResultDiagnosticsExtensions.Measure(System.Func<ResulTus.Result> operation, System.String operationName, ResulTus.Diagnostics.ResultDiagnosticsOptions options) -> ResulTus.Diagnostics.TimedUnitResult
+M: static ResulTus.Diagnostics.ResultDiagnosticsExtensions.Measure<T>(Func<Result<T>> operation, System.String operationName, ResulTus.Diagnostics.ResultDiagnosticsOptions options) -> TimedResult<T>
+M: static ResulTus.Diagnostics.ResultDiagnosticsExtensions.Measure<TSuccess, TError>(Func<Result<TSuccess, TError>> operation, System.String operationName, Func<TError, ResulTus.Error> errorSelector, ResulTus.Diagnostics.ResultDiagnosticsOptions options) -> TimedResult<TSuccess, TError>
+M: static ResulTus.Diagnostics.ResultDiagnosticsExtensions.MeasureAsync(System.Func<System.Threading.Tasks.Task<ResulTus.Result>> operation, System.String operationName, ResulTus.Diagnostics.ResultDiagnosticsOptions options) -> System.Threading.Tasks.Task<ResulTus.Diagnostics.TimedUnitResult>
+M: static ResulTus.Diagnostics.ResultDiagnosticsExtensions.MeasureAsync<T>(Func<Task<Result<T>>> operation, System.String operationName, ResulTus.Diagnostics.ResultDiagnosticsOptions options) -> Task<TimedResult<T>>
+M: static ResulTus.Diagnostics.ResultDiagnosticsExtensions.MeasureAsync<TSuccess, TError>(Func<Task<Result<TSuccess, TError>>> operation, System.String operationName, Func<TError, ResulTus.Error> errorSelector, ResulTus.Diagnostics.ResultDiagnosticsOptions options) -> Task<TimedResult<TSuccess, TError>>
+M: static ResulTus.Diagnostics.ResultDiagnosticsExtensions.MeasureValueTaskAsync(System.Func<System.Threading.Tasks.ValueTask<ResulTus.Result>> operation, System.String operationName, ResulTus.Diagnostics.ResultDiagnosticsOptions options) -> System.Threading.Tasks.ValueTask<ResulTus.Diagnostics.TimedUnitResult>
+M: static ResulTus.Diagnostics.ResultDiagnosticsExtensions.MeasureValueTaskAsync<T>(Func<ValueTask<Result<T>>> operation, System.String operationName, ResulTus.Diagnostics.ResultDiagnosticsOptions options) -> ValueTask<TimedResult<T>>
+M: static ResulTus.Diagnostics.ResultDiagnosticsExtensions.MeasureValueTaskAsync<TSuccess, TError>(Func<ValueTask<Result<TSuccess, TError>>> operation, System.String operationName, Func<TError, ResulTus.Error> errorSelector, ResulTus.Diagnostics.ResultDiagnosticsOptions options) -> ValueTask<TimedResult<TSuccess, TError>>
 T: ResulTus.Diagnostics.ResultDiagnosticsOptions
 M: ResulTus.Diagnostics.ResultDiagnosticsOptions.ctor()
 P: System.Diagnostics.ActivityKind ResulTus.Diagnostics.ResultDiagnosticsOptions.ActivityKind { get; set; }
-P: System.Boolean ResulTus.Diagnostics.ResultDiagnosticsOptions.SuppressErrorMessages { get; set; }
 P: System.Collections.Generic.IReadOnlyList<System.Collections.Generic.KeyValuePair<System.String, System.Object>> ResulTus.Diagnostics.ResultDiagnosticsOptions.Tags { get; set; }
+P: System.Boolean ResulTus.Diagnostics.ResultDiagnosticsOptions.SuppressErrorMessages { get; set; }
 T: ResulTus.Diagnostics.ResultMetrics
-F: System.String ResulTus.Diagnostics.ResultMetrics.MeterName
-F: System.String ResulTus.Diagnostics.ResultMetrics.OutcomeCounterName
-F: System.String ResulTus.Diagnostics.ResultMetrics.DurationHistogramName
-F: System.String ResulTus.Diagnostics.ResultMetrics.OutcomeTagName
-F: System.String ResulTus.Diagnostics.ResultMetrics.ErrorTypeTagName
-F: System.String ResulTus.Diagnostics.ResultMetrics.SuccessOutcome
-F: System.String ResulTus.Diagnostics.ResultMetrics.FailureOutcome
-P: System.Diagnostics.Metrics.Meter ResulTus.Diagnostics.ResultMetrics.Meter { get; }
-P: System.Diagnostics.Metrics.Counter<System.Int64> ResulTus.Diagnostics.ResultMetrics.OutcomeCounter { get; }
-P: System.Diagnostics.Metrics.Histogram<System.Double> ResulTus.Diagnostics.ResultMetrics.DurationHistogram { get; }
-M: ResulTus.Diagnostics.ResultMetrics.Record(System.Boolean isSuccess, ResulTus.Error error, System.TimeSpan elapsed) -> System.Void
-M: ResulTus.Diagnostics.ResultMetrics.RecordOutcome(System.Boolean isSuccess, ResulTus.ErrorType errorType, System.TimeSpan elapsed) -> System.Void
+F: static System.String ResulTus.Diagnostics.ResultMetrics.MeterName
+F: static System.String ResulTus.Diagnostics.ResultMetrics.OutcomeCounterName
+F: static System.String ResulTus.Diagnostics.ResultMetrics.DurationHistogramName
+F: static System.String ResulTus.Diagnostics.ResultMetrics.OutcomeTagName
+F: static System.String ResulTus.Diagnostics.ResultMetrics.ErrorTypeTagName
+F: static System.String ResulTus.Diagnostics.ResultMetrics.SuccessOutcome
+F: static System.String ResulTus.Diagnostics.ResultMetrics.FailureOutcome
+P: static System.Diagnostics.Metrics.Meter ResulTus.Diagnostics.ResultMetrics.Meter { get; }
+P: static System.Diagnostics.Metrics.Counter<System.Int64> ResulTus.Diagnostics.ResultMetrics.OutcomeCounter { get; }
+P: static System.Diagnostics.Metrics.Histogram<System.Double> ResulTus.Diagnostics.ResultMetrics.DurationHistogram { get; }
+M: static ResulTus.Diagnostics.ResultMetrics.Record(System.Boolean isSuccess, ResulTus.Error error, System.TimeSpan elapsed) -> System.Void
+M: static ResulTus.Diagnostics.ResultMetrics.RecordOutcome(System.Boolean isSuccess, ResulTus.ErrorType errorType, System.TimeSpan elapsed) -> System.Void
 T: ResulTus.Diagnostics.ResultOperationCompleted
 M: ResulTus.Diagnostics.ResultOperationCompleted.ctor(System.String OperationName, System.TimeSpan Elapsed, System.Boolean IsSuccess, ResulTus.ErrorType ErrorType, System.String ErrorCode)
 P: System.String ResulTus.Diagnostics.ResultOperationCompleted.OperationName { get; set; }

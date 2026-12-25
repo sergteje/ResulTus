@@ -1,5 +1,5 @@
 ﻿T: ResulTus.Validation.DataAnnotationsValidationExtensions
-M: ResulTus.Validation.DataAnnotationsValidationExtensions.ValidateAnnotations<T>(T instance) -> Result<T, ResulTus.Validation.ValidationErrors>
+M: static ResulTus.Validation.DataAnnotationsValidationExtensions.ValidateAnnotations<T>(T instance) -> Result<T, ResulTus.Validation.ValidationErrors>
 T: ResulTus.Validation.ValidationErrors
 M: ResulTus.Validation.ValidationErrors.ctor(System.Collections.Generic.IReadOnlyList<ResulTus.Validation.ValidationIssue> issues)
 P: System.Collections.Generic.IReadOnlyList<ResulTus.Validation.ValidationIssue> ResulTus.Validation.ValidationErrors.Issues { get; }

@@ -13,31 +13,31 @@ M: ResulTus.Testing.ContractTestResult<T>.ShouldNotHaveAnyValidationError() -> R
 T: ResulTus.Testing.ContractValidationAssertionException
 M: ResulTus.Testing.ContractValidationAssertionException.ctor(System.String message)
 T: ResulTus.Testing.ContractValidationTestingExtensions
-M: ResulTus.Testing.ContractValidationTestingExtensions.TestValidate<T>(IContractValidator<T> validator, T instance) -> ContractTestResult<T>
-M: ResulTus.Testing.ContractValidationTestingExtensions.TestValidateAsync<T>(IContractAsyncValidator<T> validator, T instance, System.Threading.CancellationToken cancellationToken = default) -> Task<ContractTestResult<T>>
+M: static ResulTus.Testing.ContractValidationTestingExtensions.TestValidate<T>(IContractValidator<T> validator, T instance) -> ContractTestResult<T>
+M: static ResulTus.Testing.ContractValidationTestingExtensions.TestValidateAsync<T>(IContractAsyncValidator<T> validator, T instance, System.Threading.CancellationToken cancellationToken = default) -> Task<ContractTestResult<T>>
 T: ResulTus.Testing.ResultAssertionException
 M: ResulTus.Testing.ResultAssertionException.ctor()
 M: ResulTus.Testing.ResultAssertionException.ctor(System.String message)
 M: ResulTus.Testing.ResultAssertionException.ctor(System.String message, System.Exception innerException)
 T: ResulTus.Testing.ResultAssertions
-M: ResulTus.Testing.ResultAssertions.ShouldSucceed(ResulTus.Result result) -> ResulTus.Result
-M: ResulTus.Testing.ResultAssertions.ShouldFail(ResulTus.Result result) -> ResulTus.Error
-M: ResulTus.Testing.ResultAssertions.ShouldSucceed<T>(Result<T> result) -> T
-M: ResulTus.Testing.ResultAssertions.ShouldFail<T>(Result<T> result) -> ResulTus.Error
-M: ResulTus.Testing.ResultAssertions.ShouldSucceed<TSuccess, TError>(Result<TSuccess, TError> result) -> TSuccess
-M: ResulTus.Testing.ResultAssertions.ShouldFail<TSuccess, TError>(Result<TSuccess, TError> result) -> TError
-M: ResulTus.Testing.ResultAssertions.ShouldSucceed<TSuccess, TError>(Result<TSuccess, TError> result, Func<TError, System.String> describe) -> TSuccess
-M: ResulTus.Testing.ResultAssertions.ShouldSucceedAsync(System.Threading.Tasks.Task<ResulTus.Result> resultTask) -> System.Threading.Tasks.Task<ResulTus.Result>
-M: ResulTus.Testing.ResultAssertions.ShouldFailAsync(System.Threading.Tasks.Task<ResulTus.Result> resultTask) -> System.Threading.Tasks.Task<ResulTus.Error>
-M: ResulTus.Testing.ResultAssertions.ShouldSucceedAsync<T>(Task<Result<T>> resultTask) -> Task<T>
-M: ResulTus.Testing.ResultAssertions.ShouldFailAsync<T>(Task<Result<T>> resultTask) -> System.Threading.Tasks.Task<ResulTus.Error>
-M: ResulTus.Testing.ResultAssertions.ShouldSucceedAsync<TSuccess, TError>(Task<Result<TSuccess, TError>> resultTask) -> Task<TSuccess>
-M: ResulTus.Testing.ResultAssertions.ShouldSucceedAsync<TSuccess, TError>(Task<Result<TSuccess, TError>> resultTask, Func<TError, System.String> describe) -> Task<TSuccess>
-M: ResulTus.Testing.ResultAssertions.ShouldFailAsync<TSuccess, TError>(Task<Result<TSuccess, TError>> resultTask) -> Task<TError>
-M: ResulTus.Testing.ResultAssertions.ShouldSucceedAsync(System.Threading.Tasks.ValueTask<ResulTus.Result> resultTask) -> System.Threading.Tasks.ValueTask<ResulTus.Result>
-M: ResulTus.Testing.ResultAssertions.ShouldFailAsync(System.Threading.Tasks.ValueTask<ResulTus.Result> resultTask) -> System.Threading.Tasks.ValueTask<ResulTus.Error>
-M: ResulTus.Testing.ResultAssertions.ShouldSucceedAsync<T>(ValueTask<Result<T>> resultTask) -> ValueTask<T>
-M: ResulTus.Testing.ResultAssertions.ShouldFailAsync<T>(ValueTask<Result<T>> resultTask) -> System.Threading.Tasks.ValueTask<ResulTus.Error>
-M: ResulTus.Testing.ResultAssertions.ShouldSucceedAsync<TSuccess, TError>(ValueTask<Result<TSuccess, TError>> resultTask) -> ValueTask<TSuccess>
-M: ResulTus.Testing.ResultAssertions.ShouldSucceedAsync<TSuccess, TError>(ValueTask<Result<TSuccess, TError>> resultTask, Func<TError, System.String> describe) -> ValueTask<TSuccess>
-M: ResulTus.Testing.ResultAssertions.ShouldFailAsync<TSuccess, TError>(ValueTask<Result<TSuccess, TError>> resultTask) -> ValueTask<TError>
+M: static ResulTus.Testing.ResultAssertions.ShouldSucceed(ResulTus.Result result) -> ResulTus.Result
+M: static ResulTus.Testing.ResultAssertions.ShouldFail(ResulTus.Result result) -> ResulTus.Error
+M: static ResulTus.Testing.ResultAssertions.ShouldSucceed<T>(Result<T> result) -> T
+M: static ResulTus.Testing.ResultAssertions.ShouldFail<T>(Result<T> result) -> ResulTus.Error
+M: static ResulTus.Testing.ResultAssertions.ShouldSucceed<TSuccess, TError>(Result<TSuccess, TError> result) -> TSuccess
+M: static ResulTus.Testing.ResultAssertions.ShouldFail<TSuccess, TError>(Result<TSuccess, TError> result) -> TError
+M: static ResulTus.Testing.ResultAssertions.ShouldSucceed<TSuccess, TError>(Result<TSuccess, TError> result, Func<TError, System.String> describe) -> TSuccess
+M: static ResulTus.Testing.ResultAssertions.ShouldSucceedAsync(System.Threading.Tasks.Task<ResulTus.Result> resultTask) -> System.Threading.Tasks.Task<ResulTus.Result>
+M: static ResulTus.Testing.ResultAssertions.ShouldFailAsync(System.Threading.Tasks.Task<ResulTus.Result> resultTask) -> System.Threading.Tasks.Task<ResulTus.Error>
+M: static ResulTus.Testing.ResultAssertions.ShouldSucceedAsync<T>(Task<Result<T>> resultTask) -> Task<T>
+M: static ResulTus.Testing.ResultAssertions.ShouldFailAsync<T>(Task<Result<T>> resultTask) -> System.Threading.Tasks.Task<ResulTus.Error>
+M: static ResulTus.Testing.ResultAssertions.ShouldSucceedAsync<TSuccess, TError>(Task<Result<TSuccess, TError>> resultTask) -> Task<TSuccess>
+M: static ResulTus.Testing.ResultAssertions.ShouldSucceedAsync<TSuccess, TError>(Task<Result<TSuccess, TError>> resultTask, Func<TError, System.String> describe) -> Task<TSuccess>
+M: static ResulTus.Testing.ResultAssertions.ShouldFailAsync<TSuccess, TError>(Task<Result<TSuccess, TError>> resultTask) -> Task<TError>
+M: static ResulTus.Testing.ResultAssertions.ShouldSucceedAsync(System.Threading.Tasks.ValueTask<ResulTus.Result> resultTask) -> System.Threading.Tasks.ValueTask<ResulTus.Result>
+M: static ResulTus.Testing.ResultAssertions.ShouldFailAsync(System.Threading.Tasks.ValueTask<ResulTus.Result> resultTask) -> System.Threading.Tasks.ValueTask<ResulTus.Error>
+M: static ResulTus.Testing.ResultAssertions.ShouldSucceedAsync<T>(ValueTask<Result<T>> resultTask) -> ValueTask<T>
+M: static ResulTus.Testing.ResultAssertions.ShouldFailAsync<T>(ValueTask<Result<T>> resultTask) -> System.Threading.Tasks.ValueTask<ResulTus.Error>
+M: static ResulTus.Testing.ResultAssertions.ShouldSucceedAsync<TSuccess, TError>(ValueTask<Result<TSuccess, TError>> resultTask) -> ValueTask<TSuccess>
+M: static ResulTus.Testing.ResultAssertions.ShouldSucceedAsync<TSuccess, TError>(ValueTask<Result<TSuccess, TError>> resultTask, Func<TError, System.String> describe) -> ValueTask<TSuccess>
+M: static ResulTus.Testing.ResultAssertions.ShouldFailAsync<TSuccess, TError>(ValueTask<Result<TSuccess, TError>> resultTask) -> ValueTask<TError>
