@@ -4,6 +4,8 @@ All notable changes to `ResulTus.HttpClient` are documented in this file.
 
 ## [Unreleased]
 
+## [1.9.2] - 2026-12-25
+
 ### Fixed
 
 - Make structural ProblemDetails equality and hashing agree for reordered and nested JSON, including

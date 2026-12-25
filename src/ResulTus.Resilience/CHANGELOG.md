@@ -4,6 +4,8 @@ All notable changes to `ResulTus.Resilience` are documented in this file.
 
 ## [Unreleased]
 
+## [1.1.5] - 2026-12-25
+
 ### Fixed
 
 - Classify all typed failure payloads, including permitted null values.

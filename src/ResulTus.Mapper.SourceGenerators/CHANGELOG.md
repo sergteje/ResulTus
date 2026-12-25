@@ -4,6 +4,8 @@ All notable changes to `ResulTus.Mapper.SourceGenerators` are documented in this
 
 ## [Unreleased]
 
+## [1.1.2] - 2026-12-25
+
 ### Fixed
 
 - Preserve object identity for recursive generated mapping pairs that can publish their target

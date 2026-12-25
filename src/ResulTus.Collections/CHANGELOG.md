@@ -4,6 +4,8 @@ All notable changes to `ResulTus.Collections` are documented in this file.
 
 ## [Unreleased]
 
+## [1.8.1] - 2026-12-25
+
 ### Fixed
 
 - Observe cancellation after task completion, selectors and the final enumeration/disposal boundary, including short-circuit failures.

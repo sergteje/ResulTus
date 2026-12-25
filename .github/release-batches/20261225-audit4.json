@@ -1,0 +1,12 @@
+[
+  "ResulTus.Collections-v1.8.1",
+  "ResulTus.Contracts.SourceGenerators-v1.1.1",
+  "ResulTus.Diagnostics-v1.11.1",
+  "ResulTus.HttpClient-v1.9.2",
+  "ResulTus.Mapper-v1.1.1",
+  "ResulTus.Mapper.SourceGenerators-v1.1.2",
+  "ResulTus.Mediator.SourceGenerators-v1.10.2",
+  "ResulTus.Resilience-v1.1.5",
+  "ResulTus.Union.SourceGenerators-v0.2.2",
+  "ResulTus.Workflow-v0.3.1"
+]

@@ -4,6 +4,8 @@ All notable changes to `ResulTus.Contracts.SourceGenerators` are documented in t
 
 ## [Unreleased]
 
+## [1.1.1] - 2026-12-25
+
 ### Fixed
 
 - Generated range checks reject unordered floating-point values (NaN), including nullable values.
