@@ -153,6 +153,7 @@ jobs:
     runs-on: ubuntu-24.04
     outputs:
       artifact-id: ${{ steps.upload.outputs.artifact-id }}
+      tool-artifact-id: ${{ steps.upload-tool.outputs.artifact-id }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
       - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6
@@ -166,13 +167,16 @@ jobs:
         run: sudo apt-get update && sudo apt-get install -y clang zlib1g-dev
       - name: Build candidate packages
         run: dotnet build ResulTus.slnx -c Release
+      - name: Build packed consumer tool
+        run: dotnet build scripts/PackedConsumers/PackedConsumers.csproj -c Release -o "$RUNNER_TEMP/packed-consumer-tool"
       - name: Test dependency manifest guard
-        run: python3 -m unittest discover -s scripts/packed-consumers -p "test_*.py"
+        run: dotnet "$RUNNER_TEMP/packed-consumer-tool/PackedConsumers.dll" self-test --root "$GITHUB_WORKSPACE"
       - name: Pack exact local feed
-        run: python3 scripts/packed-consumers/pack.py --feed "$RUNNER_TEMP/packed-feed"
+        run: dotnet "$RUNNER_TEMP/packed-consumer-tool/PackedConsumers.dll" pack --root "$GITHUB_WORKSPACE" --feed "$RUNNER_TEMP/packed-feed"
       - name: Restore, build, execute and publish isolated consumers
         run: |
-          python3 scripts/packed-consumers/run.py \
+          dotnet "$RUNNER_TEMP/packed-consumer-tool/PackedConsumers.dll" run \
+            --root "$GITHUB_WORKSPACE" \
             --feed "$RUNNER_TEMP/packed-feed" \
             --work "$RUNNER_TEMP/packed-consumers" \
             --diagnostics "$RUNNER_TEMP/packed-consumer-logs"
@@ -184,6 +188,14 @@ jobs:
           path: |
             ${{ runner.temp }}/packed-feed/*.nupkg
             ${{ runner.temp }}/packed-feed/*.snupkg
+          if-no-files-found: error
+          retention-days: 7
+      - name: Upload the prebuilt consumer tool
+        id: upload-tool
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: packed-consumer-tool-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/packed-consumer-tool/
           if-no-files-found: error
           retention-days: 7
       - name: Retain failing consumer diagnostics

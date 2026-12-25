@@ -60,8 +60,8 @@ Check(operation.Measure("packed").Result.ShouldSucceed() == 42, "Diagnostics");
 // HttpClient integration: a fake response avoids network and probes malformed ProblemDetails.
 using var client = new System.Net.Http.HttpClient(new PackedHttpHandler());
 using var request = new HttpRequestMessage(HttpMethod.Get, "https://example.invalid/");
-var response = await client.SendResultAsync(request);
-var httpError = response.ShouldFail();
+using var response = await client.SendAsync(request);
+var httpError = (await response.ToResultAsync()).ShouldFail();
 Check(httpError.Kind == HttpClientFailureKind.StatusError && httpError.Status == HttpStatusCode.Conflict,
     "HttpClient");
 
