@@ -41,3 +41,19 @@ failure blocks creation of the GitHub release. Public verification can be repeat
 Local SDK 11.0.100 compiled the verifier in Release with 0 warnings and 0 errors. Offline
 fake HTTP, archive identity/content, cancellation, status and isolated restore graph tests passed.
 A read-only smoke using the previously published Resilience 1.1.1 and Analyzers 1.9.0 archives as fixtures passed exact public download, fresh restore and the corresponding consumer. No live package publication, tag operation or merge performed. Full CI is the PR gate.
+
+### L4 — actual repository-signing and consumer evidence
+
+Read-only verification of the **original** candidate from [Resilience 1.1.2 run 51750731294](https://github.com/sergteje/ResulTus/actions/runs/51750731294),
+artifact 17835670411, passed. Its ZIP SHA-256 matched the Actions artifact digest and the
+candidate's `SHA256SUMS` verified both package and symbols. The pre-upload package SHA-256
+`20890e2fce2a7dbfd948db2b603ce67df9b658b2640f7c60b2c7a43f0d68c0f3` differs from the public
+signed archive `b10a509eb693552315318f14d913941a22584c9cf349f997755aea8349ad823a`, exactly
+as expected; the public ZIP contains `.signature.p7s`. Every compared ZIP file and the
+repository commit matched, and isolated exact restore and runtime execution both passed.
+
+Read-only consumer smokes of the six already published compiler packages passed. The mediator
+generator is result-agnostic: the result-returning fixture must explicitly reference both
+the mediator runtime and core package. This companion pin is now covered offline. Final
+Release verifier build 0 warnings / 0 errors; all deterministic self-tests passed. No live
+upload or tag operation was performed.

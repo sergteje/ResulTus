@@ -17,13 +17,14 @@ internal static class Consumer
         Directory.CreateDirectory(work);
         var refs = new XElement("ItemGroup", Reference(identity.Id, identity.Version),
             new XElement("FrameworkReference", new XAttribute("Include", "Microsoft.AspNetCore.App")));
-        var companion = identity.Id switch
+        string[] companions = identity.Id switch
         {
-            "ResulTus.Analyzers" or "ResulTus.SourceGenerators" => "ResulTus",
-            _ when identity.Id.EndsWith(".SourceGenerators", StringComparison.Ordinal) => identity.Id[..^".SourceGenerators".Length],
-            _ => null,
+            "ResulTus.Analyzers" or "ResulTus.SourceGenerators" => ["ResulTus"],
+            "ResulTus.Mediator.SourceGenerators" => ["ResulTus", "ResulTus.Mediator"],
+            _ when identity.Id.EndsWith(".SourceGenerators", StringComparison.Ordinal) => [identity.Id[..^".SourceGenerators".Length]],
+            _ => [],
         };
-        if (companion is not null)
+        foreach (var companion in companions)
         {
             var version = XDocument.Load(Path.Combine(repository, "src", companion, $"{companion}.csproj"))
                 .Descendants("Version").Single().Value;

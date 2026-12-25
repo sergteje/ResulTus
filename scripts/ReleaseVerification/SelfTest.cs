@@ -79,6 +79,7 @@ internal static class SelfTest
             && Receipt.Summary("unknown").Contains("inconclusive", StringComparison.Ordinal)
             && Receipt.Step("failure") == "Failed", "partial success and duplicate receipt summaries");
         VerifyConsumerIsolation(candidate, signed);
+        VerifyMediatorCompanions();
         Console.WriteLine("Release verification self-tests passed (no network or publication).");
     }
 
@@ -153,6 +154,33 @@ internal static class SelfTest
                 {
                 }
             }
+        }
+        finally
+        {
+            temp.Delete(recursive: true);
+        }
+    }
+
+    private static void VerifyMediatorCompanions()
+    {
+        var temp = Directory.CreateTempSubdirectory("resultus-public-test-");
+        try
+        {
+            var root = temp.FullName;
+            foreach (var (id, version) in new[] { ("ResulTus", "1.2.3"), ("ResulTus.Mediator", "2.3.4") })
+            {
+                var directory = Path.Combine(root, "src", id);
+                Directory.CreateDirectory(directory);
+                File.WriteAllText(Path.Combine(directory, $"{id}.csproj"),
+                    $"<Project><PropertyGroup><Version>{version}</Version></PropertyGroup></Project>");
+            }
+
+            var identity = Identity with { Id = "ResulTus.Mediator.SourceGenerators" };
+            var (project, _) = Consumer.Prepare(Path.Combine(root, "consumer"), root, identity);
+            var refs = XDocument.Load(project).Descendants("PackageReference").ToDictionary(
+                reference => (string)reference.Attribute("Include")!, reference => (string)reference.Attribute("Version")!);
+            Check(refs.Count == 3 && refs["ResulTus"] == "[1.2.3]" && refs["ResulTus.Mediator"] == "[2.3.4]"
+                && refs[identity.Id] == "[1.2.3]", "exact mediator runtime and core companions");
         }
         finally
         {
