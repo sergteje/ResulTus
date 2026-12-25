@@ -166,6 +166,8 @@ jobs:
         run: sudo apt-get update && sudo apt-get install -y clang zlib1g-dev
       - name: Build candidate packages
         run: dotnet build ResulTus.slnx -c Release
+      - name: Test dependency manifest guard
+        run: python3 -m unittest discover -s scripts/packed-consumers -p "test_*.py"
       - name: Pack exact local feed
         run: python3 scripts/packed-consumers/pack.py --feed "$RUNNER_TEMP/packed-feed"
       - name: Restore, build, execute and publish isolated consumers
