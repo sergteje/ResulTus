@@ -4,6 +4,10 @@ All notable changes to `ResulTus.Resilience` are documented in this file.
 
 ## [Unreleased]
 
+### Fixed
+
+- Keep timeout outcomes when cancellation callbacks throw or synchronous work returns late. Grow hedge storage on demand.
+
 ## [1.1.3] - 2026-12-25
 
 ### Fixed

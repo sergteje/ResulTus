@@ -415,4 +415,72 @@ public class ResilienceBoundaryTests
         rejected.TryGetError(out var rejectedError).Should().BeTrue();
         rejectedError.Code.Should().Be(ResilienceErrors.CircuitOpenCode);
     }
+
+    /// <summary>Expiry wins over a late synchronous result and survives throwing callbacks.</summary>
+    [Theory]
+    [InlineData(false, false)]
+    [InlineData(false, true)]
+    [InlineData(true, false)]
+    [InlineData(true, true)]
+    public async Task Timeout_ShouldPreserveDeadline(bool typed, bool synchronous)
+    {
+        var clock = new TestTimeProvider();
+        var timeout = TimeSpan.FromSeconds(1);
+        var policy = new ResiliencePolicyBuilder().WithTimeProvider(clock).Timeout(timeout).Build();
+        var pending = new TaskCompletionSource<int>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var callbacks = 0;
+
+        Task<int> Run(CancellationToken token)
+        {
+            token.Register(() =>
+            {
+                callbacks++;
+                throw new InvalidOperationException("secondary callback");
+            });
+            if (synchronous)
+            {
+                clock.Advance(timeout);
+                return Task.FromResult(42);
+            }
+
+            return pending.Task;
+        }
+
+        async Task<string> Execute()
+        {
+            if (typed)
+            {
+                var response = await policy.RunAsync<int, string>(
+                    async token => Result<int, string>.Success(await Run(token)), error => error.Code);
+                response.TryGetError(out var code).Should().BeTrue();
+                return code!;
+            }
+
+            var result = await policy.RunAsync<int>(async token => Result<int>.Success(await Run(token)));
+            result.TryGetError(out var error).Should().BeTrue();
+            return error.Code;
+        }
+
+        var running = Execute();
+        if (!synchronous)
+        {
+            clock.Advance(timeout);
+        }
+
+        (await running.WaitAsync(_testWait, TestContext.Current.CancellationToken)).Should().Be(ResilienceErrors.Timeout().Code);
+        callbacks.Should().Be(1);
+        pending.TrySetResult(42);
+        (await policy.RunAsync(_ => Task.FromResult(Result<int>.Success(1)))).IsSuccess.Should().BeTrue();
+    }
+
+    /// <summary>Even a large limit needs only one slot on an immediate success.</summary>
+    [Fact]
+    public async Task Hedge_ShouldAllocateForActualCopies()
+    {
+        var policy = new ResiliencePolicyBuilder().Hedge(int.MaxValue, TimeSpan.Zero).Build();
+        var calls = 0;
+        var result = await policy.RunAsync(_ => Task.FromResult(Result<int>.Success(++calls)));
+        result.IsSuccess.Should().BeTrue();
+        calls.Should().Be(1);
+    }
 }
