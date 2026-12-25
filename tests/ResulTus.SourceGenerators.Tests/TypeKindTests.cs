@@ -9,6 +9,53 @@ namespace ResulTus.SourceGenerators.Tests;
 public class TypeKindTests
 {
     /// <summary>
+    /// Given an annotated type inside a partial interface, both generated parts reopen
+    /// the interface, not a class with the same name.
+    /// </summary>
+    [Fact]
+    public void InterfaceContainers_ShouldCompileFactoriesAndCatalogs()
+    {
+        const string Source = """
+            using ResulTus;
+            namespace Sample;
+
+            public partial interface IDomain
+            {
+                [ResultErrors]
+                public static partial class Errors
+                {
+                    [ErrorFactory("BAD", ErrorType.Failure, "Bad")]
+                    public static partial Error Bad();
+                }
+            }
+
+            public partial interface IDomain<T>
+            {
+                [ResultErrors]
+                public static partial class Errors
+                {
+                    [ErrorFactory("GENERIC", ErrorType.Failure, "Generic")]
+                    public static partial Error Bad();
+                }
+            }
+
+            public static class Consumer
+            {
+                public const string All = IDomain.Errors.BadCode + IDomain<int>.Errors.BadCode;
+            }
+            """;
+
+        var run = GeneratorHarness.Run(Source);
+
+        run.ShouldCompile();
+        run.Sources.Should().HaveCount(4).And.OnlyHaveUniqueItems(source => source.HintName);
+        var consumer = run.Compilation.GetTypeByMetadataName("Sample.Consumer")!;
+        var field = (IFieldSymbol)consumer.GetMembers("All")[0];
+        field.ConstantValue.Should().Be("BADGENERIC");
+        run.InvokeError("Sample.IDomain+Errors", "Bad").Code.Should().Be("BAD");
+    }
+
+    /// <summary>
     /// Given same-named containers of different arity, both factories and catalogs must compile.
     /// </summary>
     [Fact]

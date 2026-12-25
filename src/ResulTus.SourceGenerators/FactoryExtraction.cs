@@ -370,6 +370,9 @@ internal static class FactoryExtraction
             case StructDeclarationSyntax:
                 return "struct";
 
+            case InterfaceDeclarationSyntax:
+                return "interface";
+
             default:
                 return "class";
         }
