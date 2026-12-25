@@ -9,26 +9,58 @@ on:
     tags: [ '*-v*' ]
 
 permissions:
-  contents: write
-  packages: write
-  id-token: write
-  attestations: write
+  contents: read
 
 env:
   ARTIFACTS: packaging
 
 jobs:
-  pack-and-publish:
+  validate-tag:
     runs-on: ubuntu-24.04
     steps:
-      - uses: actions/checkout@v7
-      - uses: actions/setup-dotnet@v6
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
-          # global.json selects 11.0.x to compile every TFM (net8.0..net11.0);
-          # 10.0.x provides the runtime the net10.0 test projects execute on.
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Require the tagged commit to be on main
+        run: |
+          git merge-base --is-ancestor HEAD origin/main || {
+            echo "::error::The tagged commit is not an ancestor of main."
+            exit 1
+          }
+
+  # Run the same full CI gates against the exact tagged commit, never the latest main status.
+  verify:
+    needs: validate-tag
+    uses: ./.github/workflows/ci.yml
+    permissions:
+      contents: read
+
+  pack:
+    needs: verify
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+    outputs:
+      package: ${{ steps.package.outputs.package }}
+      version: ${{ steps.package.outputs.version }}
+      artifact-id: ${{ steps.upload.outputs.artifact-id }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6
+        with:
+          # The SDK 11 compiles all TFMs; tests run on each supported runtime.
           dotnet-version: |
             11.0.x
             10.0.x
+            9.0.x
+            8.0.x
+      - name: List SDKs and runtimes
+        run: |
+          dotnet --list-sdks
+          dotnet --list-runtimes
       - name: Build (Release)
         run: dotnet build ResulTus.slnx -c Release
       - name: Test (Release)
@@ -36,11 +68,12 @@ jobs:
 
       # The tag carries the package id and its own SemVer: <PackageId>-v<Version>.
       - name: Resolve tagged package
+        id: package
         run: |
           TAG="$GITHUB_REF_NAME"
           PACKAGE="${TAG%-v*}"
           VERSION="${TAG##*-v}"
-          if [ "$PACKAGE" = "$TAG" ] || [ -z "$PACKAGE" ] || [ -z "$VERSION" ]; then
+          if [ "$PACKAGE" = "$TAG" ] || ! [[ "$PACKAGE" =~ ^ResulTus(\.[A-Za-z0-9]+)*$ ]] || [ -z "$VERSION" ]; then
             echo "::error::tag '$TAG' must have the form <PackageId>-v<Version>"
             exit 1
           fi
@@ -52,6 +85,8 @@ jobs:
           echo "PACKAGE=$PACKAGE" >> "$GITHUB_ENV"
           echo "PACKAGE_VERSION=$VERSION" >> "$GITHUB_ENV"
           echo "PACKAGE_PROJECT=$PROJECT" >> "$GITHUB_ENV"
+          echo "package=$PACKAGE" >> "$GITHUB_OUTPUT"
+          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
 
       # The tag is the covenant for one package: its csproj <Version> must equal the tag version,
       # every produced artifact must carry <Package>.<Version>, and only that project is packed.
@@ -122,7 +157,7 @@ jobs:
       # whitespace-only section in the package's changelog must stop the release.
       - name: Extract release notes
         run: |
-          NOTES="$RUNNER_TEMP/release-notes.md"
+          NOTES="$ARTIFACTS/release-notes.md"
           CHANGELOG="src/$PACKAGE/CHANGELOG.md"
           if [ ! -f "$CHANGELOG" ]; then
             echo "::error::missing package changelog '$CHANGELOG'"
@@ -133,11 +168,47 @@ jobs:
             echo "::error::no changelog section '## [$PACKAGE_VERSION]' in $CHANGELOG; nothing was published"
             exit 1
           fi
-          echo "NOTES_FILE=$NOTES" >> "$GITHUB_ENV"
+      - name: Record candidate file digests
+        working-directory: ${{ env.ARTIFACTS }}
+        run: |
+          shopt -s nullglob
+          sha256sum -- *.nupkg *.snupkg release-notes.md > SHA256SUMS
 
-      # Signed provenance for the exact bytes this job produced, so the artifact set has an
-      # immutable record of which workflow and commit built it. Free on a public repository; it
-      # needs the id-token and attestations permissions above.
+      - name: Upload verified release candidate
+        id: upload
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: release-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ${{ env.ARTIFACTS }}/
+          if-no-files-found: error
+          retention-days: 7
+
+  publish:
+    needs: pack
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+      packages: write
+      id-token: write
+      attestations: write
+    steps:
+      # No source checkout or build in this privileged job.
+      - name: Download the exact packaged candidate
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          artifact-ids: ${{ needs.pack.outputs.artifact-id }}
+          path: ${{ env.ARTIFACTS }}
+          digest-mismatch: error
+      - name: Verify candidate file digests
+        working-directory: ${{ env.ARTIFACTS }}
+        run: sha256sum --strict --check SHA256SUMS
+
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6
+        with:
+          dotnet-version: '11.0.x'
+
+      # Signed provenance for the exact bytes the read-only pack job produced. This binds the
+      # workflow and commit to the verified candidate; the attestation job never rebuilds it.
       #
       # What it does NOT prove: nuget.org adds its own repository signature to the package it
       # serves, so the downloaded .nupkg is not byte-identical to the one attested here and cannot
@@ -151,7 +222,7 @@ jobs:
       # EnablePackageValidation in Directory.Build.props, which fails `dotnet pack` when the packed
       # surface breaks the released baseline.
       - name: Attest build provenance
-        uses: actions/attest-build-provenance@v4
+        uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4
         with:
           subject-path: ${{ env.ARTIFACTS }}/*.nupkg
 
@@ -161,15 +232,17 @@ jobs:
       # profile name, not an email). The long-lived NUGET_API_KEY secret is no longer used.
       - name: NuGet login (OIDC to short-lived API key)
         id: nuget-login
-        uses: NuGet/login@v1
+        uses: NuGet/login@8d196754b4036150537f80ac539e15c2f1028841 # v1
         with:
           user: ${{ secrets.NUGET_USER }}
 
       - name: Push package and symbols to nuget.org
+        env:
+          NUGET_API_KEY: ${{ steps.nuget-login.outputs.NUGET_API_KEY }}
         run: |
           # dotnet nuget push uploads each package's adjacent .snupkg automatically; a separate
           # *.snupkg push only produced duplicate conflicts.
-          dotnet nuget push "${{ env.ARTIFACTS }}/*.nupkg" --api-key "${{ steps.nuget-login.outputs.NUGET_API_KEY }}" --source https://api.nuget.org/v3/index.json --skip-duplicate
+          dotnet nuget push "${{ env.ARTIFACTS }}/*.nupkg" --api-key "$NUGET_API_KEY" --source https://api.nuget.org/v3/index.json --skip-duplicate
 
       # GitHub Packages mirror: makes the package appear on the repository's Packages tab.
       # Only .nupkg — GitHub Packages does not host .snupkg. The run's own token carries
@@ -186,12 +259,32 @@ jobs:
             "https://nuget.pkg.github.com/${{ github.repository_owner }}/index.json"
           dotnet nuget push "${{ env.ARTIFACTS }}/*.nupkg" --source github --skip-duplicate
 
-      # Tag and release are the same covenant: pushing a package tag publishes that package AND
-      # creates the Release object with the notes extracted above.
+  create-release:
+    needs: [pack, publish]
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    env:
+      PACKAGE: ${{ needs.pack.outputs.package }}
+      PACKAGE_VERSION: ${{ needs.pack.outputs.version }}
+    steps:
+      - name: Download release notes from the verified candidate
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          artifact-ids: ${{ needs.pack.outputs.artifact-id }}
+          path: ${{ env.ARTIFACTS }}
+          digest-mismatch: error
+      - name: Verify candidate file digests
+        working-directory: ${{ env.ARTIFACTS }}
+        run: sha256sum --strict --check SHA256SUMS
+
+      # The release is created only after both package pushes have succeeded.
       - name: Create GitHub release
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           gh release create "$GITHUB_REF_NAME" \
+            --repo "$GITHUB_REPOSITORY" \
+            --verify-tag \
             --title "$PACKAGE $PACKAGE_VERSION" \
-            --notes-file "$NOTES_FILE"
+            --notes-file "$ARTIFACTS/release-notes.md"
