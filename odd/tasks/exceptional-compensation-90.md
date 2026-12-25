@@ -18,7 +18,8 @@ Owner request: "Cuando vas a atacar la 87,89,90,91 y 96?" — issue #90.
 | ID | Spec | Route | Status | Commit |
 | --- | --- | --- | --- | --- |
 | T1 | S1–S3 | inline | implemented | this commit |
-| T2 | S4 | inline | tests and docs authored; CI pending | this commit |
+| T2 | S4 | inline | tests and docs authored; CI pending | 582ea91 |
+| T3 | S4 | inline | pass the xUnit cancellation token to ordinary test executions; CI pending | this commit |
 
 ## Log
 
@@ -33,3 +34,9 @@ Existing workflow S3 deliberately propagates exceptions and cancellation unchang
 ### L3 — verification
 
 Reviewed the current contracts, branch implementation, deterministic test clock, and API snapshot renderer. Reused the existing test-only clock by source link, not a runtime dependency. Local .NET SDK unavailable; all authored tests and the snapshot require GitHub Actions validation. No release attempted.
+
+### L4 — review and verification correction
+
+> Pues arregla ambas. Además de lo que se ha subido a main creo que hay que subir de versión a los paquetes nuget lo mismo con estas 2
+
+The build-and-test job of run 51701348022 failed on xUnit1051 at six ordinary `ExecuteAsync` invocations, for net8.0 through net11.0. Pass `TestContext.Current.CancellationToken` at those sites; retain the explicit caller token in the two tests that assert its identity and independent cleanup. No production behavior or public API changes. The next CI run must verify the Release build, tests, coverage, and gates. Versioning is tracked separately.

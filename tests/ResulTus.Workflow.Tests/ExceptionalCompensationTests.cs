@@ -30,7 +30,7 @@ public class ExceptionalCompensationTests
             .CompensateOnExceptionalTermination(TimeSpan.FromMinutes(1))
             .Build();
 
-        var thrown = await Assert.ThrowsAsync<InvalidOperationException>(async () => { await workflow.ExecuteAsync(10); });
+        var thrown = await Assert.ThrowsAsync<InvalidOperationException>(async () => { await workflow.ExecuteAsync(10, TestContext.Current.CancellationToken); });
         thrown.Should().BeSameAs(original);
         seen.Should().Equal("inner:13", "outer:13");
     }
@@ -83,7 +83,7 @@ public class ExceptionalCompensationTests
             })
             .Build();
 
-        var thrown = await Assert.ThrowsAsync<InvalidOperationException>(async () => { await workflow.ExecuteAsync(0); });
+        var thrown = await Assert.ThrowsAsync<InvalidOperationException>(async () => { await workflow.ExecuteAsync(0, TestContext.Current.CancellationToken); });
         thrown.Should().BeSameAs(original);
         reported.Should().HaveCount(2);
         reported[0].Original.Should().BeSameAs(original);
@@ -121,7 +121,7 @@ public class ExceptionalCompensationTests
             .CompensateOnExceptionalTermination(timeout, (_, _, failure) => reported.Add(failure), clock)
             .Build();
 
-        var thrown = await Assert.ThrowsAsync<InvalidOperationException>(async () => { await workflow.ExecuteAsync(0); });
+        var thrown = await Assert.ThrowsAsync<InvalidOperationException>(async () => { await workflow.ExecuteAsync(0, TestContext.Current.CancellationToken); });
         thrown.Should().BeSameAs(original);
         seen.Should().Equal(2);
         reported.Should().ContainSingle().Which.Should().BeOfType<TimeoutException>();
@@ -159,7 +159,7 @@ public class ExceptionalCompensationTests
             .CompensateOnExceptionalTermination(TimeSpan.FromMinutes(1))
             .Build();
 
-        var thrown = await Assert.ThrowsAsync<InvalidOperationException>(async () => { await workflow.ExecuteAsync(0); });
+        var thrown = await Assert.ThrowsAsync<InvalidOperationException>(async () => { await workflow.ExecuteAsync(0, TestContext.Current.CancellationToken); });
         thrown.Should().BeSameAs(original);
     }
 
@@ -179,9 +179,9 @@ public class ExceptionalCompensationTests
         var legacy = builder.Build();
         var optedIn = builder.CompensateOnExceptionalTermination(TimeSpan.FromSeconds(1)).Build();
 
-        await Assert.ThrowsAsync<InvalidOperationException>(async () => { await legacy.ExecuteAsync(0); });
+        await Assert.ThrowsAsync<InvalidOperationException>(async () => { await legacy.ExecuteAsync(0, TestContext.Current.CancellationToken); });
         count.Should().Be(0);
-        await Assert.ThrowsAsync<InvalidOperationException>(async () => { await optedIn.ExecuteAsync(0); });
+        await Assert.ThrowsAsync<InvalidOperationException>(async () => { await optedIn.ExecuteAsync(0, TestContext.Current.CancellationToken); });
         count.Should().Be(1);
     }
 
