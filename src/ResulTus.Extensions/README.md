@@ -159,6 +159,26 @@ Result<int> doubled = await fetched
     .MapAsync((value, cancellationToken) => ValueTask.FromResult(value * 2));   // success: 42
 ```
 
+For single-error `Result<T>`, use `RecoverResultAsync` when the alternate operation itself
+returns a result and may fail. Unlike raw-value `RecoverAsync`, the result-returning form
+preserves the alternate outcome. Use an explicit eligibility check in the delegate, so an
+authorization or infrastructure error is not hidden by an unrelated fallback.
+
+```text
+var recovered = await globalLookup.RecoverResultAsync((error, token) =>
+    error.Code == "EXPORT_NOT_FOUND"
+        ? scopedLookup(token)
+        : ValueTask.FromResult(Result<Export>.Failure(error)), cancellationToken);
+```
+
+Here `globalLookup` is a `Task<Result<Export>>` or `ValueTask<Result<Export>>`, and
+`scopedLookup` is a delegate returning `ValueTask<Result<Export>>`. A successful source
+never invokes the recovery delegate. An ineligible failure returns the same error without
+calling the alternate lookup. The fallback can return success or its own failure, unchanged.
+Cancellation follows the existing async policy: check the token before awaiting the source and
+forward it unchanged into the fallback; cancellation and unexpected exceptions propagate rather
+than becoming results. Both awaits consume their source exactly once.
+
 Two asymmetries are deliberate: `OnSuccessAsync` exists only on the typed tier (the other tiers use
 `TapAsync`), and the unit tier's `BindAsync` is value-producing only.
 
