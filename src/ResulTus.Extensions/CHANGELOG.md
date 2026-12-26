@@ -4,6 +4,12 @@ All notable changes to `ResulTus.Extensions` are documented in this file.
 
 ## [Unreleased]
 
+### Added
+
+- Result-returning asynchronous recovery for single-error `Result<T>` via `RecoverResultAsync`
+  on Task and ValueTask sources. Preserves alternate failures and explicit call-site eligibility
+  without changing raw-value recovery overload resolution.
+
 ## [1.9.0] - 2026-12-26
 
 ### Added
