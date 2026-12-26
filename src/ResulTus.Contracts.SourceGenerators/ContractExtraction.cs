@@ -502,7 +502,7 @@ internal static class ContractExtraction
                     continue;
                 }
 
-                if (comparison >= 2 && !IsComparableType(property.Type))
+                if (comparison >= 2 && !IsComparableType(property.Type, compilation))
                 {
                     diagnostics.Add(CreateDiagnostic(
                         "RESULTCONTRACT004",
@@ -1373,9 +1373,18 @@ internal static class ContractExtraction
         };
     }
 
-    private static bool IsComparableType(ITypeSymbol type)
+    private static bool IsComparableType(ITypeSymbol type, Compilation compilation)
     {
         var unwrapped = UnwrapNullable(type);
+        if (unwrapped is ITypeParameterSymbol)
+        {
+            var comparable = compilation.GetTypeByMetadataName("System.IComparable");
+            var genericComparable = compilation.GetTypeByMetadataName("System.IComparable`1");
+            return (comparable is not null && compilation.ClassifyConversion(unwrapped, comparable).IsImplicit)
+                || (genericComparable is not null
+                    && compilation.ClassifyConversion(unwrapped, genericComparable.Construct(unwrapped)).IsImplicit);
+        }
+
         if (unwrapped.SpecialType == SpecialType.System_String || IsComparableSymbol(unwrapped))
         {
             return true;
@@ -1383,10 +1392,7 @@ internal static class ContractExtraction
 
         foreach (var implemented in unwrapped.AllInterfaces)
         {
-            if (IsComparableSymbol(implemented)
-                && (unwrapped is not ITypeParameterSymbol
-                    || implemented.Arity == 0
-                    || SymbolEqualityComparer.Default.Equals(implemented.TypeArguments[0], unwrapped)))
+            if (IsComparableSymbol(implemented))
             {
                 return true;
             }
