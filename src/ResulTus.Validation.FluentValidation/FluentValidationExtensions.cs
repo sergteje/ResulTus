@@ -79,6 +79,8 @@ public static class FluentValidationExtensions
     /// <param name="options">Configures FluentValidation's selection strategy, for example rulesets or properties.</param>
     /// <param name="rootContextData">Optional data copied into a fresh root context; values are not deep-cloned.</param>
     /// <returns>The instance on success or every failure in validator order.</returns>
+    /// <exception cref="ValidationException">Native FluentValidation failure throwing is explicitly enabled by invoking
+    /// <c>ThrowOnFailures()</c> in the strategy callback; otherwise validation failures are returned as results.</exception>
     public static Result<T, ValidationErrors> ValidateWithOptions<T>(
         this T instance,
         IValidator<T> validator,
@@ -100,6 +102,8 @@ public static class FluentValidationExtensions
     /// <param name="rootContextData">Optional data copied into a fresh root context; values are not deep-cloned.</param>
     /// <param name="cancellationToken">Forwarded to the validator.</param>
     /// <returns>The instance on success or every failure in validator order.</returns>
+    /// <exception cref="ValidationException">Native FluentValidation failure throwing is explicitly enabled by invoking
+    /// <c>ThrowOnFailures()</c> in the strategy callback; otherwise validation failures are returned as results.</exception>
     public static async Task<Result<T, ValidationErrors>> ValidateWithOptionsAsync<T>(
         this T instance,
         IValidator<T> validator,
@@ -152,6 +156,8 @@ public static class FluentValidationExtensions
     /// <param name="options">Configures the native selection strategy separately for each validator.</param>
     /// <param name="rootContextData">Optional data copied independently into each root context; values are not deep-cloned.</param>
     /// <returns>The instance on success or every failure in validator order.</returns>
+    /// <exception cref="ValidationException">Native FluentValidation failure throwing is explicitly enabled by invoking
+    /// <c>ThrowOnFailures()</c> in the strategy callback; otherwise validation failures are returned as results.</exception>
     public static Result<T, ValidationErrors> ValidateAllWithOptions<T>(
         this T instance,
         IEnumerable<IValidator<T>> validators,
@@ -258,6 +264,8 @@ public static class FluentValidationExtensions
     /// <param name="rootContextData">Optional data copied independently into each root context; values are not deep-cloned.</param>
     /// <param name="cancellationToken">Forwarded to each validator.</param>
     /// <returns>The instance on success or every failure in validator order.</returns>
+    /// <exception cref="ValidationException">Native FluentValidation failure throwing is explicitly enabled by invoking
+    /// <c>ThrowOnFailures()</c> in the strategy callback; otherwise validation failures are returned as results.</exception>
     public static Task<Result<T, ValidationErrors>> ValidateAllWithOptionsAsync<T>(
         this T instance,
         IEnumerable<IValidator<T>> validators,
@@ -274,6 +282,8 @@ public static class FluentValidationExtensions
     /// <param name="rootContextData">Optional data copied independently into each root context; values are not deep-cloned.</param>
     /// <param name="cancellationToken">Forwarded to each validator.</param>
     /// <returns>The instance on success or every failure in validator order.</returns>
+    /// <exception cref="ValidationException">Native FluentValidation failure throwing is explicitly enabled by invoking
+    /// <c>ThrowOnFailures()</c> in the strategy callback; otherwise validation failures are returned as results.</exception>
     public static async ValueTask<Result<T, ValidationErrors>> ValidateAllWithOptionsValueTaskAsync<T>(
         this T instance,
         IEnumerable<IValidator<T>> validators,

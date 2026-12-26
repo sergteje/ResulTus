@@ -164,8 +164,12 @@ not deep-cloned, so callers should use immutable values or own their synchroniza
 `ValidateAllWithOptions`, `ValidateAllWithOptionsAsync` and
 `ValidateAllWithOptionsValueTaskAsync` apply the selection callback to a fresh context for each
 validator, preserving order, duplicate errors and cancellation. A no-op callback selects native
-default rules. For root data alone, use `_ => { }`. Selection is not a custom rules engine, and
-custom state and severity are not projected into errors. No additional trimming or Native AOT
+default rules. For root data alone, use `_ => { }`. By default, validation failures remain
+`Result.Failure` values. If a caller deliberately invokes FluentValidation's native
+`ThrowOnFailures()` in the strategy callback, the native `ValidationException` propagates instead;
+aggregation also stops on that exception. Do not opt into native throwing when a result-based
+validation outcome is required. Selection is not a custom rules engine, and custom state and
+severity are not projected into errors. No additional trimming or Native AOT
 compatibility is implied by these overloads.
 
 ## Related packages

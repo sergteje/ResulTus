@@ -134,6 +134,49 @@ public class FluentValidationSelectionTests
         await result.Should().ThrowAsync<OperationCanceledException>();
     }
 
+    /// <summary>GIVEN an invalid instance WHEN native throwing is explicitly requested THEN failures propagate only for those calls.</summary>
+    [Fact]
+    public async Task Selection_ShouldPropagateNativeThrowOnFailuresOnlyWhenRequested()
+    {
+        var validator = new InlineValidator<Customer>();
+        validator.RuleFor(x => x.Name).NotEmpty().WithMessage("expected failure");
+        var customer = new Customer { Name = "" };
+        IValidator<Customer>[] validators = [validator, validator];
+        var token = TestContext.Current.CancellationToken;
+
+        customer.Validate(validator).IsFailure.Should().BeTrue();
+        customer.ValidateWithOptions(validator, _ => { }).IsFailure.Should().BeTrue();
+        customer.ValidateAllWithOptions(validators, _ => { }).IsFailure.Should().BeTrue();
+        (await customer.ValidateWithOptionsAsync(validator, _ => { }, cancellationToken: token))
+            .IsFailure.Should().BeTrue();
+        (await customer.ValidateAllWithOptionsAsync(validators, _ => { }, cancellationToken: token))
+            .IsFailure.Should().BeTrue();
+        (await customer.ValidateAllWithOptionsValueTaskAsync(validators, _ => { }, cancellationToken: token))
+            .IsFailure.Should().BeTrue();
+
+        var sync = () => customer.ValidateWithOptions(validator, options => options.ThrowOnFailures());
+        sync.Should().Throw<global::FluentValidation.ValidationException>().Which.Errors
+            .Should().ContainSingle(error => error.ErrorMessage == "expected failure");
+        var all = () => customer.ValidateAllWithOptions(validators, options => options.ThrowOnFailures());
+        all.Should().Throw<global::FluentValidation.ValidationException>().Which.Errors
+            .Should().ContainSingle(error => error.ErrorMessage == "expected failure");
+        var async = () => customer.ValidateWithOptionsAsync(validator, options => options.ThrowOnFailures(),
+            cancellationToken: token);
+        (await async.Should().ThrowAsync<global::FluentValidation.ValidationException>()).Which.Errors
+            .Should().ContainSingle(error => error.ErrorMessage == "expected failure");
+        var allTask = () => customer.ValidateAllWithOptionsAsync(validators, options => options.ThrowOnFailures(),
+            cancellationToken: token);
+        (await allTask.Should().ThrowAsync<global::FluentValidation.ValidationException>()).Which.Errors
+            .Should().ContainSingle(error => error.ErrorMessage == "expected failure");
+        var allValueTask = async () => await customer.ValidateAllWithOptionsValueTaskAsync(validators,
+            options => options.ThrowOnFailures(), cancellationToken: token);
+        (await allValueTask.Should().ThrowAsync<global::FluentValidation.ValidationException>()).Which.Errors
+            .Should().ContainSingle(error => error.ErrorMessage == "expected failure");
+
+        // The native opt-in is context-local, not a setting on the reused validator.
+        customer.ValidateWithOptions(validator, _ => { }).IsFailure.Should().BeTrue();
+    }
+
     /// <summary>GIVEN invalid adapter arguments WHEN invoking selection THEN all forms reject them.</summary>
     [Fact]
     public async Task NullArguments_ShouldBeRejected()

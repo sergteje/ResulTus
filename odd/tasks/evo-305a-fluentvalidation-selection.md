@@ -19,6 +19,7 @@
 | -- | ---- | ----- | ------ | ------ |
 | T1 | S1, S2 | Native selection and integration | done | this commit |
 | T2 | S3 | Tests, API, docs, consumer | done | this commit |
+| T3 | S1, S3 | Document native opt-in exception behavior and regressions | implemented; CI pending | this commit |
 
 ## Log
 
@@ -27,3 +28,5 @@
 **L2 — Decision.** Inspected the actual 12.2.0 package XML: `ValidationContext<T>.CreateWithOptions` accepts its public native `ValidationStrategy<T>`, including rulesets, properties and default-rule selection. Separate named methods avoid source ambiguity for existing cancellation-token calls with `default`. The original entry points preserve instance-based dispatch; opt-in calls create fresh contexts and shallow-copy root data per validator from a call snapshot; values remain caller-owned. Reuse aggregation and issue projection; no new dependencies, policy engine, severity/custom-state projection or additional AOT claim.
 
 **L3 — Local verification.** .NET SDK 11.0.101, Release net11.0 full Validation suite: 76 passed, zero failed/skipped. Includes deterministic concurrent validator reuse with separate roots. Other framework, API, snippet and packed-consumer gates remain pending full CI.
+
+**L4 — Review.** Verified FluentValidation 12.2.0 `ValidationStrategy<T>.ThrowOnFailures()` sets the context's failure-throw flag and native `AbstractValidator<T>` raises `ValidationException` when that flag is enabled. Explicit native throw requests retain their semantics; default/no-op options return failure results. Document and exercise all native opt-in forms without changing the engine or signatures. Local SDK unavailable in the review environment; wait for exact CI.
