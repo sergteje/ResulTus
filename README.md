@@ -1,370 +1,200 @@
 # ResulTus
 
-[![CI](https://github.com/sergteje/ResulTus/actions/workflows/ci.yml/badge.svg?branch=main&label=CI)](https://github.com/sergteje/ResulTus/actions/workflows/ci.yml)
-[![Downloads](https://img.shields.io/nuget/dt/ResulTus?label=downloads)](https://www.nuget.org/packages/ResulTus)
-[![NuGet](https://img.shields.io/nuget/v/ResulTus?label=nuget)](https://www.nuget.org/packages/ResulTus)
-[![License](https://img.shields.io/github/license/sergteje/ResulTus?label=license)](https://github.com/sergteje/ResulTus/blob/main/LICENSE)
-[![Docs](https://github.com/sergteje/ResulTus/actions/workflows/docs-pages.yml/badge.svg?branch=main&label=docs)](https://sergteje.github.io/ResulTus/)
-
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="assets/branding/logo-dark.png">
   <img src="assets/branding/logo-light.png" alt="ResulTus - Make every result count." width="540">
 </picture>
 
+[![CI](https://github.com/sergteje/ResulTus/actions/workflows/ci.yml/badge.svg?branch=main&label=CI)](https://github.com/sergteje/ResulTus/actions/workflows/ci.yml)
+[![Docs](https://github.com/sergteje/ResulTus/actions/workflows/docs-pages.yml/badge.svg?branch=main&label=docs)](https://sergteje.github.io/ResulTus/)
+[![License](https://img.shields.io/github/license/sergteje/ResulTus?label=license)](https://github.com/sergteje/ResulTus/blob/main/LICENSE)
+[![.NET 8–11](https://img.shields.io/badge/.NET-8%20%7C%209%20%7C%2010%20%7C%2011-512BD4)](docs/compiler-compatibility.md)
+[![25 packages](https://img.shields.io/badge/NuGet%20packages-25-004880)](https://www.nuget.org/profiles/sergteje)
+[![Native AOT samples — CI verified](https://img.shields.io/badge/Native%20AOT%20samples-CI%20verified-2E7D32)](https://github.com/sergteje/ResulTus/actions/runs/52021568523)
+[![Compiler .NET SDK 11](https://img.shields.io/badge/Compiler%20SDK-.NET%2011-512BD4)](docs/compiler-compatibility.md)
+
+[![GitHub stars](https://img.shields.io/github/stars/sergteje/ResulTus?style=flat)](https://github.com/sergteje/ResulTus/stargazers)
+[![Core NuGet](https://img.shields.io/nuget/v/ResulTus?label=core%20NuGet)](https://www.nuget.org/packages/ResulTus)
+[![Core downloads](https://img.shields.io/nuget/dt/ResulTus?label=core%20downloads)](https://www.nuget.org/packages/ResulTus)
+
 **English** · [Español](README.es.md)
 
-ResulTus is a high-performance `Result` library for .NET that represents success or failure as an inline `readonly record struct` with zero heap allocation on both paths.
+## A modular functional programming and Railway Oriented Programming ecosystem for .NET
 
-## The contract
+**Represent expected failures as values. Compose the success path. Handle failure explicitly.**
 
-Every claim below is a measured fact, not a promise. Each number links to the row in [`docs/performance.md`](docs/performance.md) that recorded it.
+ResulTus is more than a `Result` type: it is a collection of 25 independently installable NuGet packages for building functional application flows, with optional integrations, compile-time code generation and tooling. Start with the small core and composition operators; add only the capabilities your application needs.
 
-- **Zero heap allocation on the success path *and* on the failure path.** Building a success and building a failure both allocate [0 B](docs/performance.md#allocation--measured-2026-10-29), including when the failure is constructed from a distinct, uncached message.
-- **`Error` is a 24-byte inline `readonly record struct`** holding a code, an optional message and a category — no untyped payload, no heap ([§4.2](docs/performance.md#42-struct-size-is-a-design-problem-not-a-match-problem--resolved-2026-10-28)).
-- **`Result<int>` is 32 bytes**, exactly two results to a 64-byte cache line with no straddling. The inline `Error` is what makes 0 B possible; the 32 B is the deliberate price of keeping it inline rather than behind a reference ([§4.2](docs/performance.md#42-struct-size-is-a-design-problem-not-a-match-problem--resolved-2026-10-28)).
-- **The generic tier `Result<TSuccess, TError>` is 13 bytes** with a reference-free error type, tighter than every competitor's 16 B ([§4.2](docs/performance.md#42-struct-size-is-a-design-problem-not-a-match-problem--resolved-2026-10-28), [§4.5](docs/performance.md#45-generic-tier--packed-13-b-versus-aligned-16-b-measured-2026-10-29)).
+- **Functional foundation:** strongly typed results and errors, synchronous/asynchronous composition, unions and collections.
+- **Application building blocks:** validation, generated mapping, mediator pipelines and compensating workflows.
+- **Boundaries:** HTTP responses, ProblemDetails, resilience, serialization, observability and test assertions.
+- **Compiler support:** optional analyzers and generators for diagnostics and compile-time implementations.
 
-Those four facts are a trade, stated openly: the 32 B default tier and its array-traversal cost are shown alongside the wins in [Benchmarks](#benchmarks). Nothing here is hidden.
+[Explore the documentation](https://sergteje.github.io/ResulTus/) · [All packages on NuGet](https://www.nuget.org/profiles/sergteje) · [Published releases](https://github.com/sergteje/ResulTus/releases) · [Package catalog](#packages)
 
-## Packages
+## Quick start
 
-| Package | Purpose |
-| --- | --- |
-| [`ResulTus`](src/ResulTus/README.md) | The core types: `Result`, `Result<T>`, `Result<TSuccess, TError>`, `Error`, `ErrorType`. |
-| [`ResulTus.Extensions`](src/ResulTus.Extensions/README.md) | The fluent operators (`Map`, `Bind`, `Ensure`, `Recover`, `MapError`, `Tap`, `Finally`, `Switch`) and conversions, synchronous and asynchronous. |
-| [`ResulTus.Collections`](src/ResulTus.Collections/README.md) | Collection operations over sequences, arrays and read-only lists of results (`Traverse`, `Sequence`, `Fold`, `Partition`). |
-| [`ResulTus.Logging`](src/ResulTus.Logging/README.md) | Structured `ILogger` extensions that emit the outcome as named fields, not a rendered string. |
-| [`ResulTus.Serialization`](src/ResulTus.Serialization/README.md) | `System.Text.Json` converters for `Result<T>`, `Error` and `ErrorType` with a fixed, strict wire format. |
-| [`ResulTus.Diagnostics`](src/ResulTus.Diagnostics/README.md) | Opt-in `Activity`/`DiagnosticListener` timing and tracing around result-producing operations. |
-| [`ResulTus.AspNetCore`](src/ResulTus.AspNetCore/README.md) | Converts results into ASP.NET Core action results and RFC 9457 ProblemDetails. |
-| [`ResulTus.HttpClient`](src/ResulTus.HttpClient/README.md) | Turns HTTP responses, ProblemDetails documents and transport failures into `Result<TSuccess, HttpClientError>`. |
-| [`ResulTus.Validation`](src/ResulTus.Validation/README.md) | Structured `ValidationErrors`/`ValidationIssue` and DataAnnotations validation. |
-| [`ResulTus.Validation.FluentValidation`](src/ResulTus.Validation.FluentValidation/README.md) | Runs an `IValidator<T>` and returns a `Result<T, ValidationErrors>` carrying every failure. |
-| [`ResulTus.Analyzers`](src/ResulTus.Analyzers/README.md) | Roslyn analyzers (`RESULT001`-`RESULT009`) that turn result misuse into build-time diagnostics. |
-| [`ResulTus.SourceGenerators`](src/ResulTus.SourceGenerators/README.md) | The `[ErrorFactory]` source generator (`RESULTGEN001`-`RESULTGEN004`). |
-| [`ResulTus.Mediator`](src/ResulTus.Mediator/README.md) | A reflection-free, compile-time mediator with `Result`-friendly `ValueTask` dispatch for `IMediator`, handlers and pipeline behaviors. |
-| [`ResulTus.Mediator.SourceGenerators`](src/ResulTus.Mediator.SourceGenerators/README.md) | Closes the mediator pipeline at compile time and emits the DI registration (`RESULTMED001`–`RESULTMED003`). |
-| [`ResulTus.Testing`](src/ResulTus.Testing/README.md) | Framework-agnostic result and contract-validation assertions for tests (`ShouldSucceed`, `ShouldFail`, `TestValidate`, `ShouldHaveValidationErrorFor`). |
-| [`ResulTus.Union`](src/ResulTus.Union/README.md) | `Option<T>`, `Either<TLeft, TRight>`, `Union<T1, T2>`, interop with `Result`, JSON converters and the `[Union]` attribute. |
-| [`ResulTus.Union.SourceGenerators`](src/ResulTus.Union.SourceGenerators/README.md) | Generates the closed discriminated union members for `[Union]` types (`RESULTUNION001`-`RESULTUNION004`). |
-| [`ResulTus.Contracts`](src/ResulTus.Contracts/README.md) | Reflection-free validation: fluent `ContractValidator<T>` rules and `[Contract]` generated validators returning `Result<T, ValidationErrors>`, with nested, collection, custom, async, rule-set and message-provider support. |
-| [`ResulTus.Contracts.SourceGenerators`](src/ResulTus.Contracts.SourceGenerators/README.md) | Emits one `<Type>Validator` per `[Contract]` type with built-in, async, injected and custom rules (`RESULTCONTRACT001`-`RESULTCONTRACT008`). |
-| [`ResulTus.Contracts.Mediator`](src/ResulTus.Contracts.Mediator/README.md) | Optional Mediator bridge: auto-discovered validation behavior plus DI registration helpers for contract requests. |
-| [`ResulTus.Resilience`](src/ResulTus.Resilience/README.md) | Dependency-free resilience over `Result` outcomes: retry with exponential backoff, per-attempt timeout, circuit breaker, hedging, fixed-window rate limiting, in-box telemetry and transient error classification. |
-| [`ResulTus.Resilience.DependencyInjection`](src/ResulTus.Resilience.DependencyInjection/README.md) | DI registration helpers for default and named keyed Resilience policies (DI abstractions only, no Polly). |
-| [`ResulTus.Workflow`](src/ResulTus.Workflow/README.md) | Typed in-process workflow pipelines: sequential sync/async steps, reverse-order compensations, conditions, branching and terminal recovery over `Result`. |
-| [`ResulTus.Mapper`](src/ResulTus.Mapper/README.md) | Compile-time mapping attributes (`[Mapper]`, `[MapProperty]`, ignores, conditions, converters); reflection-free generated mapping with nested objects, collections and Option/Either interop. |
-| [`ResulTus.Mapper.SourceGenerators`](src/ResulTus.Mapper.SourceGenerators/README.md) | Incremental generator implementing `[Mapper]` partial methods and reporting `RESULTMAP001`-`RESULTMAP007` diagnostics. |
-
-MIT licensed. Source: [`sergteje/ResulTus`](https://github.com/sergteje/ResulTus).
-
-Every package above is **Stable**, with released versions on [nuget.org](https://www.nuget.org/profiles/sergteje) — there are no preview entries in the table. Every package ships its own focused README (linked in the table and packed into the `.nupkg`). The core plus `ResulTus.Extensions` are all you need to start:
+From an existing .NET project (runtime targets .NET 8–11):
 
 ```bash
 dotnet add package ResulTus
 dotnet add package ResulTus.Extensions
 ```
 
-The same pattern installs any other package in the table (`dotnet add package ResulTus.Serialization`, `ResulTus.AspNetCore`, …).
-
-## Quick start
-
-In 30 seconds, with just those two packages:
+### Compose an expected result in 30 seconds
 
 ```csharp
 using ResulTus;
 using ResulTus.Extensions;
 
-Result<int> parsed = int.TryParse("42", out var value)
-    ? Result<int>.Success(value)
+Result<int> quantity = int.TryParse("42", out var count)
+    ? Result<int>.Success(count)
     : Result<int>.Failure(Error.Validation("NOT_A_NUMBER"));
 
-Result<string> message = parsed.Map(v => $"Value: {v}");
-
-string output = message.Match(
-    onSuccess: v => v,
-    onFailure: e => e.Code);                // "Value: 42"
-
-Result<int> notFound = Error.NotFound("USER_NOT_FOUND");   // failure, no exception
-```
-
-Success and failure are two states of one struct — no exceptions, no heap. The rest of this tour builds on one setup; every code block below is statement-level and the usings, types and helpers in it are implied by all of them.
-
-```csharp
-using System.Net.Http;
-using System.Text.Json;
-using System.Text.Json.Serialization;
-using ResulTus;
-using ResulTus.Collections;
-using ResulTus.Extensions;
-using ResulTus.HttpClient;
-using ResulTus.Serialization;
-
-public enum DomainError { NotFound, Invalid }
-
-public sealed record Product(int Id, string Name);
-
-[JsonSerializable(typeof(Product))]
-internal partial class AppJsonContext : JsonSerializerContext;
-
-static Result<int> Parse(string text) =>
-    int.TryParse(text, out var n)
-        ? Result<int>.Success(n)
-        : Result<int>.Failure(Error.Validation("NOT_A_NUMBER"));
-
-static Result<int, DomainError> Find(string key) =>
-    key == "ok"
-        ? Result<int, DomainError>.Success(1)
-        : Result<int, DomainError>.Failure(DomainError.NotFound);
-
-static Result<int> FetchRow(int id) =>
-    id > 0
-        ? Result<int>.Success(id * 10)
-        : Result<int>.Failure(Error.Validation("BAD_ROW"));
-
-static Result SaveRecord(int id) =>
-    id <= 0
-        ? Result.Failure(Error.Validation("BAD_ID"))
-        : Result.Success();
-
-static ValueTask<Result<int>> FetchAsync(int id) =>
-    ValueTask.FromResult(Result<int>.Success(id));
-```
-
-Success and failure are two states of one struct — no exceptions, no heap:
-
-```csharp
-Result<int> ok = Result<int>.Success(42);
-Result<int> notFound = Result<int>.Failure(Error.NotFound("USER_NOT_FOUND", "No user with that id"));
-
-string verdict = notFound.Match(
-    onSuccess: value => $"found {value}",
-    onFailure: error => error.Code);        // "USER_NOT_FOUND"
-
-if (ok.TryGetValue(out var value, out var error))
-{
-    Console.WriteLine($"got {value}");      // got 42
-}
-else
-{
-    Console.WriteLine(error.Code);
-}
-```
-
-The value is never a naked property to read: `Match`, `TryGetValue`, `GetValueOrDefault` and `GetValueOr` are the public interface, and the analyzer `RESULT002` warns when `GetValueOrDefault` is read without checking the outcome first.
-
-A result flows through one extension pipeline:
-
-```csharp
-Result<string> pipeline = Parse("42")             // Result<int>
-    .Map(n => n * 2)                              // Result<int>
+string message = quantity
     .Ensure(n => n > 0, Error.Validation("NOT_POSITIVE"))
-    .Map(n => $"doubled to {n}");                 // Result<string>
+    .Map(n => $"Quantity: {n}")
+    .Match(onSuccess: value => value, onFailure: error => error.Code);
+// "Quantity: 42"
 ```
 
-The generic tier carries a custom error type instead of the shared `Error`:
+`Ensure` and `Map` run on the success path; an existing failure is preserved. `Match` makes both outcomes explicit. The three tiers are `Result` (no value), `Result<T>` (value with shared `Error`) and `Result<TSuccess, TError>` (value with a typed error). Expected failure is not an exception.
+
+### Compose a nullable success with asynchronous work
 
 ```csharp
-Result<int, DomainError> found = Find("ok");
-
-string text = found.Match(
-    onSuccess: value => $"value {value}",
-    onFailure: error => $"failed {error}");
-```
-
-A `System.Text.Json` round trip goes through the converters in `ResulTus.Serialization`:
-
-```csharp
-var options = new JsonSerializerOptions();
-options.AddResulTusConverters();
-
-Result<int> original = Result<int>.Success(42);
-string json = JsonSerializer.Serialize(original, options);        // {"isSuccess":true,"value":42}
-Result<int> back = JsonSerializer.Deserialize<Result<int>>(json, options)!;
-```
-
-The wire shape is fixed: `isSuccess`, `value` and `error` are emitted in camelCase and never follow a configured naming policy, so the same result serializes identically everywhere.
-
-## Guides
-
-The deep tours live in focused guides, each one verified against the shipped code:
-
-| Guide | Content |
-| --- | --- |
-| [`docs/getting-started.md`](docs/getting-started.md) | Install, the 30-second start, the full tour setup. |
-| [`docs/core-concepts.md`](docs/core-concepts.md) | `Error`, the three tiers, the default and null-success contracts, conversions. |
-| [`docs/functional-operations.md`](docs/functional-operations.md) | Every sync and async operator, the composition laws, the allocation contract. |
-| [`docs/collections.md`](docs/collections.md) | The collection operations per tier, and the two `Combine`s. |
-| [`docs/error-handling.md`](docs/error-handling.md) | Typed errors, `[ErrorFactory]` code generation, validation, the analyzers. |
-| [`docs/serialization.md`](docs/serialization.md) | The `System.Text.Json` wire format, registration, and the AOT-safe routes. |
-| [`docs/observability.md`](docs/observability.md) | Structured logging fields, opt-in `Activity`/`DiagnosticListener` timing. |
-| [`docs/testing.md`](docs/testing.md) | `ShouldSucceed`/`ShouldFail` and the repo's test conventions. |
-| [`docs/performance.md`](docs/performance.md) | Every measured number, its stamp and the methodology. |
-| [`docs/httpclient.md`](docs/httpclient.md) | The HTTP module guide. |
-| [`docs/mediator.md`](docs/mediator.md) | The reflection-free mediator: requests, handlers, behaviors, DI lifetimes and diagnostics. |
-| [`docs/union.md`](docs/union.md) | `Option`/`Either`/`Union`, the `[Union]` generator, Result interop and the JSON wire shape. |
-| [`docs/contracts.md`](docs/contracts.md) | Declarative contracts, rules, custom rules, nested composition, diagnostics and the boundary with Validation/FluentValidation. |
-| [`docs/resilience.md`](docs/resilience.md) | Resilience policies: retry/backoff, timeout, circuit breaker, hedging, rate limiting, telemetry, DI, typed results, cancellation and limits. |
-| [`docs/workflow.md`](docs/workflow.md) | Workflows: steps, compensations, failure and recovery, conditions/branching, errors, cancellation and the Mediator pattern. |
-| [`docs/mapper.md`](docs/mapper.md) | Compile-time mappers: convention mapping, nested objects, collections, configuration, conditions, converters, Union interop and diagnostics. |
-
-## The operators in one pipeline
-
-The operators compose because they all share one shape: a failure short-circuits the pipeline untouched, and nothing allocates on either path beyond the delegate the caller passes. A validation pipeline that reads as a sentence — `Map` → `Bind` → `Ensure` → `Recover` → `Tap` → `Match`:
-
-```csharp
-string outcome = Parse("21")
-    .Map(age => age + 1)                                    // Map
-    .Bind(age => age < 0
-        ? Result<int>.Failure(Error.Validation("NEGATIVE_AGE"))
-        : Result<int>.Success(age))                         // Bind
-    .Ensure(age => age >= 18, Error.Forbidden("UNDERAGE"))  // Ensure
-    .Recover(error => error.Code == "UNDERAGE" ? 18 : -1)   // Recover
-    .Tap(age => Console.WriteLine($"accepted {age}"))       // Tap
-    .Match(
-        onSuccess: age => $"age {age}",
-        onFailure: error => $"rejected: {error.Code}");     // Match
-```
-
-`await` composes with the same operators over `Task` and `ValueTask`:
-
-```csharp
-Result<int> fetched = await FetchAsync(21)
-    .MapAsync((n, token) => ValueTask.FromResult(n * 2))
-    .EnsureAsync((n, token) => ValueTask.FromResult(n >= 0), Error.Validation("NEGATIVE"))
-    .RecoverAsync((error, token) => ValueTask.FromResult(0));
-```
-
-The operators have `Async` twins over `Task` and `ValueTask` — `Map`, `Bind`, `MapError`, `Ensure`,
-`Recover`, `Tap`, `OnFailure`, `Switch`, `Match`, `Finally` — with cancellation-aware delegates and
-the token honoured before the awaited work runs. Two deliberate asymmetries: `OnSuccessAsync` exists
-on the typed tier only (the unit and value tiers expose `TapAsync`), and the unit tier's `BindAsync`
-is value-producing only. The typed tier takes one `Ensure` shape (the error value you already hold);
-the unit and `Result<T>` tiers also carry the error-factory shapes. A cancelled token surfaces as
-`OperationCanceledException`, never as a failure. The full operator surface, the composition laws and
-the zero-allocation contract are in [`docs/functional-operations.md`](docs/functional-operations.md).
-
-## What sets it apart
-
-Each differentiator is a verifiable fact, traceable to a file in `src/`.
-
-### Analyzers that catch result misuse at build time
-
-`ResulTus.Analyzers` ships nine rules whose ids are part of the public contract (`src/ResulTus.Analyzers/DiagnosticDescriptors.cs`):
-
-| Id | Title | Severity |
-| --- | --- | --- |
-| `RESULT001` | Result is ignored | Warning |
-| `RESULT002` | Outcome is not checked | Warning |
-| `RESULT003` | Deconstruction discards the error | Warning |
-| `RESULT004` | Bind is a Map | Info |
-| `RESULT005` | Result nested in a Result | Warning |
-| `RESULT006` | Ensure predicate is constant | Warning |
-| `RESULT007` | Async result is not awaited | Warning |
-| `RESULT008` | Awaited result is discarded | Warning |
-| `RESULT009` | Error created inline | Warning |
-
-### A source generator for error factories
-
-`[ErrorFactory]` turns a declared factory method into a generated body. Declare the error as a `static partial` method on a type marked `[ResultErrors]`, and `ResulTus.SourceGenerators` emits the implementation that calls the matching `Error` factory (`src/ResulTus.SourceGenerators/ErrorFactoryGenerator.cs`, `FactoryEmitter.cs`):
-
-```csharp
+using System.Threading.Tasks;
 using ResulTus;
+using ResulTus.Extensions;
 
-[ResultErrors]
-public static partial class UserErrors
-{
-    [ErrorFactory("USER_NOT_FOUND", ErrorType.NotFound, "User {id} not found")]
-    public static partial Error NotFound(Guid id);
-}
+Result<string?> lookup = Result<string?>.Success(" Ada ");
+
+Result<string> name = await lookup
+    .RequireValue(() => Error.NotFound("USER_NOT_FOUND"))
+    .Ensure(value => !string.IsNullOrWhiteSpace(value), Error.Validation("EMPTY_NAME"))
+    .BindAsync((value, _) => ValueTask.FromResult(Result<string>.Success(value.Trim())));
 ```
 
-The message template is rendered as an interpolated string, so the emitted body is `Error.NotFound("USER_NOT_FOUND", $"User {id} not found")` (with the `global::` qualifiers the emitter writes omitted for readability).
+A successful null is valid until the caller explicitly requires a value. `RequireValue` uses a lazy, caller-defined error for null; direct `BindAsync` chains an asynchronous result from a synchronous one without manually forwarding an existing failure. The completed `ValueTask` here keeps the example self-contained; a real service can supply an asynchronous operation instead.
 
-A declaration the generator cannot emit is reported as `RESULTGEN001`, an error naming the offending member and the reason. Message templates are validated against the factory parameters (`RESULTGEN002`), duplicate codes across differently named factories report `RESULTGEN003`, conflicting codes on overloads report `RESULTGEN004`, and each factory also exposes a `<MethodName>Code` constant. `RESULT009` flags inline `Error.X("CODE", ...)` calls.
+### Capture and recover an asynchronous result
 
-### Structured logging, not rendered strings
+```csharp
+using System.IO;
+using System.Threading.Tasks;
+using ResulTus;
+using ResulTus.Extensions;
 
-`ResulTus.Logging` hands the logger an `IReadOnlyList<KeyValuePair<string, object?>>` (`src/ResulTus.Logging/ResultLogState.cs`): `ResultType` and `IsSuccess` are always present, and `ErrorType`, `ErrorCode` and `ErrorMessage` appear only on failure. A provider reads `ErrorCode` as a named field instead of parsing it back out of text. A disabled log level allocates nothing.
+Result<string> settings = await Result.TryResultAsync<string>(
+        async ct => Result<string>.Success(await File.ReadAllTextAsync("settings.txt", ct)),
+        ex => ex is FileNotFoundException
+            ? Error.NotFound("SETTINGS_NOT_FOUND")
+            : Error.Unexpected("SETTINGS_READ_FAILED"))
+    .RecoverResultAsync((error, _) => ValueTask.FromResult(
+        error.Code == "SETTINGS_NOT_FOUND"
+            ? Result<string>.Success("{}")
+            : Result<string>.Failure(error)));
+```
 
-### Opt-in `Activity` and `DiagnosticSource` diagnostics
+`TryResultAsync` captures the classified exception at an explicit boundary without creating `Result<Result<T>>`. `RecoverResultAsync` runs only on failure and can produce an alternate success or preserve a failure. Only a missing settings file gets a default in this example. Cancellation remains control flow: `OperationCanceledException` is propagated, not turned into a business failure.
 
-`ResulTus.Diagnostics` publishes through a single `ActivitySource` and `DiagnosticListener` named `ResulTus` (`src/ResulTus.Diagnostics/ResultDiagnostics.cs`). Nothing is instrumented unless the caller writes `Measure`, and a measured call allocates nothing when nobody is listening.
+See [functional operations](docs/functional-operations.md), including the exact Task/ValueTask and typed overloads, and [core concepts](docs/core-concepts.md) for default/null semantics. Do not use the result pattern to hide programming errors.
 
-### Strict JSON that refuses to guess
+## Packages
 
-`ResulTus.Serialization` serializes `ErrorType` as its enum name and, on read, rejects a numeric token and any unknown name with a `JsonException` instead of degrading to a default value (`src/ResulTus.Serialization/ErrorTypeJsonConverter.cs`). Names are matched case-insensitively; a bare number never round-trips to an `ErrorType`.
+All 25 packages below have published versions on [NuGet.org](https://www.nuget.org/profiles/sergteje). The header's dynamic NuGet version/download counters refer to the core `ResulTus` package only, not the whole ecosystem. Install any package separately using `dotnet add package <package-id>`; every package links to its focused README. They follow independent [SemVer lifecycles](odd/specs/versioning.md). Non-prerelease versions below 1.0 are still pre-1.0 APIs: minor releases may include breaking changes, as documented in that package's changelog.
 
-### Measured against the alternatives
+### Functional foundations
 
-The comparison set is fixed in the charter: [ZeroResult](https://www.nuget.org/packages/ZeroResult), [ErrorOr](https://www.nuget.org/packages/ErrorOr), [FluentResults](https://www.nuget.org/packages/FluentResults) and [CSharpFunctionalExtensions](https://www.nuget.org/packages/CSharpFunctionalExtensions). Where ResulTus wins it is measured; where it loses, the loss is shown in [Benchmarks](#benchmarks). Two facts shape the honest picture: ZeroResult reaches 16 B by storing its `SingleError` *class* behind a reference, so its failure path allocates unless the caller reuses a cached instance; and FluentResults is class-based, so every result is a heap object.
+| Package | NuGet | Purpose |
+| --- | --- | --- |
+| [`ResulTus`](src/ResulTus/README.md) | [NuGet](https://www.nuget.org/packages/ResulTus) | Inline result types, shared or typed errors, flat async exception capture. |
+| [`ResulTus.Extensions`](src/ResulTus.Extensions/README.md) | [NuGet](https://www.nuget.org/packages/ResulTus.Extensions) | Railway composition, synchronous/asynchronous operators, LINQ, nullable narrowing and recovery. |
+| [`ResulTus.Collections`](src/ResulTus.Collections/README.md) | [NuGet](https://www.nuget.org/packages/ResulTus.Collections) | Result traversal and aggregation, bounded parallel processing and incremental batch reports. |
+| [`ResulTus.Union`](src/ResulTus.Union/README.md) | [NuGet](https://www.nuget.org/packages/ResulTus.Union) | Option, Either, Union, functional operators, Result interop and opt-in strict JSON. |
+| [`ResulTus.Union.SourceGenerators`](src/ResulTus.Union.SourceGenerators/README.md) | [NuGet](https://www.nuget.org/packages/ResulTus.Union.SourceGenerators) | Compile-time discriminated unions, including supported top-level generic shapes. |
+| [`ResulTus.Serialization`](src/ResulTus.Serialization/README.md) | [NuGet](https://www.nuget.org/packages/ResulTus.Serialization) | System.Text.Json converters, stable result wire shape and explicit strict Error reading. |
 
-> Verification note: ErrorOr and ZeroResult were checked against their published READMEs on 2026-11-06; FluentResults and CSharpFunctionalExtensions are stated as public-API knowledge.
+### Application composition
+
+| Package | NuGet | Purpose |
+| --- | --- | --- |
+| [`ResulTus.Mediator`](src/ResulTus.Mediator/README.md) | [NuGet](https://www.nuget.org/packages/ResulTus.Mediator) | Result-friendly ValueTask dispatch, module selection, request/streaming pipelines and notification contracts. |
+| [`ResulTus.Mediator.SourceGenerators`](src/ResulTus.Mediator.SourceGenerators/README.md) | [NuGet](https://www.nuget.org/packages/ResulTus.Mediator.SourceGenerators) | Generates mediator dispatch, pipeline composition and DI registration at compile time. |
+| [`ResulTus.Mapper`](src/ResulTus.Mapper/README.md) | [NuGet](https://www.nuget.org/packages/ResulTus.Mapper) | Mapping declarations, map/update/projection and opt-in strict source/target member policies. |
+| [`ResulTus.Mapper.SourceGenerators`](src/ResulTus.Mapper.SourceGenerators/README.md) | [NuGet](https://www.nuget.org/packages/ResulTus.Mapper.SourceGenerators) | Incremental generated mapping, collections, nested members, converters and diagnostics. |
+| [`ResulTus.Workflow`](src/ResulTus.Workflow/README.md) | [NuGet](https://www.nuget.org/packages/ResulTus.Workflow) | In-process sequential workflows, branching, reusable subworkflows and reverse-order compensation. |
+
+### Validation and contracts
+
+| Package | NuGet | Purpose |
+| --- | --- | --- |
+| [`ResulTus.Validation`](src/ResulTus.Validation/README.md) | [NuGet](https://www.nuget.org/packages/ResulTus.Validation) | Structured validation issues/reports and DataAnnotations selection. |
+| [`ResulTus.Validation.FluentValidation`](src/ResulTus.Validation.FluentValidation/README.md) | [NuGet](https://www.nuget.org/packages/ResulTus.Validation.FluentValidation) | Optional FluentValidation adapter with selectable rules and per-call contexts. |
+| [`ResulTus.Contracts`](src/ResulTus.Contracts/README.md) | [NuGet](https://www.nuget.org/packages/ResulTus.Contracts) | Fluent and declarative contracts, custom/async rules, nested and collection validation. |
+| [`ResulTus.Contracts.SourceGenerators`](src/ResulTus.Contracts.SourceGenerators/README.md) | [NuGet](https://www.nuget.org/packages/ResulTus.Contracts.SourceGenerators) | Generates validators and diagnostics, including supported top-level generic contracts. |
+| [`ResulTus.Contracts.Mediator`](src/ResulTus.Contracts.Mediator/README.md) | [NuGet](https://www.nuget.org/packages/ResulTus.Contracts.Mediator) | Optional contract-validation pipeline behavior and DI integration. |
+
+### HTTP and resilience
+
+| Package | NuGet | Purpose |
+| --- | --- | --- |
+| [`ResulTus.AspNetCore`](src/ResulTus.AspNetCore/README.md) | [NuGet](https://www.nuget.org/packages/ResulTus.AspNetCore) | Result-to-HTTP conversion, RFC 9457 ProblemDetails, explicit pagination DTOs and endpoint metadata. |
+| [`ResulTus.HttpClient`](src/ResulTus.HttpClient/README.md) | [NuGet](https://www.nuget.org/packages/ResulTus.HttpClient) | Typed transport/HTTP failures, JSON handling and bounded streaming downloads; no implicit retries. |
+| [`ResulTus.Resilience`](src/ResulTus.Resilience/README.md) | [NuGet](https://www.nuget.org/packages/ResulTus.Resilience) | Retry/backoff, timeout, circuit breaker, hedging, rate limiting and telemetry over Result outcomes. |
+| [`ResulTus.Resilience.DependencyInjection`](src/ResulTus.Resilience.DependencyInjection/README.md) | [NuGet](https://www.nuget.org/packages/ResulTus.Resilience.DependencyInjection) | Optional registration of default and named/keyed resilience policies. |
+
+### Observability and developer tools
+
+| Package | NuGet | Purpose |
+| --- | --- | --- |
+| [`ResulTus.Logging`](src/ResulTus.Logging/README.md) | [NuGet](https://www.nuget.org/packages/ResulTus.Logging) | Structured ILogger outcome fields and opt-in message suppression. |
+| [`ResulTus.Diagnostics`](src/ResulTus.Diagnostics/README.md) | [NuGet](https://www.nuget.org/packages/ResulTus.Diagnostics) | Opt-in Activity/DiagnosticListener instrumentation and measurements. |
+| [`ResulTus.Analyzers`](src/ResulTus.Analyzers/README.md) | [NuGet](https://www.nuget.org/packages/ResulTus.Analyzers) | Nine Roslyn diagnostics for result misuse and composition mistakes. |
+| [`ResulTus.SourceGenerators`](src/ResulTus.SourceGenerators/README.md) | [NuGet](https://www.nuget.org/packages/ResulTus.SourceGenerators) | Compile-time error factories and error-code constants with diagnostics. |
+| [`ResulTus.Testing`](src/ResulTus.Testing/README.md) | [NuGet](https://www.nuget.org/packages/ResulTus.Testing) | Framework-agnostic result and contract-validation assertions. |
+
+## The contract
+
+- Core non-materializing operations are governed by a strict **0 B allocation rule** on both paths. The recorded construction benchmark measures [0 B for success and failure](docs/performance.md#allocation--measured-2026-10-29), including failure with a distinct supplied message. This does not imply zero allocation for an entire application, message creation, delegates, I/O or materializing operators.
+- Inline layout is a measured design trade-off: `Error` is 24 B, `Result<int>` is 32 B, and the measured generic tier is 13 B with a reference-free error ([layout decision](docs/performance.md#42-struct-size-is-a-design-problem-not-a-match-problem--resolved-2026-10-28), [generic-tier measurement](docs/performance.md#45-generic-tier--packed-13-b-versus-aligned-16-b-measured-2026-10-29)).
+- The result value is accessed through `Match`, `TryGetValue` and the explicit fallback methods, not a naked `Value` property. Optional [analyzers](src/ResulTus.Analyzers/README.md) report incorrect or ignored results at compile time; optional [source generators](src/ResulTus.SourceGenerators/README.md) create error factories and constants.
+- Integrations are optional. The core stays independent of HTTP, DI, logging, ORM and resilience policies.
 
 ## Benchmarks
 
-Every number lives in the [performance charter](docs/performance.md): the recorded rows grouped by series, each table with its measurement stamp, and the losses shown next to the wins — `Result<int>` at 32 B against the 16 B tier, array traversal 1.25x-1.47x slower on the success path. The charter is the authority; nothing here is quoted a second time.
+The [performance charter](docs/performance.md) is the source of truth for measured rows, benchmark configuration, dates and comparison methodology. It reports trade-offs as well as wins, including the default tier's inline size and array-traversal costs. See the [design decision on result size](docs/decisions/001-result-struct-size.md); there is no blanket speed or allocation claim for the ecosystem.
 
 ## Runtime compatibility
 
-Libraries target `net8.0`, `net9.0`, `net10.0` and `net11.0`; the six compiler packages target
-`netstandard2.0`. Trimming and Native AOT are **verified by an observed publish-and-run** on every
-CI push (jobs `aot-smoke` and `aot-smoke-linux`, runners `windows-latest` and `ubuntu-24.04`; e.g. run
-[43127928009](https://github.com/sergteje/ResulTus/actions/runs/43127928009)): a console application published both trimmed and natively — on Windows and on Linux — executes the core result types, the AOT-safe System.Text.Json surface — `ResultJsonConverter<T>(JsonTypeInfo<T>)` — and the end-to-end `JsonSerializer` route through a source-generated carrier with the converter registered on the context's options, passing every assertion. Register converters through that surface in AOT applications; the factory-based convenience registration remains the ordinary path for non-AOT apps.
+- Runtime libraries target `net8.0`, `net9.0`, `net10.0` and `net11.0`.
+- The six compiler packages target `netstandard2.0` and require Roslyn 5.12 or later (supported stock .NET 11 SDK, `11.0.x`). Older stock SDKs (8, 9 and 10) do not select those versioned analyzer assets. The application can still target .NET 8–10 using SDK 11. See the [verified compiler matrix](docs/compiler-compatibility.md).
+- CI publishes and executes a trimmed sample on Windows and Native AOT samples on Windows and Linux, exercising the supported paths ([example run](https://github.com/sergteje/ResulTus/actions/runs/52021568523)). For AOT JSON use the explicit `JsonTypeInfo<T>` converter surface and source-generated metadata; the factory-based registration is the convenience path for non-AOT apps. See [serialization](docs/serialization.md). This is evidence for exercised routes, not every possible application or integration.
 
-Build-time analyzers and source generators have a separate compiler requirement: the supported
-stock SDK is .NET 11 (`11.0.x`, Roslyn 5.12 or later). An application targeting `net8.0`, `net9.0`
-or `net10.0` can be built with that SDK; the older stock SDK compilers (8, 9 and 10) do not select
-the Roslyn 5.12 analyzer assets. See [compiler compatibility](docs/compiler-compatibility.md) for
-the packed-consumer matrix and diagnostics.
+## Guides
 
-## HTTP responses as results
+Read the focused guides online in the [documentation site](https://sergteje.github.io/ResulTus/), or start here:
 
-`ResulTus.HttpClient` is a separate, optional package that turns an HTTP response, an RFC 9457 ProblemDetails document and a transport failure into a result instead of an exception. It never retries, never throws for ordinary HTTP failures, and never disposes the caller's `HttpClient` or `HttpRequestMessage`. The full module is documented in [`docs/httpclient.md`](docs/httpclient.md).
-
-```csharp
-using var client = new HttpClient();
-using var request = new HttpRequestMessage(HttpMethod.Get, "https://api.example.com/products/1");
-
-Result<Product, HttpClientError> result =
-    await client.SendResultAsync(request, AppJsonContext.Default.Product);
-
-result.Deconstruct(out var isSuccess, out var product, out var error);
-if (isSuccess)
-{
-    Console.WriteLine(product!.Name);
-}
-else
-{
-    Console.WriteLine($"HTTP failure: {error!.Kind}");
-}
-```
-
-`SendResultAsync` maps transport failures to `HttpClientFailureKind.Transport`, client timeouts to `Timeout`, a non-2xx status to `StatusError` (carrying the parsed `HttpProblemDetails` when one is present), and a malformed 2xx body to `InvalidResponse`. Caller cancellation is control flow, not an HTTP failure: a cancelled token rethrows `OperationCanceledException` and is never folded into an `HttpClientError`.
+- **Foundations:** [Getting started](docs/getting-started.md) · [Core concepts](docs/core-concepts.md) · [Functional operations](docs/functional-operations.md) · [Collections](docs/collections.md) · [Error handling](docs/error-handling.md) · [Serialization](docs/serialization.md) · [Unions and options](docs/union.md)
+- **Application composition:** [Mapping](docs/mapper.md) · [Mediator](docs/mediator.md) · [Validation contracts](docs/contracts.md) · [Workflows](docs/workflow.md)
+- **Integration and observability:** [HTTP client](docs/httpclient.md) · [Resilience](docs/resilience.md) · [Observability](docs/observability.md)
+- **Quality and performance:** [Testing](docs/testing.md) · [Performance](docs/performance.md)
 
 ## Agent skills
 
-Every ResulTus package ships a consumer-facing agent skill under `skills/<skill-name>/SKILL.md`
-inside the NuGet package. Restore alone only leaves it in the NuGet global packages cache; install
-skills explicitly:
+Every package includes a consumer-facing skill under `skills/<skill-name>/SKILL.md` in the NuGet archive. Restore alone leaves it in the package cache; install matching skills explicitly:
 
 ```bash
 dotnet tool install -g dotnet-package-skills --prerelease
 dotnet-package-skills install
 ```
 
-The tool scans direct package references and copies matching skills into `.agents/skills/`.
-If the prerelease tool is unavailable, copy `~/.nuget/packages/<package-id>/<version>/skills/<skill-name>`
-into `.agents/skills/<skill-name>` manually. See [package agent skills](docs/package-skills.md) for
-the full mapping.
+The tool scans direct references and copies relevant skills to `.agents/skills/`. If the prerelease tool is unavailable, copy `~/.nuget/packages/<package-id>/<version>/skills/<skill-name>` to `.agents/skills/<skill-name>` manually. See [package agent skills](docs/package-skills.md).
 
 ## Contributing
 
-Contributions are welcome — read [`CONTRIBUTING.md`](CONTRIBUTING.md) first: it covers the
-prerequisites (SDK 11 plus the .NET 10 runtime), the ODD workflow with `odd/tasks/*.md` feature
-documents, the allocation and coverage rules that decide how code is written here, and the
-conventions for tests, docs and commits.
+Read [CONTRIBUTING.md](CONTRIBUTING.md) for the SDK 11 and .NET 10 runtime prerequisites, ODD workflow, allocation/coverage policies, tests, documentation and commit conventions. The [evolution roadmap](EVOLUTION.md) records work and verified releases; proposals are not shipped promises.
 
 ## License
 
-[MIT](LICENSE)
+[MIT](LICENSE) · Source: [sergteje/ResulTus](https://github.com/sergteje/ResulTus).
