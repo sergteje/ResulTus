@@ -9,7 +9,7 @@ metadata:
 
 ## Activation Contract
 
-Use this skill when a `[Mapper]` partial method is not generated, when resolving `RESULTMAP001`-`RESULTMAP008`, or when checking generator-supported mapping shapes.
+Use this skill when a `[Mapper]` partial method is not generated, when resolving `RESULTMAP001`-`RESULTMAP009`, or when checking generator-supported mapping shapes.
 
 ## Hard Rules
 
@@ -18,6 +18,7 @@ Use this skill when a `[Mapper]` partial method is not generated, when resolving
 - The mapper type must be `partial class` with `[Mapper]`; mapping methods must be `partial` with supported signatures.
 - Property mapping maps public readable source members to writable target properties/constructor parameters, including fields and init/required targets.
 - Collections and dictionaries support only the documented collection/dictionary interfaces and concrete types; unsupported shapes report `RESULTMAP004`.
+- `[MapStrictSource(true)]` checks consumed root source members during object creation, update and projection. Method overrides mapper; explicit source exclusions count, and nested descendants are not checked individually.
 - Convention flattening supports up to four nested source segments; ambiguous flattening reports `RESULTMAP007` and requires `[MapProperty]` or `[MapIgnoreTarget]`.
 - `Option<T>`/`Either<TLeft,TRight>` map structurally only when `ResulTus.Union` is referenced; `[Union]` hierarchies require a converter or manual code.
 - Creation methods return a target; two-parameter void update methods write public mutable members of an existing class instance. Both reference root arguments are guarded; `[MapSkipNull]` omits null source values. Ignore/false-condition leaves existing values intact.
@@ -41,6 +42,7 @@ Use this skill when a `[Mapper]` partial method is not generated, when resolving
 | `RESULTMAP006` | Fix invalid/ambiguous converter method signature |
 | `RESULTMAP007` | Disambiguate flattened source with `[MapProperty]` or skip with `[MapIgnoreTarget]` |
 | `RESULTMAP008` | Restrict projection to scalar structural paths, ignore the member or use conventional creation mapping |
+| `RESULTMAP009` | Map the unused root source member or explicitly exclude it with `[MapIgnoreSource]` |
 
 ## Execution Steps
 

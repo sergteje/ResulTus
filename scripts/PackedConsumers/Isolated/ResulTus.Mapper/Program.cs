@@ -12,7 +12,7 @@ if (existing.Id != 42 || existing.Local != 7)
 
 public sealed class Customer { public int Id { get; set; } public int Local { get; set; } }
 public sealed class CustomerDto { public int Id { get; set; } public int Local { get; set; } }
-[Mapper, MapStrictTarget(true)]
+[Mapper, MapStrictTarget(true), MapStrictSource(true)]
 public partial class CustomerMapper
 {
     [MapIgnoreSource("Local"), MapIgnoreTarget("Local")]
