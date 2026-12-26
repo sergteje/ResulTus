@@ -312,6 +312,54 @@ public static class ResultAsyncExtensions
     }
 
     /// <summary>
+    /// Recovers a failure with another asynchronously produced result, preserving either of its outcomes.
+    /// A success is returned unchanged.
+    /// </summary>
+    /// <typeparam name="T">The type of the success value.</typeparam>
+    /// <param name="result">The result to recover.</param>
+    /// <param name="recover">Asynchronous recovery. Never invoked on success. Return the original failure for an ineligible error.</param>
+    /// <param name="cancellationToken">Token checked before awaiting the source and passed to the recovery.</param>
+    /// <returns>The original success, or the result produced by <paramref name="recover"/>.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="recover"/> is <c>null</c>.</exception>
+    /// <exception cref="OperationCanceledException">Cancellation is observed by the method, source or recovery.</exception>
+    public static async ValueTask<Result<T>> RecoverResultAsync<T>(
+        this ValueTask<Result<T>> result,
+        Func<Error, CancellationToken, ValueTask<Result<T>>> recover,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(recover);
+        cancellationToken.ThrowIfCancellationRequested();
+
+        var current = await result.ConfigureAwait(false);
+        if (current.TryGetValue(out _, out var error))
+        {
+            return current;
+        }
+
+        return await recover(error, cancellationToken).ConfigureAwait(false);
+    }
+
+    /// <summary>
+    /// Recovers a failure with another asynchronously produced result, preserving either of its outcomes.
+    /// A success is returned unchanged.
+    /// </summary>
+    /// <typeparam name="T">The type of the success value.</typeparam>
+    /// <param name="result">The result to recover.</param>
+    /// <param name="recover">Asynchronous recovery. Never invoked on success. Return the original failure for an ineligible error.</param>
+    /// <param name="cancellationToken">Token checked before awaiting the source and passed to the recovery.</param>
+    /// <returns>The original success, or the result produced by <paramref name="recover"/>.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="result"/> or <paramref name="recover"/> is <c>null</c>.</exception>
+    /// <exception cref="OperationCanceledException">Cancellation is observed by the method, source or recovery.</exception>
+    public static ValueTask<Result<T>> RecoverResultAsync<T>(
+        this Task<Result<T>> result,
+        Func<Error, CancellationToken, ValueTask<Result<T>>> recover,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(result);
+        return RecoverResultAsync(new ValueTask<Result<T>>(result), recover, cancellationToken);
+    }
+
+    /// <summary>
     /// Runs an asynchronous cleanup action with the outcome and returns the original result unchanged.
     /// </summary>
     /// <typeparam name="T">The type of the success value.</typeparam>
