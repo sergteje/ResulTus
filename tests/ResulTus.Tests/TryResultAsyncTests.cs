@@ -22,10 +22,10 @@ public sealed class TryResultAsyncTests
             token.Should().Be(source.Token);
             return Task.FromResult(value);
         }, Map, source.Token)).Should().Be(value);
-        (await Result.TryResultValueTaskAsync(_ => ValueTask.FromResult(Result<int>.Failure(Original)), Map))
+        (await Result.TryResultValueTaskAsync(_ => ValueTask.FromResult(Result<int>.Failure(Original)), Map, TestContext.Current.CancellationToken))
             .Should().Be(Result<int>.Failure(Original));
-        (await Result.TryResultAsync(_ => Task.FromResult(unit), Map)).Should().Be(unit);
-        (await Result.TryResultValueTaskAsync(_ => ValueTask.FromResult(Result.Success()), Map)).Should().Be(Result.Success());
+        (await Result.TryResultAsync(_ => Task.FromResult(unit), Map, TestContext.Current.CancellationToken)).Should().Be(unit);
+        (await Result.TryResultValueTaskAsync(_ => ValueTask.FromResult(Result.Success()), Map, TestContext.Current.CancellationToken)).Should().Be(Result.Success());
         calls.Should().Be(0);
     }
 
@@ -36,10 +36,10 @@ public sealed class TryResultAsyncTests
         var exception = new InvalidOperationException("failure");
         var calls = 0;
         Error Map(Exception actual) { actual.Should().BeSameAs(exception); calls++; return Classified; }
-        (await Result.TryResultAsync<int>(_ => Task.FromException<Result<int>>(exception), Map)).Should().Be(Result<int>.Failure(Classified));
-        (await Result.TryResultValueTaskAsync<int>(_ => throw exception, Map)).Should().Be(Result<int>.Failure(Classified));
-        (await Result.TryResultAsync(_ => Task.FromException<Result>(exception), Map)).Should().Be(Result.Failure(Classified));
-        (await Result.TryResultValueTaskAsync(_ => throw exception, Map)).Should().Be(Result.Failure(Classified));
+        (await Result.TryResultAsync<int>(_ => Task.FromException<Result<int>>(exception), Map, TestContext.Current.CancellationToken)).Should().Be(Result<int>.Failure(Classified));
+        (await Result.TryResultValueTaskAsync<int>(_ => throw exception, Map, TestContext.Current.CancellationToken)).Should().Be(Result<int>.Failure(Classified));
+        (await Result.TryResultAsync(_ => Task.FromException<Result>(exception), Map, TestContext.Current.CancellationToken)).Should().Be(Result.Failure(Classified));
+        (await Result.TryResultValueTaskAsync(_ => throw exception, Map, TestContext.Current.CancellationToken)).Should().Be(Result.Failure(Classified));
         calls.Should().Be(4);
     }
 
