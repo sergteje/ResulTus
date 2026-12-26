@@ -19,6 +19,7 @@ Use this skill when an ASP.NET Core controller action or Minimal API endpoint mu
 - Typed `Result<TSuccess, TError>` requires an explicit `Func<TError, Error>` projector; add a `Func<TError, ValidationErrors?>` selector to return a 400 with the `errors` map when validation errors are present.
 - `ProblemDetails` leaves `type` unset (RFC 9457 `about:blank`), includes `code` as an extension and omits `detail` when the error has no message.
 - For production responses, apply `WithProblemDetailsPolicy(HttpContext)` after conversion, or register `WithProblemDetailsPolicy()` before `WithResultMapping()` on a route. It removes 5xx details, preserves codes, adds `traceId` using `Activity.Current?.Id ?? HttpContext.TraceIdentifier`, and leaves 4xx responses unchanged. Existing conversions are unchanged unless you opt in; use `includeServerErrorDetails: true` only for trusted diagnostics.
+- Use `ProducesResult<T>(successStatusCode, problemStatusCodes...)` or bodyless `ProducesResult(...)` to opt in to explicit Minimal API response metadata. Existing status metadata wins; compose native `ProducesValidationProblem()` for the 400 errors map. Metadata never changes runtime conversion.
 - Success-shape helpers: `ToNoContentHttpResult`/`ToNoContentActionResult`, `ToCreatedHttpResult(location)`/`ToCreatedActionResult(location)`, `ToAcceptedHttpResult`/`ToAcceptedActionResult`.
 - On .NET 10+ `ActionResult<T>` converts through MVC; use unit `Result` conversions when you need `IActionResult` directly.
 
