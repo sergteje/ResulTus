@@ -72,6 +72,33 @@ var shortCircuit = WorkflowBuilder<int>.Create()
 var stopped = await shortCircuit.ExecuteAsync(0);
 ```
 
+## Reusable subworkflows
+
+Build a reusable workflow without terminal policies, then append it with `ThenWorkflow` on
+either builder. Its immutable nodes become part of the enclosing sequence: all completed steps
+share one compensation stack, cancellation token and last successful state. The outer workflow
+alone controls recovery and exceptional compensation. Supplying a workflow that already has
+either terminal policy throws `ArgumentException` during configuration, rather than silently
+discarding those policies or recovering twice.
+
+```csharp
+using ResulTus;
+using ResulTus.Workflow;
+
+var increment = WorkflowBuilder<int>.Create()
+    .Then(state => Result<int>.Success(state + 1))
+    .Build();
+
+var composed = WorkflowBuilder<int>.Create()
+    .ThenWorkflow(increment)
+    .When(state => state == 1, branch => branch.ThenWorkflow(increment))
+    .Build();
+
+var result = await composed.ExecuteAsync(0);
+```
+
+The same subworkflow can also be executed independently; composition does not modify it.
+
 ## Compensations
 
 `ThenCompensated(step, compensation)` registers a step together with a compensation; both

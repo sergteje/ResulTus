@@ -19,6 +19,17 @@ internal sealed class WorkflowNodeList<TState>
         _nodes.Add(new AsyncStepNode<TState>(step, compensation: null));
     }
 
+    internal void AddWorkflow(Workflow<TState> workflow)
+    {
+        ArgumentNullException.ThrowIfNull(workflow);
+        if (workflow.HasExecutionPolicy)
+        {
+            throw new ArgumentException("A composed workflow cannot configure recovery or exceptional compensation.", nameof(workflow));
+        }
+
+        workflow.AppendNodesTo(_nodes);
+    }
+
     internal void AddCompensated(
         Func<TState, Result<TState>> step,
         Func<TState, Result> compensation)

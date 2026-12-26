@@ -300,7 +300,7 @@ if (!resilient.TryGetValue(out var resilientValue) || resilientValue != 7 || res
 // Workflow: a branched pipeline with a compensation, failure and recovery runs under trimming and
 // Native AOT.
 var workflowCompensatedState = -1;
-var workflow = WorkflowBuilder<int>.Create()
+var workflowSubsequence = WorkflowBuilder<int>.Create()
     .ThenCompensated(
         state => Result<int>.Success(state + 1),
         state =>
@@ -308,6 +308,9 @@ var workflow = WorkflowBuilder<int>.Create()
             workflowCompensatedState = state;
             return Result.Success();
         })
+    .Build();
+var workflow = WorkflowBuilder<int>.Create()
+    .ThenWorkflow(workflowSubsequence)
     .Branch(
         state => state > 0,
         onTrue: branch => branch
