@@ -56,6 +56,7 @@ as `[MapProperty("Customer.Address.City", "City")]`.
 | --- | --- | --- |
 | `[Mapper]` | `partial class` | Marks the class whose partial mapping methods the generator implements. |
 | `[MapProperty("Source", "Target")]` | mapping method | Overrides the source member or dotted source path for a target property or constructor parameter. |
+| `[MapStrictTarget(true)]` | mapper class or mapping method | Requires explicit target exclusion when a source exclusion leaves a writable target unmapped; method settings override mapper settings. |
 | `[MapIgnoreSource("Member")]` | mapping method | Excludes a source property from convention matching. |
 | `[MapIgnoreTarget("Member")]` | mapping method | Skips a writable target property without requiring a source member. |
 | `[MapSkipNull]` | update method | Omits null source assignments before conversion. |
