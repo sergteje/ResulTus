@@ -32,6 +32,10 @@ P: System.Boolean ResulTus.Mediator.MediatorModuleSelectionAttribute.Include { g
 T: sealed class ResulTus.Mediator.PipelineBehaviorAttribute : System.Attribute
 M: ResulTus.Mediator.PipelineBehaviorAttribute.ctor(System.Int32 order)
 P: System.Int32 ResulTus.Mediator.PipelineBehaviorAttribute.Order { get; }
+T: sealed class ResulTus.Mediator.PipelineFilterAttribute : System.Attribute
+M: ResulTus.Mediator.PipelineFilterAttribute.ctor(System.Type marker, System.Boolean include = True)
+P: System.Type ResulTus.Mediator.PipelineFilterAttribute.Marker { get; }
+P: System.Boolean ResulTus.Mediator.PipelineFilterAttribute.Include { get; }
 T: sealed class ResulTus.Mediator.RequestHandlerDelegate<TRequest, TResponse> : System.MulticastDelegate
 M: ResulTus.Mediator.RequestHandlerDelegate<TRequest, TResponse>.ctor(System.Object object, System.IntPtr method)
 M: ResulTus.Mediator.RequestHandlerDelegate<TRequest, TResponse>.Invoke(TRequest request, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.ValueTask<TResponse>

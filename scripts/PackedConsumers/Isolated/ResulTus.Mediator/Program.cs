@@ -8,10 +8,26 @@ using ResulTus.Mediator;
 var services = new ServiceCollection().AddResulTusMediator();
 using var provider = services.BuildServiceProvider();
 using var scope = provider.CreateScope();
-if (await scope.ServiceProvider.GetRequiredService<IMediator>().Send(new Count(41)) != 42)
-    throw new InvalidOperationException("Mediator dispatch failed.");
+var mediator = scope.ServiceProvider.GetRequiredService<IMediator>();
+if (await mediator.Send(new Count(41)) != 52 || await mediator.Send(new Plain()) != 1)
+    throw new InvalidOperationException("Mediator dispatch or pipeline filter failed.");
 
-public sealed record Count(int Value) : IRequest<int>;
+public interface ICountMarker { }
+public sealed record Count(int Value) : IRequest<int>, ICountMarker;
+public sealed record Plain : IRequest<int>;
+
+public sealed class PlainHandler : IRequestHandler<Plain, int>
+{
+    public ValueTask<int> Handle(Plain request, CancellationToken cancellationToken) => new(1);
+}
+
+[PipelineFilter(typeof(ICountMarker))]
+public sealed class SelectedBehavior<TRequest> : IPipelineBehavior<TRequest, int>
+    where TRequest : IRequest<int>
+{
+    public async ValueTask<int> Handle(TRequest request, RequestHandlerDelegate<TRequest, int> next, CancellationToken cancellationToken)
+        => 10 + await next(request, cancellationToken);
+}
 
 [MediatorModule(typeof(SelectedModule))]
 public sealed class CountHandler : IRequestHandler<Count, int>

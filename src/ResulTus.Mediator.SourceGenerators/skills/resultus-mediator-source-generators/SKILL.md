@@ -9,7 +9,7 @@ metadata:
 
 ## Activation Contract
 
-Use this skill when wiring `ResulTus.Mediator.SourceGenerators`, diagnosing `RESULTMED001`-`RESULTMED006`, or checking behavior/decorator/streaming generation rules.
+Use this skill when wiring `ResulTus.Mediator.SourceGenerators`, diagnosing `RESULTMED001`-`RESULTMED007`, or checking behavior/decorator/streaming generation rules.
 
 ## Hard Rules
 
@@ -25,6 +25,8 @@ Use this skill when wiring `ResulTus.Mediator.SourceGenerators`, diagnosing `RES
 
 - Module selection is opt-in: assign components using `[MediatorModule(typeof(Marker))]` on a type or assembly and choose modules in the current root using repeatable `[assembly: MediatorModuleSelection(typeof(Marker), include: true)]` attributes. At least one inclusion enables an allowlist; exclusion-only selection preserves the others. Unmarked components remain eligible; type-level assignments override assembly defaults. Both packages must support the new attributes. Conflicting selections or invalid markers report RESULTMED006; deliberately omitted request handlers are distinguished by RESULTMED005.
 
+- Optional repeatable `[PipelineFilter(typeof(Marker), include: true)]` attributes restrict a behavior or decorator before generic closure: match non-generic request/base/interface or directly applied attribute types; inclusion is any-match and exclusion wins. Unmatched components are not registered or constructed. Invalid markers, contradictions and unsupported components report RESULTMED007. Both packages must support the feature.
+
 ## Decision Gates
 
 | Diagnostic | Cause and action |
@@ -35,6 +37,7 @@ Use this skill when wiring `ResulTus.Mediator.SourceGenerators`, diagnosing `RES
 | `RESULTMED004` | Add `IStreamRequestHandler<TRequest, TResponse>` for a stream request or stop streaming it |
 | `RESULTMED005` | Handler deliberately excluded; select its module if dispatch is required |
 | `RESULTMED006` | Use non-generic named markers and remove contradictory selections |
+| `RESULTMED007` | Use non-generic named pipeline markers, remove contradictions, and filter only supported behaviors/decorators |
 | No dispatcher generated | Check Roslyn 5.12+ SDK and that `ResulTus.Mediator` is referenced |
 
 ## Execution Steps

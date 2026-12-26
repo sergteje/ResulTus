@@ -52,6 +52,7 @@ internal sealed record HandlerModel(
     DiagnosticLocation Location)
 {
     internal int Specificity { get; init; }
+    internal PipelineMarkers RequestMarkers { get; init; } = PipelineMarkers.Empty;
 }
 
 /// <summary>One pipeline behavior or decorator declared in the compilation.</summary>
@@ -81,7 +82,10 @@ internal sealed record BehaviorModel(
     TypeShape? ResponseTemplate,
     BehaviorConstraints Constraints,
     int Order,
-    DiagnosticLocation Location);
+    DiagnosticLocation Location)
+{
+    internal PipelineEligibility Eligibility { get; init; } = PipelineEligibility.All;
+}
 
 /// <summary>One behavior or decorator closed for a specific handler.</summary>
 /// <param name="ClosedTypeName">The fully qualified closed behavior or decorator type.</param>
@@ -153,4 +157,5 @@ internal sealed record MediatorCandidate(
 {
     internal string? ModuleKey { get; init; }
     internal string? ModuleError { get; init; }
+    internal UnsupportedModel? InvalidPipelineFilter { get; init; }
 }

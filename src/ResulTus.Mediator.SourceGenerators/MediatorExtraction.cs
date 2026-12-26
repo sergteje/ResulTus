@@ -131,7 +131,11 @@ internal static class MediatorExtraction
                         ConstraintFacts.Build(requestType, responseType),
                         RenderType(symbol),
                         symbol.ToDisplayString(),
-                        diagnosticLocation) { Specificity = Specificity(requestType) };
+                        diagnosticLocation)
+                    {
+                        Specificity = Specificity(requestType),
+                        RequestMarkers = PipelineFilters.ReadRequest(requestType),
+                    };
                 }
                 else if (includeUnsupported
                     && unsupported is null
@@ -335,8 +339,35 @@ internal static class MediatorExtraction
             }
         }
 
+        var (eligibility, filterError) = PipelineFilters.Read(symbol);
+        if (eligibility is not null)
+        {
+            if (behavior is null && decorator is null)
+            {
+                filterError = $"Pipeline filter on '{symbol.ToDisplayString()}' requires a supported pipeline behavior or opted-in handler decorator.";
+            }
+
+            if (behavior is not null)
+            {
+                behavior = behavior with { Eligibility = eligibility };
+            }
+
+            if (decorator is not null)
+            {
+                decorator = decorator with { Eligibility = eligibility };
+            }
+        }
+
+        // Do not register an invalidly filtered component as an unrestricted one.
+        if (filterError is not null)
+        {
+            behavior = null;
+            decorator = null;
+        }
+
         if (request is null && handler is null && behavior is null && decorator is null && notification is null
-            && notificationHandler is null && streamRequest is null && streamHandler is null && unsupported is null)
+            && notificationHandler is null && streamRequest is null && streamHandler is null && unsupported is null
+            && filterError is null)
         {
             return null;
         }
@@ -346,6 +377,7 @@ internal static class MediatorExtraction
         {
             ModuleKey = moduleKey,
             ModuleError = moduleError,
+            InvalidPipelineFilter = filterError is null ? null : new UnsupportedModel(filterError, diagnosticLocation),
         };
     }
 

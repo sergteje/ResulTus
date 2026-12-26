@@ -21,4 +21,23 @@ public class RuntimeSurfaceTests
         new HandlerDecoratorAttribute(3).Order.Should().Be(3);
         new HandlerDecoratorAttribute(-1).Order.Should().Be(-1);
     }
+    /// <summary>The filter retains the marker and explicit or default inclusion selection.</summary>
+    [Fact]
+    public void PipelineFilterAttribute_ShouldExposeMarkerAndInclusion()
+    {
+        var included = new PipelineFilterAttribute(typeof(string));
+        included.Marker.Should().Be(typeof(string));
+        included.Include.Should().BeTrue();
+        var excluded = new PipelineFilterAttribute(typeof(int), include: false);
+        excluded.Marker.Should().Be(typeof(int));
+        excluded.Include.Should().BeFalse();
+    }
+
+    /// <summary>Invalid runtime construction rejects a null marker.</summary>
+    [Fact]
+    public void PipelineFilterAttribute_ShouldRejectNullMarker()
+    {
+        Action construct = () => _ = new PipelineFilterAttribute(null!);
+        construct.Should().Throw<ArgumentNullException>().WithParameterName("marker");
+    }
 }
