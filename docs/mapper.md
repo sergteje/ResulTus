@@ -328,6 +328,7 @@ Configuration attributes apply to a mapping method:
 | Attribute | Effect |
 | --- | --- |
 | `[MapProperty("Source", "Target")]` | Maps a target writable property, public field or constructor parameter from the named source member or dotted source path (`Customer.Address.City`) instead of the same-named one. Repeatable. |
+| `[MapStrictTarget(true)]` | On a mapper class or mapping method, requires a target left unmapped by a source exclusion to be explicitly ignored. A method setting overrides the mapper; `false` restores legacy behavior. |
 | `[MapIgnoreSource("Member")]` | Excludes a source member from convention matching; a target member with the same name stays at its default value. |
 | `[MapIgnoreTarget("Member")]` | Skips a writable target property or field without requiring a source member. |
 | `[MapCondition("TargetProperty", "ConditionProperty")]` | Assigns the target writable member only when the named readable `bool` source member is true; otherwise the target keeps `default`. |
