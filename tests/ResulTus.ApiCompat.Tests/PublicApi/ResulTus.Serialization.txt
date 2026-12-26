@@ -1,7 +1,13 @@
 ﻿T: sealed class ResulTus.Serialization.ErrorJsonConverter : System.Text.Json.Serialization.JsonConverter<ResulTus.Error>
 M: ResulTus.Serialization.ErrorJsonConverter.ctor()
+M: ResulTus.Serialization.ErrorJsonConverter.ctor(ResulTus.Serialization.ErrorJsonReadOptions readOptions)
 M: ResulTus.Serialization.ErrorJsonConverter.Write(System.Text.Json.Utf8JsonWriter writer, ResulTus.Error value, System.Text.Json.JsonSerializerOptions options) -> System.Void
 M: ResulTus.Serialization.ErrorJsonConverter.Read(ref System.Text.Json.Utf8JsonReader reader, System.Type typeToConvert, System.Text.Json.JsonSerializerOptions options) -> ResulTus.Error
+T: enum ResulTus.Serialization.ErrorJsonReadOptions : System.Int32
+F: System.Int32 ResulTus.Serialization.ErrorJsonReadOptions.value__
+F: static ResulTus.Serialization.ErrorJsonReadOptions ResulTus.Serialization.ErrorJsonReadOptions.None = 0
+F: static ResulTus.Serialization.ErrorJsonReadOptions ResulTus.Serialization.ErrorJsonReadOptions.RejectDuplicateMembers = 1
+F: static ResulTus.Serialization.ErrorJsonReadOptions ResulTus.Serialization.ErrorJsonReadOptions.RejectUnknownMembers = 2
 T: sealed class ResulTus.Serialization.ErrorTypeJsonConverter : System.Text.Json.Serialization.JsonConverter<ResulTus.ErrorType>
 M: ResulTus.Serialization.ErrorTypeJsonConverter.ctor()
 M: ResulTus.Serialization.ErrorTypeJsonConverter.Write(System.Text.Json.Utf8JsonWriter writer, ResulTus.ErrorType value, System.Text.Json.JsonSerializerOptions options) -> System.Void
@@ -9,8 +15,10 @@ M: ResulTus.Serialization.ErrorTypeJsonConverter.Read(ref System.Text.Json.Utf8J
 T: sealed class ResulTus.Serialization.ResultJsonConverter<T> : System.Text.Json.Serialization.JsonConverter<ResulTus.Result<T>>
 M: ResulTus.Serialization.ResultJsonConverter<T>.ctor()
 M: ResulTus.Serialization.ResultJsonConverter<T>.ctor(System.Boolean strictValidation)
+M: ResulTus.Serialization.ResultJsonConverter<T>.ctor(System.Boolean strictValidation, ResulTus.Serialization.ErrorJsonReadOptions errorReadOptions)
 M: ResulTus.Serialization.ResultJsonConverter<T>.ctor(System.Text.Json.Serialization.Metadata.JsonTypeInfo<T> valueTypeInfo)
 M: ResulTus.Serialization.ResultJsonConverter<T>.ctor(System.Text.Json.Serialization.Metadata.JsonTypeInfo<T> valueTypeInfo, System.Boolean strictValidation)
+M: ResulTus.Serialization.ResultJsonConverter<T>.ctor(System.Text.Json.Serialization.Metadata.JsonTypeInfo<T> valueTypeInfo, System.Boolean strictValidation, ResulTus.Serialization.ErrorJsonReadOptions errorReadOptions)
 M: ResulTus.Serialization.ResultJsonConverter<T>.Write(System.Text.Json.Utf8JsonWriter writer, ResulTus.Result<T> value, System.Text.Json.JsonSerializerOptions options) -> System.Void
 M: ResulTus.Serialization.ResultJsonConverter<T>.Read(ref System.Text.Json.Utf8JsonReader reader, System.Type typeToConvert, System.Text.Json.JsonSerializerOptions options) -> ResulTus.Result<T>
 T: sealed class ResulTus.Serialization.ResultJsonConverter<TSuccess, TError> : System.Text.Json.Serialization.JsonConverter<ResulTus.Result<TSuccess, TError>>
@@ -23,13 +31,16 @@ M: ResulTus.Serialization.ResultJsonConverter<TSuccess, TError>.Read(ref System.
 T: sealed class ResulTus.Serialization.ResultJsonConverterFactory : System.Text.Json.Serialization.JsonConverterFactory
 M: ResulTus.Serialization.ResultJsonConverterFactory.ctor()
 M: ResulTus.Serialization.ResultJsonConverterFactory.ctor(System.Boolean strictValidation)
+M: ResulTus.Serialization.ResultJsonConverterFactory.ctor(System.Boolean strictValidation, ResulTus.Serialization.ErrorJsonReadOptions errorReadOptions)
 M: ResulTus.Serialization.ResultJsonConverterFactory.CanConvert(System.Type typeToConvert) -> System.Boolean
 M: ResulTus.Serialization.ResultJsonConverterFactory.CreateConverter(System.Type typeToConvert, System.Text.Json.JsonSerializerOptions options) -> System.Text.Json.Serialization.JsonConverter
 T: static class ResulTus.Serialization.ResultJsonSerializerOptionsExtensions : System.Object
 M: static ResulTus.Serialization.ResultJsonSerializerOptionsExtensions.AddResulTusConverters(System.Text.Json.JsonSerializerOptions options) -> System.Text.Json.JsonSerializerOptions
 M: static ResulTus.Serialization.ResultJsonSerializerOptionsExtensions.AddResulTusConverters(System.Text.Json.JsonSerializerOptions options, System.Boolean strictValidation) -> System.Text.Json.JsonSerializerOptions
+M: static ResulTus.Serialization.ResultJsonSerializerOptionsExtensions.AddResulTusConverters(System.Text.Json.JsonSerializerOptions options, System.Boolean strictValidation, ResulTus.Serialization.ErrorJsonReadOptions errorReadOptions) -> System.Text.Json.JsonSerializerOptions
 T: sealed class ResulTus.Serialization.UnitResultJsonConverter : System.Text.Json.Serialization.JsonConverter<ResulTus.Result>
 M: ResulTus.Serialization.UnitResultJsonConverter.ctor()
 M: ResulTus.Serialization.UnitResultJsonConverter.ctor(System.Boolean strictValidation)
+M: ResulTus.Serialization.UnitResultJsonConverter.ctor(System.Boolean strictValidation, ResulTus.Serialization.ErrorJsonReadOptions errorReadOptions)
 M: ResulTus.Serialization.UnitResultJsonConverter.Write(System.Text.Json.Utf8JsonWriter writer, ResulTus.Result value, System.Text.Json.JsonSerializerOptions options) -> System.Void
 M: ResulTus.Serialization.UnitResultJsonConverter.Read(ref System.Text.Json.Utf8JsonReader reader, System.Type typeToConvert, System.Text.Json.JsonSerializerOptions options) -> ResulTus.Result

@@ -4,6 +4,12 @@ All notable changes to `ResulTus.Serialization` are documented in this file.
 
 ## [Unreleased]
 
+### Added
+
+- Independent opt-in Error read policies for recognized duplicate members and unknown members,
+  with compatible defaults and unchanged wire bytes. Registration and metadata-bound Result<T>
+  constructors support strict embedded Error reading without changing typed payload converters.
+
 ## [1.9.1] - 2026-12-25
 
 ### Changed

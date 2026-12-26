@@ -69,6 +69,40 @@ string savedJson = JsonSerializer.Serialize(Result.Success(), options);
 `AddResulTusConverters()` returns the same `options` instance for chaining, and mutating an
 options instance after its first serialization throws `InvalidOperationException`.
 
+## Opt-in strict Error reading
+
+The default reader still accepts repeated recognized members using the last valid value; unknown
+members are skipped. The existing `strictValidation: true` option controls the outer Result
+envelope only. To validate the Error object independently, register with `ErrorJsonReadOptions`.
+
+```text
+new JsonSerializerOptions().AddResulTusConverters(
+    strictValidation: true,
+    errorReadOptions: ErrorJsonReadOptions.RejectDuplicateMembers);
+```
+
+- `RejectDuplicateMembers` rejects repeated `code`, `message` or `type`, including equal values,
+  explicit nulls and escaped spellings of a recognized name. Member names remain case-sensitive.
+- `RejectUnknownMembers` independently rejects unknown Error members. Combine the two flags to
+  reject both; when this flag is absent, skip unknown content entirely (including nested objects).
+- Either opt-in flag checks string/null token shape and avoids echoing invalid type names in its
+  converter error messages. Codes and types remain required, nullable messages and valid
+  `Error.None` remain supported. Malformed input throws `JsonException`.
+- Registration applies to standalone `Error` and the built-in error object of unit `Result` and
+  `Result<T>`. For `Result<TSuccess,TError>`, the configured converter or source-generated
+  metadata for `TError` retains control. No recursive duplicate detection is imposed on arbitrary
+  payloads.
+
+For direct and metadata-bound use, pass the desired flags to `ErrorJsonConverter(readOptions)`,
+`UnitResultJsonConverter(strictValidation, errorReadOptions)` or
+`ResultJsonConverter<T>(valueTypeInfo, strictValidation, errorReadOptions)`.
+For metadata-bound typed results, construct the error's metadata from options configured with
+`ErrorJsonConverter(readOptions)`; custom error metadata continues to take precedence.
+
+All prior constructors and the two earlier registration overloads retain compatible Error
+reading. Serialization bytes are unchanged for every option. The Error reader checks members in
+a single streaming pass; strict Result envelope validation remains a separate existing check.
+
 ## The typed tier
 
 `Result<TSuccess, TError>` is the tier `ResulTus.Validation` and `ResulTus.HttpClient` produce, and

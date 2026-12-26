@@ -18,6 +18,7 @@ namespace ResulTus.Serialization;
 public sealed class UnitResultJsonConverter : JsonConverter<Result>
 {
     private readonly bool _strictValidation;
+    private readonly ErrorJsonReadOptions _errorReadOptions;
 
     /// <summary>Initializes a converter using the compatible, permissive envelope reader.</summary>
     public UnitResultJsonConverter()
@@ -29,8 +30,18 @@ public sealed class UnitResultJsonConverter : JsonConverter<Result>
     /// </summary>
     /// <param name="strictValidation">Whether to reject duplicate, unknown or contradictory envelope fields.</param>
     public UnitResultJsonConverter(bool strictValidation)
+        : this(strictValidation, ErrorJsonReadOptions.None)
     {
+    }
+
+    /// <summary>Initializes a converter with independent Result envelope and embedded Error read policies.</summary>
+    /// <param name="strictValidation">Whether to reject duplicate, unknown or contradictory envelope fields.</param>
+    /// <param name="errorReadOptions">The read options for the embedded Error object.</param>
+    public UnitResultJsonConverter(bool strictValidation, ErrorJsonReadOptions errorReadOptions)
+    {
+        ErrorJsonConverter.ValidateReadOptions(errorReadOptions);
         _strictValidation = strictValidation;
+        _errorReadOptions = errorReadOptions;
     }
 
     /// <summary>
@@ -104,7 +115,7 @@ public sealed class UnitResultJsonConverter : JsonConverter<Result>
             else if (reader.ValueTextEquals("error"))
             {
                 reader.Read();
-                error = ErrorJsonConverter.ReadValue(ref reader);
+                error = ErrorJsonConverter.ReadValue(ref reader, _errorReadOptions);
             }
             else
             {

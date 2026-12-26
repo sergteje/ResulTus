@@ -21,6 +21,7 @@ namespace ResulTus.Serialization;
 public sealed class ResultJsonConverterFactory : JsonConverterFactory
 {
     private readonly bool _strictValidation;
+    private readonly ErrorJsonReadOptions _errorReadOptions;
 
     /// <summary>Initializes the factory using the compatible, permissive envelope reader.</summary>
     public ResultJsonConverterFactory()
@@ -30,8 +31,19 @@ public sealed class ResultJsonConverterFactory : JsonConverterFactory
     /// <summary>Initializes the factory with optional strict Result envelope validation.</summary>
     /// <param name="strictValidation">Whether to reject duplicate, unknown or contradictory envelope fields.</param>
     public ResultJsonConverterFactory(bool strictValidation)
+        : this(strictValidation, ErrorJsonReadOptions.None)
     {
+    }
+
+    /// <summary>Initializes a factory with independent Result envelope and built-in Error read policies.</summary>
+    /// <param name="strictValidation">Whether to reject duplicate, unknown or contradictory envelope fields.</param>
+    /// <param name="errorReadOptions">The read options for embedded Error objects in <c>Result&lt;T&gt;</c>.</param>
+    /// <remarks>The typed Result tier continues to use the configured converter or metadata for its error payload.</remarks>
+    public ResultJsonConverterFactory(bool strictValidation, ErrorJsonReadOptions errorReadOptions)
+    {
+        ErrorJsonConverter.ValidateReadOptions(errorReadOptions);
         _strictValidation = strictValidation;
+        _errorReadOptions = errorReadOptions;
     }
 
     /// <summary>
@@ -86,6 +98,11 @@ public sealed class ResultJsonConverterFactory : JsonConverterFactory
         var converterType = typeArguments.Length == 2
             ? typeof(ResultJsonConverter<,>).MakeGenericType(typeArguments[0], typeArguments[1])
             : typeof(ResultJsonConverter<>).MakeGenericType(typeArguments[0]);
+
+        if (typeArguments.Length == 1 && _errorReadOptions != ErrorJsonReadOptions.None)
+        {
+            return (JsonConverter)Activator.CreateInstance(converterType, new object[] { _strictValidation, _errorReadOptions })!;
+        }
 
         return _strictValidation
             ? (JsonConverter)Activator.CreateInstance(converterType, new object[] { true })!

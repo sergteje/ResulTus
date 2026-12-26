@@ -68,9 +68,10 @@ public sealed class ErrorTypeJsonConverter : JsonConverter<ErrorType>
     /// Reads an <see cref="ErrorType"/> from the token the reader is positioned at.
     /// </summary>
     /// <param name="reader">The reader positioned at the value.</param>
+    /// <param name="redactInvalidName">Whether to omit the unrecognized value from the exception message.</param>
     /// <returns>The parsed <see cref="ErrorType"/>.</returns>
     /// <exception cref="JsonException">The token is not a string, or the name is not a defined <see cref="ErrorType"/>.</exception>
-    internal static ErrorType ReadValue(ref Utf8JsonReader reader)
+    internal static ErrorType ReadValue(ref Utf8JsonReader reader, bool redactInvalidName = false)
     {
         if (reader.TokenType != JsonTokenType.String)
         {
@@ -102,7 +103,9 @@ public sealed class ErrorTypeJsonConverter : JsonConverter<ErrorType>
         var name = reader.GetString();
         if (name is null || !Values.TryGetValue(name, out var value))
         {
-            throw new JsonException($"'{name}' is not a defined {nameof(ErrorType)} name.");
+            throw new JsonException(redactInvalidName
+                ? "The Error type name is not recognized."
+                : $"'{name}' is not a defined {nameof(ErrorType)} name.");
         }
 
         return value;
