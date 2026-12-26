@@ -35,7 +35,8 @@ internal static class UnionEmitter
         }
 
         builder.Append("partial ").Append(model.IsRecord ? "record" : "class").Append(' ')
-            .Append(model.TypeName).Append('\n');
+            .Append(model.DeclarationName).Append('\n');
+        builder.Append(model.Constraints);
         builder.Append("{\n");
 
         // One field per alternative plus the tag that says which one is active.
@@ -115,7 +116,8 @@ internal static class UnionEmitter
         }
 
         // Exhaustive Match.
-        builder.Append("    public TResult Match<TResult>(");
+        builder.Append("    public ").Append(model.MatchResultTypeName).Append(" Match<")
+            .Append(model.MatchResultTypeName).Append(">(");
         for (var index = 0; index < variants.Length; index++)
         {
             if (index > 0)
@@ -124,7 +126,7 @@ internal static class UnionEmitter
             }
 
             builder.Append("global::System.Func<").Append(variants[index].FullyQualifiedName)
-                .Append(", TResult> on").Append(variants[index].Name);
+                .Append(", ").Append(model.MatchResultTypeName).Append("> on").Append(variants[index].Name);
         }
 
         builder.Append(")\n    {\n");

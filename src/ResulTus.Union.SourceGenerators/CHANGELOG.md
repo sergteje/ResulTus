@@ -4,6 +4,10 @@ All notable changes to `ResulTus.Union.SourceGenerators` are documented in this 
 
 ## [Unreleased]
 
+### Added
+
+- Generate top-level generic partial unions with their declared constraints, arity-aware hint names and collision-safe Match result type parameters.
+
 ## [0.2.2] - 2026-12-25
 
 ### Fixed

@@ -5,7 +5,7 @@
 
 The incremental generator behind `[Union]` in
 [`ResulTus.Union`](https://github.com/sergteje/ResulTus/blob/main/src/ResulTus.Union/README.md). It
-turns a partial class or record whose nested types are the alternatives into a closed discriminated
+turns a partial class or record (including top-level generic declarations) whose nested types are the alternatives into a closed discriminated
 union: factories, implicit conversions, `IsX`, `TryGetX`, exhaustive `Match`, equality/hashing and,
 for classes, `==`/`!=`. No reflection runs at runtime.
 
@@ -43,12 +43,31 @@ UnionGeneratedShape shape = UnionGeneratedShape.FromSquare(new UnionGeneratedSha
 string label = shape.Match(circle => "circle", square => "square");
 ```
 
+Top-level generic unions retain the type parameters and constraints of their declaration, with
+non-generic nested variants referring to the outer parameters directly. Each closed instantiation
+has its own typed alternatives, exhaustive `Match`, and equality.
+
+```csharp
+using ResulTus;
+using ResulTus.Union;
+
+[Union]
+public sealed partial record UnionGeneratedDecision<T> where T : notnull
+{
+    public sealed record Accepted(T Value);
+    public sealed record Rejected(Error Error);
+}
+```
+
+Nested union declarations, independently generic or ref-like variants, ref-like type parameters,
+and type parameters colliding with generated member names are not supported.
+
 ## Diagnostics
 
 | Id | Severity | Meaning |
 | --- | --- | --- |
 | `RESULTUNION001` | Error | The `[Union]` type must be declared `partial`. |
-| `RESULTUNION002` | Error | The `[Union]` type must be a top-level, non-file-local, non-static, non-abstract, non-generic class or record class without a primary constructor. |
+| `RESULTUNION002` | Error | The `[Union]` type must be a top-level, non-file-local, non-static, non-abstract class or record class without a primary constructor, ref-like type parameter or generated name collision. |
 | `RESULTUNION003` | Error | The `[Union]` type must declare at least two nested variant types. |
 | `RESULTUNION004` | Error | A nested variant must be a non-static, non-generic, non-ref-like class, struct, enum or delegate at least as accessible as its union that does not derive directly from its union. |
 

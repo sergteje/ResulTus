@@ -233,6 +233,15 @@ if (smokePass.Match(pass => pass.Value.ToString(), _ => "no") != "41"
     Fail("generated union match");
 }
 
+var genericPass = SmokeGenericOutcome<int>.FromPass(new(42));
+SmokeGenericOutcome<string?> genericFail = new SmokeGenericOutcome<string?>.Fail("missing");
+if (genericPass.Match(pass => pass.Value, _ => -1) != 42
+    || genericPass != SmokeGenericOutcome<int>.FromPass(new(42))
+    || genericFail.Match(_ => "yes", fail => fail.Reason) != "missing")
+{
+    Fail("generated generic union");
+}
+
 // Contracts: the compile-time generated validator runs after trimming and Native AOT without
 // reflection, covering both the success and the failure paths.
 var validForm = SmokeFormValidator.Instance.Validate(new SmokeForm { Name = "ok", Age = 30 });
@@ -535,6 +544,20 @@ public partial record SmokeOutcome
     /// <summary>The successful alternative.</summary>
     /// <param name="Value">The value.</param>
     public sealed record Pass(int Value);
+
+    /// <summary>The failed alternative.</summary>
+    /// <param name="Reason">The reason.</param>
+    public sealed record Fail(string Reason);
+}
+
+/// <summary>A generic generated union exercised under trimming and Native AOT.</summary>
+/// <typeparam name="T">The successful value type.</typeparam>
+[Union]
+public partial record SmokeGenericOutcome<T>
+{
+    /// <summary>The successful alternative.</summary>
+    /// <param name="Value">The value.</param>
+    public sealed record Pass(T Value);
 
     /// <summary>The failed alternative.</summary>
     /// <param name="Reason">The reason.</param>
