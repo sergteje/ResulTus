@@ -5,10 +5,20 @@ using ResulTus;
 using ResulTus.Contracts;
 using ResulTus.Contracts.Mediator;
 using ResulTus.Mediator;
+using ResulTus.Validation;
 
 var services = new ServiceCollection()
     .AddContractResultValidation<Form, string>((IContractValidator<Form>)new FormValidator())
     .AddResulTusMediator();
+services.AddScoped<IContractAsyncValidator<Form>>(provider =>
+{
+    var validator = provider.GetRequiredService<IContractValidator<Form>>();
+    return new CompositeContractValidator<Form>(
+    [
+        (request, token) => ValueTask.FromResult(validator.Validate(request)),
+        (request, token) => ValueTask.FromResult(Result<Form, ValidationErrors>.Success(request)),
+    ], collectAll: true);
+});
 using var provider = services.BuildServiceProvider();
 using var scope = provider.CreateScope();
 var mediator = scope.ServiceProvider.GetRequiredService<IMediator>();
