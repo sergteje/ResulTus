@@ -4,6 +4,10 @@ All notable changes to `ResulTus.Collections` are documented in this file.
 
 ## [Unreleased]
 
+### Added
+
+- Opt-in sequential collecting traversal with a read-only, indexed report for value and typed result selectors, including async streams.
+
 ## [1.8.1] - 2026-12-25
 
 ### Fixed
