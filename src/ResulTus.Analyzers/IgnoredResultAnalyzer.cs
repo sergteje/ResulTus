@@ -59,7 +59,8 @@ public sealed class IgnoredResultAnalyzer : DiagnosticAnalyzer
             .GetTypeInfo(statement.Expression, context.CancellationToken)
             .Type;
 
-        if (!ResultSymbols.IsResultType(type))
+        if (!ResultSymbols.IsResultType(type)
+            || ResultSymbols.IsCheckedTestingAssertion(context.SemanticModel, statement.Expression, context.CancellationToken, isAsync: false))
         {
             return;
         }

@@ -1,6 +1,8 @@
 // Copyright (c) ResulTus. All rights reserved.
 
+using System.Threading;
 using Microsoft.CodeAnalysis;
+using Microsoft.CodeAnalysis.CSharp.Syntax;
 
 namespace ResulTus.Analyzers;
 
@@ -107,6 +109,51 @@ internal static class ResultSymbols
         // Task<TResult> and ValueTask<TResult> always declare exactly one type argument.
         return IsResultType(named.TypeArguments[0]);
     }
+
+    /// <summary>
+    /// Recognises the official unit-success assertion, which throws on failure before returning
+    /// the same unit result. Generic assertions can return an unchecked nested result.
+    /// </summary>
+    internal static bool IsCheckedTestingAssertion(
+        SemanticModel model, ExpressionSyntax expression, CancellationToken cancellationToken, bool isAsync)
+    {
+        while (expression is ParenthesizedExpressionSyntax parenthesized)
+        {
+            expression = parenthesized.Expression;
+        }
+
+        if (expression is not InvocationExpressionSyntax invocation
+            || model.GetSymbolInfo(invocation, cancellationToken).Symbol is not IMethodSymbol symbol)
+        {
+            return false;
+        }
+
+        var method = symbol.ReducedFrom ?? symbol;
+        if (!method.IsExtensionMethod
+            || method.Arity != 0
+            || method.Parameters.Length != 1
+            || method.ContainingAssembly!.Identity.Name != "ResulTus.Testing"
+            || method.ContainingType!.ToDisplayString() != "ResulTus.Testing.ResultAssertions")
+        {
+            return false;
+        }
+
+        return isAsync
+            ? method.Name == "ShouldSucceedAsync"
+                && IsUnitResultAwaitable(method.Parameters[0].Type)
+                && IsUnitResultAwaitable(method.ReturnType)
+            : method.Name == "ShouldSucceed"
+                && IsUnitResult(method.Parameters[0].Type)
+                && IsUnitResult(method.ReturnType);
+    }
+
+    private static bool IsUnitResult(ITypeSymbol type)
+        => type.MetadataName == UnitResultMetadataName && IsResultType(type);
+
+    private static bool IsUnitResultAwaitable(ITypeSymbol type)
+        => type is INamedTypeSymbol named
+            && IsAwaitableResultType(named)
+            && IsUnitResult(named.TypeArguments[0]);
 
     /// <summary>
     /// Determines whether <paramref name="type"/> is <c>ResulTus.Error</c>.

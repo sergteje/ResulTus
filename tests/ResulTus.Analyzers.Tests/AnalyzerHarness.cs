@@ -152,6 +152,7 @@ internal static class AnalyzerHarness
         // The libraries under analysis are project references, so they are not in the list above.
         references.Add(MetadataReference.CreateFromFile(typeof(Result).Assembly.Location));
         references.Add(MetadataReference.CreateFromFile(typeof(ResultExtensions).Assembly.Location));
+        references.Add(MetadataReference.CreateFromFile(typeof(ResulTus.Testing.ResultAssertions).Assembly.Location));
 
         return references.ToImmutable();
     }
