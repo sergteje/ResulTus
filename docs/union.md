@@ -50,12 +50,26 @@ Option<int> bound = Option<int>.Some(3)
 Option<int> even = Option<int>.Some(4).Filter(value => value % 2 == 0);
 ```
 
+Use `Zip` to pair two present options or combine them with a selector. A missing input produces
+`None` without invoking the selector. `OrElse` lazily supplies another option; `GetValueOrElse`
+lazily supplies a value. Both preserve `Some(null)`, and all callback arguments are validated even
+when their branch is not selected.
+
+```csharp
+using ResulTus.Union;
+
+var paired = Option<int>.Some(3).Zip(Option<string>.Some("three"));
+var combined = Option<int>.Some(3).Zip(Option<int>.Some(4), static (a, b) => a + b);
+var alternative = Option<int>.None.OrElse(static () => Option<int>.Some(7));
+var value = Option<int>.None.GetValueOrElse(static () => 7);
+```
+
 A `Some(null)` reference payload stays distinct from `None`; use `TryGetValue` to read the payload.
 
 ## Either&lt;TLeft, TRight&gt;
 
 `Either<TLeft, TRight>` is `Left` or `Right`; `default(Either<TLeft, TRight>)` is `Left(default)`.
-`Map`/`Bind` operate on `Right`; `MapLeft` operates on `Left`.
+`Map`/`Bind` operate on `Right`; `MapLeft` operates on `Left`. `BiMap` maps either side with the corresponding callback, preserving the active discriminant.
 
 ```csharp
 using ResulTus.Union;
@@ -74,7 +88,7 @@ Either<string, int> fromNone = Option<int>.None.ToEither("missing");
 ## Union&lt;T1, T2&gt;
 
 `Union<T1, T2>` stores exactly one of two alternatives without boxing;
-`default(Union<T1, T2>)` is `First(default)`.
+`default(Union<T1, T2>)` is `First(default)`. `BiMap`, like the Either counterpart, transforms only the active alternative.
 
 ```csharp
 using ResulTus.Union;

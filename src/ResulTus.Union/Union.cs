@@ -95,4 +95,21 @@ public readonly record struct Union<T1, T2>
             ? Union<T1, TNewSecond>.Second(map(_second))
             : Union<T1, TNewSecond>.First(_first);
     }
+
+    /// <summary>Maps the active alternative without changing its side.</summary>
+    /// <typeparam name="TNewFirst">The mapped first type.</typeparam>
+    /// <typeparam name="TNewSecond">The mapped second type.</typeparam>
+    /// <param name="mapFirst">The first mapping function.</param>
+    /// <param name="mapSecond">The second mapping function.</param>
+    /// <returns>The mapped union.</returns>
+    /// <exception cref="ArgumentNullException">Either callback is <c>null</c>.</exception>
+    public Union<TNewFirst, TNewSecond> BiMap<TNewFirst, TNewSecond>(
+        Func<T1, TNewFirst> mapFirst, Func<T2, TNewSecond> mapSecond)
+    {
+        ArgumentNullException.ThrowIfNull(mapFirst);
+        ArgumentNullException.ThrowIfNull(mapSecond);
+        return _isSecond
+            ? Union<TNewFirst, TNewSecond>.Second(mapSecond(_second))
+            : Union<TNewFirst, TNewSecond>.First(mapFirst(_first));
+    }
 }
