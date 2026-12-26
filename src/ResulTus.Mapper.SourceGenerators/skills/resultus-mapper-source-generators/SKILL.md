@@ -9,7 +9,7 @@ metadata:
 
 ## Activation Contract
 
-Use this skill when a `[Mapper]` partial method is not generated, when resolving `RESULTMAP001`-`RESULTMAP007`, or when checking generator-supported mapping shapes.
+Use this skill when a `[Mapper]` partial method is not generated, when resolving `RESULTMAP001`-`RESULTMAP008`, or when checking generator-supported mapping shapes.
 
 ## Hard Rules
 
@@ -22,6 +22,13 @@ Use this skill when a `[Mapper]` partial method is not generated, when resolving
 - `Option<T>`/`Either<TLeft,TRight>` map structurally only when `ResulTus.Union` is referenced; `[Union]` hierarchies require a converter or manual code.
 - Creation methods return a target; two-parameter void update methods write public mutable members of an existing class instance. Both reference root arguments are guarded; `[MapSkipNull]` omits null source values. Ignore/false-condition leaves existing values intact.
 
+- Projection methods take no parameters and return `Expression<Func<TSource, TTarget>>`. Pass
+  the expression to `IQueryable.Select`; do not compile or invoke it inside a query. Support is
+  limited to structural scalar paths, target construction, flattening, ignores and conditions.
+  Null intermediate paths and false conditions use the target default. Do not promise
+  provider-specific translation or use custom converters, nested object/collection target mapping
+  or cycles in projections.
+
 ## Decision Gates
 
 | Diagnostic | Action |
@@ -33,6 +40,7 @@ Use this skill when a `[Mapper]` partial method is not generated, when resolving
 | `RESULTMAP005` | Fix target construction or map/ignore every target member |
 | `RESULTMAP006` | Fix invalid/ambiguous converter method signature |
 | `RESULTMAP007` | Disambiguate flattened source with `[MapProperty]` or skip with `[MapIgnoreTarget]` |
+| `RESULTMAP008` | Restrict projection to scalar structural paths, ignore the member or use conventional creation mapping |
 
 ## Execution Steps
 

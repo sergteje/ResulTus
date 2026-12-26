@@ -70,6 +70,14 @@ public sealed class MapperGenerator : IIncrementalGenerator
         defaultSeverity: DiagnosticSeverity.Error,
         isEnabledByDefault: true);
 
+    private static readonly DiagnosticDescriptor Projection = new(
+        id: MapperDiagnosticIds.Projection,
+        title: "Unsupported structural projection",
+        messageFormat: "{0}",
+        category: "ResulTus.Mapper",
+        defaultSeverity: DiagnosticSeverity.Error,
+        isEnabledByDefault: true);
+
     /// <inheritdoc />
     public void Initialize(IncrementalGeneratorInitializationContext context)
     {
@@ -116,6 +124,7 @@ public sealed class MapperGenerator : IIncrementalGenerator
         MapperDiagnosticIds.Conversion => Conversion,
         MapperDiagnosticIds.Target => Target,
         MapperDiagnosticIds.Converter => Converter,
+        MapperDiagnosticIds.Projection => Projection,
         _ => AmbiguousFlatten,
     };
 }

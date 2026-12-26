@@ -6,6 +6,9 @@ All notable changes to `ResulTus.Mapper.SourceGenerators` are documented in this
 
 ### Added
 
+- Opt-in parameterless `Expression<Func<TSource, TTarget>>` projection methods for structural
+  scalar mapping, target construction, flattening, ignores and conditions; unsupported projection
+  conversions report `RESULTMAP008`. No provider-specific behavior is assumed.
 - Generate two-parameter void mapping methods that update existing target classes without constructing a new root, including conditional and skip-null assignment.
 
 ## [1.1.2] - 2026-12-25

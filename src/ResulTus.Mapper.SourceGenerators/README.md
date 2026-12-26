@@ -6,7 +6,7 @@
 `ResulTus.Mapper.SourceGenerators` is the Roslyn incremental generator that implements the
 `partial` mapping methods declared on classes marked with `[Mapper]` from
 [`ResulTus.Mapper`](https://github.com/sergteje/ResulTus/blob/main/src/ResulTus.Mapper/README.md).
-It emits plain C# with no runtime reflection and reports `RESULTMAP001`–`RESULTMAP007` diagnostics.
+It emits plain C# with no runtime reflection and reports `RESULTMAP001`–`RESULTMAP008` diagnostics.
 
 ## Install
 
@@ -28,6 +28,22 @@ Both reference roots must be non-null. Existing ignores and conditions leave the
 value intact. A null source member is assigned only to a nullable target, or skipped
 with the update-only `[MapSkipNull]` method attribute. No constructor is selected for
 the root. Nested members use existing conversions and are not merged; updates are not atomic.
+
+## Structural query projections
+
+Declare `public partial Expression<Func<Source, Target>> Projection();` (with the
+`System.Linq.Expressions` and `System` namespaces in scope) and pass its result to
+`IQueryable<Source>.Select`. The generator emits a structural lambda, not a call to a
+mapper or compiled delegate. Constructor and member initialization, scalar identity/implicit
+built-in conversions, explicit paths, convention flattening, ignores and boolean conditions
+are supported. Null intermediate paths and false conditions produce the destination's
+default value; reference root inputs must be non-null. Source getters in null guards
+may be evaluated more than once.
+
+Applicable custom converters, nested object-valued targets (including cycles), collections,
+unions and other unsupported conversions diagnose `RESULTMAP008`. Projection is independent
+of creation and update mapping. No query-provider-specific translation is promised.
+See the [Mapper guide](https://github.com/sergteje/ResulTus/blob/main/docs/mapper.md#query-projections).
 
 ## Compiler compatibility
 
@@ -86,6 +102,7 @@ Union package.
 | `RESULTMAP005` | Error | Target construction failure or unmapped target member. |
 | `RESULTMAP006` | Error | Invalid or ambiguous converter method. |
 | `RESULTMAP007` | Error | Ambiguous flattened source member; map it explicitly with `[MapProperty]` or skip it with `[MapIgnoreTarget]`. |
+| `RESULTMAP008` | Error | Unsupported structural projection; use a supported scalar path, ignore the member, or use ordinary creation mapping. |
 
 A mapper with any diagnostic produces no generated source. The pipeline is incremental: the extracted
 model holds rendered text and structural values, so an unchanged mapper is cached when unrelated

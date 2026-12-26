@@ -140,9 +140,11 @@ internal static class MapperExtraction
                 }
 
                 var config = ReadMethodConfig(method, methodLocation);
-                var body = IsUpdateMethod(method)
-                    ? BuildUpdateBody(method, config, methodLocation)
-                    : BuildTopLevelBody(method, config, methodLocation);
+                var body = TryGetProjectionTypes(method, out var projectionSource, out var projectionTarget)
+                    ? BuildProjectionBody(projectionSource, projectionTarget, config, methodLocation)
+                    : IsUpdateMethod(method)
+                        ? BuildUpdateBody(method, config, methodLocation)
+                        : BuildTopLevelBody(method, config, methodLocation);
                 if (body is null)
                 {
                     continue;
@@ -468,7 +470,26 @@ internal static class MapperExtraction
         private static bool IsUpdateMethod(IMethodSymbol method)
             => method.ReturnsVoid && method.Parameters.Length == 2;
 
-        private static bool IsValidMappingMethod(IMethodSymbol method, out string reason)
+        private bool TryGetProjectionTypes(IMethodSymbol method, out ITypeSymbol source, out ITypeSymbol target)
+        {
+            source = target = null!;
+            if (method.Parameters.Length != 0
+                || method.ReturnType is not INamedTypeSymbol expression
+                || !SymbolEqualityComparer.Default.Equals(expression.OriginalDefinition,
+                    _compilation.GetTypeByMetadataName("System.Linq.Expressions.Expression`1"))
+                || expression.TypeArguments[0] is not INamedTypeSymbol function
+                || !SymbolEqualityComparer.Default.Equals(function.OriginalDefinition,
+                    _compilation.GetTypeByMetadataName("System.Func`2")))
+            {
+                return false;
+            }
+
+            source = function.TypeArguments[0];
+            target = function.TypeArguments[1];
+            return true;
+        }
+
+        private bool IsValidMappingMethod(IMethodSymbol method, out string reason)
         {
             if (method.IsStatic)
             {
@@ -488,10 +509,24 @@ internal static class MapperExtraction
                 return false;
             }
 
+            if (TryGetProjectionTypes(method, out _, out _))
+            {
+                if (method.DeclaredAccessibility is not (Accessibility.Public or Accessibility.Internal)
+                    || method.ReturnsByRef || method.ReturnsByRefReadonly
+                    || IsNullableReference(method.ReturnType))
+                {
+                    reason = "must return a non-nullable projection expression by value and be declared public or internal";
+                    return false;
+                }
+
+                reason = string.Empty;
+                return true;
+            }
+
             var updating = IsUpdateMethod(method);
             if (method.Parameters.Length != 1 && !updating)
             {
-                reason = "must have one source parameter, or a source and target parameter with a void return";
+                reason = "must have one source parameter, a source and target parameter with a void return, or no parameters with an Expression<Func<TSource, TTarget>> return";
                 return false;
             }
 
@@ -710,6 +745,30 @@ internal static class MapperExtraction
             return new TopLevelBody(body.ToString(), expression, objectPair, config.IsEmpty);
         }
 
+        private TopLevelBody? BuildProjectionBody(
+            ITypeSymbol source,
+            ITypeSymbol target,
+            MethodConfig config,
+            Location location)
+        {
+            if (IsNullableType(source) || IsNullableType(target)
+                || source is not INamedTypeSymbol sourceNamed || sourceNamed.IsRefLikeType
+                || target is not INamedTypeSymbol targetNamed || targetNamed.IsRefLikeType || targetNamed.IsAbstract
+                || !IsObjectType(source, allowInterface: true) || !IsObjectType(target, allowInterface: false))
+            {
+                Report(MapperDiagnosticIds.Projection,
+                    "Projections require non-nullable source and constructible target object types; scalar, collection and ref-like roots are not supported.",
+                    location);
+                return null;
+            }
+
+            const string parameter = "__source";
+            var mapping = BuildObjectMapping(source, target, parameter, config, location, projection: true);
+            return mapping is null
+                ? null
+                : new TopLevelBody(string.Empty, parameter + " => " + mapping.Expression, null, false);
+        }
+
         private TopLevelBody? BuildUpdateBody(
             IMethodSymbol method,
             MethodConfig config,
@@ -748,6 +807,12 @@ internal static class MapperExtraction
         private string RenderMethod(IMethodSymbol method, TopLevelBody body)
         {
             var accessibility = method.DeclaredAccessibility == Accessibility.Public ? "public" : "internal";
+            if (TryGetProjectionTypes(method, out _, out _))
+            {
+                return "    " + accessibility + " partial " + TypeName(method.ReturnType) + " "
+                    + MemberAccess(method.Name) + "()\n    {\n        return " + body.Expression + ";\n    }\n";
+            }
+
             var parameter = method.Parameters[0];
             var builder = new StringBuilder();
             var updating = IsUpdateMethod(method);
@@ -1003,7 +1068,8 @@ internal static class MapperExtraction
             string sourceExpression,
             MethodConfig config,
             Location location,
-            string? existingTarget = null)
+            string? existingTarget = null,
+            bool projection = false)
         {
             var updating = existingTarget is not null;
             var diagnosticsBefore = _diagnostics.Count;
@@ -1214,6 +1280,13 @@ internal static class MapperExtraction
             {
                 foreach (var parameter in selectedConstructor.Parameters)
                 {
+                    if (projection && parameter.RefKind != RefKind.None)
+                    {
+                        Report(MapperDiagnosticIds.Projection,
+                            $"Projection constructor parameter '{parameter.Name}' must be passed by value.", location);
+                        return null;
+                    }
+
                     SourcePath? sourcePath;
                     if (config.PropertiesByTarget.ContainsKey(parameter.Name))
                     {
@@ -1233,7 +1306,9 @@ internal static class MapperExtraction
                         return null;
                     }
 
-                    var converted = ConvertSourcePath(sourcePath, parameter.Type, sourceExpression, location);
+                    var converted = projection
+                        ? ConvertProjectionPath(sourcePath, parameter.Type, sourceExpression, location)
+                        : ConvertSourcePath(sourcePath, parameter.Type, sourceExpression, location);
                     if (converted is null)
                     {
                         return null;
@@ -1317,7 +1392,9 @@ internal static class MapperExtraction
                     continue;
                 }
 
-                var converted = ConvertSourcePath(sourcePath, property.Type, sourceExpression, location);
+                var converted = projection
+                    ? ConvertProjectionPath(sourcePath, property.Type, sourceExpression, location)
+                    : ConvertSourcePath(sourcePath, property.Type, sourceExpression, location);
                 if (converted is null)
                 {
                     return null;
@@ -1325,6 +1402,13 @@ internal static class MapperExtraction
 
                 if (activeConditions.TryGetValue(property.Name, out var conditionProperty))
                 {
+                    if (projection && conditionProperty.UnsupportedInProjection)
+                    {
+                        Report(MapperDiagnosticIds.Projection,
+                            $"Projection condition '{conditionProperty.Name}' cannot be read in an expression tree.", location);
+                        return null;
+                    }
+
                     var defaultExpression = DefaultValueExpression(property.Type);
                     converted = "(" + MemberExpression(sourceExpression, conditionProperty) + " ? "
                         + converted + " : " + defaultExpression + ")";
@@ -1708,6 +1792,81 @@ internal static class MapperExtraction
 
             var nullableLeafType = leafType.WithNullableAnnotation(NullableAnnotation.Annotated);
             return Convert(nullableLeafType, targetType, pathExpression, location);
+        }
+
+        private static bool IsProjectionScalar(ITypeSymbol type)
+        {
+            var core = NormalizeCore(type);
+            return core.TypeKind == TypeKind.Enum
+                || (core.SpecialType is SpecialType.System_Boolean or SpecialType.System_Char
+                    or SpecialType.System_SByte or SpecialType.System_Byte
+                    or SpecialType.System_Int16 or SpecialType.System_UInt16
+                    or SpecialType.System_Int32 or SpecialType.System_UInt32
+                    or SpecialType.System_Int64 or SpecialType.System_UInt64
+                    or SpecialType.System_Single or SpecialType.System_Double
+                    or SpecialType.System_Decimal or SpecialType.System_String)
+                || IsScalarName(core);
+        }
+
+        private string? ConvertProjectionPath(
+            SourcePath path,
+            ITypeSymbol targetType,
+            string sourceExpression,
+            Location location)
+        {
+            var leafType = path.Leaf.Type;
+            var conversion = _compilation.ClassifyConversion(leafType, targetType);
+            if (FindConverter(leafType, targetType) is not null
+                || !IsProjectionScalar(leafType) || !IsProjectionScalar(targetType)
+                || !conversion.IsImplicit || conversion.IsUserDefined
+                || path.Segments.Any(segment => segment.UnsupportedInProjection
+                    || segment.Type is INamedTypeSymbol named && named.IsRefLikeType
+                    || segment.Type.TypeKind is TypeKind.Pointer or TypeKind.FunctionPointer))
+            {
+                Report(MapperDiagnosticIds.Projection,
+                    $"Projection member '{path.DisplayName}' cannot map '{TypeName(leafType)}' to '{TypeName(targetType)}' using a structural scalar conversion. Custom converters, nested object mappings (including cycles), collections and other non-structural conversions are not supported.",
+                    location);
+                return null;
+            }
+
+            var guard = new List<string>();
+            var expression = sourceExpression;
+            for (var index = 0; index < path.Segments.Count; index++)
+            {
+                var segment = path.Segments[index];
+                expression += "." + MemberAccess(segment.Name);
+                if (index == path.Segments.Count - 1)
+                {
+                    continue;
+                }
+
+                if (IsNullableValueType(segment.Type))
+                {
+                    guard.Add(expression + ".HasValue");
+                    expression += ".Value";
+                }
+                else if (IsNullableReference(segment.Type))
+                {
+                    // Reference comparison must not bind to a user-defined equality operator.
+                    guard.Add("((global::System.Object?)" + expression + " != null)");
+                    expression += "!";
+                }
+            }
+
+            if (NeedsSuppression(leafType, targetType))
+            {
+                expression += "!";
+            }
+
+            if (!SymbolEqualityComparer.Default.Equals(leafType, targetType))
+            {
+                expression = "(" + TypeName(targetType) + ")(" + expression + ")";
+            }
+
+            return guard.Count == 0
+                ? expression
+                : "(" + string.Join(" && ", guard) + " ? " + expression + " : "
+                    + DefaultValueExpression(targetType) + ")";
         }
 
         private string DefaultValueExpression(ITypeSymbol type)
@@ -2345,7 +2504,8 @@ internal static class MapperExtraction
 
                         if (seen.Add(property.Name))
                         {
-                            properties.Add(new MappableMember(property.Name, property.Type));
+                            properties.Add(new MappableMember(property.Name, property.Type,
+                                unsupportedInProjection: property.ReturnsByRef || property.ReturnsByRefReadonly));
                         }
 
                         continue;
@@ -2363,7 +2523,7 @@ internal static class MapperExtraction
 
                         if (seen.Add(field.Name))
                         {
-                            properties.Add(new MappableMember(field.Name, field.Type));
+                            properties.Add(new MappableMember(field.Name, field.Type, unsupportedInProjection: field.IsFixedSizeBuffer));
                         }
                     }
                 }
@@ -2872,11 +3032,13 @@ internal static class MapperExtraction
 
         private sealed class MappableMember
         {
-            internal MappableMember(string name, ITypeSymbol type, bool canAssignAfterConstruction = true)
+            internal MappableMember(string name, ITypeSymbol type, bool canAssignAfterConstruction = true,
+                bool unsupportedInProjection = false)
             {
                 Name = name;
                 Type = type;
                 CanAssignAfterConstruction = canAssignAfterConstruction;
+                UnsupportedInProjection = unsupportedInProjection;
             }
 
             internal string Name { get; }
@@ -2884,6 +3046,8 @@ internal static class MapperExtraction
             internal ITypeSymbol Type { get; }
 
             internal bool CanAssignAfterConstruction { get; }
+
+            internal bool UnsupportedInProjection { get; }
         }
 
         private sealed class SourceMemberMap

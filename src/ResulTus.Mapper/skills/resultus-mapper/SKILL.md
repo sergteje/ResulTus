@@ -24,6 +24,10 @@ Use this skill when declaring or consuming compile-time mapping between source a
 - Enums map to strings via `ToString()` and strings to enums via `Enum.Parse<TEnum>`; nullable strings map `null` to `default` and invalid names throw.
 - `Option<T>`/`Either<TLeft,TRight>` map structurally when `ResulTus.Union` is referenced; attributed `[Union]` hierarchies need a converter or manual code.
 
+- A parameterless `Expression<Func<TSource, TTarget>>` projection method is opt-in. Pass the
+  generated expression to `IQueryable.Select`. Only structural scalar paths, flattening,
+  ignores, conditions and target construction are supported; provider translation is not guaranteed.
+
 ## Decision Gates
 
 | Situation | Attribute/action |
@@ -34,12 +38,13 @@ Use this skill when declaring or consuming compile-time mapping between source a
 | Conditional assignment | `[MapCondition("Target", "IsEnabled")]` |
 | Custom type pair conversion | `[MapConverter]` helper method |
 | Flattening ambiguity `RESULTMAP007` | Explicit `[MapProperty]` or skip target |
+| Unsupported projection `RESULTMAP008` | Use scalar structural paths or conventional creation mapping |
 
 ## Execution Steps
 
 1. Declare source/target types and a `partial class` mapper with `[Mapper]`.
 2. Declare `partial` mapping methods for each direction/shape and add only exceptions/overrides needed.
-3. Build and resolve `RESULTMAP001`-`RESULTMAP007` diagnostics.
+3. Build and resolve `RESULTMAP001`-`RESULTMAP008` diagnostics.
 4. Construct the mapper (or resolve it via DI if it has dependencies) and call the partial method.
 5. Verify null-source guard, nested paths, collection/dictionary shapes and enum conversions in tests.
 
