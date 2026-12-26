@@ -52,6 +52,23 @@ public sealed class WorkflowBuilder<TState>
     }
 
     /// <summary>
+    /// Appends the immutable sequence of nodes from another workflow over the same state type.
+    /// </summary>
+    /// <param name="workflow">A built workflow without its own recovery or exceptional compensation policy.</param>
+    /// <returns>The same builder, for chaining.</returns>
+    /// <remarks>
+    /// The appended nodes share the enclosing workflow's cancellation, compensation stack and
+    /// terminal recovery. The supplied workflow remains unchanged.
+    /// </remarks>
+    /// <exception cref="ArgumentNullException"><paramref name="workflow"/> is <c>null</c>.</exception>
+    /// <exception cref="ArgumentException"><paramref name="workflow"/> configures its own recovery or exceptional compensation.</exception>
+    public WorkflowBuilder<TState> ThenWorkflow(Workflow<TState> workflow)
+    {
+        _nodes.AddWorkflow(workflow);
+        return this;
+    }
+
+    /// <summary>
     /// Appends a synchronous step with a synchronous compensation that runs if a later step fails.
     /// </summary>
     /// <param name="step">Transforms the current state and returns the next state or a failure.</param>

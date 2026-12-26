@@ -51,6 +51,7 @@ list.
 | Method | Effect |
 | --- | --- |
 | `Then(step)` | Appends a synchronous or asynchronous step. |
+| `ThenWorkflow(workflow)` | Appends a reusable same-state workflow without terminal policies to the same compensation stack. |
 | `ThenCompensated(step, compensation)` | Appends a step with a compensation that runs if a later step fails. |
 | `When(condition, branch)` | Runs the branch only when the predicate accepts the current state. |
 | `Branch(condition, onTrue, onFalse)` | Runs one of two branches depending on the current state. |
