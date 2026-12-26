@@ -18,6 +18,7 @@ internal static class MapperExtraction
     private const string MapIgnoreTargetAttributeName = "ResulTus.Mapper.MapIgnoreTargetAttribute";
     private const string MapConditionAttributeName = "ResulTus.Mapper.MapConditionAttribute";
     private const string MapConverterAttributeName = "ResulTus.Mapper.MapConverterAttribute";
+    private const string MapStrictSourceAttributeName = "ResulTus.Mapper.MapStrictSourceAttribute";
     private const string MapStrictTargetAttributeName = "ResulTus.Mapper.MapStrictTargetAttribute";
     private const string MapSkipNullAttributeName = "ResulTus.Mapper.MapSkipNullAttribute";
 
@@ -573,11 +574,20 @@ internal static class MapperExtraction
             var config = new MethodConfig();
             foreach (var attribute in _mapper.GetAttributes())
             {
-                if (attribute.AttributeClass?.ToDisplayString() == MapStrictTargetAttributeName
-                    && attribute.ConstructorArguments.Length == 1
-                    && attribute.ConstructorArguments[0].Value is bool enabled)
+                if (attribute.ConstructorArguments.Length != 1
+                    || attribute.ConstructorArguments[0].Value is not bool enabled)
+                {
+                    continue;
+                }
+
+                var name = attribute.AttributeClass?.ToDisplayString();
+                if (name == MapStrictTargetAttributeName)
                 {
                     config.StrictTarget = enabled;
+                }
+                else if (name == MapStrictSourceAttributeName)
+                {
+                    config.StrictSource = enabled;
                 }
             }
 
@@ -644,6 +654,14 @@ internal static class MapperExtraction
                     if (config.IgnoreTargetNames.Add(member))
                     {
                         config.IgnoreTargets.Add(new NamedSpec(member, location));
+                    }
+                }
+                else if (attributeName == MapStrictSourceAttributeName)
+                {
+                    if (attribute.ConstructorArguments.Length == 1
+                        && attribute.ConstructorArguments[0].Value is bool enabled)
+                    {
+                        config.StrictSource = enabled;
                     }
                 }
                 else if (attributeName == MapStrictTargetAttributeName)
@@ -1307,6 +1325,11 @@ internal static class MapperExtraction
                 return null;
             }
 
+            // Account only for roots used by the emitted mapping, not for unused candidates
+            // or targets excluded from assignment. An explicit source exclusion counts as a decision.
+            var accountedSource = config.StrictSource
+                ? new HashSet<string>(ignoredSource, StringComparer.Ordinal)
+                : null;
             var constructorArguments = new List<string>();
             if (selectedConstructor is not null)
             {
@@ -1347,6 +1370,7 @@ internal static class MapperExtraction
                     }
 
                     constructorArguments.Add(converted);
+                    accountedSource?.Add(sourcePath.Segments[0].Name);
                 }
             }
 
@@ -1421,6 +1445,12 @@ internal static class MapperExtraction
                     return null;
                 }
 
+                accountedSource?.Add(sourcePath.Segments[0].Name);
+                if (accountedSource is not null && activeConditions.TryGetValue(property.Name, out var usedCondition))
+                {
+                    accountedSource.Add(usedCondition.Name);
+                }
+
                 if (existingTarget is not null)
                 {
                     if (!AppendUpdateAssignment(
@@ -1464,6 +1494,26 @@ internal static class MapperExtraction
                 else
                 {
                     constructionAssignments.Add(assignment);
+                }
+            }
+
+            if (accountedSource is not null)
+            {
+                foreach (var memberName in sourceMembers.Direct.Keys.OrderBy(name => name, StringComparer.Ordinal))
+                {
+                    _cancellationToken.ThrowIfCancellationRequested();
+                    if (!accountedSource.Contains(memberName))
+                    {
+                        Report(
+                            MapperDiagnosticIds.Source,
+                            $"The strict source member '{memberName}' of '{TypeName(sourceType)}' is not consumed by the mapping; map it or exclude it explicitly with '[MapIgnoreSource]'.",
+                            location);
+                    }
+                }
+
+                if (_diagnostics.Count > diagnosticsBefore)
+                {
+                    return null;
                 }
             }
 
@@ -3060,6 +3110,8 @@ internal static class MapperExtraction
                 new(StringComparer.Ordinal);
 
             internal List<MapConditionSpec> Conditions { get; } = new();
+
+            internal bool StrictSource { get; set; }
 
             internal bool StrictTarget { get; set; }
 

@@ -16,6 +16,7 @@ internal static class MapperDiagnosticIds
     internal const string Converter = "RESULTMAP006";
     internal const string AmbiguousFlatten = "RESULTMAP007";
     internal const string Projection = "RESULTMAP008";
+    internal const string Source = "RESULTMAP009";
 }
 
 /// <summary>A compile-time problem found while inspecting a <c>[Mapper]</c> class.</summary>
