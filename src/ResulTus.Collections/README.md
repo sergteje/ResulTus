@@ -33,7 +33,7 @@ types and `Error` these operations consume and produce. It adds no other package
 | Typed `Result<TSuccess, TError>` | `Sequence`, `Traverse`, `Fold`, `Partition`, `TryFirstFailure`, `AllSucceeded` |
 | Async tasks | `WhenAllAsync`, `WhenAnyAsync` |
 | Async streams | `SequenceAsync`, `TraverseAsync`, `PartitionAsync` |
-| Collecting traversal | `TraverseAll`, `TraverseAllAsync` (value and typed) |
+| Collecting traversal | `TraverseAll`, `TraverseAllAsync`, `TraverseParallelAsync` (value and typed) |
 
 Existing synchronous fail-fast and inspection operations except `Flatten` also have `T[]` and `IReadOnlyList<T>` overloads that read the count
 up front and index directly.
@@ -63,6 +63,48 @@ int processed = report.ProcessedCount; // 3
 int failed = report.FailureCount;      // 1
 bool rowFailed = report.Results[1].IsFailure;
 ```
+
+### Bounded parallel collecting traversal
+
+`TraverseParallelAsync` is an explicit opt-in for independent asynchronous work. It accepts an
+`IAsyncEnumerable<T>`, a cancellation-aware typed or value-tier selector, and a positive
+`maxDegreeOfParallelism`. It returns the same read-only report as `TraverseAllAsync`.
+
+```csharp
+using System.Collections.Generic;
+using System.Threading.Tasks;
+using ResulTus;
+using ResulTus.Collections;
+
+static async IAsyncEnumerable<int> ImportRows()
+{
+    await Task.CompletedTask;
+    yield return 10;
+    yield return 0;
+    yield return 20;
+}
+
+var parallelReport = await ImportRows().TraverseParallelAsync(
+    static (row, _) => Task.FromResult(row == 0
+        ? Result<int, string>.Failure("invalid row")
+        : Result<int, string>.Success(row)),
+    maxDegreeOfParallelism: 2);
+```
+
+- A sliding window admits at most the configured number of unharvested selector tasks, and it
+  reads the next row only when a slot is available. It refills as tasks complete, even when the
+  oldest input is still running. No `Task.Run` or unbounded producer queue is used.
+- The report indexes are the original source positions, regardless of completion order. Functional
+  failures, nullable errors and duplicates are collected rather than stopping admission. This is
+  the collecting strategy; fail-fast parallel traversal is not part of this overload.
+- Caller cancellation and exceptions stop admission and signal cooperation via a linked token.
+  Every started task is awaited and its exception observed, and the async enumerator is disposed.
+  The first observed operational exception is preserved over secondary internal cancellation;
+  caller cancellation takes precedence. Exceptions and cancellation propagate, with no partial report.
+- A selector or source that ignores cancellation can delay completion. Side effects already
+  initiated are not rolled back; callers must make parallel operations safe for concurrent execution.
+  Scheduler storage is bounded by the degree of parallelism, but the materialized report still
+  occupies space proportional to the number of source rows.
 
 ### Value tier — `Result<T>`
 
