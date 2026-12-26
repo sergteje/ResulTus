@@ -25,11 +25,17 @@ Use this skill when `[Contract]` validation is not generating the expected valid
   `Parent.Child` and `Parent[index]` fields.
 - Range rules reject NaN. Async validators check cancellation even if a custom rule ignores its token.
 
+Use `<Contract>Validator<T,...>` for top-level generic contracts. Constraints are emitted from
+the declaration; instantiate the closed validator explicitly. Bare generic parameters support
+null/required and equality checks; ordering requires a comparable constraint, and range/length
+require statically supported concrete property types. Do not rely on runtime discovery of
+generic child contracts; automatic generic child composition remains unsupported.
+
 ## Decision Gates
 
 | Symptom | Fix |
 | --- | --- |
-| `RESULTCONTRACT001` | Make the type top-level, non-static, non-generic and not file-local; supported shapes are class, record, struct, record struct. Rename a hiding property or use an override to preserve base rules |
+| `RESULTCONTRACT001` | Make the type top-level, non-static, non-ref-like and not file-local; generic top-level declarations are supported, generic child composition and ref-like constraints are not. Rename reserved type parameter names or hiding properties, or use an override to preserve base rules |
 | `RESULTCONTRACT002` | Use non-negative length bounds on a string/array/countable collection with MinLength <= MaxLength |
 | `RESULTCONTRACT003` | Use numeric range bounds fitting the property type with min <= max |
 | `RESULTCONTRACT004` | Compare against an existing accessible same-type property; ordering requires `IComparable` |
