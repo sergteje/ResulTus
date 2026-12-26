@@ -62,11 +62,27 @@ Nested `[Contract]` properties and collections of them are validated automatical
 Floating-point ranges reject NaN. Generated async validators propagate cancellation at entry,
 around rule/nested calls and at completion even when a rule ignores its token.
 
+## Top-level generic contracts
+
+A declaration such as `[Contract] public sealed class Envelope<T>` generates
+`EnvelopeValidator<T>` with the same type parameters and constraints. Use closed validators
+such as `EnvelopeValidator<string>.Instance` or `EnvelopeValidator<int>.Instance`. The usual
+sync, async and injected-rule constructor policy is unchanged. Generated types are closed by
+the consumer; the generator does not discover closed types at runtime.
+
+A required attribute directly on an unconstrained type parameter checks null (not runtime string
+whitespace). Equality works across matching parameter types; ordering requires a declared
+comparable constraint. Numeric range and length rules need statically supported property types:
+a concrete `List<T>` is supported, a bare type parameter for range or length is diagnosed.
+Generic child contracts in automatic composition, nested declarations, ref-like shapes or
+`allows ref struct` remain unsupported. A parameter name that conflicts with generated members
+or locals receives `RESULTCONTRACT001` rather than invalid source.
+
 ## Diagnostics
 
 | Id | Severity | Meaning |
 | --- | --- | --- |
-| `RESULTCONTRACT001` | Error | Unsupported contract shape, including a hidden validated base property. The contract must be a top-level, non-static, non-generic, non-file-local class, record, struct or record struct. |
+| `RESULTCONTRACT001` | Error | Unsupported contract shape, including a hidden validated base property. The contract must be a top-level, non-static, non-ref-like, non-file-local class, record, struct or record struct; generic child composition, ref-like type parameter allowances and reserved generated type parameter names are not supported. |
 | `RESULTCONTRACT002` | Error | Length rule requires a non-negative value on a string, array or countable collection; MinLength <= MaxLength. |
 | `RESULTCONTRACT003` | Error | Range rule requires a numeric property, minimum <= maximum and bounds that fit the type. |
 | `RESULTCONTRACT004` | Error | Compare rule requires an existing accessible other property of the same type and `IComparable` for ordering. |

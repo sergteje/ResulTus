@@ -59,14 +59,27 @@ internal static class ContractExtraction
         {
             diagnostics.Add(CreateDiagnostic(
                 "RESULTCONTRACT001",
-                $"The '[Contract]' type '{contract.ToDisplayString()}' must be a top-level, non-static, non-generic, non-file-local class, record, struct or record struct.",
+                $"The '[Contract]' type '{contract.ToDisplayString()}' must be a top-level, non-static, non-ref-like, non-file-local class, record, struct or record struct without ref-like type parameter allowances.",
                 typeLocation));
             return new ContractCandidate(null, diagnostics.ToImmutableArray());
         }
 
         var validatorName = contract.Name + "Validator";
-        var validatorMetadataName = (namespaceName is null ? string.Empty : namespaceName + ".") + validatorName;
-        if (compilation.GetTypeByMetadataName(validatorMetadataName) is not null)
+        if (contract.TypeParameters.Any(parameter => IsReservedTypeParameter(parameter.Name, validatorName)))
+        {
+            diagnostics.Add(CreateDiagnostic(
+                "RESULTCONTRACT001",
+                $"The '[Contract]' type '{contract.ToDisplayString()}' has a type parameter name reserved by the generated validator; rename the type parameter.",
+                typeLocation));
+            return new ContractCandidate(null, diagnostics.ToImmutableArray());
+        }
+
+        var declaredValidatorTypeName = validatorName + TypeParameterList(contract);
+        var namespaceMetadataName = NamespaceMetadataName(contract.ContainingNamespace);
+        var validatorHintBase = namespaceMetadataName + validatorName;
+        var validatorMetadataName = validatorHintBase + (contract.Arity == 0 ? string.Empty : "`" + IntLiteral(contract.Arity));
+        if (compilation.Assembly.GetTypeByMetadataName(validatorMetadataName) is not null
+            || compilation.GetTypeByMetadataName(validatorMetadataName) is not null)
         {
             diagnostics.Add(CreateDiagnostic(
                 "RESULTCONTRACT006",
@@ -202,6 +215,15 @@ internal static class ContractExtraction
             var directContract = IsContractType(unwrappedPropertyType)
                 ? unwrappedPropertyType as INamedTypeSymbol
                 : null;
+            if (directContract is { Arity: > 0 })
+            {
+                diagnostics.Add(CreateDiagnostic(
+                    "RESULTCONTRACT001",
+                    $"The generic child contract '{directContract.ToDisplayString()}' on '{contract.ToDisplayString()}.{property.Name}' is not supported in automatic composition.",
+                    propertyLocation));
+                continue;
+            }
+
             if (directContract is not null && !IsValidContractShape(directContract))
             {
                 directContract = null;
@@ -212,6 +234,15 @@ internal static class ContractExtraction
             var elementContract = unwrappedElementType is not null && IsContractType(unwrappedElementType)
                 ? unwrappedElementType as INamedTypeSymbol
                 : null;
+            if (elementContract is { Arity: > 0 })
+            {
+                diagnostics.Add(CreateDiagnostic(
+                    "RESULTCONTRACT001",
+                    $"The generic child contract '{elementContract.ToDisplayString()}' on '{contract.ToDisplayString()}.{property.Name}' is not supported in automatic composition.",
+                    propertyLocation));
+                continue;
+            }
+
             if (elementContract is not null && !IsValidContractShape(elementContract))
             {
                 elementContract = null;
@@ -272,7 +303,7 @@ internal static class ContractExtraction
                     AddIssue(16, property.Name, message, code);
                     Emit(12, "}");
                 }
-                else if (property.Type.IsReferenceType)
+                else if (MayBeReferenceType(property.Type))
                 {
                     Emit(12, "if (" + valueVariable + " is null)");
                     Emit(12, "{");
@@ -281,7 +312,7 @@ internal static class ContractExtraction
                 }
             }
 
-            var countMember = GetCountMember(property.Type);
+            var countMember = property.Type is ITypeParameterSymbol ? null : GetCountMember(property.Type);
             var isString = property.Type.SpecialType == SpecialType.System_String;
             var minimumLength = minLengthAttribute is null ? (int?)null : ReadInt(minLengthAttribute, 0);
             var maximumLength = maxLengthAttribute is null ? (int?)null : ReadInt(maxLengthAttribute, 0);
@@ -303,7 +334,7 @@ internal static class ContractExtraction
                         ? "The value must be at least " + minLength.ToString(CultureInfo.InvariantCulture) + " characters long."
                         : "The value must contain at least " + minLength.ToString(CultureInfo.InvariantCulture) + " item(s).");
                     var code = metadata.Code ?? "Contract.MinLength";
-                    var condition = property.Type.IsReferenceType
+                    var condition = MayBeReferenceType(property.Type)
                         ? valueVariable + " is not null && " + valueVariable + "." + countMember + " < " + IntLiteral(minLength)
                         : valueVariable + "." + countMember + " < " + IntLiteral(minLength);
 
@@ -332,7 +363,7 @@ internal static class ContractExtraction
                         ? "The value must be at most " + maxLength.ToString(CultureInfo.InvariantCulture) + " characters long."
                         : "The value must contain at most " + maxLength.ToString(CultureInfo.InvariantCulture) + " item(s).");
                     var code = metadata.Code ?? "Contract.MaxLength";
-                    var condition = property.Type.IsReferenceType
+                    var condition = MayBeReferenceType(property.Type)
                         ? valueVariable + " is not null && " + valueVariable + "." + countMember + " > " + IntLiteral(maxLength)
                         : valueVariable + "." + countMember + " > " + IntLiteral(maxLength);
 
@@ -619,7 +650,7 @@ internal static class ContractExtraction
                 var validatorTypeName = ValidatorTypeName(directContract);
                 var nestedId = nextId++;
                 var nestedSuffix = nestedId.ToString(CultureInfo.InvariantCulture);
-                if (property.Type.IsReferenceType || IsNullableValueType(property.Type))
+                if (MayBeReferenceType(property.Type) || IsNullableValueType(property.Type))
                 {
                     Emit(12, "{");
                     Emit(16, "if (" + valueVariable + " is { } __inner" + nestedSuffix + ")");
@@ -658,7 +689,7 @@ internal static class ContractExtraction
                 var prefixVariable = "__prefix" + collectionSuffix;
 
                 Emit(12, "{");
-                if (property.Type.IsReferenceType)
+                if (MayBeReferenceType(property.Type))
                 {
                     Emit(16, "if (" + valueVariable + " is { } " + collectionVariable + ")");
                     Emit(16, "{");
@@ -668,7 +699,7 @@ internal static class ContractExtraction
                     Emit(16, "var " + collectionVariable + " = " + valueVariable + ";");
                 }
 
-                var baseIndent = property.Type.IsReferenceType ? 20 : 16;
+                var baseIndent = MayBeReferenceType(property.Type) ? 20 : 16;
                 Emit(baseIndent, "var " + indexVariable + " = 0;");
                 Emit(baseIndent, "foreach (var " + elementVariable + " in " + collectionVariable + ")");
                 Emit(baseIndent, "{");
@@ -706,7 +737,7 @@ internal static class ContractExtraction
                 Emit(baseIndent, "}");
                 EmitCancellationCheck(baseIndent);
 
-                if (property.Type.IsReferenceType)
+                if (MayBeReferenceType(property.Type))
                 {
                     Emit(16, "}");
                 }
@@ -732,20 +763,23 @@ internal static class ContractExtraction
             source.Append("namespace ").Append(namespaceName).Append(";\n\n");
         }
 
-        source.Append(accessibility).Append(" sealed class ").Append(validatorName).Append(" : ");
+        source.Append(accessibility).Append(" sealed class ").Append(declaredValidatorTypeName).Append(" : ");
         if (hasAsyncRules)
         {
-            source.Append(AsyncValidatorInterfaceName).Append('<').Append(contractTypeName).Append(">\n{\n");
+            source.Append(AsyncValidatorInterfaceName).Append('<').Append(contractTypeName).Append(">\n");
         }
         else
         {
-            source.Append("global::ResulTus.Contracts.IContractValidator<").Append(contractTypeName).Append(">\n{\n");
+            source.Append("global::ResulTus.Contracts.IContractValidator<").Append(contractTypeName).Append(">\n");
         }
+
+        AppendTypeConstraints(source, contract);
+        source.Append("{\n");
 
         if (!hasDiRules)
         {
-            source.Append("    public static readonly ").Append(validatorName).Append(" Instance = new ")
-                .Append(validatorName).Append("();\n\n");
+            source.Append("    public static readonly ").Append(declaredValidatorTypeName).Append(" Instance = new ")
+                .Append(declaredValidatorTypeName).Append("();\n\n");
         }
 
         if (fields.Length > 0)
@@ -793,7 +827,7 @@ internal static class ContractExtraction
             .Append(".Failure(new global::ResulTus.Validation.ValidationErrors(__issues));\n");
         source.Append("    }\n}\n");
 
-        var hintName = validatorMetadataName + ".g.cs";
+        var hintName = validatorHintBase + (contract.Arity == 0 ? string.Empty : ".arity" + IntLiteral(contract.Arity)) + ".g.cs";
         return new ContractCandidate(
             new ContractModel(hintName, source.ToString()),
             ImmutableArray<ContractDiagnostic>.Empty);
@@ -919,6 +953,7 @@ internal static class ContractExtraction
                 var unwrappedPropertyType = UnwrapNullable(property.Type);
                 var directContract = IsContractType(unwrappedPropertyType)
                     && IsValidContractShape((INamedTypeSymbol)unwrappedPropertyType)
+                    && ((INamedTypeSymbol)unwrappedPropertyType).Arity == 0
                     ? (INamedTypeSymbol)unwrappedPropertyType
                     : null;
 
@@ -927,6 +962,7 @@ internal static class ContractExtraction
                 var elementContract = unwrappedElementType is not null
                     && IsContractType(unwrappedElementType)
                     && IsValidContractShape((INamedTypeSymbol)unwrappedElementType)
+                    && ((INamedTypeSymbol)unwrappedElementType).Arity == 0
                     ? (INamedTypeSymbol)unwrappedElementType
                     : null;
 
@@ -1047,22 +1083,7 @@ internal static class ContractExtraction
             return false;
         }
 
-        foreach (var implemented in ruleType.AllInterfaces)
-        {
-            if (!SymbolEqualityComparer.Default.Equals(implemented.OriginalDefinition, ruleInterface))
-            {
-                continue;
-            }
-
-            var argument = implemented.TypeArguments[0];
-            if (SymbolEqualityComparer.Default.Equals(argument, propertyType)
-                || compilation.ClassifyConversion(propertyType, argument).IsImplicit)
-            {
-                return true;
-            }
-        }
-
-        return false;
+        return compilation.ClassifyConversion(ruleType, ruleInterface.Construct(propertyType)).IsImplicit;
     }
 
     private static string? ValidateRuleType(
@@ -1125,10 +1146,74 @@ internal static class ContractExtraction
         return $"'{ruleType.ToDisplayString()}' must implement 'IContractRule<{propertyType.ToDisplayString()}>' or 'IAsyncContractRule<{propertyType.ToDisplayString()}>'.";
     }
 
+    private static string NamespaceMetadataName(INamespaceSymbol symbol)
+        => symbol.IsGlobalNamespace
+            ? string.Empty
+            : NamespaceMetadataName(symbol.ContainingNamespace!) + symbol.MetadataName + ".";
+
+    private static string EscapeIdentifier(string name)
+        => SyntaxFacts.GetKeywordKind(name) != SyntaxKind.None || SyntaxFacts.GetContextualKeywordKind(name) != SyntaxKind.None
+            ? "@" + name
+            : name;
+
+    private static bool IsReservedTypeParameter(string name, string validatorName)
+        => name == validatorName || name is "Instance" or "Validate" or "ValidateAsync" or "instance" or "cancellationToken"
+            || name.StartsWith("__", StringComparison.Ordinal)
+            || (name.StartsWith("rule", StringComparison.Ordinal) && name.Length > 4
+                && name.Skip(4).All(static character => character is >= '0' and <= '9'));
+
+    private static string TypeParameterList(INamedTypeSymbol type)
+        => type.Arity == 0
+            ? string.Empty
+            : "<" + string.Join(", ", type.TypeParameters.Select(static parameter => EscapeIdentifier(parameter.Name))) + ">";
+
+    private static void AppendTypeConstraints(StringBuilder source, INamedTypeSymbol type)
+    {
+        foreach (var parameter in type.TypeParameters)
+        {
+            var constraints = new List<string>();
+            if (parameter.HasUnmanagedTypeConstraint)
+            {
+                constraints.Add("unmanaged");
+            }
+            else if (parameter.HasValueTypeConstraint)
+            {
+                constraints.Add("struct");
+            }
+            else if (parameter.HasReferenceTypeConstraint)
+            {
+                constraints.Add(parameter.ReferenceTypeConstraintNullableAnnotation == NullableAnnotation.Annotated ? "class?" : "class");
+            }
+            else if (parameter.HasNotNullConstraint)
+            {
+                constraints.Add("notnull");
+            }
+
+            for (var index = 0; index < parameter.ConstraintTypes.Length; index++)
+            {
+                var constraint = parameter.ConstraintTypes[index]
+                    .WithNullableAnnotation(parameter.ConstraintNullableAnnotations[index]);
+                constraints.Add(constraint.ToDisplayString(ReceiverFormat));
+            }
+
+            if (parameter.HasConstructorConstraint && !parameter.HasValueTypeConstraint && !parameter.HasUnmanagedTypeConstraint)
+            {
+                constraints.Add("new()");
+            }
+
+            if (constraints.Count > 0)
+            {
+                source.Append("    where ").Append(EscapeIdentifier(parameter.Name)).Append(" : ")
+                    .Append(string.Join(", ", constraints)).Append('\n');
+            }
+        }
+    }
+
     private static bool IsValidContractShape(INamedTypeSymbol type)
         => type.TypeKind is TypeKind.Class or TypeKind.Struct
             && !type.IsStatic
-            && type.TypeParameters.Length == 0
+            && !type.IsRefLikeType
+            && !type.TypeParameters.Any(static parameter => parameter.AllowsRefLikeType)
             && type.ContainingType is null
             && !type.IsFileLocal;
 
@@ -1163,8 +1248,11 @@ internal static class ContractExtraction
         => type is INamedTypeSymbol named
             && named.OriginalDefinition.SpecialType == SpecialType.System_Nullable_T;
 
+    private static bool MayBeReferenceType(ITypeSymbol type)
+        => type.IsReferenceType || (type is ITypeParameterSymbol && !type.IsValueType);
+
     private static bool NeedsNullForgiving(ITypeSymbol type)
-        => type.IsReferenceType && type.NullableAnnotation == NullableAnnotation.Annotated;
+        => MayBeReferenceType(type) && type.NullableAnnotation == NullableAnnotation.Annotated;
 
     private static ITypeSymbol? GetEnumerableElementType(ITypeSymbol type)
     {
@@ -1295,7 +1383,10 @@ internal static class ContractExtraction
 
         foreach (var implemented in unwrapped.AllInterfaces)
         {
-            if (IsComparableSymbol(implemented))
+            if (IsComparableSymbol(implemented)
+                && (unwrapped is not ITypeParameterSymbol
+                    || implemented.Arity == 0
+                    || SymbolEqualityComparer.Default.Equals(implemented.TypeArguments[0], unwrapped)))
             {
                 return true;
             }
