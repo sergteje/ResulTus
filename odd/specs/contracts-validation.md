@@ -173,3 +173,13 @@ follow-up documented in `docs/contracts-migration.md`.
 - GIVEN `AddContractTypedResultValidation<TRequest, TSuccess, RequestError, TValidator>(errors => new RequestError(CommonErrors.ValidationError(), errors))`
 - WHEN the request fails validation
 - THEN the Mediator pipeline MUST short-circuit with that `RequestError` carrying the `ValidationErrors` and MUST not call the handler
+
+
+## Per-execution context (EVO-302a)
+
+| ID | Requirement |
+|----|-------------|
+| CV-80 | Direct fluent property predicates MAY opt into a typed `ContractValidationContext<TData>` containing caller data and a read-only culture snapshot. No per-call mutable state may be stored on the configured validator. Caller data must be immutable or concurrency-safe. |
+| CV-81 | Contextual entry points preserve legacy rule-set, cascade, order and cancellation semantics; an evaluated context-aware rule must reject missing or mismatched context as API misuse, including for a null property. |
+| CV-82 | Direct fluent template substitutions use the explicit culture supplied by the context, or invariant culture for legacy calls. Error codes do not depend on culture; existing message provider delegates and final custom messages are unchanged. |
+| CV-83 | Context propagation to child/generated/Mediator validators, property-path selection, dependent rules and performance measurement are left to follow-up work. |

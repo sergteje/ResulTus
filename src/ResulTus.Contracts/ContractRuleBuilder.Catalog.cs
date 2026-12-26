@@ -346,7 +346,7 @@ public sealed partial class ContractRuleBuilder<T, TProperty>
             value => new ContractMessageValues(string.Empty, value) { ExpectedValue = expected });
 
     private ContractRuleBuilder<T, TProperty> MatchesDynamic(Func<T, TProperty, string> patternProvider)
-        => AddIssueRule(nameof(Matches), (instance, value, _, path, code, _, _) =>
+        => AddIssueRule(nameof(Matches), (instance, value, _, path, code, conditions, _) =>
         {
             if (value is null)
             {
@@ -369,7 +369,7 @@ public sealed partial class ContractRuleBuilder<T, TProperty>
             }
 
             return new([new ValidationIssue(
-                path, ContractMessageFormatter.Format(template, values), code)]);
+                path, ContractMessageFormatter.Format(template, values, conditions.Culture), code)]);
         }, asyncRule: false);
 
     private static bool IsWithinPrecisionScale(object value, int precision, int scale, bool ignoreTrailingZeros)

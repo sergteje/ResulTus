@@ -88,6 +88,40 @@ rules outside any rule set; `Validate(instance, "Create")` and
 propertyName)` records explicit failures in cascade order; an explicit relative property path is
 matched inside the current chain prefix.
 
+### Caller data and explicit culture
+
+Use a typed `ContractValidationContext<TData>` on one execution when a direct property rule
+needs caller-specific information, such as a limit or tenant policy. Configure the validator
+once without capturing the individual caller's data:
+
+```text
+RuleFor(x => x.Amount)
+    .MustWithContext<decimal>((_, amount, context) => amount <= context.Data)
+    .WithMessage("Amount {PropertyValue} exceeds limit.")
+    .WithErrorCode("Amount.Limit");
+```
+
+From the caller, use `validator.ValidateWithContext(model, new ContractValidationContext<decimal>(100m, culture))`,
+where `culture` is a `CultureInfo` such as `CultureInfo.GetCultureInfo("es-ES")`.
+For async predicates use `MustAsyncWithContext<TData>((model, value, context, token) => ...)`
+and `ValidateAsyncWithContext(model, context, token)`. Existing optional trailing rule-set names work
+with both contextual entry points. Contextual rules follow normal ordering, cascade, and message
+modifier behavior. Missing or differently typed context throws `InvalidOperationException` when an
+opt-in rule is reached (including null values); no rule is silently bypassed. Put contextual rules
+in named rule sets when the context-free default execution should exclude them.
+
+The context exposes read-only `Data` and a read-only culture snapshot; caller data is not cloned,
+so it must be immutable or safe to share. Direct-chain message template substitutions use that
+culture without mutating ambient thread culture. Codes are unchanged by culture. The existing
+message provider and final delegate/custom messages are unchanged; this does not automatically
+translate messages. Context-free validation still formats using invariant culture.
+
+The initial contextual API applies to direct property rules, including a direct member-path getter
+such as `x => x.Request.Amount`, but does not propagate context through nested validators,
+`ChildRules`, generated validators or Mediator. Contextual rules inside such children require
+calling them independently with their own context. Property-path filtering and dependent-rule
+selection are separate future work.
+
 ### Message templates and localization
 
 Templates accept `{PropertyName}`, `{PropertyValue}`, `{MinLength}`, `{MaxLength}`,

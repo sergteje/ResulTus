@@ -4,6 +4,12 @@ All notable changes to `ResulTus.Contracts` are documented in this file.
 
 ## [Unreleased]
 
+### Added
+
+- Typed per-execution caller data and explicit culture for direct fluent rules through
+  `ContractValidationContext<TData>`, `ValidateWithContext` / `ValidateAsyncWithContext` and
+  `MustWithContext` / `MustAsyncWithContext`. Existing rule-set selection and invariant defaults are preserved.
+
 ## [1.1.1] - 2026-12-25
 
 ### Fixed

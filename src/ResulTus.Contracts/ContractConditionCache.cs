@@ -2,6 +2,7 @@
 
 using System;
 using System.Collections.Generic;
+using System.Globalization;
 
 namespace ResulTus.Contracts;
 
@@ -9,7 +10,20 @@ internal sealed class ContractConditionCache
 {
     private Dictionary<Delegate, bool>? _cache;
 
-    internal ContractConditionCache(bool isSynchronous) => IsSynchronous = isSynchronous;
+    private readonly object? _context;
+
+    internal ContractConditionCache(bool isSynchronous, object? context = null, CultureInfo? culture = null)
+    {
+        IsSynchronous = isSynchronous;
+        _context = context;
+        Culture = culture ?? CultureInfo.InvariantCulture;
+    }
+
+    internal CultureInfo Culture { get; }
+
+    internal ContractValidationContext<TData> GetContext<TData>()
+        => _context as ContractValidationContext<TData>
+            ?? throw new InvalidOperationException("The selected rule requires the matching typed validation context.");
 
     internal bool IsSynchronous { get; }
 
