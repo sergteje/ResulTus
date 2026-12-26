@@ -12,6 +12,7 @@
 
   <ItemGroup>
     <ProjectReference Include="..\..\src\ResulTus\ResulTus.csproj" />
+    <ProjectReference Include="..\..\src\ResulTus.Serialization\ResulTus.Serialization.csproj" />
     <ProjectReference Include="..\..\src\ResulTus.Union\ResulTus.Union.csproj" />
     <ProjectReference Include="..\..\src\ResulTus.Union.SourceGenerators\ResulTus.Union.SourceGenerators.csproj" />
   </ItemGroup>

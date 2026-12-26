@@ -100,6 +100,40 @@ their source-generated `JsonSerializerContext`.
 
 The compatible Option, Either and Union readers process recognized members in input order. Repeated discriminants or repeated payloads for a single branch retain their last valid value. Either and Union still reject both branches together. Option reads a supplied value even for None, so an invalid payload can throw before it is discarded.
 
+### Opt-in strict JSON reading
+
+The default converter still reads recognized members in input order, retains the last valid
+value of duplicates, and skips unknown members. Either and Union always reject both branches
+together or a missing selected branch; Option traditionally reads and discards a supplied
+value when its final discriminant is None.
+
+Select the envelope policy per options instance:
+
+```csharp
+using System.Text.Json;
+using ResulTus.Union;
+using ResulTus.Union.Serialization;
+
+var strictUnionOptions = new JsonSerializerOptions().AddResulTusUnionConverters(
+    UnionJsonReadOptions.Strict | UnionJsonReadOptions.RejectUnknownMembers);
+var parsedOption = JsonSerializer.Deserialize<Option<int>>(
+    """{"value":42,"isSome":true}""", strictUnionOptions);
+```
+
+- `RejectDuplicateMembers` rejects repeated recognized discriminants and payload fields,
+  even when values agree or the name is escaped.
+- `RejectContradictoryMembers` rejects a supplied value in a None envelope (including null).
+  Contradictory Either/Union branches and missing discriminants or selected payloads remain
+  invalid in all modes.
+- `Strict` combines these two recognized-member policies. `RejectUnknownMembers` is separate;
+  enable it when the envelope cannot accept additional properties.
+- Matching is case-sensitive and order-independent in strict mode. Payload converters retain
+  their own rules: the checks do not recurse into arbitrary payload objects. Some(null) is still
+  different from None, and a valid selected nullable payload remains legal.
+- The write format never changes. Repeated registration with an identical policy is harmless;
+  changing the policy requires a new options instance. Closed converters also accept the policy,
+  including the overloads taking source-generated `JsonTypeInfo<T>` for AOT.
+
 ## Agent skills
 
 Install this package's consumer-facing agent skill explicitly:
