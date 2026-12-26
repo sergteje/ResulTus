@@ -1,6 +1,6 @@
 ---
 name: resultus-collections
-description: "Trigger: ResulTus.Collections, Sequence, Traverse, Fold, Partition, Flatten, WhenAllAsync, WhenAnyAsync, async streams. Combine collections of results."
+description: "Trigger: ResulTus.Collections, Sequence, Traverse, Fold, Partition, TraverseAll, TraverseAllAsync, Flatten, WhenAllAsync, WhenAnyAsync, async streams. Combine collections of results."
 license: MIT
 metadata:
   author: "sergteje"
@@ -13,14 +13,14 @@ Use this skill when working with a sequence, array or read-only list of `Result`
 
 ## Hard Rules
 
-- Short-circuit on the first failure: enumeration stops and projections/actions after the failure never execute.
+- For fail-fast operations, short-circuit on the first failure: enumeration stops and projections/actions after the failure never execute.
 - Value tier uses `Sequence`, `Traverse`, `Fold`, `FirstFailure`, `FirstSuccess`, `Partition`, `Flatten`, `ForEach`, `AllSucceeded`, `AnySucceeded`, `NoneSucceeded`.
-- Unit tier has `Combine` and `Fold` (no `Sequence`); the typed tier has only `Sequence`, `Traverse` and `Fold` and returns the exact first `TError`.
-- Typed failures are never aggregated; select the first failure in source order. Use `Partition` only on the shared-error tiers.
+- Unit tier has `Combine` and `Fold` (no `Sequence`); the typed fail-fast tier has `Sequence`, `Traverse` and `Fold` and returns the exact first `TError`.
+- Fail-fast typed operations select the first error. Use `TraverseAll` or `TraverseAllAsync` to collect every typed or value-tier result in a materialized read-only report, with the original zero-based index and outcome counts. These methods propagate exceptions and cancellation.
 - `WhenAllAsync` reports the first failure in enumeration order; `WhenAnyAsync` returns the first completed task and throws `ArgumentException` for an empty sequence.
 - Cancellation is control flow: async streams check the token, pass it via `WithCancellation` and rethrow `OperationCanceledException`.
 - Prefer the `T[]`/`IReadOnlyList<T>` overloads when the source already exposes a count; they avoid extra enumeration and can allocate exactly sized results.
-- `Flatten` is lazy and skips failures; it is the only operation without array/list overloads.
+- `Flatten` is lazy and skips failures; existing indexed overloads do not apply to collecting traversal.
 
 ## Decision Gates
 
@@ -28,6 +28,7 @@ Use this skill when working with a sequence, array or read-only list of `Result`
 | --- | --- |
 | Collect existing results into one success list or first error | `Sequence` / `SequenceAsync` |
 | Map each element through a fallible selector | `Traverse` / `TraverseAsync` |
+| Collect every indexed outcome (including failures) | `TraverseAll` / `TraverseAllAsync` |
 | Reduce successful values | `Fold` |
 | Split successes and errors | `Partition` / `PartitionAsync` |
 | Inspect emptiness/outcomes without materializing | `AllSucceeded`, `AnySucceeded`, `NoneSucceeded`, `FirstFailure`, `FirstSuccess` |
@@ -38,13 +39,13 @@ Use this skill when working with a sequence, array or read-only list of `Result`
 
 1. Confirm the element tier and whether the caller needs a materialized list or a scalar.
 2. Pick the matching operation from the table; use `Traverse` instead of mapping then `Sequence`.
-3. Keep short-circuit order: earlier failures win.
+3. Keep the chosen semantics: earlier failures win in fail-fast traversal; collecting traversal preserves all outcomes.
 4. For async work pass `CancellationToken` and use `IAsyncEnumerable` overloads with cancellation.
 5. Do not mix collection `Combine` (sequence of unit results) with the binary `ResultExtensions.Combine` in `ResulTus.Extensions`.
 
 ## Output Contract
 
-Return code that uses the right tier operation, preserves first-failure semantics and cancellation, and names the materializing operation only when a collection is actually needed.
+Return code that uses the right tier operation, preserves the selected fail-fast or collecting semantics and cancellation, and names the materializing operation only when a collection is actually needed.
 
 ## References
 
