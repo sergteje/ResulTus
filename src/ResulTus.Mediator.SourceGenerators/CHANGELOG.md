@@ -4,6 +4,8 @@ All notable changes to `ResulTus.Mediator.SourceGenerators` are documented in th
 
 ## [Unreleased]
 
+## [1.12.0] - 2026-12-26
+
 ### Added
 
 - Opt-in sequential notification exception collection through `ICollectingNotificationPublisher`,

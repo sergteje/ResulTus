@@ -4,6 +4,8 @@ All notable changes to `ResulTus.Collections` are documented in this file.
 
 ## [Unreleased]
 
+## [1.10.0] - 2026-12-26
+
 ### Added
 
 - Incremental read-only async batches and collecting batch reports with global offsets, bounded processing and no prefetch of the next batch.

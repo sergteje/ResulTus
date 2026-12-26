@@ -4,6 +4,8 @@ All notable changes to `ResulTus` are documented in this file.
 
 ## [Unreleased]
 
+## [1.9.0] - 2026-12-26
+
 ### Added
 
 - Flat exception-classified async result capture with `TryResultAsync` (Task) and

@@ -4,6 +4,8 @@ All notable changes to `ResulTus.AspNetCore` are documented in this file.
 
 ## [Unreleased]
 
+## [1.13.0] - 2026-12-26
+
 ### Added
 
 - Opt-in `ProducesResult<T>()` and `ProducesResult()` Minimal API metadata for explicit

@@ -4,6 +4,8 @@ All notable changes to `ResulTus.Extensions` are documented in this file.
 
 ## [Unreleased]
 
+## [1.10.0] - 2026-12-26
+
 ### Added
 
 - Direct `BindAsync` from synchronous unit and value results to asynchronous unit or value results.

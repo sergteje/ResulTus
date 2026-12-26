@@ -4,6 +4,8 @@ All notable changes to `ResulTus.Union` are documented in this file.
 
 ## [Unreleased]
 
+## [0.3.0] - 2026-12-26
+
 ### Added
 
 - Opt-in recognized-member duplicate and contradiction validation for Option, Either and Union JSON readers, with an independent unknown-member policy and source-generated metadata constructors.
