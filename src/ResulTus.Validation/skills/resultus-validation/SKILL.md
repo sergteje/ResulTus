@@ -1,6 +1,6 @@
 ---
 name: resultus-validation
-description: "Trigger: ResulTus.Validation, ValidationErrors, ValidationIssue, ValidationReport, ValidateAnnotations. Return structured validation failures from ResulTus results."
+description: "Trigger: ResulTus.Validation, ValidationErrors, ValidationIssue, ValidationReport, ValidateAnnotations, ValidateAnnotationProperties. Return structured validation failures from ResulTus results."
 license: MIT
 metadata:
   author: "sergteje"
@@ -18,6 +18,7 @@ Use this skill when producing or consuming `ValidationErrors`/`ValidationIssue`,
 - Build an opt-in `ValidationReport` from `ValidationIncident(issue, severity)` values when warnings need to survive successful validation. A warning-only report is not a failure; retain the report. Project via `ToValidationErrors()` only when `HasErrors` is true; this projection explicitly excludes warnings.
 - `ToError(code)` is deliberately lossy: use it only for paths that cannot carry structured detail; prefer the typed `Result<TSuccess, ValidationErrors>` tier for validation.
 - `ValidateAnnotations<T>()` uses reflection and is annotated `[RequiresUnreferencedCode]`; do not call it from trimmed/AOT code without preserving metadata or using another validator.
+- Use `instance.ValidateAnnotationProperties(nameof(Model.Property), ...)` only for selected top-level property attributes; selection is case-sensitive, non-empty and duplicate-free, and invalid names throw before property evaluation. It does not evaluate type-level attributes or `IValidatableObject.Validate`; selected property attributes can still read the entire object. A successful selection is not full-object validation, and this API also requires runtime metadata.
 - Do not throw validation exceptions for invalid domain values; return a failure carrying every issue.
 
 ## Decision Gates
@@ -30,6 +31,7 @@ Use this skill when producing or consuming `ValidationErrors`/`ValidationIssue`,
 | Collapse to shared `Error` | `errors.ToError("VALIDATION_FAILED")` only when detail is not needed |
 | Group by field for model-state style maps | `errors.ToDictionary()` |
 | Validate DataAnnotations at runtime | `instance.ValidateAnnotations()` with trimming awareness |
+| Validate explicitly selected property attributes | `instance.ValidateAnnotationProperties(nameof(Model.Property))` with the same trimming awareness and partial-success semantics |
 | Fluent or compile-time validation | Use the Contracts or FluentValidation adapter packages instead |
 
 ## Execution Steps

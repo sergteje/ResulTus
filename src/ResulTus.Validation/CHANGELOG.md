@@ -8,6 +8,8 @@ All notable changes to `ResulTus.Validation` are documented in this file.
 
 - Opt-in `ValidationReport` and severity-bearing incidents for retaining warnings alongside errors, querying nested field paths, and explicitly projecting errors into the unchanged `ValidationErrors` contract.
 
+- Opt-in `ValidateAnnotationProperties` for explicitly selected DataAnnotations property attributes with deterministic ordering, strict selection validation, and unchanged whole-object behavior.
+
 ## [1.8.0] - 2026-12-24
 
 ### Added
