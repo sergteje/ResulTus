@@ -79,6 +79,15 @@ Result<int> fallback = Result<int>.Failure(Error.NotFound("MISSING"))
 `Ensure` takes an eager `Error`, a `Func<Error>` factory, or a `Func<T, Error>` factory that
 receives the rejected value. `Recover` takes either `Func<Error, T>` or `Func<Error, Result<T>>`.
 
+Use `RequireValue<T>(errorFactory)` to explicitly narrow `Result<T?>` to `Result<T>`
+for reference types. Only a successful null invokes the error factory; an existing failure
+or non-null success is preserved. Ordinary successful null remains valid unless explicitly
+narrowed.
+
+```text
+Result<Customer> customer = nullableCustomer.RequireValue(() => Error.NotFound("CUSTOMER_MISSING"));
+```
+
 ### Unit tier — `Result`
 
 A unit success carries no value, so the delegates take no argument:
@@ -179,8 +188,21 @@ Cancellation follows the existing async policy: check the token before awaiting 
 forward it unchanged into the fallback; cancellation and unexpected exceptions propagate rather
 than becoming results. Both awaits consume their source exactly once.
 
-Two asymmetries are deliberate: `OnSuccessAsync` exists only on the typed tier (the other tiers use
-`TapAsync`), and the unit tier's `BindAsync` is value-producing only.
+Direct `BindAsync` also accepts already-completed unit `Result` and single-error `Result<T>`
+receivers, with an asynchronous binder returning either a unit or value result.
+
+```text
+var saved = await loaded.BindAsync((row, token) => SaveAsync(row, token), cancellationToken);
+```
+
+When the input failed, the binder is not called and its error is preserved in the output tier.
+As with the async-receiver variants, a pre-cancelled token throws before inspecting the result;
+the same token is passed to the binder. Binders use ValueTask result delegates, avoiding
+competing Task and ValueTask callback overloads.
+
+`OnSuccessAsync` exists only on the typed tier (the other tiers use `TapAsync`).
+The existing async-receiver unit bind remains value-producing only; direct receiver binds
+support the additional unit output.
 
 ### Conversions
 

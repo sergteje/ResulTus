@@ -31,3 +31,13 @@ if (unchanged.TryGetValue(out _, out var unchangedError) || unchangedError != de
 var recovered = await ValueTask.FromResult(Result<int>.Failure(missing)).RecoverResultAsync(Recover);
 if (recovered.TryGetValue(out _, out var recoveredError) || recoveredError != alternateError || alternateCalls != 1)
     throw new InvalidOperationException("Recovery discarded the alternate failure.");
+
+
+var saved = await doubled.BindAsync((number, token) =>
+    ValueTask.FromResult(number == 42 ? Result.Success() : Result.Failure(Error.Validation("NUMBER"))));
+if (!saved.IsSuccess)
+    throw new InvalidOperationException("Direct unit bind failed.");
+var missingRow = Error.NotFound("ROW_MISSING");
+Result<string> required = Result<string?>.Success(null).RequireValue(() => missingRow);
+if (required.TryGetValue(out _, out var missingError) || missingError != missingRow)
+    throw new InvalidOperationException("Nullable narrowing failed.");

@@ -6,6 +6,8 @@ All notable changes to `ResulTus.Extensions` are documented in this file.
 
 ### Added
 
+- Direct `BindAsync` from synchronous unit and value results to asynchronous unit or value results.
+- Explicit `RequireValue` for reference-type nullable successes, with a lazy caller-defined error.
 - Result-returning asynchronous recovery for single-error `Result<T>` via `RecoverResultAsync`
   on Task and ValueTask sources. Preserves alternate failures and explicit call-site eligibility
   without changing raw-value recovery overload resolution.
