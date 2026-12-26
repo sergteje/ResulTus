@@ -4,6 +4,10 @@ All notable changes to `ResulTus.Mapper` are documented in this file.
 
 ## [Unreleased]
 
+### Documentation
+
+- Document structural query projections in the paired generator, with no runtime API changes.
+
 ### Added
 
 - Add the opt-in `[MapSkipNull]` update attribute and document condition semantics on existing targets.

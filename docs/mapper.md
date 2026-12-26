@@ -25,7 +25,8 @@ Roslyn incremental generator packed as an analyzer; the consumer references it a
 A `[Mapper]` type must be a top-level, non-static, non-generic, non-record `partial` class. Each
 mapping method is an instance `public` or `internal` `partial` method. Creation methods take
 one by-value source parameter and return the constructed target; update methods take a source
-and existing target by value and return `void`. Declare one method per direction.
+and existing target by value and return `void`. Projection methods take no parameters and
+return `Expression<Func<TSource, TTarget>>`. Declare one method per direction.
 
 ```csharp
 using ResulTus.Mapper;
@@ -131,6 +132,66 @@ replacement or existing implicit conversions); they do not merge collections, de
 presence or run atomically. A failure can leave previous assignments in place. A recursive
 back-edge through the updated root is rejected rather than creating a second root. Struct,
 interface, scalar and collection destinations are not eligible as update roots.
+
+## Query projections
+
+Opt in to a structural expression rather than an executable mapping by declaring a
+parameterless projection method. The method is independent of creation and update methods.
+
+```csharp
+using System;
+using System.Linq;
+using System.Linq.Expressions;
+using ResulTus.Mapper;
+
+public sealed class ProjectionProduct
+{
+    public int Id { get; set; }
+    public string Name { get; set; } = "";
+}
+
+public sealed class ProjectionProductDto
+{
+    public long Id { get; set; }
+    public string Name { get; set; } = "";
+}
+
+[Mapper]
+public partial class ProjectionProductMapper
+{
+    public partial ProjectionProductDto Create(ProjectionProduct source);
+    public partial Expression<Func<ProjectionProduct, ProjectionProductDto>> Projection();
+}
+
+public static class ProductQueries
+{
+    public static IQueryable<ProjectionProductDto> SelectProducts(IQueryable<ProjectionProduct> products)
+        => products.Select(new ProjectionProductMapper().Projection());
+}
+```
+
+The generated lambda contains member access, construction/initialization and supported standard
+scalar conversions. It does not call the creation or update method, compile a delegate, invoke
+another expression or enumerate/materialize the query. A query provider decides whether and
+how to evaluate its expression; no provider-specific translation is guaranteed.
+
+Supported projection subset:
+
+- Non-nullable object roots with a constructible target, including constructor DTOs, fields and
+  init-only setters. Filter out null source rows before using the expression; it has no runtime
+  root null guard.
+- Scalar identity and implicit built-in conversions (primitive numeric values, booleans, strings,
+  enums and recognized framework scalars, including compatible nullable variants).
+- Convention and explicit dotted paths, ignores and boolean conditions. Null intermediate paths
+  and false conditions produce the destination member's default value; an ignored writable
+  target is not assigned. Getter expressions in null checks may be evaluated more than once.
+  Treat source getters as pure. Nullable annotations are not runtime guarantees.
+- Unsupported scalar conversions, applicable custom converters, nested object-valued targets
+  (including cycles), collections, unions, and ref-return members report `RESULTMAP008` instead
+  of emitting an expression that falls back to executable mapping. `[MapSkipNull]` is update-only.
+
+Nested object **construction** and collection projections are deliberately deferred. Scalar
+flattening through nested source objects remains supported.
 
 ## Convention mapping
 
@@ -436,6 +497,7 @@ manual code for those types.
 | `RESULTMAP005` | Target construction failure or unmapped target member. |
 | `RESULTMAP006` | Invalid or ambiguous `[MapConverter]` method. |
 | `RESULTMAP007` | Two or more flattened source paths match the same target member; map it explicitly with `[MapProperty]` or skip it with `[MapIgnoreTarget]`. |
+| `RESULTMAP008` | Unsupported structural projection; use a supported scalar path, ignore the member, or use ordinary creation mapping. |
 
 All diagnostics are errors; a mapper with any diagnostic emits no generated source. Generated code
 contains no reflection calls, no `Activator`, no `typeof` and no runtime type discovery.
