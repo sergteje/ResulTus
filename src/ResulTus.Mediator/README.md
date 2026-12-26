@@ -198,7 +198,11 @@ corresponding generator version; the existing automatic composition continues to
 The generated mediator and `AddResulTusMediator` are internal to each assembly; a composition root
 by default automatically includes public handlers, decorated handlers, streaming handlers and behaviors from
 referenced libraries that reference `ResulTus.Mediator`. Notifications fan out to every
-`INotificationHandler<T>` in deterministic order; a notification without handlers is a no-op;
+`INotificationHandler<T>` in deterministic order; a notification without handlers is a no-op.
+Resolve `ICollectingNotificationPublisher` and call `PublishCollecting` for opt-in sequential
+collection of ordinary exceptions in deterministic order as `AggregateException`; cancellation
+propagates instead. The usual `INotificationPublisher.Publish` remains stop-first. The same
+generated registrations and module selection apply to both strategies;
 streaming requests use `IStreamRequest<T>`/`CreateStream`, and `[HandlerDecorator]` wraps handler
 calls innermost. Assembly scanning is out of scope.
 

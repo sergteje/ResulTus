@@ -6,6 +6,9 @@ All notable changes to `ResulTus.Mediator` are documented in this file.
 
 ### Added
 
+- Opt-in sequential notification exception collection through `ICollectingNotificationPublisher`,
+  with deterministic order and cancellation propagation; the default publish API stops first.
+
 - Opt-in typed streaming pipeline behaviors with generated generic closure, ordering, module
   and request filtering, lazy enumeration, effective cancellation and early disposal.
 

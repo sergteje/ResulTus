@@ -2,6 +2,8 @@
 M: ResulTus.Mediator.HandlerDecoratorAttribute.ctor()
 M: ResulTus.Mediator.HandlerDecoratorAttribute.ctor(System.Int32 order)
 P: System.Int32 ResulTus.Mediator.HandlerDecoratorAttribute.Order { get; }
+T: interface ResulTus.Mediator.ICollectingNotificationPublisher
+M: ResulTus.Mediator.ICollectingNotificationPublisher.PublishCollecting<TNotification>(TNotification notification, System.Threading.CancellationToken cancellationToken = default) -> System.Threading.Tasks.ValueTask where TNotification : ResulTus.Mediator.INotification
 T: interface ResulTus.Mediator.IHandlerDecorator<TRequest, TResponse> where TRequest : ResulTus.Mediator.IRequest<TResponse>
 M: ResulTus.Mediator.IHandlerDecorator<TRequest, TResponse>.Handle(TRequest request, ResulTus.Mediator.RequestHandlerDelegate<TRequest, TResponse> next, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.ValueTask<TResponse>
 T: interface ResulTus.Mediator.IMediator

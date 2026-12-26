@@ -78,6 +78,14 @@ Notifications (`INotificationHandler<T>` with `Publish` on `INotificationPublish
 (`IHandlerDecorator<TRequest, TResponse>` marked with `[HandlerDecorator(order)]`) are also closed
 at compile time and registered by `AddResulTusMediator`.
 
+The generated `ICollectingNotificationPublisher.PublishCollecting` is a separate opt-in typed
+notification chain, using the existing selected handler fields and order. It awaits subscribers
+sequentially and aggregates ordinary exceptions in order after the final handler completes.
+Cancellation propagates instead of being collected. The default `Publish` chain still stops on
+the first exception. No additional handler registration or parallel scoped dispatch is required.
+The new interface and its registration are emitted only when the runtime contract exposes the
+interface; upgrade both packages to opt in.
+
 ## Streaming behaviors
 
 Opt in through a class implementing `IStreamPipelineBehavior<TRequest, TResponse>`. The

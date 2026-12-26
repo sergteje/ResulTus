@@ -159,6 +159,23 @@ if (streamValues != 1 || !SmokeNumbersHandler.Disposed)
     Fail("stream pipeline did not dispose upstream on early exit");
 }
 
+// Opt-in sequential collect publication observes faults and continues with later subscribers.
+var collectingPublisher = scope.ServiceProvider.GetRequiredService<ICollectingNotificationPublisher>();
+try
+{
+    await collectingPublisher.PublishCollecting(new SmokeNotification());
+    Fail("collecting notification did not aggregate the failure");
+}
+catch (AggregateException failure)
+{
+    if (failure.InnerExceptions.Count != 1
+        || failure.InnerExceptions[0].Message != "first"
+        || !SmokeNotificationSuccess.Called)
+    {
+        Fail("collecting notification did not preserve the failure and later dispatch");
+    }
+}
+
 // Union types: Option/Either/Union boundary conversions plus the AOT-safe converter route with
 // JsonTypeInfo metadata from the source-generated context.
 var unionJsonOptions = new JsonSerializerOptions();
@@ -633,6 +650,31 @@ public sealed class ExcludedGreetHandler : IRequestHandler<Greet, Result<string>
     /// <inheritdoc />
     public ValueTask<Result<string>> Handle(Greet request, CancellationToken cancellationToken)
         => throw new InvalidOperationException("The excluded handler must never be dispatched.");
+}
+
+/// <summary>A notification published by the opt-in collecting strategy.</summary>
+public sealed record SmokeNotification : INotification;
+
+/// <summary>Fails first in generated notification order.</summary>
+public sealed class SmokeNotificationFailure : INotificationHandler<SmokeNotification>
+{
+    /// <inheritdoc />
+    public ValueTask Handle(SmokeNotification notification, CancellationToken cancellationToken)
+        => throw new InvalidOperationException("first");
+}
+
+/// <summary>Completes after the first failure in generated notification order.</summary>
+public sealed class SmokeNotificationSuccess : INotificationHandler<SmokeNotification>
+{
+    /// <summary>Gets whether this handler was dispatched.</summary>
+    public static bool Called { get; private set; }
+
+    /// <inheritdoc />
+    public ValueTask Handle(SmokeNotification notification, CancellationToken cancellationToken)
+    {
+        Called = true;
+        return default;
+    }
 }
 
 /// <summary>A streaming request dispatched through a generated behavior.</summary>
