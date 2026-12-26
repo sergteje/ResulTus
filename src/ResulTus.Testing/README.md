@@ -140,6 +140,17 @@ validation.ShouldHaveValidationErrorFor(x => x.Name)
 `ShouldNotHaveAnyValidationError` complete the set. A failed assertion throws
 `ContractValidationAssertionException`.
 
+## Indexed results and validation reports
+
+`ShouldFailAt` asserts a failed entry in an ordered typed-result list and returns its original error,
+including null. Its async counterpart awaits a task producing the list. The index is zero-based;
+convert it explicitly when displaying one-based import row numbers.
+
+`ShouldHaveIncident` matches a validation report's exact, case-sensitive field path and code,
+including an empty object-level path or null code, and returns matching incidents in their original
+order including duplicates. `ShouldHaveIncidentAsync` awaits a report task. Cancellation and faults
+from either task propagate to the caller.
+
 ## Related packages
 
 - [`ResulTus`](https://github.com/sergteje/ResulTus/blob/main/src/ResulTus/README.md) — required

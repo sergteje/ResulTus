@@ -1,0 +1,54 @@
+// Copyright (c) ResulTus. All rights reserved.
+
+using ResulTus.Validation;
+
+namespace ResulTus.Testing.Tests;
+
+public sealed class ReportAssertionsTests
+{
+    [Fact]
+    public void GivenIndexedFailures_WhenAsserting_ThenOriginalErrorAndNullArePreserved()
+    {
+        IReadOnlyList<Result<int, string?>> rows = new[]
+        {
+            Result<int, string?>.Success(1),
+            Result<int, string?>.Failure("IMPORT_INVALID"),
+            Result<int, string?>.Failure(null)
+        };
+        Assert.Equal("IMPORT_INVALID", rows.ShouldFailAt(1));
+        Assert.Null(rows.ShouldFailAt(2));
+        Assert.Contains("index 0", Assert.Throws<ResultAssertionException>(() => rows.ShouldFailAt(0)).Message);
+        Assert.Contains("index 3", Assert.Throws<ResultAssertionException>(() => rows.ShouldFailAt(3)).Message);
+        Assert.Throws<ArgumentNullException>(() => ReportAssertions.ShouldFailAt<int, string>(null!, 0));
+    }
+
+    [Fact]
+    public async Task GivenAwaitedResults_WhenCancelled_ThenCancellationPropagates()
+    {
+        using var source = new CancellationTokenSource();
+        source.Cancel();
+        var task = Task.FromCanceled<IReadOnlyList<Result<int, string>>>(source.Token);
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => task.ShouldFailAtAsync(0));
+    }
+
+    [Fact]
+    public async Task GivenValidationReport_WhenMatchingPathAndCode_ThenDuplicatesAndOrderRemain()
+    {
+        var first = new ValidationIncident(new ValidationIssue("Rows[2].Sku", "bad", "INVALID"));
+        var second = new ValidationIncident(new ValidationIssue("Rows[2].Sku", "missing", "INVALID"), ValidationSeverity.Warning);
+        var report = new ValidationReport(new[] { first, second, new ValidationIncident(new ValidationIssue("", "object")) });
+        var matched = report.ShouldHaveIncident("Rows[2].Sku", "INVALID");
+        Assert.Equal(new[] { first, second }, matched);
+        Assert.Single(await Task.FromResult(report).ShouldHaveIncidentAsync("", null));
+        Assert.Throws<ContractValidationAssertionException>(() => report.ShouldHaveIncident("rows[2].Sku", "INVALID"));
+        Assert.Throws<ContractValidationAssertionException>(() => report.ShouldHaveIncident("Rows[2].Sku", null));
+        Assert.Throws<ArgumentNullException>(() => report.ShouldHaveIncident(null!, "INVALID"));
+    }
+
+    [Fact]
+    public async Task GivenAsyncRows_WhenMatching_ThenErrorIsReturned()
+    {
+        IReadOnlyList<Result<int, string>> rows = new[] { Result<int, string>.Failure("IMPORT_LIMIT") };
+        Assert.Equal("IMPORT_LIMIT", await Task.FromResult(rows).ShouldFailAtAsync(0));
+    }
+}

@@ -4,6 +4,10 @@ All notable changes to `ResulTus.Testing` are documented in this file.
 
 ## [Unreleased]
 
+### Added
+
+- Framework-independent indexed typed-result and validation incident assertions with task support.
+
 ## [1.10.1] - 2026-12-25
 
 ### Fixed
