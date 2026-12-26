@@ -14,6 +14,7 @@ Use this skill when modeling absence with `Option<T>`, two alternatives with `Ei
 ## Hard Rules
 
 - `Option<T>` defaults to `None`; use `Some(value)`/`None`, `Match` and safe access; never use it as a substitute for a result carrying an error code unless converting with `ToResult`.
+- `Zip` combines present options; `OrElse` and `GetValueOrElse` invoke fallbacks only for `None`. `BiMap` transforms only the active Either/Union side.
 - `Either<TLeft, TRight>` uses `Left`/`Right`; `Union<T1, T2>` uses `First`/`Second`; defaults are `Left(default)`/`First(default)`.
 - `[Union]` types must be `partial` records/classes with at least two nested non-static, non-generic variant types; require `ResulTus.Union.SourceGenerators` for generation.
 - Interop helpers live in `UnionResultExtensions`: `ToResult`, `ToOption`, `ToEither`. Convert absence to failure explicitly (`option.ToResult(Error.NotFound(...))`) instead of throwing.

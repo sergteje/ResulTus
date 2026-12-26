@@ -4,6 +4,10 @@ All notable changes to `ResulTus.Union` are documented in this file.
 
 ## [Unreleased]
 
+### Added
+
+- `Option.Zip` (pair or selector), lazy `OrElse` and `GetValueOrElse`, and active-side `Either.BiMap` / `Union.BiMap`.
+
 ## [0.2.1] - 2026-12-25
 
 ### Changed
