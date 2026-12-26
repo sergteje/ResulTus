@@ -1,8 +1,8 @@
 # Collections
 
 `ResulTus.Collections` lifts the result operators from a single value to sequences, arrays and read-only lists of
-results. Every method lives in the `ResulTus.Collections` namespace and short-circuits on the first failure: it
-stops enumerating there, so the projection, action or fold after the failure never runs. The materializing
+results. Every method lives in the `ResulTus.Collections` namespace. Fail-fast operations stop on the
+first failure; explicit collecting operations such as `TraverseAll` preserve every outcome. The materializing
 operations (`Sequence`, `Traverse`, `Partition`) return an exactly sized array, and the internal buffering used to
 build it is a rented `ArrayPool<T>` buffer that is always returned.
 
@@ -118,6 +118,15 @@ Result<IReadOnlyList<int>, DomainError> typedRows = new[] { 1, 2, 3 }.Traverse(i
 The typed tier has no `Partition`, `FirstSuccess`, `FirstFailure`, `Flatten`, `ForEach` or predicates. Those
 operate on the shared `Error` of the unit and value tiers; a typed error is an arbitrary domain value with no
 ordering the collection layer could assume.
+
+## Collecting traversal
+
+`TraverseAll` and `TraverseAllAsync` intentionally process all rows, even after functional failures.
+The `TraversalReport<TSuccess, TError>` holds a read-only list of results in source order: its
+zero-based list index is the input row index, and its success/failure counts add up to the total.
+Value-tier selectors produce a report with `Error`; typed selectors preserve the exact typed error,
+including null. The async operation is sequential and materializes the entire stream; cancellation
+and exceptions propagate and no partial report is returned.
 
 ## Async collections
 

@@ -10,8 +10,8 @@
 
 This package lifts the [ResulTus](https://github.com/sergteje/ResulTus) operators from a single value
 to sequences, arrays and read-only lists of results. Everything lives in the `ResulTus.Collections`
-namespace and short-circuits on the first failure: enumeration stops there, so the projection, action
-or fold after the failure never runs. The materializing operations build exactly sized arrays.
+namespace. Fail-fast operations stop at the first failure; explicit collecting operations such as
+TraverseAll preserve every outcome. The materializing Sequence, Traverse and Partition operations build exactly sized arrays.
 
 ## Install
 
@@ -33,13 +33,36 @@ types and `Error` these operations consume and produce. It adds no other package
 | Typed `Result<TSuccess, TError>` | `Sequence`, `Traverse`, `Fold` |
 | Async tasks | `WhenAllAsync`, `WhenAnyAsync` |
 | Async streams | `SequenceAsync`, `TraverseAsync`, `PartitionAsync` |
+| Collecting traversal | `TraverseAll`, `TraverseAllAsync` (value and typed) |
 
-Every operation except `Flatten` also has `T[]` and `IReadOnlyList<T>` overloads that read the count
+Existing synchronous fail-fast and inspection operations except `Flatten` also have `T[]` and `IReadOnlyList<T>` overloads that read the count
 up front and index directly.
 
 The unit tier has no `Sequence`: a unit result carries no value to collect, so `Combine` is the whole
-operation. The typed tier has exactly three operations; the rest assume the shared `Error` of the
-unit and value tiers.
+operation. The typed fail-fast tier offers `Sequence`, `Traverse` and `Fold`. The collecting traversal is
+available for both the value and typed tiers.
+
+## Collecting traversal
+
+`TraverseAll` and `TraverseAllAsync` intentionally process all rows, even after functional failures.
+The `TraversalReport<TSuccess, TError>` holds a read-only list of results in source order: its
+zero-based list index is the input row index, and its success/failure counts add up to the total.
+Value-tier selectors produce a report with `Error`; typed selectors preserve the exact typed error,
+including null. The async operation is sequential and materializes the entire stream; cancellation
+and exceptions propagate and no partial report is returned.
+
+```csharp
+using ResulTus;
+using ResulTus.Collections;
+
+var report = new[] { 10, 0, 20 }.TraverseAll(static value => value == 0
+    ? Result<int, string>.Failure("invalid")
+    : Result<int, string>.Success(value));
+
+int processed = report.ProcessedCount; // 3
+int failed = report.FailureCount;      // 1
+bool rowFailed = report.Results[1].IsFailure;
+```
 
 ### Value tier — `Result<T>`
 

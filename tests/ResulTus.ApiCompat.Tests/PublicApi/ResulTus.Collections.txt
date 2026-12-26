@@ -38,6 +38,16 @@ M: static ResulTus.Collections.ResultCollectionExtensions.AnySucceeded<T>(ResulT
 M: static ResulTus.Collections.ResultCollectionExtensions.AnySucceeded<T>(System.Collections.Generic.IReadOnlyList<ResulTus.Result<T>> results) -> System.Boolean
 M: static ResulTus.Collections.ResultCollectionExtensions.NoneSucceeded<T>(ResulTus.Result<T>[] results) -> System.Boolean
 M: static ResulTus.Collections.ResultCollectionExtensions.NoneSucceeded<T>(System.Collections.Generic.IReadOnlyList<ResulTus.Result<T>> results) -> System.Boolean
+T: static class ResulTus.Collections.ResultTraversalExtensions : System.Object
+M: static ResulTus.Collections.ResultTraversalExtensions.TraverseAll<TSource, TSuccess, TError>(System.Collections.Generic.IEnumerable<TSource> source, System.Func<TSource, ResulTus.Result<TSuccess, TError>> selector) -> ResulTus.Collections.TraversalReport<TSuccess, TError>
+M: static ResulTus.Collections.ResultTraversalExtensions.TraverseAll<TSource, TSuccess>(System.Collections.Generic.IEnumerable<TSource> source, System.Func<TSource, ResulTus.Result<TSuccess>> selector) -> ResulTus.Collections.TraversalReport<TSuccess, ResulTus.Error>
+M: static ResulTus.Collections.ResultTraversalExtensions.TraverseAllAsync<TSource, TSuccess, TError>(System.Collections.Generic.IAsyncEnumerable<TSource> source, System.Func<TSource, System.Threading.CancellationToken, System.Threading.Tasks.Task<ResulTus.Result<TSuccess, TError>>> selector, System.Threading.CancellationToken cancellationToken = default) -> System.Threading.Tasks.Task<ResulTus.Collections.TraversalReport<TSuccess, TError>>
+M: static ResulTus.Collections.ResultTraversalExtensions.TraverseAllAsync<TSource, TSuccess>(System.Collections.Generic.IAsyncEnumerable<TSource> source, System.Func<TSource, System.Threading.CancellationToken, System.Threading.Tasks.Task<ResulTus.Result<TSuccess>>> selector, System.Threading.CancellationToken cancellationToken = default) -> System.Threading.Tasks.Task<ResulTus.Collections.TraversalReport<TSuccess, ResulTus.Error>>
+T: sealed class ResulTus.Collections.TraversalReport<TSuccess, TError> : System.Object
+P: System.Collections.Generic.IReadOnlyList<ResulTus.Result<TSuccess, TError>> ResulTus.Collections.TraversalReport<TSuccess, TError>.Results { get; }
+P: System.Int32 ResulTus.Collections.TraversalReport<TSuccess, TError>.ProcessedCount { get; }
+P: System.Int32 ResulTus.Collections.TraversalReport<TSuccess, TError>.SuccessCount { get; }
+P: System.Int32 ResulTus.Collections.TraversalReport<TSuccess, TError>.FailureCount { get; }
 T: static class ResulTus.Collections.TypedResultCollectionExtensions : System.Object
 M: static ResulTus.Collections.TypedResultCollectionExtensions.Sequence<TSuccess, TError>(System.Collections.Generic.IEnumerable<ResulTus.Result<TSuccess, TError>> results) -> ResulTus.Result<System.Collections.Generic.IReadOnlyList<TSuccess>, TError>
 M: static ResulTus.Collections.TypedResultCollectionExtensions.Traverse<TSource, TSuccess, TError>(System.Collections.Generic.IEnumerable<TSource> source, System.Func<TSource, ResulTus.Result<TSuccess, TError>> selector) -> ResulTus.Result<System.Collections.Generic.IReadOnlyList<TSuccess>, TError>
