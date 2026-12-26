@@ -1,7 +1,4 @@
-﻿T: sealed class ResulTus.Contracts.Mediator.CompositeContractValidator<T> : System.Object, ResulTus.Contracts.IContractAsyncValidator<T>
-M: ResulTus.Contracts.Mediator.CompositeContractValidator<T>.ctor(System.Collections.Generic.IEnumerable<System.Func<T, System.Threading.CancellationToken, System.Threading.Tasks.ValueTask<ResulTus.Result<T, ResulTus.Validation.ValidationErrors>>>> validators, System.Boolean collectAll = false)
-M: ResulTus.Contracts.Mediator.CompositeContractValidator<T>.ValidateAsync(T instance, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.ValueTask<ResulTus.Result<T, ResulTus.Validation.ValidationErrors>>
-T: sealed class ResulTus.Contracts.Mediator.ContractValidationBehavior<TRequest, TResponse> : System.Object, ResulTus.Mediator.IPipelineBehavior<TRequest, TResponse> where TRequest : ResulTus.Mediator.IRequest<TResponse>
+﻿T: sealed class ResulTus.Contracts.Mediator.ContractValidationBehavior<TRequest, TResponse> : System.Object, ResulTus.Mediator.IPipelineBehavior<TRequest, TResponse> where TRequest : ResulTus.Mediator.IRequest<TResponse>
 M: ResulTus.Contracts.Mediator.ContractValidationBehavior<TRequest, TResponse>.ctor(System.IServiceProvider services)
 M: ResulTus.Contracts.Mediator.ContractValidationBehavior<TRequest, TResponse>.Handle(TRequest request, ResulTus.Mediator.RequestHandlerDelegate<TRequest, TResponse> next, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.ValueTask<TResponse>
 T: static class ResulTus.Contracts.Mediator.ContractValidationServiceCollectionExtensions : System.Object
