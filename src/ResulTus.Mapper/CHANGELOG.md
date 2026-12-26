@@ -4,6 +4,8 @@ All notable changes to `ResulTus.Mapper` are documented in this file.
 
 ## [Unreleased]
 
+## [1.2.0] - 2026-12-26
+
 ### Documentation
 
 - Document structural query projections in the paired generator, with no runtime API changes.

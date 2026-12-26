@@ -4,6 +4,8 @@ All notable changes to `ResulTus.Contracts` are documented in this file.
 
 ## [Unreleased]
 
+## [1.2.0] - 2026-12-26
+
 ### Added
 
 - Typed per-execution caller data and explicit culture for direct fluent rules through

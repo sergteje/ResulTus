@@ -4,6 +4,8 @@ All notable changes to `ResulTus.Mediator` are documented in this file.
 
 ## [Unreleased]
 
+## [1.10.0] - 2026-12-26
+
 ### Added
 
 - Opt-in compile-time pipeline behavior and decorator filtering by request marker, with inclusion,
