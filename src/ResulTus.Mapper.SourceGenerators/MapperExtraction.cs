@@ -1215,12 +1215,28 @@ internal static class MapperExtraction
                 }
             }
 
+            var constructorSetsRequiredMembers = !updating && config.StrictTarget
+                && (selectedConstructor ?? targetNamed.InstanceConstructors.FirstOrDefault(constructor =>
+                    constructor.Parameters.Length == 0 && _compilation.IsSymbolAccessibleWithin(constructor, _mapper)))
+                    ?.GetAttributes().Any(attribute => attribute.AttributeClass?.ToDisplayString()
+                        == "System.Diagnostics.CodeAnalysis.SetsRequiredMembersAttribute") == true;
+
             var mappedProperties = new List<MappableMember>();
             foreach (var property in writableProperties)
             {
                 if (!constructorParameterNames.Contains(property.Name))
                 {
                     mappedProperties.Add(property);
+                }
+                else if (config.StrictTarget && property.IsRequired && !constructorSetsRequiredMembers)
+                {
+                    // A matching constructor parameter is not proof of C# required-member
+                    // initialization. Do not silently drop the initializer or read the source twice.
+                    Report(
+                        MapperDiagnosticIds.Target,
+                        $"The required target member '{property.Name}' of '{TypeName(targetType)}' is matched by a constructor parameter, but the selected constructor does not declare '[SetsRequiredMembers]'. Use a constructor that sets all required members and declares '[SetsRequiredMembers]', or map the member through a writable initializer.",
+                        location);
+                    return null;
                 }
             }
 
@@ -1229,12 +1245,6 @@ internal static class MapperExtraction
             {
                 actualTargetNames.Add(property.Name);
             }
-
-            var constructorSetsRequiredMembers = !updating && config.StrictTarget
-                && (selectedConstructor ?? targetNamed.InstanceConstructors.FirstOrDefault(constructor =>
-                    constructor.Parameters.Length == 0 && _compilation.IsSymbolAccessibleWithin(constructor, _mapper)))
-                    ?.GetAttributes().Any(attribute => attribute.AttributeClass?.ToDisplayString()
-                        == "System.Diagnostics.CodeAnalysis.SetsRequiredMembersAttribute") == true;
 
             foreach (var spec in config.IgnoreTargets)
             {
