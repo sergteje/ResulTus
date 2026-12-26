@@ -183,3 +183,13 @@ follow-up documented in `docs/contracts-migration.md`.
 | CV-81 | Contextual entry points preserve legacy rule-set, cascade, order and cancellation semantics; an evaluated context-aware rule must reject missing or mismatched context as API misuse, including for a null property. |
 | CV-82 | Direct fluent template substitutions use the explicit culture supplied by the context, or invariant culture for legacy calls. Error codes do not depend on culture; existing message provider delegates and final custom messages are unchanged. |
 | CV-83 | Context propagation to child/generated/Mediator validators, property-path selection, dependent rules and performance measurement are left to follow-up work. |
+
+
+## Top-level generic contract generation (EVO-303a)
+
+| ID | Requirement |
+|----|-------------|
+| CV-84 | A top-level generic contract declaration generates a validator with the same generic parameters and compatible constraints. The consumer closes the type; no runtime discovery is used. |
+| CV-85 | Generic arity is included in collision checks and deterministic source hint identity. Nongeneric validator names/hints remain unchanged. |
+| CV-86 | Generic property rules are based on statically declared types and valid constraints. Unsupported rules and ref-like shapes/constraints produce explicit diagnostics rather than invalid source. |
+| CV-87 | Generic child composition, nested declarations and composed injected dependencies remain separate work. |

@@ -50,12 +50,26 @@ Option<int> bound = Option<int>.Some(3)
 Option<int> even = Option<int>.Some(4).Filter(value => value % 2 == 0);
 ```
 
+Use `Zip` to pair two present options or combine them with a selector. A missing input produces
+`None` without invoking the selector. `OrElse` lazily supplies another option; `GetValueOrElse`
+lazily supplies a value. Both preserve `Some(null)`, and all callback arguments are validated even
+when their branch is not selected.
+
+```csharp
+using ResulTus.Union;
+
+var paired = Option<int>.Some(3).Zip(Option<string>.Some("three"));
+var combined = Option<int>.Some(3).Zip(Option<int>.Some(4), static (a, b) => a + b);
+var alternative = Option<int>.None.OrElse(static () => Option<int>.Some(7));
+var value = Option<int>.None.GetValueOrElse(static () => 7);
+```
+
 A `Some(null)` reference payload stays distinct from `None`; use `TryGetValue` to read the payload.
 
 ## Either&lt;TLeft, TRight&gt;
 
 `Either<TLeft, TRight>` is `Left` or `Right`; `default(Either<TLeft, TRight>)` is `Left(default)`.
-`Map`/`Bind` operate on `Right`; `MapLeft` operates on `Left`.
+`Map`/`Bind` operate on `Right`; `MapLeft` operates on `Left`. `BiMap` maps either side with the corresponding callback, preserving the active discriminant.
 
 ```csharp
 using ResulTus.Union;
@@ -74,7 +88,7 @@ Either<string, int> fromNone = Option<int>.None.ToEither("missing");
 ## Union&lt;T1, T2&gt;
 
 `Union<T1, T2>` stores exactly one of two alternatives without boxing;
-`default(Union<T1, T2>)` is `First(default)`.
+`default(Union<T1, T2>)` is `First(default)`. `BiMap`, like the Either counterpart, transforms only the active alternative.
 
 ```csharp
 using ResulTus.Union;
@@ -145,8 +159,7 @@ Result<int> fromEither = Either<string, int>.Right(7).ToResult(left => Error.Fai
 ## Serialization
 
 The converters live in `ResulTus.Union.Serialization` and follow the fixed wire style of
-`ResulTus.Serialization`: camelCase property names that ignore `PropertyNamingPolicy`, strict
-reading, and deterministic shapes.
+`ResulTus.Serialization`: camelCase property names that ignore `PropertyNamingPolicy`, compatible reading by default, and deterministic shapes.
 
 ```text
 Option<T>          {"isSome":true,"value":42}  | {"isSome":false}
@@ -186,6 +199,40 @@ var unionAotOptions = new JsonSerializerOptions();
 unionAotOptions.Converters.Add(optionConverter);
 string aotOptionJson = JsonSerializer.Serialize(Option<int>.Some(42), unionAotOptions);
 ```
+
+### Opt-in strict JSON reading
+
+The default converter still reads recognized members in input order, retains the last valid
+value of duplicates, and skips unknown members. Either and Union always reject both branches
+together or a missing selected branch; Option traditionally reads and discards a supplied
+value when its final discriminant is None.
+
+Select the envelope policy per options instance:
+
+```csharp
+using System.Text.Json;
+using ResulTus.Union;
+using ResulTus.Union.Serialization;
+
+var strictUnionOptions = new JsonSerializerOptions().AddResulTusUnionConverters(
+    UnionJsonReadOptions.Strict | UnionJsonReadOptions.RejectUnknownMembers);
+var parsedOption = JsonSerializer.Deserialize<Option<int>>(
+    """{"value":42,"isSome":true}""", strictUnionOptions);
+```
+
+- `RejectDuplicateMembers` rejects repeated recognized discriminants and payload fields,
+  even when values agree or the name is escaped.
+- `RejectContradictoryMembers` rejects a supplied value in a None envelope (including null).
+  Contradictory Either/Union branches and missing discriminants or selected payloads remain
+  invalid in all modes.
+- `Strict` combines these two recognized-member policies. `RejectUnknownMembers` is separate;
+  enable it when the envelope cannot accept additional properties.
+- Matching is case-sensitive and order-independent in strict mode. Payload converters retain
+  their own rules: the checks do not recurse into arbitrary payload objects. Some(null) is still
+  different from None, and a valid selected nullable payload remains legal.
+- The write format never changes. Repeated registration with an identical policy is harmless;
+  changing the policy requires a new options instance. Closed converters also accept the policy,
+  including the overloads taking source-generated `JsonTypeInfo<T>` for AOT.
 
 ## Limitations
 

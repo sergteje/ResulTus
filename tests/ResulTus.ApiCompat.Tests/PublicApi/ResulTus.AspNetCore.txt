@@ -58,6 +58,9 @@ T: static class ResulTus.AspNetCore.ResultEndpointFilterExtensions : System.Obje
 M: static ResulTus.AspNetCore.ResultEndpointFilterExtensions.WithResultMapping(Microsoft.AspNetCore.Builder.RouteHandlerBuilder builder) -> Microsoft.AspNetCore.Builder.RouteHandlerBuilder
 M: static ResulTus.AspNetCore.ResultEndpointFilterExtensions.WithResultMapping<TSuccess>(Microsoft.AspNetCore.Builder.RouteHandlerBuilder builder) -> Microsoft.AspNetCore.Builder.RouteHandlerBuilder
 M: static ResulTus.AspNetCore.ResultEndpointFilterExtensions.WithResultMapping<TSuccess, TError>(Microsoft.AspNetCore.Builder.RouteHandlerBuilder builder, System.Func<TError, ResulTus.Error> errorSelector) -> Microsoft.AspNetCore.Builder.RouteHandlerBuilder
+T: static class ResulTus.AspNetCore.ResultEndpointMetadataExtensions : System.Object
+M: static ResulTus.AspNetCore.ResultEndpointMetadataExtensions.ProducesResult<TSuccess>(Microsoft.AspNetCore.Builder.RouteHandlerBuilder builder, System.Int32 successStatusCode, System.Int32[] problemStatusCodes) -> Microsoft.AspNetCore.Builder.RouteHandlerBuilder
+M: static ResulTus.AspNetCore.ResultEndpointMetadataExtensions.ProducesResult(Microsoft.AspNetCore.Builder.RouteHandlerBuilder builder, System.Int32 successStatusCode, System.Int32[] problemStatusCodes) -> Microsoft.AspNetCore.Builder.RouteHandlerBuilder
 T: static class ResulTus.AspNetCore.ResultHttpResultExtensions : System.Object
 M: static ResulTus.AspNetCore.ResultHttpResultExtensions.ToHttpResult(ResulTus.Result result) -> Microsoft.AspNetCore.Http.IResult
 M: static ResulTus.AspNetCore.ResultHttpResultExtensions.ToHttpResult(ResulTus.Result result, System.Func<ResulTus.Error, System.Int32> statusSelector) -> Microsoft.AspNetCore.Http.IResult

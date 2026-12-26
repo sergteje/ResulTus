@@ -20,6 +20,7 @@ namespace ResulTus.Union.Serialization;
 /// </remarks>
 public sealed class EitherJsonConverter<TLeft, TRight> : JsonConverter<Either<TLeft, TRight>>
 {
+    private readonly UnionJsonReadOptions _readOptions;
     private readonly JsonTypeInfo<TLeft>? _leftTypeInfo;
     private readonly JsonTypeInfo<TRight>? _rightTypeInfo;
 
@@ -31,6 +32,15 @@ public sealed class EitherJsonConverter<TLeft, TRight> : JsonConverter<Either<TL
     {
     }
 
+    /// <summary>Initializes a converter using ambient payload metadata and an explicit read policy.</summary>
+    /// <param name="readOptions">The envelope read policy.</param>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="readOptions"/> contains unknown bits.</exception>
+    public EitherJsonConverter(UnionJsonReadOptions readOptions)
+    {
+        UnionJsonReadPolicy.Validate(readOptions);
+        _readOptions = readOptions;
+    }
+
     /// <summary>
     /// Initializes a converter bound to source-generated metadata for both alternatives.
     /// </summary>
@@ -38,6 +48,18 @@ public sealed class EitherJsonConverter<TLeft, TRight> : JsonConverter<Either<TL
     /// <param name="rightTypeInfo">The metadata for <typeparamref name="TRight"/>.</param>
     /// <exception cref="ArgumentNullException">Either argument is <c>null</c>.</exception>
     public EitherJsonConverter(JsonTypeInfo<TLeft> leftTypeInfo, JsonTypeInfo<TRight> rightTypeInfo)
+        : this(leftTypeInfo, rightTypeInfo, UnionJsonReadOptions.None)
+    {
+    }
+
+    /// <summary>Initializes a converter using source-generated payload metadata and an explicit read policy.</summary>
+    /// <param name="leftTypeInfo">Source-generated metadata for <typeparamref name="TLeft"/>.</param>
+    /// <param name="rightTypeInfo">Source-generated metadata for <typeparamref name="TRight"/>.</param>
+    /// <param name="readOptions">The envelope read policy.</param>
+    /// <exception cref="ArgumentNullException">A metadata argument is null.</exception>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="readOptions"/> contains unknown bits.</exception>
+    public EitherJsonConverter(JsonTypeInfo<TLeft> leftTypeInfo, JsonTypeInfo<TRight> rightTypeInfo, UnionJsonReadOptions readOptions)
+        : this(readOptions)
     {
         ArgumentNullException.ThrowIfNull(leftTypeInfo);
         ArgumentNullException.ThrowIfNull(rightTypeInfo);
@@ -120,23 +142,27 @@ public sealed class EitherJsonConverter<TLeft, TRight> : JsonConverter<Either<TL
 
             if (reader.ValueTextEquals("isLeft"))
             {
+                UnionJsonReadPolicy.CheckDuplicate(_readOptions, isLeft.HasValue, "isLeft");
                 reader.Read();
                 isLeft = JsonPayloadConverter.ReadBoolean(ref reader, "isLeft");
             }
             else if (reader.ValueTextEquals("left"))
             {
+                UnionJsonReadPolicy.CheckDuplicate(_readOptions, hasLeft, "left");
                 reader.Read();
                 left = JsonPayloadConverter.Read(ref reader, _leftTypeInfo, options);
                 hasLeft = true;
             }
             else if (reader.ValueTextEquals("right"))
             {
+                UnionJsonReadPolicy.CheckDuplicate(_readOptions, hasRight, "right");
                 reader.Read();
                 right = JsonPayloadConverter.Read(ref reader, _rightTypeInfo, options);
                 hasRight = true;
             }
             else
             {
+                UnionJsonReadPolicy.CheckUnknown(_readOptions);
                 reader.Read();
                 reader.Skip();
             }

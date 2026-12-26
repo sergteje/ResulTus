@@ -4,6 +4,11 @@ All notable changes to `ResulTus` are documented in this file.
 
 ## [Unreleased]
 
+### Added
+
+- Flat exception-classified async result capture with `TryResultAsync` (Task) and
+  `TryResultValueTaskAsync` (ValueTask), for the unit and single-error value tiers.
+
 ## [1.8.0] - 2026-12-24
 
 ### Added

@@ -189,6 +189,24 @@ var parallelReport = await ImportRows().TraverseParallelAsync(
   Scheduler storage is bounded by the degree of parallelism, but the materialized report still
   occupies space proportional to the number of source rows.
 
+### Incremental bounded batches
+
+Use `BatchAsync(batchSize, cancellationToken)` to read one nonempty, read-only snapshot at a
+time, including the final incomplete batch. Use `TraverseBatchesAsync(selector, batchSize,
+maxDegreeOfParallelism, cancellationToken)` to yield independent collecting reports for
+value-tier or typed outcomes. Every returned tuple has an `Offset` (zero-based global row
+index as a long) and a `Report`; add the report-local index to the offset to identify an
+error or success globally. Degree defaults to one. Each batch is fully read before processing;
+concurrency is bounded within that batch and outcomes remain in input order. No next batch
+is read until the consumer advances. The consumer decides whether to retain previous reports.
+
+Both sizes must be positive; arguments are validated on enumeration. Empty input yields
+nothing. Cancellation (including the consumer enumeration token) and exceptions propagate,
+dispose the source, and never yield an incomplete report. Already delivered reports or
+completed side effects are not rolled back. Source storage, report storage and in-flight work
+are bounded by batch size and degree, excluding caller-retained snapshots and payload-owned
+memory. No whole-source materialization or retry is performed.
+
 ## Async collections
 
 `ResultCollectionAsyncExtensions` covers sequences of result-producing tasks. `WhenAllAsync` awaits every task and

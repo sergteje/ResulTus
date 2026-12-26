@@ -9,10 +9,12 @@ public class ContractDiagnosticTests
 {
     private const string Using = "using ResulTus.Contracts;\nnamespace Sample;\n";
 
-    /// <summary>GIVEN static, generic, nested or file-local contracts THEN RESULTCONTRACT001 is reported.</summary>
+    /// <summary>GIVEN static, nested, ref-like or file-local contracts THEN RESULTCONTRACT001 is reported.</summary>
     [Theory]
     [InlineData("[Contract] public static class Bad { }")]
-    [InlineData("[Contract] public class Box<T> { }")]
+    [InlineData("[Contract] public ref struct StackOnly { }")]
+    [InlineData("[Contract] public class Box<T> where T : allows ref struct { }")]
+    [InlineData("[Contract] public class Box<Validate> { }")]
     [InlineData("public class Outer { [Contract] public class Inner { } }")]
     [InlineData("[Contract] file class Local { }")]
     public void UnsupportedContractShape_ShouldReportResultContract001(string declaration)

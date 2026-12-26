@@ -2,7 +2,10 @@
 
 using System.Text.Json;
 using System.Text.Json.Serialization;
+using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
+using Microsoft.AspNetCore.Http.Metadata;
+using Microsoft.AspNetCore.Routing;
 using ResulTus;
 using ResulTus.AspNetCore;
 
@@ -26,6 +29,16 @@ var cursorJson = JsonSerializer.Serialize(cursor, PaginationConsumerJsonContext.
 var cursorRoundtrip = JsonSerializer.Deserialize(cursorJson, PaginationConsumerJsonContext.Default.IntCursorPage);
 if (cursorRoundtrip is null || cursorRoundtrip.NextCursor != "next" || cursorRoundtrip.Items.Count != 0)
     throw new InvalidOperationException("Cursor pagination metadata roundtrip failed.");
+
+await using var app = WebApplication.CreateSlimBuilder().Build();
+app.MapGet("/documented", () => Result<int>.Success(1).ToCreatedHttpResult("/1"))
+    .ProducesResult<int>(201, 400, 404, 404)
+    .ProducesValidationProblem();
+var responses = ((IEndpointRouteBuilder)app).DataSources.SelectMany(source => source.Endpoints)
+    .Single().Metadata.GetOrderedMetadata<IProducesResponseTypeMetadata>();
+if (responses.Count != 3 || responses.Single(response => response.StatusCode == 201).Type != typeof(int)
+    || responses.Single(response => response.StatusCode == 400).Type != typeof(HttpValidationProblemDetails))
+    throw new InvalidOperationException("Result endpoint metadata failed.");
 
 [JsonSerializable(typeof(PagedResponse<int>), TypeInfoPropertyName = "IntPage")]
 [JsonSerializable(typeof(CursorPageResponse<int>), TypeInfoPropertyName = "IntCursorPage")]

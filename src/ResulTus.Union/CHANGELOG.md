@@ -4,6 +4,11 @@ All notable changes to `ResulTus.Union` are documented in this file.
 
 ## [Unreleased]
 
+### Added
+
+- Opt-in recognized-member duplicate and contradiction validation for Option, Either and Union JSON readers, with an independent unknown-member policy and source-generated metadata constructors.
+- `Option.Zip` (pair or selector), lazy `OrElse` and `GetValueOrElse`, and active-side `Either.BiMap` / `Union.BiMap`.
+
 ## [0.2.1] - 2026-12-25
 
 ### Changed

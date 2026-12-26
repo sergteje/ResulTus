@@ -21,7 +21,7 @@ internal sealed record NotificationEntry(
     IReadOnlyList<NotificationHandlerModel> Handlers);
 
 /// <summary>One streaming request the generator emits.</summary>
-internal sealed record StreamEntry(int Index, StreamHandlerModel Handler);
+internal sealed record StreamEntry(int Index, StreamHandlerModel Handler, IReadOnlyList<AppliedBehavior> Behaviors);
 
 /// <summary>
 /// Renders the generated file: the closed wrapper interface, the dispatcher that pattern-matches
@@ -76,6 +76,20 @@ internal static class MediatorEmitter
         foreach (var stream in streamEntries)
         {
             Line(builder, Indent + Indent + "private readonly " + stream.Handler.HandlerTypeName + " _streamHandler" + stream.Index + ";");
+            if (stream.Behaviors.Count > 0)
+            {
+                var delegateType = "global::ResulTus.Mediator.StreamHandlerDelegate<" + stream.Handler.RequestKey + ", " + stream.Handler.ResponseKey + ">";
+                for (var position = 0; position < stream.Behaviors.Count; position++)
+                {
+                    Line(builder, Indent + Indent + "private readonly " + stream.Behaviors[position].ClosedTypeName + " _streamBehavior" + stream.Index + "_" + position + ";");
+                }
+
+                for (var position = 0; position <= stream.Behaviors.Count; position++)
+                {
+                    Line(builder, Indent + Indent + "private readonly " + delegateType + " _streamStep" + stream.Index + "_" + position + ";");
+                }
+            }
+
             Line(builder, Indent + Indent + "private readonly object _streamWrapper" + stream.Index + ";");
             Line(builder, string.Empty);
         }
@@ -94,6 +108,7 @@ internal static class MediatorEmitter
 
         foreach (var stream in streamEntries)
         {
+            EmitStreamSteps(builder, stream);
             EmitStreamWrapper(builder, stream);
         }
 
@@ -193,6 +208,19 @@ internal static class MediatorEmitter
         foreach (var stream in streamEntries)
         {
             Line(builder, Indent + Indent + Indent + "_streamHandler" + stream.Index + " = global::Microsoft.Extensions.DependencyInjection.ServiceProviderServiceExtensions.GetRequiredService<" + stream.Handler.HandlerTypeName + ">(services);");
+            if (stream.Behaviors.Count > 0)
+            {
+                for (var position = 0; position < stream.Behaviors.Count; position++)
+                {
+                    Line(builder, Indent + Indent + Indent + "_streamBehavior" + stream.Index + "_" + position + " = global::Microsoft.Extensions.DependencyInjection.ServiceProviderServiceExtensions.GetRequiredService<" + stream.Behaviors[position].ClosedTypeName + ">(services);");
+                }
+
+                for (var position = stream.Behaviors.Count; position >= 0; position--)
+                {
+                    Line(builder, Indent + Indent + Indent + "_streamStep" + stream.Index + "_" + position + " = StreamStep" + stream.Index + "_" + position + ";");
+                }
+            }
+
             Line(builder, Indent + Indent + Indent + "_streamWrapper" + stream.Index + " = new StreamWrapper" + stream.Index + "(this);");
         }
 
@@ -233,6 +261,35 @@ internal static class MediatorEmitter
         Line(builder, string.Empty);
     }
 
+    private static void EmitStreamSteps(StringBuilder builder, StreamEntry stream)
+    {
+        if (stream.Behaviors.Count == 0)
+        {
+            return;
+        }
+
+        var index = stream.Index;
+        var request = stream.Handler.RequestKey;
+        var response = stream.Handler.ResponseKey;
+        var sequence = "global::System.Collections.Generic.IAsyncEnumerable<" + response + ">";
+        var behaviorInterface = "global::ResulTus.Mediator.IStreamPipelineBehavior<" + request + ", " + response + ">";
+        for (var position = 0; position <= stream.Behaviors.Count; position++)
+        {
+            Line(builder, Indent + Indent + "private " + sequence + " StreamStep" + index + "_" + position + "(");
+            Line(builder, Indent + Indent + Indent + request + " request, global::System.Threading.CancellationToken cancellationToken)");
+            if (position == stream.Behaviors.Count)
+            {
+                Line(builder, Indent + Indent + Indent + "=> _streamHandler" + index + ".Handle(request, cancellationToken);");
+            }
+            else
+            {
+                Line(builder, Indent + Indent + Indent + "=> ((" + behaviorInterface + ")_streamBehavior" + index + "_" + position + ").Handle(request, _streamStep" + index + "_" + (position + 1) + ", cancellationToken);");
+            }
+
+            Line(builder, string.Empty);
+        }
+    }
+
     private static void EmitStreamWrapper(StringBuilder builder, StreamEntry stream)
     {
         var index = stream.Index;
@@ -244,10 +301,39 @@ internal static class MediatorEmitter
         Line(builder, string.Empty);
         Line(builder, Indent + Indent + Indent + "public StreamWrapper" + index + "(GeneratedMediator owner) => _owner = owner;");
         Line(builder, string.Empty);
-        Line(builder, Indent + Indent + Indent + "public global::System.Collections.Generic.IAsyncEnumerable<" + response + "> Handle(");
-        Line(builder, Indent + Indent + Indent + Indent + request + " request,");
-        Line(builder, Indent + Indent + Indent + Indent + "global::System.Threading.CancellationToken cancellationToken)");
-        Line(builder, Indent + Indent + Indent + Indent + "=> _owner._streamHandler" + index + ".Handle(request, cancellationToken);");
+        var sequence = "global::System.Collections.Generic.IAsyncEnumerable<" + response + ">";
+        if (stream.Behaviors.Count == 0)
+        {
+            // Preserve the existing direct path, including the handler's enumeration semantics.
+            Line(builder, Indent + Indent + Indent + "public " + sequence + " Handle(");
+            Line(builder, Indent + Indent + Indent + Indent + request + " request,");
+            Line(builder, Indent + Indent + Indent + Indent + "global::System.Threading.CancellationToken cancellationToken)");
+            Line(builder, Indent + Indent + Indent + Indent + "=> _owner._streamHandler" + index + ".Handle(request, cancellationToken);");
+        }
+        else
+        {
+            // The async iterator combines dispatch and consumer tokens and delays even a
+            // non-iterator behavior's Handle call until the first MoveNextAsync.
+            Line(builder, Indent + Indent + Indent + "public async " + sequence + " Handle(");
+            Line(builder, Indent + Indent + Indent + Indent + request + " request,");
+            Line(builder, Indent + Indent + Indent + Indent + "[global::System.Runtime.CompilerServices.EnumeratorCancellation] global::System.Threading.CancellationToken cancellationToken)");
+            Line(builder, Indent + Indent + Indent + "{");
+            Line(builder, Indent + Indent + Indent + Indent + "cancellationToken.ThrowIfCancellationRequested();");
+            Line(builder, Indent + Indent + Indent + Indent + "await using var enumerator = _owner._streamStep" + index + "_0(request, cancellationToken).GetAsyncEnumerator(cancellationToken);");
+            Line(builder, Indent + Indent + Indent + Indent + "while (true)");
+            Line(builder, Indent + Indent + Indent + Indent + "{");
+            Line(builder, Indent + Indent + Indent + Indent + Indent + "cancellationToken.ThrowIfCancellationRequested();");
+            Line(builder, Indent + Indent + Indent + Indent + Indent + "if (!await enumerator.MoveNextAsync().ConfigureAwait(false))");
+            Line(builder, Indent + Indent + Indent + Indent + Indent + "{");
+            Line(builder, Indent + Indent + Indent + Indent + Indent + Indent + "cancellationToken.ThrowIfCancellationRequested();");
+            Line(builder, Indent + Indent + Indent + Indent + Indent + Indent + "yield break;");
+            Line(builder, Indent + Indent + Indent + Indent + Indent + "}");
+            Line(builder, Indent + Indent + Indent + Indent + Indent + "cancellationToken.ThrowIfCancellationRequested();");
+            Line(builder, Indent + Indent + Indent + Indent + Indent + "yield return enumerator.Current;");
+            Line(builder, Indent + Indent + Indent + Indent + "}");
+            Line(builder, Indent + Indent + Indent + "}");
+        }
+
         Line(builder, Indent + Indent + "}");
         Line(builder, string.Empty);
     }
@@ -478,6 +564,14 @@ internal static class MediatorEmitter
             if (seenHandlerTypes.Add(stream.Handler.HandlerTypeName))
             {
                 handlerTypes.Add(stream.Handler.HandlerTypeName);
+            }
+
+            foreach (var behavior in stream.Behaviors)
+            {
+                if (seenHandlerServices.Add(behavior.ClosedTypeName))
+                {
+                    handlerServices.Add(behavior.ClosedTypeName);
+                }
             }
         }
 

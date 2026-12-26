@@ -9,6 +9,7 @@ M: ResulTus.Union.Either<TLeft, TRight>.TryGetRight(out TRight value) -> System.
 M: ResulTus.Union.Either<TLeft, TRight>.Map<TNewRight>(System.Func<TRight, TNewRight> map) -> ResulTus.Union.Either<TLeft, TNewRight>
 M: ResulTus.Union.Either<TLeft, TRight>.MapLeft<TNewLeft>(System.Func<TLeft, TNewLeft> map) -> ResulTus.Union.Either<TNewLeft, TRight>
 M: ResulTus.Union.Either<TLeft, TRight>.Bind<TNewRight>(System.Func<TRight, ResulTus.Union.Either<TLeft, TNewRight>> bind) -> ResulTus.Union.Either<TLeft, TNewRight>
+M: ResulTus.Union.Either<TLeft, TRight>.BiMap<TNewLeft, TNewRight>(System.Func<TLeft, TNewLeft> mapLeft, System.Func<TRight, TNewRight> mapRight) -> ResulTus.Union.Either<TNewLeft, TNewRight>
 M: ResulTus.Union.Either<TLeft, TRight>.ToString() -> System.String
 O: ResulTus.Union.Either<TLeft, TRight>.op_Inequality(ResulTus.Union.Either<TLeft, TRight> left, ResulTus.Union.Either<TLeft, TRight> right) -> System.Boolean
 O: ResulTus.Union.Either<TLeft, TRight>.op_Equality(ResulTus.Union.Either<TLeft, TRight> left, ResulTus.Union.Either<TLeft, TRight> right) -> System.Boolean
@@ -27,6 +28,10 @@ M: ResulTus.Union.Option<T>.GetValueOr(T fallback) -> T
 M: ResulTus.Union.Option<T>.Map<TResult>(System.Func<T, TResult> map) -> ResulTus.Union.Option<TResult>
 M: ResulTus.Union.Option<T>.Bind<TResult>(System.Func<T, ResulTus.Union.Option<TResult>> bind) -> ResulTus.Union.Option<TResult>
 M: ResulTus.Union.Option<T>.Filter(System.Func<T, System.Boolean> predicate) -> ResulTus.Union.Option<T>
+M: ResulTus.Union.Option<T>.GetValueOrElse(System.Func<T> fallback) -> T
+M: ResulTus.Union.Option<T>.OrElse(System.Func<ResulTus.Union.Option<T>> alternative) -> ResulTus.Union.Option<T>
+M: ResulTus.Union.Option<T>.Zip<TOther>(ResulTus.Union.Option<TOther> other) -> ResulTus.Union.Option<System.ValueTuple<T, TOther>>
+M: ResulTus.Union.Option<T>.Zip<TOther, TResult>(ResulTus.Union.Option<TOther> other, System.Func<T, TOther, TResult> selector) -> ResulTus.Union.Option<TResult>
 M: ResulTus.Union.Option<T>.ToString() -> System.String
 O: ResulTus.Union.Option<T>.op_Inequality(ResulTus.Union.Option<T> left, ResulTus.Union.Option<T> right) -> System.Boolean
 O: ResulTus.Union.Option<T>.op_Equality(ResulTus.Union.Option<T> left, ResulTus.Union.Option<T> right) -> System.Boolean
@@ -39,25 +44,40 @@ M: static ResulTus.Union.OptionEitherExtensions.ToEither<TLeft, T>(ResulTus.Unio
 M: static ResulTus.Union.OptionEitherExtensions.ToEither<TLeft, T>(ResulTus.Union.Option<T> option, System.Func<TLeft> leftFactory) -> ResulTus.Union.Either<TLeft, T>
 T: sealed class ResulTus.Union.Serialization.EitherJsonConverter<TLeft, TRight> : System.Text.Json.Serialization.JsonConverter<ResulTus.Union.Either<TLeft, TRight>>
 M: ResulTus.Union.Serialization.EitherJsonConverter<TLeft, TRight>.ctor()
+M: ResulTus.Union.Serialization.EitherJsonConverter<TLeft, TRight>.ctor(ResulTus.Union.Serialization.UnionJsonReadOptions readOptions)
 M: ResulTus.Union.Serialization.EitherJsonConverter<TLeft, TRight>.ctor(System.Text.Json.Serialization.Metadata.JsonTypeInfo<TLeft> leftTypeInfo, System.Text.Json.Serialization.Metadata.JsonTypeInfo<TRight> rightTypeInfo)
+M: ResulTus.Union.Serialization.EitherJsonConverter<TLeft, TRight>.ctor(System.Text.Json.Serialization.Metadata.JsonTypeInfo<TLeft> leftTypeInfo, System.Text.Json.Serialization.Metadata.JsonTypeInfo<TRight> rightTypeInfo, ResulTus.Union.Serialization.UnionJsonReadOptions readOptions)
 M: ResulTus.Union.Serialization.EitherJsonConverter<TLeft, TRight>.Write(System.Text.Json.Utf8JsonWriter writer, ResulTus.Union.Either<TLeft, TRight> value, System.Text.Json.JsonSerializerOptions options) -> System.Void
 M: ResulTus.Union.Serialization.EitherJsonConverter<TLeft, TRight>.Read(ref System.Text.Json.Utf8JsonReader reader, System.Type typeToConvert, System.Text.Json.JsonSerializerOptions options) -> ResulTus.Union.Either<TLeft, TRight>
 T: sealed class ResulTus.Union.Serialization.OptionJsonConverter<T> : System.Text.Json.Serialization.JsonConverter<ResulTus.Union.Option<T>>
 M: ResulTus.Union.Serialization.OptionJsonConverter<T>.ctor()
+M: ResulTus.Union.Serialization.OptionJsonConverter<T>.ctor(ResulTus.Union.Serialization.UnionJsonReadOptions readOptions)
 M: ResulTus.Union.Serialization.OptionJsonConverter<T>.ctor(System.Text.Json.Serialization.Metadata.JsonTypeInfo<T> valueTypeInfo)
+M: ResulTus.Union.Serialization.OptionJsonConverter<T>.ctor(System.Text.Json.Serialization.Metadata.JsonTypeInfo<T> valueTypeInfo, ResulTus.Union.Serialization.UnionJsonReadOptions readOptions)
 M: ResulTus.Union.Serialization.OptionJsonConverter<T>.Write(System.Text.Json.Utf8JsonWriter writer, ResulTus.Union.Option<T> value, System.Text.Json.JsonSerializerOptions options) -> System.Void
 M: ResulTus.Union.Serialization.OptionJsonConverter<T>.Read(ref System.Text.Json.Utf8JsonReader reader, System.Type typeToConvert, System.Text.Json.JsonSerializerOptions options) -> ResulTus.Union.Option<T>
 T: sealed class ResulTus.Union.Serialization.UnionJsonConverter<T1, T2> : System.Text.Json.Serialization.JsonConverter<ResulTus.Union.Union<T1, T2>>
 M: ResulTus.Union.Serialization.UnionJsonConverter<T1, T2>.ctor()
+M: ResulTus.Union.Serialization.UnionJsonConverter<T1, T2>.ctor(ResulTus.Union.Serialization.UnionJsonReadOptions readOptions)
 M: ResulTus.Union.Serialization.UnionJsonConverter<T1, T2>.ctor(System.Text.Json.Serialization.Metadata.JsonTypeInfo<T1> firstTypeInfo, System.Text.Json.Serialization.Metadata.JsonTypeInfo<T2> secondTypeInfo)
+M: ResulTus.Union.Serialization.UnionJsonConverter<T1, T2>.ctor(System.Text.Json.Serialization.Metadata.JsonTypeInfo<T1> firstTypeInfo, System.Text.Json.Serialization.Metadata.JsonTypeInfo<T2> secondTypeInfo, ResulTus.Union.Serialization.UnionJsonReadOptions readOptions)
 M: ResulTus.Union.Serialization.UnionJsonConverter<T1, T2>.Write(System.Text.Json.Utf8JsonWriter writer, ResulTus.Union.Union<T1, T2> value, System.Text.Json.JsonSerializerOptions options) -> System.Void
 M: ResulTus.Union.Serialization.UnionJsonConverter<T1, T2>.Read(ref System.Text.Json.Utf8JsonReader reader, System.Type typeToConvert, System.Text.Json.JsonSerializerOptions options) -> ResulTus.Union.Union<T1, T2>
 T: sealed class ResulTus.Union.Serialization.UnionJsonConverterFactory : System.Text.Json.Serialization.JsonConverterFactory
 M: ResulTus.Union.Serialization.UnionJsonConverterFactory.ctor()
+M: ResulTus.Union.Serialization.UnionJsonConverterFactory.ctor(ResulTus.Union.Serialization.UnionJsonReadOptions readOptions)
 M: ResulTus.Union.Serialization.UnionJsonConverterFactory.CanConvert(System.Type typeToConvert) -> System.Boolean
 M: ResulTus.Union.Serialization.UnionJsonConverterFactory.CreateConverter(System.Type typeToConvert, System.Text.Json.JsonSerializerOptions options) -> System.Text.Json.Serialization.JsonConverter
+T: enum ResulTus.Union.Serialization.UnionJsonReadOptions : System.Int32
+F: System.Int32 ResulTus.Union.Serialization.UnionJsonReadOptions.value__
+F: static ResulTus.Union.Serialization.UnionJsonReadOptions ResulTus.Union.Serialization.UnionJsonReadOptions.None = 0
+F: static ResulTus.Union.Serialization.UnionJsonReadOptions ResulTus.Union.Serialization.UnionJsonReadOptions.RejectDuplicateMembers = 1
+F: static ResulTus.Union.Serialization.UnionJsonReadOptions ResulTus.Union.Serialization.UnionJsonReadOptions.RejectContradictoryMembers = 2
+F: static ResulTus.Union.Serialization.UnionJsonReadOptions ResulTus.Union.Serialization.UnionJsonReadOptions.RejectUnknownMembers = 4
+F: static ResulTus.Union.Serialization.UnionJsonReadOptions ResulTus.Union.Serialization.UnionJsonReadOptions.Strict = 3
 T: static class ResulTus.Union.Serialization.UnionJsonSerializerOptionsExtensions : System.Object
 M: static ResulTus.Union.Serialization.UnionJsonSerializerOptionsExtensions.AddResulTusUnionConverters(System.Text.Json.JsonSerializerOptions options) -> System.Text.Json.JsonSerializerOptions
+M: static ResulTus.Union.Serialization.UnionJsonSerializerOptionsExtensions.AddResulTusUnionConverters(System.Text.Json.JsonSerializerOptions options, ResulTus.Union.Serialization.UnionJsonReadOptions readOptions) -> System.Text.Json.JsonSerializerOptions
 T: struct ResulTus.Union.Union<T1, T2> : System.ValueType, System.IEquatable<ResulTus.Union.Union<T1, T2>>
 P: System.Boolean ResulTus.Union.Union<T1, T2>.IsFirst { get; }
 P: System.Boolean ResulTus.Union.Union<T1, T2>.IsSecond { get; }
@@ -68,6 +88,7 @@ M: ResulTus.Union.Union<T1, T2>.TryGetFirst(out T1 value) -> System.Boolean
 M: ResulTus.Union.Union<T1, T2>.TryGetSecond(out T2 value) -> System.Boolean
 M: ResulTus.Union.Union<T1, T2>.MapFirst<TNewFirst>(System.Func<T1, TNewFirst> map) -> ResulTus.Union.Union<TNewFirst, T2>
 M: ResulTus.Union.Union<T1, T2>.MapSecond<TNewSecond>(System.Func<T2, TNewSecond> map) -> ResulTus.Union.Union<T1, TNewSecond>
+M: ResulTus.Union.Union<T1, T2>.BiMap<TNewFirst, TNewSecond>(System.Func<T1, TNewFirst> mapFirst, System.Func<T2, TNewSecond> mapSecond) -> ResulTus.Union.Union<TNewFirst, TNewSecond>
 M: ResulTus.Union.Union<T1, T2>.ToString() -> System.String
 O: ResulTus.Union.Union<T1, T2>.op_Inequality(ResulTus.Union.Union<T1, T2> left, ResulTus.Union.Union<T1, T2> right) -> System.Boolean
 O: ResulTus.Union.Union<T1, T2>.op_Equality(ResulTus.Union.Union<T1, T2> left, ResulTus.Union.Union<T1, T2> right) -> System.Boolean

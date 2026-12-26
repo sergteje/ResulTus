@@ -387,11 +387,30 @@ with an empty field maps to the property prefix itself. Collection length attrib
 collection; null collection elements and null nested values are skipped. Cyclic object graphs are
 not detected.
 
+## Top-level generic contracts
+
+An annotated top-level generic declaration generates a validator with the same generic arity and
+constraints; for example, `[Contract] public sealed class Envelope<T>` generates
+`EnvelopeValidator<T>`. Consumers explicitly instantiate the closed validator for their use
+case (`EnvelopeValidator<string>.Instance` or `EnvelopeValidator<int>.Instance`).
+Class, nullable class, value-type, unmanaged, notnull, base/interface/dependent and constructor
+constraints are retained and enforced by the compiler. Existing accessible inheritance and
+async/injected rule behavior still apply.
+
+Rules are selected from the statically declared property types. A required unconstrained
+type parameter rejects null; only a statically string-valued property receives whitespace
+validation. Equality is supported for matching type parameters, and ordering requires a
+matching comparable constraint. Numeric ranges and length rules on bare type parameters are
+not supported; use concrete supported types (for example `List<T>` for length). Generic child
+contracts in automatic nested/collection composition, nested declarations and ref-like types or
+constraints remain separate work and receive diagnostics where unsupported. Generic validators
+with the same base name at different arities produce separate deterministic source files.
+
 ## Diagnostics
 
 | Id | Meaning |
 | --- | --- |
-| `RESULTCONTRACT001` | Unsupported contract shape, including a distinct hidden validated base property. The type must be top-level, non-static, non-generic and not file-local. |
+| `RESULTCONTRACT001` | Unsupported contract shape, including a distinct hidden validated base property. The type must be top-level, non-static, non-ref-like and not file-local; generic child composition and reserved generated names receive this diagnostic. |
 | `RESULTCONTRACT002` | Length rule needs a non-negative value on a string, array or countable collection; MinLength <= MaxLength. |
 | `RESULTCONTRACT003` | Range rule needs a numeric property, minimum <= maximum and bounds that fit the type. |
 | `RESULTCONTRACT004` | Compare rule needs an existing accessible same-type property; ordering needs `IComparable`. |
@@ -402,7 +421,7 @@ not detected.
 
 ## Limitations and AOT
 
-- Contracts are top-level, non-static, non-generic types; validated properties are public or
+- Contracts are top-level, non-static, non-ref-like types, optionally generic; validated properties are public or
   internal, non-static and readable from the validator; inherited rules follow the override/hiding
   semantics documented above.
 - `[ContractRange]` takes `int` bounds; fractional ranges are not supported.

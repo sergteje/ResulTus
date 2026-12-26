@@ -216,6 +216,50 @@ public sealed class MediatorNumbersHandler : IStreamRequestHandler<MediatorNumbe
 }
 ```
 
+### Streaming behaviors
+
+Opt in through a class implementing `IStreamPipelineBehavior<TRequest, TResponse>`. The
+`StreamHandlerDelegate<TRequest, TResponse>` passed to its `Handle` returns the next asynchronous
+sequence, not a task or a wrapped result. Closed classes and supported open generic response
+templates follow the same generic constraint, module, `[PipelineBehavior(order)]` and
+`[PipelineFilter]` rules as request behaviors. The lowest order is outermost, with ties broken
+by the ordinal full type name. Unary behaviors and handler decorators do not wrap streams.
+
+For an opted-in stream, the generated mediator caches delegates for its lifetime, and invokes
+the chain on the first `MoveNextAsync`; no elements are buffered. The dispatcher combines the
+token passed to `CreateStream` with the consumer enumeration token (e.g. `WithCancellation`).
+Forward that effective token to the next step and to its enumeration; use
+`[EnumeratorCancellation]` on async iterators. Use `await foreach` or explicitly dispose any
+downstream enumerator you acquire, including when you stop early. Disposing the outer enumeration
+disposes the active sequence; a behavior that intentionally opens another sequence owns its
+disposal. Cancellation and enumeration exceptions propagate normally; a failure-valued
+`Result<T>` element is merely an element and is not converted into an exception.
+
+Streams without applicable stream behaviors retain the existing direct handler dispatch and
+its cancellation/iteration semantics. There is no automatic buffering, retry, or stream
+decorator.
+
+Example transformation:
+
+```csharp
+using System.Runtime.CompilerServices;
+
+public sealed class MediatorStreamIncrement<TRequest> : IStreamPipelineBehavior<TRequest, int>
+    where TRequest : IStreamRequest<int>
+{
+    public async IAsyncEnumerable<int> Handle(
+        TRequest request,
+        StreamHandlerDelegate<TRequest, int> next,
+        [EnumeratorCancellation] CancellationToken cancellationToken)
+    {
+        await foreach (var value in next(request, cancellationToken).WithCancellation(cancellationToken))
+        {
+            yield return value + 1;
+        }
+    }
+}
+```
+
 ## Decorators
 
 A decorator implements `IHandlerDecorator<TRequest, TResponse>` and is opted in with

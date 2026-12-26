@@ -4,6 +4,12 @@ All notable changes to `ResulTus.Contracts.SourceGenerators` are documented in t
 
 ## [Unreleased]
 
+### Added
+
+- Top-level generic contract validators with matching type parameters and constraints,
+  arity-aware collision diagnostics and deterministic hint names. Generic child composition
+  and ref-like constraints remain explicitly unsupported.
+
 ## [1.1.1] - 2026-12-25
 
 ### Fixed
