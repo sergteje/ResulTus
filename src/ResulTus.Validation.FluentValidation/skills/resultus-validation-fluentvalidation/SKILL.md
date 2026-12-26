@@ -18,6 +18,8 @@ Use this skill when the project already uses FluentValidation `IValidator<T>` an
 - `ValidateAll` / `ValidateAllAsync` / `ValidateAllValueTaskAsync` run every validator even after a failure and concatenate issues in validator order; empty sequences succeed.
 - Null instance or null validator throws `ArgumentNullException`; a null element in a validator sequence throws `ArgumentException` naming `validators`.
 - Async overloads forward the caller's `CancellationToken`; cancellation surfaces as `OperationCanceledException`, never a validation failure.
+- Opt in to native ruleset/property selection using `ValidateWithOptions` and `ValidateWithOptionsAsync`; the matching `ValidateAllWithOptions`, `ValidateAllWithOptionsAsync` and `ValidateAllWithOptionsValueTaskAsync` create fresh root contexts for each validator. Input data dictionaries are shallow-copied; use immutable values and do not project arbitrary custom state.
+- Keep validation failures as results by default. Calling native `ThrowOnFailures()` in an opt-in strategy explicitly requests exception-based behavior instead: `ValidationException` propagates and aggregation stops. Do not request it for result-based validation.
 - This package is the only adapter that references FluentValidation; keep it isolated to projects that still use FluentValidation.
 
 ## Decision Gates
