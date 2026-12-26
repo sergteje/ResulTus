@@ -4,6 +4,11 @@ All notable changes to `ResulTus.AspNetCore` are documented in this file.
 
 ## [Unreleased]
 
+### Added
+
+- Add `PagedResponse<T>` and `CursorPageResponse<T>` DTOs for already-selected lists and
+  explicit pagination metadata. No implicit enumeration, query, count or cursor generation.
+
 ## [1.11.1] - 2026-12-25
 
 ### Fixed
