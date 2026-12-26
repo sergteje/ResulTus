@@ -59,7 +59,8 @@ public sealed class DiscardedAwaitAnalyzer : DiagnosticAnalyzer
             .GetTypeInfo(awaited, context.CancellationToken)
             .Type;
 
-        if (!ResultSymbols.IsResultType(type))
+        if (!ResultSymbols.IsResultType(type)
+            || ResultSymbols.IsCheckedTestingAssertion(context.SemanticModel, awaited.Expression, context.CancellationToken, isAsync: true))
         {
             return;
         }

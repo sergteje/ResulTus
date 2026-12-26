@@ -4,6 +4,10 @@ All notable changes to `ResulTus.Analyzers` are documented in this file.
 
 ## [Unreleased]
 
+### Fixed
+
+- RESULT001 and RESULT008 no longer report an ignored unit result when the official Testing success assertion has already checked its outcome. Nested payloads and unawaited assertions retain their diagnostics (#224).
+
 ## [1.9.0] - 2026-12-24
 
 ### Added
