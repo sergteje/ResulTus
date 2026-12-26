@@ -87,6 +87,7 @@ private helper per nested type pair. Recursive pairs preserve source reference i
 target can be constructed before its recursive mutable members are mapped. A per-call context
 handles cycles and repeated references; non-recursive helper graphs keep the direct path.
 `[MapProperty]`, `[MapIgnoreSource]`,
+`[MapStrictTarget(true)]` (mapper or method; method overrides mapper; `false` restores legacy behavior),
 `[MapIgnoreTarget]`, `[MapCondition]` and `[MapConverter]` configure members; `Option<T>` and
 `Either<TLeft, TRight>` from `ResulTus.Union` map structurally when the consumer references the
 Union package.
