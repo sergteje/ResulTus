@@ -14,8 +14,8 @@ Objective: publish all 13 independent additive versions from reviewed main `8b46
 | T1: Verify 25 current package versions/tags and 13 absent candidates | S1 | inline | Done | 8b46da58445b1611f45ff5b62d88a85f95c1ed7d |
 | T2: Version all 13 and add wave 1 manifest | S1/S2 | PR | Done | 200797e3 |
 | T3: Verify wave 1 public archive, symbols, mirror, tag, release | S2 | CI | Done | 200797e3 |
-| T4: Introduce uniquely named wave 2 manifest only after wave 1 proof | S1/S2 | PR | Prepared; CI pending | PR |
-| T5: Verify all wave 2 public proofs then introduce wave 3 manifest | S1/S2 | PR | Pending | — |
+| T4: Introduce uniquely named wave 2 manifest only after wave 1 proof | S1/S2 | PR | Done | 011ca31f |
+| T5: Verify all wave 2 public proofs then introduce wave 3 manifest | S1/S2 | PR | Prepared; CI pending | PR |
 | T6: Verify final public proof; separate baseline maintenance | S2 | PR/CI | Pending | — |
 
 ## Release plan
@@ -33,3 +33,9 @@ All 25 prior versions were checked directly against official NuGet stable indexe
 - Exact merged main `200797e39f42a6e080f3cf496873c98600bae36d`: CI 52011019237, Docs 52011019235 and Release 52011019193 successful. Batch receipt artifact 17935968662: four Created uploads, no duplicate; three runtime packages also produced symbol receipts, compiler package intentionally has no symbols.
 - Four exact public content/restore, mirror and GitHub release proofs passed. Official NuGet indexes confirmed all four versions publicly available, tags target exact merge and GitHub releases non-draft. Mediator indexing lag recovered in its read-only proof, without rerunning uploads.
 - Wave 2 eight candidate versions and exact tags rechecked absent. Main unchanged. Existing public prerequisites Core 1.9.0, Mapper 1.3.0, Mediator 1.11.0 and Validation 1.9.0 satisfy second manifest; no selected package depends on another selected member. Union.SourceGenerators remains reserved for wave 3.
+
+## Wave 2 verification
+
+- Exact merged main `011ca31faf82ce8ade24f8e4e922132b4fc72c9c`, CI 52014424984 successful. Release 52014424991 attempt 1 staged and uploaded eight exact versions with Created receipts (artifact 17937692699), six runtime symbol uploads; two compiler packages no symbols by design. Candidate artifact 17937749837.
+- Seven public restore/content, mirror and final release proofs succeeded. Mapper.SourceGenerators 1.3.0 encountered only IndexingTimeout after 12 HTTP 404 responses; once official index and direct archive returned success, read-only verifier job 160826867097 alone was rerun. Attempt 2 succeeded, with exact public proof job 160831592726, mirror 160831740482 and finalizer 160831909517. Original immutable candidate/receipt retained; no additional NuGet upload or receipt artifact. All eight public indexes, exact tags on 011ca31f and non-draft releases verified.
+- Wave 3 companion Union 0.3.0 is publicly indexed and already has exact proof. Union.SourceGenerators 0.3.0 official index and Git tag rechecked absent. Main unchanged. Final manifest authorizes only this unattempted member; all 13 versions remain independently versioned.
