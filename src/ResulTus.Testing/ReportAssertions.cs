@@ -10,6 +10,32 @@ namespace ResulTus.Testing;
 /// <summary>Framework-independent assertions for indexed outcomes and validation reports.</summary>
 public static class ReportAssertions
 {
+    /// <summary>Returns the original shared error at an expected failed index.</summary>
+    /// <typeparam name="T">The success type.</typeparam>
+    /// <param name="results">Ordered results; index zero identifies the first item.</param>
+    /// <param name="index">The expected failure index.</param>
+    /// <returns>The original error.</returns>
+    public static Error ShouldFailAt<T>(this IReadOnlyList<Result<T>> results, int index)
+    {
+        ArgumentNullException.ThrowIfNull(results);
+        if ((uint)index >= (uint)results.Count)
+            throw new ResultAssertionException($"Expected a failure at index {index}, but the report has {results.Count} results.");
+        if (!results[index].TryGetValue(out _, out var error))
+            return error;
+        throw new ResultAssertionException($"Expected a failure at index {index}, but it succeeded.");
+    }
+
+    /// <summary>Awaits ordered results and returns the original shared error at an expected failed index.</summary>
+    /// <typeparam name="T">The success type.</typeparam>
+    /// <param name="resultsTask">A task producing the ordered results.</param>
+    /// <param name="index">The expected failure index.</param>
+    /// <returns>The original error.</returns>
+    public static async Task<Error> ShouldFailAtAsync<T>(this Task<IReadOnlyList<Result<T>>> resultsTask, int index)
+    {
+        ArgumentNullException.ThrowIfNull(resultsTask);
+        return (await resultsTask.ConfigureAwait(false)).ShouldFailAt(index);
+    }
+
     /// <summary>Returns the original typed error at an expected failed index.</summary>
     /// <typeparam name="TSuccess">The success type.</typeparam>
     /// <typeparam name="TError">The error type.</typeparam>

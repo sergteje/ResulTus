@@ -142,8 +142,7 @@ validation.ShouldHaveValidationErrorFor(x => x.Name)
 
 ## Indexed results and validation reports
 
-`ShouldFailAt` asserts a failed entry in an ordered typed-result list and returns its original error,
-including null. Its async counterpart awaits a task producing the list. The index is zero-based;
+`ShouldFailAt` asserts a failed entry in an ordered result list and returns its original error, including a null typed error. Its async counterpart awaits a task producing the list. The index is zero-based;
 convert it explicitly when displaying one-based import row numbers.
 
 `ShouldHaveIncident` matches a validation report's exact, case-sensitive field path and code,

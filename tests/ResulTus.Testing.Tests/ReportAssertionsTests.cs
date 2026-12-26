@@ -23,6 +23,18 @@ public sealed class ReportAssertionsTests
     }
 
     [Fact]
+    public async Task GivenImportRows_WhenFinalRowFails_ThenSharedErrorAndIndexArePreserved()
+    {
+        var failure = Error.Validation("IMPORT_INVALID");
+        IReadOnlyList<Result<int>> rows = new[] { Result<int>.Success(1), Result<int>.Failure(failure) };
+        Assert.Equal(failure, rows.ShouldFailAt(1));
+        Assert.Equal(failure, await Task.FromResult(rows).ShouldFailAtAsync(1));
+        Assert.Throws<ResultAssertionException>(() => rows.ShouldFailAt(0));
+        Assert.Throws<ResultAssertionException>(() => rows.ShouldFailAt(-1));
+        Assert.Throws<ArgumentNullException>(() => ReportAssertions.ShouldFailAt<int>(null!, 0));
+    }
+
+    [Fact]
     public async Task GivenAwaitedResults_WhenCancelled_ThenCancellationPropagates()
     {
         using var source = new CancellationTokenSource();

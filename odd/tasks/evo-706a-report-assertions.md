@@ -21,6 +21,6 @@ Branch: feat/evo-706a-indexed-assertions. Delivery: feature PR. Runner: Release 
 ## Log
 
 - L1: "Evolución de todo el ecosistema. Analiza cómo podemos seguir evolucionando"
-- L2: Issue #288. Existing contract path/code, Task/ValueTask result assertions inspected; this addition addresses typed ordered lists and ValidationReport. No dependency added.
+- L2: Issue #288. Existing contract path/code, Task/ValueTask result assertions inspected; this addition addresses ordered value or typed result lists and ValidationReport. No dependency added.
 - L3: Arquitectura master odd/tasks/lab-import-readers.md specifies one-based logical records and terminal import failure. Assertion indexes are zero-based; conversion is explicit. No claim that this alone verifies the real import integration.
-- L4: SDK unavailable locally. CI, snapshot and packed consumer remain to be verified.
+- L4: Added shared-error lists for the Arquitectura reader's Result<T> shape. Buffered test reports must remain bounded.\n- L5: SDK unavailable locally. CI, snapshot and packed consumer remain to be verified.
