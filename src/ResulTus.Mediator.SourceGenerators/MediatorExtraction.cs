@@ -82,6 +82,8 @@ internal static class MediatorExtraction
         NotificationHandlerModel? notificationHandler = null;
         StreamRequestModel? streamRequest = null;
         StreamHandlerModel? streamHandler = null;
+        BehaviorModel? streamBehavior = null;
+        var sawStreamBehavior = false;
         UnsupportedModel? unsupported = null;
         var sawBehavior = false;
         var sawDecorator = false;
@@ -201,9 +203,15 @@ internal static class MediatorExtraction
                         RenderType(requestType),
                         requestType.ToDisplayString(),
                         RenderType(responseType),
+                        TypeShape.FromSymbol(responseType),
+                        ConstraintFacts.Build(requestType, responseType),
                         RenderType(symbol),
                         symbol.ToDisplayString(),
-                        diagnosticLocation) { Specificity = Specificity(requestType) };
+                        diagnosticLocation)
+                    {
+                        Specificity = Specificity(requestType),
+                        RequestMarkers = PipelineFilters.ReadRequest(requestType),
+                    };
                 }
             }
             else if (definition.Name == "IHandlerDecorator" && definition.Arity == 2)
@@ -270,71 +278,25 @@ internal static class MediatorExtraction
                     }
                 }
             }
-            else if (definition.Name == "IPipelineBehavior" && definition.Arity == 2)
+            else if ((definition.Name == "IPipelineBehavior" || definition.Name == "IStreamPipelineBehavior")
+                && definition.Arity == 2 && !symbol.IsAbstract && !symbol.IsStatic && iface.TypeArguments.Length == 2)
             {
-                if (!symbol.IsAbstract && !symbol.IsStatic && iface.TypeArguments.Length == 2)
+                var isStream = definition.Name == "IStreamPipelineBehavior";
+                if (isStream && symbol.TypeKind != TypeKind.Class)
                 {
-                    // Checking the interface count rather than the resulting model also catches
-                    // ambiguous metadata where an unsupported open pattern produced no model.
-                    if (sawBehavior)
-                    {
-                        unsupported ??= new UnsupportedModel(
-                            $"'{symbol.ToDisplayString()}' implements multiple IPipelineBehavior interfaces. Use a separate behavior class per request/response pair.",
-                            diagnosticLocation);
-                        behavior = null;
-                        continue;
-                    }
-
-                    sawBehavior = true;
-                    if (symbol.Arity > 0)
-                    {
-                        if (TryReadOpenPattern(symbol, iface, out var responseTemplate, out var arity, out var constraints))
-                        {
-                            behavior = new BehaviorModel(
-                                true,
-                                symbol.ToDisplayString(),
-                                null,
-                                null,
-                                null,
-                                RenderUnbound(symbol),
-                                arity,
-                                responseTemplate,
-                                constraints,
-                                ReadOrder(symbol),
-                                diagnosticLocation);
-                        }
-                        else if (includeUnsupported && unsupported is null)
-                        {
-                            unsupported = new UnsupportedModel(
-                                $"The pipeline behavior '{symbol.ToDisplayString()}' is not supported; a behavior must be a closed non-generic type or a top-level generic type whose first type parameter is the request and whose response type is built from the remaining type parameters (for example (TRequest, TResponse) or Result<TSuccess, TError>).",
-                                diagnosticLocation);
-                        }
-                    }
-                    else if (!ContainsTypeParameter(iface.TypeArguments[0])
-                        && !ContainsTypeParameter(iface.TypeArguments[1]))
-                    {
-                        behavior = new BehaviorModel(
-                            false,
-                            RenderType(symbol),
-                            RenderType(iface.TypeArguments[0]),
-                            RenderType(iface.TypeArguments[1]),
-                            RenderType(symbol),
-                            null,
-                            0,
-                            null,
-                            BehaviorConstraints.None,
-                            ReadOrder(symbol),
-                            diagnosticLocation);
-                    }
-                    else if (includeUnsupported
-                        && unsupported is null
-                        && (ContainsTypeParameter(iface.TypeArguments[0])
-                            || ContainsTypeParameter(iface.TypeArguments[1])))
-                    {
-                        unsupported = new UnsupportedModel(
-                            $"The pipeline behavior '{symbol.ToDisplayString()}' is not supported; a behavior must be a closed non-generic type or a top-level generic type whose first type parameter is the request and whose response type is built from the remaining type parameters (for example (TRequest, TResponse) or Result<TSuccess, TError>).",
-                            diagnosticLocation);
-                    }
+                    unsupported ??= new UnsupportedModel(
+                        $"The stream pipeline behavior '{symbol.ToDisplayString()}' must be a class so it can be registered with dependency injection.",
+                        diagnosticLocation);
+                }
+                else if (isStream)
+                {
+                    ReadBehavior(symbol, iface, diagnosticLocation, true, ref sawStreamBehavior,
+                        ref streamBehavior, ref unsupported);
+                }
+                else
+                {
+                    ReadBehavior(symbol, iface, diagnosticLocation, includeUnsupported, ref sawBehavior,
+                        ref behavior, ref unsupported);
                 }
             }
         }
@@ -342,7 +304,7 @@ internal static class MediatorExtraction
         var (eligibility, filterError) = PipelineFilters.Read(symbol);
         if (eligibility is not null)
         {
-            if (behavior is null && decorator is null)
+            if (behavior is null && decorator is null && streamBehavior is null)
             {
                 filterError = $"Pipeline filter on '{symbol.ToDisplayString()}' requires a supported pipeline behavior or opted-in handler decorator.";
             }
@@ -356,6 +318,11 @@ internal static class MediatorExtraction
             {
                 decorator = decorator with { Eligibility = eligibility };
             }
+
+            if (streamBehavior is not null)
+            {
+                streamBehavior = streamBehavior with { Eligibility = eligibility };
+            }
         }
 
         // Do not register an invalidly filtered component as an unrestricted one.
@@ -363,10 +330,11 @@ internal static class MediatorExtraction
         {
             behavior = null;
             decorator = null;
+            streamBehavior = null;
         }
 
         if (request is null && handler is null && behavior is null && decorator is null && notification is null
-            && notificationHandler is null && streamRequest is null && streamHandler is null && unsupported is null
+            && notificationHandler is null && streamRequest is null && streamHandler is null && streamBehavior is null && unsupported is null
             && filterError is null)
         {
             return null;
@@ -375,10 +343,57 @@ internal static class MediatorExtraction
         var (moduleKey, moduleError) = MediatorModules.ReadMembership(symbol);
         return new MediatorCandidate(request, handler, behavior, decorator, notification, notificationHandler, streamRequest, streamHandler, unsupported)
         {
+            StreamBehavior = streamBehavior,
             ModuleKey = moduleKey,
             ModuleError = moduleError,
             InvalidPipelineFilter = filterError is null ? null : new UnsupportedModel(filterError, diagnosticLocation),
         };
+    }
+
+    private static void ReadBehavior(
+        INamedTypeSymbol symbol,
+        INamedTypeSymbol iface,
+        DiagnosticLocation diagnosticLocation,
+        bool includeUnsupported,
+        ref bool sawBehavior,
+        ref BehaviorModel? behavior,
+        ref UnsupportedModel? unsupported)
+    {
+        if (sawBehavior)
+        {
+            unsupported ??= new UnsupportedModel(
+                $"'{symbol.ToDisplayString()}' implements multiple {iface.Name} interfaces. Use a separate behavior class per request/response pair.",
+                diagnosticLocation);
+            behavior = null;
+            return;
+        }
+
+        sawBehavior = true;
+        if (symbol.Arity > 0)
+        {
+            if (TryReadOpenPattern(symbol, iface, out var responseTemplate, out var arity, out var constraints))
+            {
+                behavior = new BehaviorModel(
+                    true, symbol.ToDisplayString(), null, null, null, RenderUnbound(symbol),
+                    arity, responseTemplate, constraints, ReadOrder(symbol), diagnosticLocation);
+                return;
+            }
+        }
+        else if (!ContainsTypeParameter(iface.TypeArguments[0]) && !ContainsTypeParameter(iface.TypeArguments[1]))
+        {
+            behavior = new BehaviorModel(
+                false, RenderType(symbol), RenderType(iface.TypeArguments[0]), RenderType(iface.TypeArguments[1]),
+                RenderType(symbol), null, 0, null, BehaviorConstraints.None, ReadOrder(symbol), diagnosticLocation);
+            return;
+        }
+
+        if (includeUnsupported && unsupported is null)
+        {
+            var role = iface.Name == "IStreamPipelineBehavior" ? "stream pipeline behavior" : "pipeline behavior";
+            unsupported = new UnsupportedModel(
+                $"The {role} '{symbol.ToDisplayString()}' is not supported; a behavior must be a closed non-generic type or a top-level generic type whose first type parameter is the request and whose response type is built from the remaining type parameters (for example (TRequest, TResponse) or Result<TSuccess, TError>).",
+                diagnosticLocation);
+        }
     }
 
     /// <summary>

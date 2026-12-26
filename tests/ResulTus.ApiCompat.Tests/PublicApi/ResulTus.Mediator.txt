@@ -19,6 +19,8 @@ T: interface ResulTus.Mediator.IRequestHandler<TRequest, TResponse> where TReque
 M: ResulTus.Mediator.IRequestHandler<TRequest, TResponse>.Handle(TRequest request, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.ValueTask<TResponse>
 T: interface ResulTus.Mediator.IStreamMediator
 M: ResulTus.Mediator.IStreamMediator.CreateStream<TResponse>(ResulTus.Mediator.IStreamRequest<TResponse> request, System.Threading.CancellationToken cancellationToken = default) -> System.Collections.Generic.IAsyncEnumerable<TResponse>
+T: interface ResulTus.Mediator.IStreamPipelineBehavior<TRequest, TResponse> where TRequest : ResulTus.Mediator.IStreamRequest<TResponse>
+M: ResulTus.Mediator.IStreamPipelineBehavior<TRequest, TResponse>.Handle(TRequest request, ResulTus.Mediator.StreamHandlerDelegate<TRequest, TResponse> next, System.Threading.CancellationToken cancellationToken) -> System.Collections.Generic.IAsyncEnumerable<TResponse>
 T: interface ResulTus.Mediator.IStreamRequest<TResponse>
 T: interface ResulTus.Mediator.IStreamRequestHandler<TRequest, TResponse> where TRequest : ResulTus.Mediator.IStreamRequest<TResponse>
 M: ResulTus.Mediator.IStreamRequestHandler<TRequest, TResponse>.Handle(TRequest request, System.Threading.CancellationToken cancellationToken) -> System.Collections.Generic.IAsyncEnumerable<TResponse>
@@ -41,3 +43,8 @@ M: ResulTus.Mediator.RequestHandlerDelegate<TRequest, TResponse>.ctor(System.Obj
 M: ResulTus.Mediator.RequestHandlerDelegate<TRequest, TResponse>.Invoke(TRequest request, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.ValueTask<TResponse>
 M: ResulTus.Mediator.RequestHandlerDelegate<TRequest, TResponse>.BeginInvoke(TRequest request, System.Threading.CancellationToken cancellationToken, System.AsyncCallback callback, System.Object object) -> System.IAsyncResult
 M: ResulTus.Mediator.RequestHandlerDelegate<TRequest, TResponse>.EndInvoke(System.IAsyncResult result) -> System.Threading.Tasks.ValueTask<TResponse>
+T: sealed class ResulTus.Mediator.StreamHandlerDelegate<TRequest, TResponse> : System.MulticastDelegate
+M: ResulTus.Mediator.StreamHandlerDelegate<TRequest, TResponse>.ctor(System.Object object, System.IntPtr method)
+M: ResulTus.Mediator.StreamHandlerDelegate<TRequest, TResponse>.Invoke(TRequest request, System.Threading.CancellationToken cancellationToken) -> System.Collections.Generic.IAsyncEnumerable<TResponse>
+M: ResulTus.Mediator.StreamHandlerDelegate<TRequest, TResponse>.BeginInvoke(TRequest request, System.Threading.CancellationToken cancellationToken, System.AsyncCallback callback, System.Object object) -> System.IAsyncResult
+M: ResulTus.Mediator.StreamHandlerDelegate<TRequest, TResponse>.EndInvoke(System.IAsyncResult result) -> System.Collections.Generic.IAsyncEnumerable<TResponse>
