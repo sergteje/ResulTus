@@ -1,6 +1,6 @@
 ---
 name: resultus-extensions
-description: "Trigger: ResulTus.Extensions, Map, Bind, Ensure, Recover, MapError, Tap, Switch, Finally, async result operators. Build fluent result pipelines."
+description: "Trigger: ResulTus.Extensions, Map, Bind, Ensure, Recover, MapError, Tap, Switch, Finally, Combine, Select, SelectMany, query syntax, async result operators. Build fluent result pipelines."
 license: MIT
 metadata:
   author: "sergteje"
@@ -18,6 +18,7 @@ Use this skill when composing `Result`, `Result<T>` or `Result<TSuccess, TError>
 - `Ensure` predicates must depend on the guarded value; constant predicates are `RESULT006`.
 - Async operators accept `Task<...>` or `ValueTask<...>` sources and forward `CancellationToken`; cancellation propagates as `OperationCanceledException`, never as a failure.
 - Typed tier keeps its `TError`; `MapError` is the one operator that changes the error type. Do not convert typed errors to `Error` unless the consumer requires it.
+- `Combine` receives already evaluated results and keeps the first error in argument order. Use `Bind` or `SelectMany` for dependent work; subsequent callbacks only execute on success. Query syntax is not database querying and may allocate compiler-generated objects.
 - Reuse core `Match` for folding; it is an instance method, not an extension.
 
 ## Decision Gates
@@ -31,7 +32,8 @@ Use this skill when composing `Result`, `Result<T>` or `Result<TSuccess, TError>
 | Transform the error on failure | `MapError` / `MapErrorAsync` |
 | Side effect without changing outcome | `Tap`/`OnSuccess`, `OnFailure`, `Finally` |
 | Run a branch and ignore result | `Switch` |
-| Merge two value successes | `Combine` (value tier only) |
+| Merge two value successes | `Combine` (value and typed tiers; typed also accepts a selector) |
+| Compose dependent results in C# query syntax | `Select` / `SelectMany` (synchronous value and typed tiers) |
 | Convert to/from values, exceptions, tiers | `ResultConversions`: `ToResult`, `ToNullable`, `ToUnitResult`, `ToException`, `ToErrorResult`, `ToGenericResult` |
 
 ## Execution Steps

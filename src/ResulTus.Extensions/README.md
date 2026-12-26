@@ -48,7 +48,8 @@ The operators, per tier:
 | `Ensure` | Keeps the success only while a predicate holds. |
 | `Recover` | Replaces a failure with a value or with another result. |
 | `Finally` | Runs one action on either path and returns the receiver. |
-| `Combine` | Value tier only: merges two successes into a named tuple. |
+| `Combine` | Value and typed tiers: merges two successes into a named tuple; typed also supports a selector. |
+| `Select` / `SelectMany` | Value and typed tiers: C# query-expression projection and dependent composition. |
 
 `Match` is the exception: it is an instance method on the result types, not an extension, and it
 folds both paths into one value.
@@ -114,9 +115,36 @@ string summary = handled.Match(
     onFailure: error => $"failed {error.Code}");
 ```
 
+### Combining results and query syntax
+
+Two already evaluated results with the same typed error can be combined as a named tuple or projected
+directly. The selector only runs once when both inputs succeed; if either fails, the first failure
+in argument order wins, including a null typed error.
+
+```csharp
+using ResulTus;
+using ResulTus.Extensions;
+
+var price = Result<decimal, string>.Success(12m);
+var quantity = Result<int, string>.Success(3);
+Result<decimal, string> total = price.Combine(quantity, static (p, q) => p * q);
+Result<(decimal First, int Second), string> pair = price.Combine(quantity);
+
+Result<int, string> query =
+    from a in Result<int, string>.Success(2)
+    from b in Result<int, string>.Success(a + 3)
+    select a * b;
+```
+
+`Select` aliases `Map`; the three-argument `SelectMany` chains a dependent result and projects both
+values. The query short-circuits on the first failure: later `from` expressions and the final
+projection are skipped. This is synchronous result composition, not collection or database querying.
+A query with captured variables or compiler-generated transparent identifiers may allocate at the call site;
+use noncapturing selectors and direct operators where measured allocation requirements matter.
+
 ### Async operators
 
-Every operator except `Combine` has an `Async` twin, usable over a `ValueTask<TResult>` or a
+The established fluent operators have `Async` twins, usable over a `ValueTask<TResult>` or a
 `Task<TResult>` source. The delegates receive the value and a `CancellationToken`; a cancelled token
 surfaces as `OperationCanceledException`, never as a failure.
 

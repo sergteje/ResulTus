@@ -100,6 +100,50 @@ public static class ResultExtensions
     }
 
     /// <summary>
+    /// Projects the success value using C# query syntax. Alias of <see cref="Map{T, TOut}(Result{T}, Func{T, TOut})"/>.
+    /// </summary>
+    /// <typeparam name="T">The type of the success value.</typeparam>
+    /// <typeparam name="TOut">The projected value type.</typeparam>
+    /// <param name="result">The result to project.</param>
+    /// <param name="map">Projection invoked only on success.</param>
+    /// <returns>The projected success or the original failure.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="map"/> is <c>null</c>.</exception>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public static Result<TOut> Select<T, TOut>(this Result<T> result, Func<T, TOut> map)
+        => result.Map(map);
+
+    /// <summary>
+    /// Chains a dependent result and projects both successful values, as used by multiple
+    /// <c>from</c> clauses in C# query syntax.
+    /// </summary>
+    /// <typeparam name="TFirst">The first success value type.</typeparam>
+    /// <typeparam name="TSecond">The dependent success value type.</typeparam>
+    /// <typeparam name="TOut">The projected value type.</typeparam>
+    /// <param name="first">The initial result.</param>
+    /// <param name="bind">Produces the dependent result, only if <paramref name="first"/> succeeds.</param>
+    /// <param name="selector">Projects both values, only if both results succeed.</param>
+    /// <returns>The projected success or the first failure in execution order.</returns>
+    /// <exception cref="ArgumentNullException">Either delegate is <c>null</c>.</exception>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public static Result<TOut> SelectMany<TFirst, TSecond, TOut>(
+        this Result<TFirst> first,
+        Func<TFirst, Result<TSecond>> bind,
+        Func<TFirst, TSecond, TOut> selector)
+    {
+        ArgumentNullException.ThrowIfNull(bind);
+        ArgumentNullException.ThrowIfNull(selector);
+
+        if (!first.TryGetValue(out var firstValue, out var firstError))
+        {
+            return Result<TOut>.Failure(firstError);
+        }
+
+        return bind(firstValue!).TryGetValue(out var secondValue, out var secondError)
+            ? Result<TOut>.Success(selector(firstValue!, secondValue!))
+            : Result<TOut>.Failure(secondError);
+    }
+
+    /// <summary>
     /// Transforms the error of a failed result, leaving a success untouched.
     /// </summary>
     /// <typeparam name="T">The type of the success value.</typeparam>

@@ -10,9 +10,9 @@ namespace ResulTus.Extensions;
 /// </summary>
 /// <remarks>
 /// Mirrors the established <see cref="Result{T}"/> pipeline without dropping the typed error: every
-/// failure path carries the receiver's <c>TError</c> unchanged, and a callback that
+/// failure path carries the first encountered <c>TError</c> unchanged, and a callback that
 /// does not apply to the outcome is never invoked. The operators return structs and read the receiver
-/// through <see cref="Result{TSuccess, TError}.Deconstruct"/>, so a call whose delegates do not capture
+/// through <see cref="Result{TSuccess, TError}.Deconstruct"/> or <c>TryGetValue</c>, so a call whose delegates do not capture
 /// state allocates nothing.
 /// </remarks>
 public static class TypedResultExtensions
@@ -57,6 +57,109 @@ public static class TypedResultExtensions
 
         result.Deconstruct(out var isSuccess, out var value, out var error);
         return isSuccess ? bind(value!) : Result<TOut, TError>.Failure(error!);
+    }
+
+    /// <summary>
+    /// Combines two typed results into a named tuple in argument order, or returns the first failure.
+    /// </summary>
+    /// <typeparam name="TFirst">The first success value type.</typeparam>
+    /// <typeparam name="TSecond">The second success value type.</typeparam>
+    /// <typeparam name="TError">The shared error type.</typeparam>
+    /// <param name="first">The first result.</param>
+    /// <param name="second">The second result.</param>
+    /// <returns>Both success values, or the exact first typed error in argument order.</returns>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public static Result<(TFirst First, TSecond Second), TError> Combine<TFirst, TSecond, TError>(
+        this Result<TFirst, TError> first,
+        Result<TSecond, TError> second)
+    {
+        if (!first.TryGetValue(out var firstValue, out var firstError))
+        {
+            return Result<(TFirst First, TSecond Second), TError>.Failure(firstError!);
+        }
+
+        return second.TryGetValue(out var secondValue, out var secondError)
+            ? Result<(TFirst First, TSecond Second), TError>.Success((firstValue!, secondValue!))
+            : Result<(TFirst First, TSecond Second), TError>.Failure(secondError!);
+    }
+
+    /// <summary>
+    /// Projects two successful typed results, or returns the first failure without invoking the selector.
+    /// </summary>
+    /// <typeparam name="TFirst">The first success value type.</typeparam>
+    /// <typeparam name="TSecond">The second success value type.</typeparam>
+    /// <typeparam name="TError">The shared error type.</typeparam>
+    /// <typeparam name="TOut">The projected value type.</typeparam>
+    /// <param name="first">The first result.</param>
+    /// <param name="second">The second result.</param>
+    /// <param name="selector">Projects both success values, exactly once if both results succeed.</param>
+    /// <returns>The projected success, or the exact first typed error in argument order.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="selector"/> is <c>null</c>.</exception>
+    /// <remarks>Both input results are already evaluated; use <c>Bind</c> or <c>SelectMany</c> for dependent work.</remarks>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public static Result<TOut, TError> Combine<TFirst, TSecond, TError, TOut>(
+        this Result<TFirst, TError> first,
+        Result<TSecond, TError> second,
+        Func<TFirst, TSecond, TOut> selector)
+    {
+        ArgumentNullException.ThrowIfNull(selector);
+
+        if (!first.TryGetValue(out var firstValue, out var firstError))
+        {
+            return Result<TOut, TError>.Failure(firstError!);
+        }
+
+        return second.TryGetValue(out var secondValue, out var secondError)
+            ? Result<TOut, TError>.Success(selector(firstValue!, secondValue!))
+            : Result<TOut, TError>.Failure(secondError!);
+    }
+
+    /// <summary>
+    /// Projects the success value using C# query syntax. Alias of <see cref="Map{TSuccess, TError, TOut}(Result{TSuccess, TError}, Func{TSuccess, TOut})"/>.
+    /// </summary>
+    /// <typeparam name="TSuccess">The success value type.</typeparam>
+    /// <typeparam name="TError">The error type.</typeparam>
+    /// <typeparam name="TOut">The projected value type.</typeparam>
+    /// <param name="result">The result to project.</param>
+    /// <param name="map">Projection invoked only on success.</param>
+    /// <returns>The projected success or the original typed failure.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="map"/> is <c>null</c>.</exception>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public static Result<TOut, TError> Select<TSuccess, TError, TOut>(
+        this Result<TSuccess, TError> result,
+        Func<TSuccess, TOut> map)
+        => result.Map(map);
+
+    /// <summary>
+    /// Chains a dependent typed result and projects both successful values, as used by multiple
+    /// <c>from</c> clauses in C# query syntax.
+    /// </summary>
+    /// <typeparam name="TFirst">The first success value type.</typeparam>
+    /// <typeparam name="TSecond">The dependent success value type.</typeparam>
+    /// <typeparam name="TError">The shared error type.</typeparam>
+    /// <typeparam name="TOut">The projected value type.</typeparam>
+    /// <param name="first">The initial result.</param>
+    /// <param name="bind">Produces the dependent result only if <paramref name="first"/> succeeds.</param>
+    /// <param name="selector">Projects both values, only if both results succeed.</param>
+    /// <returns>The projected success or the exact first typed error in execution order.</returns>
+    /// <exception cref="ArgumentNullException">Either delegate is <c>null</c>.</exception>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public static Result<TOut, TError> SelectMany<TFirst, TSecond, TError, TOut>(
+        this Result<TFirst, TError> first,
+        Func<TFirst, Result<TSecond, TError>> bind,
+        Func<TFirst, TSecond, TOut> selector)
+    {
+        ArgumentNullException.ThrowIfNull(bind);
+        ArgumentNullException.ThrowIfNull(selector);
+
+        if (!first.TryGetValue(out var firstValue, out var firstError))
+        {
+            return Result<TOut, TError>.Failure(firstError!);
+        }
+
+        return bind(firstValue!).TryGetValue(out var secondValue, out var secondError)
+            ? Result<TOut, TError>.Success(selector(firstValue!, secondValue!))
+            : Result<TOut, TError>.Failure(secondError!);
     }
 
     /// <summary>

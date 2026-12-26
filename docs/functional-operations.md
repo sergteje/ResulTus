@@ -47,6 +47,8 @@ The complete synchronous surface of `ResultExtensions`, with the exact signature
 | `Bind` | `Bind<T, TOut>(this Result<T>, Func<T, Result<TOut>>)` | `Result<TOut>` |
 | `Bind` (unit) | `Bind<T>(this Result<T>, Func<T, Result>)` | `Result` |
 | `Combine` | `Combine<TFirst, TSecond>(this Result<TFirst>, Result<TSecond>)` | `Result<(TFirst First, TSecond Second)>` |
+| `Select` | `Select<T, TOut>(this Result<T>, Func<T, TOut>)` | `Result<TOut>` |
+| `SelectMany` | `SelectMany<TFirst, TSecond, TOut>(this Result<TFirst>, Func<TFirst, Result<TSecond>>, Func<TFirst, TSecond, TOut>)` | `Result<TOut>` |
 | `MapError` | `MapError<T>(this Result<T>, Func<Error, Error>)` | `Result<T>` |
 | `Tap` | `Tap<T>(this Result<T>, Action<T>)` | `Result<T>` |
 | `OnSuccess` | `OnSuccess<T>(this Result<T>, Action<T>)` — alias of `Tap` | `Result<T>` |
@@ -159,7 +161,7 @@ SaveRecord(-1).Finally(e => Console.WriteLine($"unit finally: {e.Code}"));  // "
 ## The typed tier — `Result<TSuccess, TError>`
 
 `TypedResultExtensions` carries a custom error type instead of the shared `Error`, and never drops it: every
-failure path keeps the receiver's `TError` unchanged. `MapError` is the one operator that changes the error type,
+failure path keeps the first encountered `TError` unchanged. `MapError` is the one operator that changes the error type,
 returning `Result<TSuccess, TNewError>`. The typed tier deliberately keeps a single `Ensure` shape — an
 already-held `TError` value — rather than factory shapes, because a typed error is an arbitrary value the caller
 already has.
@@ -168,6 +170,10 @@ already has.
 | --- | --- | --- |
 | `Map` | `Map<TSuccess, TError, TOut>(this Result<TSuccess, TError>, Func<TSuccess, TOut>)` | `Result<TOut, TError>` |
 | `Bind` | `Bind<TSuccess, TError, TOut>(this Result<TSuccess, TError>, Func<TSuccess, Result<TOut, TError>>)` | `Result<TOut, TError>` |
+| `Combine` | `Combine<TFirst, TSecond, TError>(this Result<TFirst, TError>, Result<TSecond, TError>)` | `Result<(TFirst First, TSecond Second), TError>` |
+| `Combine` (selector) | `Combine<TFirst, TSecond, TError, TOut>(this Result<TFirst, TError>, Result<TSecond, TError>, Func<TFirst, TSecond, TOut>)` | `Result<TOut, TError>` |
+| `Select` | `Select<TSuccess, TError, TOut>(this Result<TSuccess, TError>, Func<TSuccess, TOut>)` | `Result<TOut, TError>` |
+| `SelectMany` | `SelectMany<TFirst, TSecond, TError, TOut>(this Result<TFirst, TError>, Func<TFirst, Result<TSecond, TError>>, Func<TFirst, TSecond, TOut>)` | `Result<TOut, TError>` |
 | `MapError` | `MapError<TSuccess, TError, TNewError>(this Result<TSuccess, TError>, Func<TError, TNewError>)` | `Result<TSuccess, TNewError>` |
 | `Tap` | `Tap<TSuccess, TError>(this Result<TSuccess, TError>, Action<TSuccess>)` | `Result<TSuccess, TError>` |
 | `OnSuccess` | `OnSuccess<TSuccess, TError>(this Result<TSuccess, TError>, Action<TSuccess>)` | `Result<TSuccess, TError>` |
@@ -206,9 +212,40 @@ Result<int, DomainError> finalized = Find("nope")
 // "typed finally: value=0 error=NotFound"
 ```
 
+## Combining typed results and query expressions
+
+`Combine` on typed results takes two already evaluated results with a common error type. It either
+returns their success values in argument order as a named tuple or invokes a two-value selector once.
+If both fail, the first argument's error wins; null typed errors are preserved as failures. To avoid
+evaluating a dependent operation after a failure, use `Bind` or a query rather than `Combine`.
+
+The two value-bearing result tiers also support synchronous C# `from ... select` composition in the
+`ResulTus.Extensions` namespace. `Select` delegates to `Map`; the three-argument `SelectMany` only
+invokes the dependent step after the first success and the projection after both succeed.
+
+```csharp
+Result<int, DomainError> both = Find("ok").Combine(Find("ok"), static (a, b) => a + b);
+
+Result<int> query =
+    from a in Parse("2")
+    from b in Parse("3")
+    from c in Parse((a + b).ToString())
+    select c * 2;
+
+Result<int, DomainError> typedQuery =
+    from a in Find("ok")
+    from b in Find("nope")
+    select a + b;
+```
+
+There is no query `Where` operator: use `Ensure` with an explicit error. These operators do not
+enumerate collections or create an `IQueryable` provider. Direct synchronous composition does not
+introduce a closure internally; query expressions can produce compiler-generated transparent identifiers
+and captured delegates. Measure those call sites independently when allocation matters.
+
 ## Async operators
 
-Every synchronous operator has an `Async` twin, available over both a `ValueTask<TResult>` and a
+The established synchronous fluent transformations have `Async` twins, available over both a `ValueTask<TResult>` and a
 `Task<TResult>` source. The delegates are cancellation-aware — each takes a `CancellationToken` as its last
 parameter — and an optional token is observed before the awaited work runs. A cancelled token surfaces as
 `OperationCanceledException`, never as a failure. The `Task` overloads wrap the source into a `ValueTask` and
