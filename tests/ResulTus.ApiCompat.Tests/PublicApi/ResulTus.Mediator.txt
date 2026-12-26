@@ -22,6 +22,13 @@ M: ResulTus.Mediator.IStreamMediator.CreateStream<TResponse>(ResulTus.Mediator.I
 T: interface ResulTus.Mediator.IStreamRequest<TResponse>
 T: interface ResulTus.Mediator.IStreamRequestHandler<TRequest, TResponse> where TRequest : ResulTus.Mediator.IStreamRequest<TResponse>
 M: ResulTus.Mediator.IStreamRequestHandler<TRequest, TResponse>.Handle(TRequest request, System.Threading.CancellationToken cancellationToken) -> System.Collections.Generic.IAsyncEnumerable<TResponse>
+T: sealed class ResulTus.Mediator.MediatorModuleAttribute : System.Attribute
+M: ResulTus.Mediator.MediatorModuleAttribute.ctor(System.Type marker)
+P: System.Type ResulTus.Mediator.MediatorModuleAttribute.Marker { get; }
+T: sealed class ResulTus.Mediator.MediatorModuleSelectionAttribute : System.Attribute
+M: ResulTus.Mediator.MediatorModuleSelectionAttribute.ctor(System.Type marker, System.Boolean include = True)
+P: System.Type ResulTus.Mediator.MediatorModuleSelectionAttribute.Marker { get; }
+P: System.Boolean ResulTus.Mediator.MediatorModuleSelectionAttribute.Include { get; }
 T: sealed class ResulTus.Mediator.PipelineBehaviorAttribute : System.Attribute
 M: ResulTus.Mediator.PipelineBehaviorAttribute.ctor(System.Int32 order)
 P: System.Int32 ResulTus.Mediator.PipelineBehaviorAttribute.Order { get; }

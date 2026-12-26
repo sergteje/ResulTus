@@ -149,4 +149,8 @@ internal sealed record MediatorCandidate(
     NotificationHandlerModel? NotificationHandler,
     StreamRequestModel? StreamRequest,
     StreamHandlerModel? StreamHandler,
-    UnsupportedModel? Unsupported);
+    UnsupportedModel? Unsupported)
+{
+    internal string? ModuleKey { get; init; }
+    internal string? ModuleError { get; init; }
+}
