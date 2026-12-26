@@ -1,6 +1,6 @@
 ---
 name: resultus-validation
-description: "Trigger: ResulTus.Validation, ValidationErrors, ValidationIssue, ValidateAnnotations. Return structured validation failures from ResulTus results."
+description: "Trigger: ResulTus.Validation, ValidationErrors, ValidationIssue, ValidationReport, ValidateAnnotations. Return structured validation failures from ResulTus results."
 license: MIT
 metadata:
   author: "sergteje"
@@ -15,6 +15,7 @@ Use this skill when producing or consuming `ValidationErrors`/`ValidationIssue`,
 
 - `ValidationIssue` is a `readonly record struct` of `Field`, `Message` and optional `Code`; preserve field, message and code instead of collapsing failures to one string.
 - `ValidationErrors` owns an ordered issue list; `ToDictionary()` groups messages by field preserving field and message order. An empty field name represents an object-level failure.
+- Build an opt-in `ValidationReport` from `ValidationIncident(issue, severity)` values when warnings need to survive successful validation. A warning-only report is not a failure; retain the report. Project via `ToValidationErrors()` only when `HasErrors` is true; this projection explicitly excludes warnings.
 - `ToError(code)` is deliberately lossy: use it only for paths that cannot carry structured detail; prefer the typed `Result<TSuccess, ValidationErrors>` tier for validation.
 - `ValidateAnnotations<T>()` uses reflection and is annotated `[RequiresUnreferencedCode]`; do not call it from trimmed/AOT code without preserving metadata or using another validator.
 - Do not throw validation exceptions for invalid domain values; return a failure carrying every issue.
@@ -24,6 +25,8 @@ Use this skill when producing or consuming `ValidationErrors`/`ValidationIssue`,
 | Need | Use |
 | --- | --- |
 | Typed validation failure | `Result<T, ValidationErrors>` |
+| Retain advisory warnings on success | `ValidationReport` with `ValidationSeverity.Warning` incidents |
+| Query exact or nested field paths | `report.ForField(path, includeDescendants: true)` (ordinal; dot or opening bracket boundary) |
 | Collapse to shared `Error` | `errors.ToError("VALIDATION_FAILED")` only when detail is not needed |
 | Group by field for model-state style maps | `errors.ToDictionary()` |
 | Validate DataAnnotations at runtime | `instance.ValidateAnnotations()` with trimming awareness |
