@@ -110,7 +110,7 @@ public class MediatorStreamPipelineTests
         var instance = new DynamicMediator(assembly);
         var mediator = (IStreamMediator)instance.Mediator;
         var request = (IStreamRequest<int>)Activator.CreateInstance(assembly.GetType("Sample.Read", true)!, 2)!;
-        var stream = mediator.CreateStream(request);
+        var stream = mediator.CreateStream(request, TestContext.Current.CancellationToken);
         instance.ReadStaticField("Sample.Trace", "Log").Should().Be("");
         await using (var enumerator = stream.GetAsyncEnumerator(TestContext.Current.CancellationToken))
         {
@@ -180,7 +180,7 @@ public class MediatorStreamPipelineTests
         var request = (IStreamRequest<int>)Activator.CreateInstance(assembly.GetType("Sample.Read", true)!, 3)!;
         using var cancellation = new CancellationTokenSource();
         cancellation.Cancel();
-        await using var enumerator = ((IStreamMediator)instance.Mediator).CreateStream(request)
+        await using var enumerator = ((IStreamMediator)instance.Mediator).CreateStream(request, TestContext.Current.CancellationToken)
             .GetAsyncEnumerator(cancellation.Token);
         Func<Task> move = async () => await enumerator.MoveNextAsync();
         await move.Should().ThrowAsync<OperationCanceledException>();
@@ -194,7 +194,7 @@ public class MediatorStreamPipelineTests
         var assembly = MediatorHarness.Run(Source).Emit();
         var instance = new DynamicMediator(assembly);
         var request = (IStreamRequest<int>)Activator.CreateInstance(assembly.GetType("Sample.Read", true)!, 3)!;
-        await using var enumerator = ((IStreamMediator)instance.Mediator).CreateStream(request)
+        await using var enumerator = ((IStreamMediator)instance.Mediator).CreateStream(request, TestContext.Current.CancellationToken)
             .GetAsyncEnumerator(TestContext.Current.CancellationToken);
         (await enumerator.MoveNextAsync()).Should().BeTrue();
         Func<Task> move = async () => await enumerator.MoveNextAsync();
@@ -217,7 +217,7 @@ public class MediatorStreamPipelineTests
         var instance = new DynamicMediator(assembly);
         var request = (IStreamRequest<int>)Activator.CreateInstance(assembly.GetType("Sample.Read", true)!, 1)!;
         using var cancellation = new CancellationTokenSource();
-        await using var enumerator = ((IStreamMediator)instance.Mediator).CreateStream(request)
+        await using var enumerator = ((IStreamMediator)instance.Mediator).CreateStream(request, TestContext.Current.CancellationToken)
             .GetAsyncEnumerator(cancellation.Token);
         var pending = enumerator.MoveNextAsync().AsTask();
         var started = (TaskCompletionSource<bool>)instance.ReadStaticField("Sample.Trace", "Started")!;
@@ -256,7 +256,7 @@ public class MediatorStreamPipelineTests
         var assembly = MediatorHarness.Run(Source).Emit();
         var instance = new DynamicMediator(assembly);
         var request = (IStreamRequest<int>)Activator.CreateInstance(assembly.GetType("Sample.Read", true)!, 0)!;
-        await using var enumerator = ((IStreamMediator)instance.Mediator).CreateStream(request)
+        await using var enumerator = ((IStreamMediator)instance.Mediator).CreateStream(request, TestContext.Current.CancellationToken)
             .GetAsyncEnumerator(TestContext.Current.CancellationToken);
         (await enumerator.MoveNextAsync()).Should().BeFalse();
         instance.ReadStaticField("Sample.Trace", "Disposed").Should().Be(true);
@@ -286,7 +286,7 @@ public class MediatorStreamPipelineTests
         var assembly = run.Emit();
         var instance = new DynamicMediator(assembly);
         var request = (IStreamRequest<int>)Activator.CreateInstance(assembly.GetType("Sample.Read", true)!, 1)!;
-        await using var enumerator = ((IStreamMediator)instance.Mediator).CreateStream(request)
+        await using var enumerator = ((IStreamMediator)instance.Mediator).CreateStream(request, TestContext.Current.CancellationToken)
             .GetAsyncEnumerator(TestContext.Current.CancellationToken);
         (await enumerator.MoveNextAsync()).Should().BeTrue();
         enumerator.Current.Should().Be(10);
