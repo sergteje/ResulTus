@@ -9,6 +9,7 @@ M: ResulTus.Union.Either<TLeft, TRight>.TryGetRight(out TRight value) -> System.
 M: ResulTus.Union.Either<TLeft, TRight>.Map<TNewRight>(System.Func<TRight, TNewRight> map) -> ResulTus.Union.Either<TLeft, TNewRight>
 M: ResulTus.Union.Either<TLeft, TRight>.MapLeft<TNewLeft>(System.Func<TLeft, TNewLeft> map) -> ResulTus.Union.Either<TNewLeft, TRight>
 M: ResulTus.Union.Either<TLeft, TRight>.Bind<TNewRight>(System.Func<TRight, ResulTus.Union.Either<TLeft, TNewRight>> bind) -> ResulTus.Union.Either<TLeft, TNewRight>
+M: ResulTus.Union.Either<TLeft, TRight>.BiMap<TNewLeft, TNewRight>(System.Func<TLeft, TNewLeft> mapLeft, System.Func<TRight, TNewRight> mapRight) -> ResulTus.Union.Either<TNewLeft, TNewRight>
 M: ResulTus.Union.Either<TLeft, TRight>.ToString() -> System.String
 O: ResulTus.Union.Either<TLeft, TRight>.op_Inequality(ResulTus.Union.Either<TLeft, TRight> left, ResulTus.Union.Either<TLeft, TRight> right) -> System.Boolean
 O: ResulTus.Union.Either<TLeft, TRight>.op_Equality(ResulTus.Union.Either<TLeft, TRight> left, ResulTus.Union.Either<TLeft, TRight> right) -> System.Boolean
@@ -27,6 +28,10 @@ M: ResulTus.Union.Option<T>.GetValueOr(T fallback) -> T
 M: ResulTus.Union.Option<T>.Map<TResult>(System.Func<T, TResult> map) -> ResulTus.Union.Option<TResult>
 M: ResulTus.Union.Option<T>.Bind<TResult>(System.Func<T, ResulTus.Union.Option<TResult>> bind) -> ResulTus.Union.Option<TResult>
 M: ResulTus.Union.Option<T>.Filter(System.Func<T, System.Boolean> predicate) -> ResulTus.Union.Option<T>
+M: ResulTus.Union.Option<T>.GetValueOrElse(System.Func<T> fallback) -> T
+M: ResulTus.Union.Option<T>.OrElse(System.Func<ResulTus.Union.Option<T>> alternative) -> ResulTus.Union.Option<T>
+M: ResulTus.Union.Option<T>.Zip<TOther>(ResulTus.Union.Option<TOther> other) -> ResulTus.Union.Option<System.ValueTuple<T, TOther>>
+M: ResulTus.Union.Option<T>.Zip<TOther, TResult>(ResulTus.Union.Option<TOther> other, System.Func<T, TOther, TResult> selector) -> ResulTus.Union.Option<TResult>
 M: ResulTus.Union.Option<T>.ToString() -> System.String
 O: ResulTus.Union.Option<T>.op_Inequality(ResulTus.Union.Option<T> left, ResulTus.Union.Option<T> right) -> System.Boolean
 O: ResulTus.Union.Option<T>.op_Equality(ResulTus.Union.Option<T> left, ResulTus.Union.Option<T> right) -> System.Boolean
@@ -83,6 +88,7 @@ M: ResulTus.Union.Union<T1, T2>.TryGetFirst(out T1 value) -> System.Boolean
 M: ResulTus.Union.Union<T1, T2>.TryGetSecond(out T2 value) -> System.Boolean
 M: ResulTus.Union.Union<T1, T2>.MapFirst<TNewFirst>(System.Func<T1, TNewFirst> map) -> ResulTus.Union.Union<TNewFirst, T2>
 M: ResulTus.Union.Union<T1, T2>.MapSecond<TNewSecond>(System.Func<T2, TNewSecond> map) -> ResulTus.Union.Union<T1, TNewSecond>
+M: ResulTus.Union.Union<T1, T2>.BiMap<TNewFirst, TNewSecond>(System.Func<T1, TNewFirst> mapFirst, System.Func<T2, TNewSecond> mapSecond) -> ResulTus.Union.Union<TNewFirst, TNewSecond>
 M: ResulTus.Union.Union<T1, T2>.ToString() -> System.String
 O: ResulTus.Union.Union<T1, T2>.op_Inequality(ResulTus.Union.Union<T1, T2> left, ResulTus.Union.Union<T1, T2> right) -> System.Boolean
 O: ResulTus.Union.Union<T1, T2>.op_Equality(ResulTus.Union.Union<T1, T2> left, ResulTus.Union.Union<T1, T2> right) -> System.Boolean

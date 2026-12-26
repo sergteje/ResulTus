@@ -32,8 +32,8 @@ in-box `System.Text.Json`; no extra package reference is added.
 | `[Union]` type | nested variants become a closed discriminated union | generated `Equals`/`GetHashCode` |
 
 `Option<T>` exposes `IsSome`/`IsNone`, `Match`, `TryGetValue`, `GetValueOrDefault`, `GetValueOr`,
-`Map`, `Bind` and `Filter`. `Either` and `Union` expose their state flags, `Match`, safe access,
-mapping and binding. Interop helpers live in `UnionResultExtensions`: `ToResult`, `ToOption` and
+`Map`, `Bind`, `Filter`, `Zip`, `OrElse` and `GetValueOrElse`. `Either` and `Union` expose their state flags, `Match`, safe access,
+and `BiMap` to map either active alternative without changing its side. Interop helpers live in `UnionResultExtensions`: `ToResult`, `ToOption` and
 `ToEither`.
 
 ## Usage
