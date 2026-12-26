@@ -49,6 +49,22 @@ public sealed class MediatorGenerator : IIncrementalGenerator
         defaultSeverity: DiagnosticSeverity.Error,
         isEnabledByDefault: true);
 
+    private static readonly DiagnosticDescriptor ExcludedHandler = new(
+        id: "RESULTMED005",
+        title: "Request handler excluded by module selection",
+        messageFormat: "The handler for request '{0}' was excluded from this composition root by mediator module selection",
+        category: "ResulTus.Mediator",
+        defaultSeverity: DiagnosticSeverity.Info,
+        isEnabledByDefault: true);
+
+    private static readonly DiagnosticDescriptor InvalidModule = new(
+        id: "RESULTMED006",
+        title: "Invalid mediator module selection",
+        messageFormat: "{0}",
+        category: "ResulTus.Mediator",
+        defaultSeverity: DiagnosticSeverity.Error,
+        isEnabledByDefault: true);
+
     /// <inheritdoc />
     public void Initialize(IncrementalGeneratorInitializationContext context)
     {
@@ -60,18 +76,37 @@ public sealed class MediatorGenerator : IIncrementalGenerator
             .Select(static (candidate, _) => candidate!);
 
         var referenced = context.CompilationProvider.Select(
-            static (compilation, cancellationToken) => MediatorExtraction.FromReferences(compilation, cancellationToken));
+            static (compilation, cancellationToken) => (
+                Candidates: MediatorExtraction.FromReferences(compilation, cancellationToken),
+                Selection: MediatorModules.ReadSelection(compilation)));
 
         context.RegisterSourceOutput(
             candidates.Collect().Combine(referenced),
-            static (productionContext, input) => Emit(productionContext, input.Left, input.Right));
+            static (productionContext, input) => Emit(
+                productionContext, input.Left, input.Right.Candidates, input.Right.Selection));
     }
 
     private static void Emit(
         SourceProductionContext context,
         ImmutableArray<MediatorCandidate> collected,
-        ImmutableArray<MediatorCandidate> referenced)
+        ImmutableArray<MediatorCandidate> referenced,
+        ModuleSelection selection)
     {
+        var excludedRequests = new HashSet<string>(StringComparer.Ordinal);
+        var excludedStreams = new HashSet<string>(StringComparer.Ordinal);
+        if (selection.Enabled)
+        {
+            foreach (var error in selection.Errors
+                .Concat(collected.Concat(referenced).Select(candidate => candidate.ModuleError).Where(error => error is not null).Select(error => error!))
+                .Distinct(StringComparer.Ordinal).OrderBy(error => error, StringComparer.Ordinal))
+            {
+                context.ReportDiagnostic(Diagnostic.Create(InvalidModule, Location.None, error));
+            }
+
+            collected = FilterCandidates(collected, selection, excludedRequests, excludedStreams);
+            referenced = FilterCandidates(referenced, selection, excludedRequests, excludedStreams);
+        }
+
         var requests = new Dictionary<string, RequestModel>(StringComparer.Ordinal);
         var handlers = new Dictionary<string, HandlerModel>(StringComparer.Ordinal);
         var behaviors = new Dictionary<string, BehaviorModel>(StringComparer.Ordinal);
@@ -113,7 +148,8 @@ public sealed class MediatorGenerator : IIncrementalGenerator
         {
             if (!handlersByRequest.ContainsKey(request.Key))
             {
-                diagnostics.Add((UnhandledRequest, request.Location, new object[] { request.DisplayName }));
+                diagnostics.Add((excludedRequests.Contains(request.Key) ? ExcludedHandler : UnhandledRequest,
+                    request.Location, new object[] { request.DisplayName }));
             }
         }
 
@@ -140,7 +176,8 @@ public sealed class MediatorGenerator : IIncrementalGenerator
         {
             if (!handledStreamRequests.Contains(streamRequest.Key))
             {
-                diagnostics.Add((UnhandledStreamRequest, streamRequest.Location, new object[] { streamRequest.DisplayName }));
+                diagnostics.Add((excludedStreams.Contains(streamRequest.Key) ? ExcludedHandler : UnhandledStreamRequest,
+                    streamRequest.Location, new object[] { streamRequest.DisplayName }));
             }
         }
 
@@ -185,7 +222,7 @@ public sealed class MediatorGenerator : IIncrementalGenerator
             .Select((handler, index) => new StreamEntry(index, handler))
             .ToList();
 
-        if (validHandlers.Count == 0 && notificationEntries.Count == 0 && streamEntries.Count == 0)
+        if (!selection.Enabled && validHandlers.Count == 0 && notificationEntries.Count == 0 && streamEntries.Count == 0)
         {
             return;
         }
@@ -226,6 +263,41 @@ public sealed class MediatorGenerator : IIncrementalGenerator
         context.AddSource(
             "ResulTus.Mediator.Generated.GeneratedMediator.g.cs",
             SourceText.From(MediatorEmitter.Emit(entries, notificationEntries, streamEntries), Encoding.UTF8));
+    }
+
+    private static ImmutableArray<MediatorCandidate> FilterCandidates(
+        ImmutableArray<MediatorCandidate> candidates,
+        ModuleSelection selection,
+        HashSet<string> excludedRequests,
+        HashSet<string> excludedStreams)
+    {
+        var active = ImmutableArray.CreateBuilder<MediatorCandidate>();
+        foreach (var candidate in candidates)
+        {
+            // Invalid memberships have already been diagnosed; do not treat them as unmarked.
+            if (candidate.ModuleError is not null)
+            {
+                continue;
+            }
+
+            if (selection.IsActive(candidate.ModuleKey))
+            {
+                active.Add(candidate);
+                continue;
+            }
+
+            if (candidate.Handler is { } handler)
+            {
+                excludedRequests.Add(handler.RequestKey);
+            }
+
+            if (candidate.StreamHandler is { } stream)
+            {
+                excludedStreams.Add(stream.RequestKey);
+            }
+        }
+
+        return active.ToImmutable();
     }
 
     private static bool TryCloseBehavior(BehaviorModel behavior, HandlerModel handler, out string closedType)

@@ -335,9 +335,18 @@ internal static class MediatorExtraction
             }
         }
 
-        return request is null && handler is null && behavior is null && decorator is null && notification is null && notificationHandler is null && streamRequest is null && streamHandler is null && unsupported is null
-            ? null
-            : new MediatorCandidate(request, handler, behavior, decorator, notification, notificationHandler, streamRequest, streamHandler, unsupported);
+        if (request is null && handler is null && behavior is null && decorator is null && notification is null
+            && notificationHandler is null && streamRequest is null && streamHandler is null && unsupported is null)
+        {
+            return null;
+        }
+
+        var (moduleKey, moduleError) = MediatorModules.ReadMembership(symbol);
+        return new MediatorCandidate(request, handler, behavior, decorator, notification, notificationHandler, streamRequest, streamHandler, unsupported)
+        {
+            ModuleKey = moduleKey,
+            ModuleError = moduleError,
+        };
     }
 
     /// <summary>
