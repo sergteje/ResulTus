@@ -4,6 +4,10 @@ All notable changes to `ResulTus.Mapper` are documented in this file.
 
 ## [Unreleased]
 
+### Added
+
+- Add the opt-in `[MapSkipNull]` update attribute and document condition semantics on existing targets.
+
 ## [1.1.1] - 2026-12-25
 
 ### Documentation

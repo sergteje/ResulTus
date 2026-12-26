@@ -4,7 +4,7 @@ namespace ResulTus.Mapper;
 
 /// <summary>
 /// Assigns a target property or field only when a boolean source member is true; otherwise the
-/// target member keeps its default value.
+/// target member keeps its default value for creation or its existing value for updates.
 /// </summary>
 [AttributeUsage(AttributeTargets.Method, Inherited = false, AllowMultiple = true)]
 public sealed class MapConditionAttribute : Attribute
