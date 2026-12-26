@@ -32,10 +32,11 @@ public class UnionDiagnosticTests
         run.Sources.Should().BeEmpty();
     }
 
-    /// <summary>GIVEN a struct, generic or static union WHEN generated THEN RESULTUNION002 is reported.</summary>
+    /// <summary>GIVEN an unsupported union shape WHEN generated THEN RESULTUNION002 is reported.</summary>
     [Theory]
     [InlineData("public partial struct Shape { public struct A { } public struct B { } }")]
-    [InlineData("public partial record Shape<T> { public sealed record A(int X); public sealed record B(int X); }")]
+    [InlineData("public partial record Shape<T> where T : allows ref struct { public sealed record A(int X); public sealed record B(int X); }")]
+    [InlineData("public partial record Shape<Match> { public sealed record A(int X); public sealed record B(int X); }")]
     [InlineData("public static partial class Shape { public sealed record A(int X); public sealed record B(int X); }")]
     public void UnsupportedShape_ShouldReportResultUnion002(string declaration)
     {
