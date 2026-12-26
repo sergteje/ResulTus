@@ -29,6 +29,8 @@ public class MapperBenchmark
     private FlatDto _flatSink = null!;
     private FlatDto _flatSinkMapster = null!;
     private FlatDto _flatSinkHand = null!;
+    private readonly FlatDto _updateSink = new();
+    private readonly FlatDto _updateHandSink = new();
     private OrderDto _orderSink = null!;
     private OrderDto _orderSinkMapster = null!;
     private OrderDto _orderSinkHand = null!;
@@ -92,6 +94,13 @@ public class MapperBenchmark
     {
         var flat = _resulTusMapper.ToFlat(_flatSource);
         Require(flat.Id == 42 && flat.Name == "Benchmark", "ResulTus flat");
+        _ = Update_ResulTus();
+        _ = Update_HandWritten();
+        Require(_updateSink.Id == _updateHandSink.Id
+            && _updateSink.Name == _updateHandSink.Name
+            && _updateSink.Total == _updateHandSink.Total
+            && _updateSink.Active == _updateHandSink.Active
+            && _updateSink.Count == _updateHandSink.Count, "Existing destination");
 
         var order = _resulTusMapper.ToOrder(_orderSource);
         Require(order.Customer!.Address!.City == "Madrid" && order.Lines.Count == 3, "ResulTus order");
@@ -138,6 +147,26 @@ public class MapperBenchmark
     {
         _flatSinkHand = MapFlat(_flatSource);
         return _flatSinkHand.Id;
+    }
+
+    // ---- Existing destination ---------------------------------------------------------------
+
+    [Benchmark]
+    public int Update_ResulTus()
+    {
+        _resulTusMapper.UpdateFlat(_flatSource, _updateSink);
+        return _updateSink.Id;
+    }
+
+    [Benchmark]
+    public int Update_HandWritten()
+    {
+        _updateHandSink.Id = _flatSource.Id;
+        _updateHandSink.Name = _flatSource.Name;
+        _updateHandSink.Total = _flatSource.Total;
+        _updateHandSink.Active = _flatSource.Active;
+        _updateHandSink.Count = _flatSource.Count;
+        return _updateHandSink.Id;
     }
 
     // ---- Nested + collection ------------------------------------------------------------------
@@ -253,6 +282,8 @@ public class MapperBenchmark
 public partial class MapperBenchmarkMapper
 {
     public partial FlatDto ToFlat(FlatSource source);
+
+    public partial void UpdateFlat(FlatSource source, FlatDto target);
 
     public partial OrderDto ToOrder(OrderSource source);
 

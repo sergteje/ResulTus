@@ -399,6 +399,14 @@ if (smokeMapper.ToCustomerDto(null) is not null
     Fail("mapper nullable source path");
 }
 
+var updateTarget = new SmokeCustomerDto { Name = "old" };
+var sameUpdateTarget = updateTarget;
+smokeMapper.UpdateCustomer(new SmokeCustomer { Name = "new" }, updateTarget);
+if (!ReferenceEquals(updateTarget, sameUpdateTarget) || updateTarget.Name != "new")
+{
+    Fail("mapper existing target update");
+}
+
 Console.WriteLine("aot-smoke: all assertions passed");
 return 0;
 
@@ -717,6 +725,11 @@ public partial class SmokeOrderMapper
     /// <param name="source">The customer to map, or null.</param>
     /// <returns>The mapped customer, or null.</returns>
     public partial SmokeCustomerDto? ToCustomerDto(SmokeCustomer? source);
+
+    /// <summary>Updates an existing customer DTO.</summary>
+    /// <param name="source">The customer to map.</param>
+    /// <param name="target">The existing destination.</param>
+    public partial void UpdateCustomer(SmokeCustomer source, SmokeCustomerDto target);
 }
 
 /// <summary>Order status mapped through enum/string conversion in the AOT smoke.</summary>

@@ -19,6 +19,16 @@ The generator package contains no runtime assembly: it is packed as an analyzer 
 `analyzers/dotnet/roslyn5.12/cs/`. In a repository that compiles from source, reference it with
 `OutputItemType="Analyzer"` and `ReferenceOutputAssembly="false"`.
 
+## Existing destination updates
+
+Declare a two-parameter instance partial method returning `void`, for example
+`public partial void Update(Source input, Target target);`. The generator emits direct
+assignments to public mutable fields and public non-init setters on a class instance.
+Both reference roots must be non-null. Existing ignores and conditions leave the destination
+value intact. A null source member is assigned only to a nullable target, or skipped
+with the update-only `[MapSkipNull]` method attribute. No constructor is selected for
+the root. Nested members use existing conversions and are not merged; updates are not atomic.
+
 ## Compiler compatibility
 
 Compiler compatibility is separate from application runtime compatibility. This package is built

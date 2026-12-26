@@ -19,7 +19,7 @@ Use this skill when declaring or consuming compile-time mapping between source a
 - Nested source properties flatten by convention up to four segments (`Customer.Address.City` -> `CustomerAddressCity`); use `[MapProperty("Customer.Address.City", "City")]` for explicit paths or to resolve `RESULTMAP007` ambiguity.
 - Use `[MapIgnoreSource("Member")]` to exclude a source property and `[MapIgnoreTarget("Member")]` to skip a writable target property.
 - Use `[MapCondition("Target", "Condition")]` to assign conditionally from a boolean source condition; `[MapConverter]` registers a custom converter for its parameter/return type pair.
-- Mapping methods return the constructed target directly and throw `ArgumentNullException` for a null top-level reference source.
+- Creation methods return the constructed target directly; updates return void and take source and an existing non-null class destination by value. Update writes only public mutable members; ignore/false-condition preserves values; `[MapSkipNull]` omits null source assignments. Both update root reference arguments are guarded with `ArgumentNullException`.
 - Supported collection targets: arrays, `List<T>`, `IList<T>`, `ICollection<T>`, `IEnumerable<T>`, `IReadOnlyList<T>`, `IReadOnlyCollection<T>`, `HashSet<T>`, `ISet<T>`, `IReadOnlySet<T>`; dictionary targets: `Dictionary<TKey,TValue>`, `IDictionary<TKey,TValue>`, `IReadOnlyDictionary<TKey,TValue>`.
 - Enums map to strings via `ToString()` and strings to enums via `Enum.Parse<TEnum>`; nullable strings map `null` to `default` and invalid names throw.
 - `Option<T>`/`Either<TLeft,TRight>` map structurally when `ResulTus.Union` is referenced; attributed `[Union]` hierarchies need a converter or manual code.

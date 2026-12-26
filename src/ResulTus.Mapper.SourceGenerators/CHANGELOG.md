@@ -4,6 +4,10 @@ All notable changes to `ResulTus.Mapper.SourceGenerators` are documented in this
 
 ## [Unreleased]
 
+### Added
+
+- Generate two-parameter void mapping methods that update existing target classes without constructing a new root, including conditional and skip-null assignment.
+
 ## [1.1.2] - 2026-12-25
 
 ### Fixed

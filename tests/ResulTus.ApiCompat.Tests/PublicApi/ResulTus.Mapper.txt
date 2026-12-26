@@ -14,5 +14,7 @@ T: sealed class ResulTus.Mapper.MapPropertyAttribute : System.Attribute
 M: ResulTus.Mapper.MapPropertyAttribute.ctor(System.String source, System.String target)
 P: System.String ResulTus.Mapper.MapPropertyAttribute.Source { get; }
 P: System.String ResulTus.Mapper.MapPropertyAttribute.Target { get; }
+T: sealed class ResulTus.Mapper.MapSkipNullAttribute : System.Attribute
+M: ResulTus.Mapper.MapSkipNullAttribute.ctor()
 T: sealed class ResulTus.Mapper.MapperAttribute : System.Attribute
 M: ResulTus.Mapper.MapperAttribute.ctor()
