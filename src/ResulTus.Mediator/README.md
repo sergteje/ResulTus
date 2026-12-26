@@ -108,6 +108,29 @@ public static class MediatorCountDispatch
 
 Reference requests keep the ergonomic form `await mediator.Send(new MediatorGetUser("42"))`.
 
+## Streaming behaviors
+
+Opt in through a class implementing `IStreamPipelineBehavior<TRequest, TResponse>`. The
+`StreamHandlerDelegate<TRequest, TResponse>` passed to its `Handle` returns the next asynchronous
+sequence, not a task or a wrapped result. Closed classes and supported open generic response
+templates follow the same generic constraint, module, `[PipelineBehavior(order)]` and
+`[PipelineFilter]` rules as request behaviors. The lowest order is outermost, with ties broken
+by the ordinal full type name. Unary behaviors and handler decorators do not wrap streams.
+
+For an opted-in stream, the generated mediator caches delegates for its lifetime, and invokes
+the chain on the first `MoveNextAsync`; no elements are buffered. The dispatcher combines the
+token passed to `CreateStream` with the consumer enumeration token (e.g. `WithCancellation`).
+Forward that effective token to the next step and to its enumeration; use
+`[EnumeratorCancellation]` on async iterators. Use `await foreach` or explicitly dispose any
+downstream enumerator you acquire, including when you stop early. Disposing the outer enumeration
+disposes the active sequence; a behavior that intentionally opens another sequence owns its
+disposal. Cancellation and enumeration exceptions propagate normally; a failure-valued
+`Result<T>` element is merely an element and is not converted into an exception.
+
+Streams without applicable stream behaviors retain the existing direct handler dispatch and
+its cancellation/iteration semantics. There is no automatic buffering, retry, or stream
+decorator.
+
 ## Selective pipelines
 
 Add repeatable `[PipelineFilter(typeof(Marker))]` on a behavior or an opted-in handler decorator
@@ -175,7 +198,11 @@ corresponding generator version; the existing automatic composition continues to
 The generated mediator and `AddResulTusMediator` are internal to each assembly; a composition root
 by default automatically includes public handlers, decorated handlers, streaming handlers and behaviors from
 referenced libraries that reference `ResulTus.Mediator`. Notifications fan out to every
-`INotificationHandler<T>` in deterministic order; a notification without handlers is a no-op;
+`INotificationHandler<T>` in deterministic order; a notification without handlers is a no-op.
+Resolve `ICollectingNotificationPublisher` and call `PublishCollecting` for opt-in sequential
+collection of ordinary exceptions in deterministic order as `AggregateException`; cancellation
+propagates instead. The usual `INotificationPublisher.Publish` remains stop-first. The same
+generated registrations and module selection apply to both strategies;
 streaming requests use `IStreamRequest<T>`/`CreateStream`, and `[HandlerDecorator]` wraps handler
 calls innermost. Assembly scanning is out of scope.
 

@@ -25,6 +25,7 @@ Use this skill when wiring `ResulTus.Mediator.SourceGenerators`, diagnosing `RES
 
 - Module selection is opt-in: assign components using `[MediatorModule(typeof(Marker))]` on a type or assembly and choose modules in the current root using repeatable `[assembly: MediatorModuleSelection(typeof(Marker), include: true)]` attributes. At least one inclusion enables an allowlist; exclusion-only selection preserves the others. Unmarked components remain eligible; type-level assignments override assembly defaults. Both packages must support the new attributes. Conflicting selections or invalid markers report RESULTMED006; deliberately omitted request handlers are distinguished by RESULTMED005.
 
+- An optional class implementing `IStreamPipelineBehavior<TRequest, TResponse>` wraps streams through `StreamHandlerDelegate<TRequest, TResponse>`, with the same compile-time order, generic matching, module and filter rules; unary behaviors do not run on streams. Forward the effective dispatch/consumer token to next and enumeration; use `[EnumeratorCancellation]` on async iterators and dispose downstream enumerators on early completion. No buffering is introduced. No-behavior streams keep the original direct dispatch.
 - Optional repeatable `[PipelineFilter(typeof(Marker), include: true)]` attributes restrict a behavior or decorator before generic closure: match non-generic request/base/interface or directly applied attribute types; inclusion is any-match and exclusion wins. Unmatched components are not registered or constructed. Invalid markers, contradictions and unsupported components report RESULTMED007. Both packages must support the feature.
 
 ## Decision Gates
@@ -46,7 +47,7 @@ Use this skill when wiring `ResulTus.Mediator.SourceGenerators`, diagnosing `RES
 2. Declare requests and exactly one handler per request; add optional behaviors/decorators with order attributes.
 3. Build and resolve `RESULTMED` diagnostics.
 4. Call the generated `AddResulTusMediator` from the composition root.
-5. Use two type arguments for value-type request dispatch and verify notifications/streams close correctly.
+5. Use two type arguments for value-type request dispatch and verify notifications/streams close correctly. For explicit sequential exception collection, resolve `ICollectingNotificationPublisher` and await `PublishCollecting`; verify stable failure order and cancellation, while the default `INotificationPublisher.Publish` remains stop-first.
 
 ## Output Contract
 

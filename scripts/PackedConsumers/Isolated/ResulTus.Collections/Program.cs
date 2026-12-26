@@ -37,6 +37,14 @@ if (parallel.ProcessedCount != 3 || parallel.SuccessCount != 2 || parallel.Failu
     || !parallel.Results[1].TryGetError(out var parallelError) || parallelError is not null)
     throw new InvalidOperationException("Parallel collecting traversal failed.");
 
+var batches = new List<(long Offset, TraversalReport<int, Error> Report)>();
+await foreach (var item in Rows().TraverseBatchesAsync(static (value, _) => Task.FromResult(
+    value == 0 ? Result<int>.Failure(Error.Validation("BAD_ROW")) : Result<int>.Success(value)), 2, 2))
+    batches.Add(item);
+if (batches.Count != 2 || batches[0].Offset != 0 || batches[1].Offset != 2
+    || batches[0].Report.FailureCount != 1 || batches[1].Report.SuccessCount != 1)
+    throw new InvalidOperationException("Incremental batch traversal failed.");
+
 static async IAsyncEnumerable<int> Rows()
 {
     await Task.CompletedTask;

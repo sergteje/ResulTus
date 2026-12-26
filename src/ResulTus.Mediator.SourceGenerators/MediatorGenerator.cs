@@ -86,19 +86,21 @@ public sealed class MediatorGenerator : IIncrementalGenerator
         var referenced = context.CompilationProvider.Select(
             static (compilation, cancellationToken) => (
                 Candidates: MediatorExtraction.FromReferences(compilation, cancellationToken),
-                Selection: MediatorModules.ReadSelection(compilation)));
+                Selection: MediatorModules.ReadSelection(compilation),
+                SupportsCollectingPublisher: compilation.GetTypeByMetadataName("ResulTus.Mediator.ICollectingNotificationPublisher") is not null));
 
         context.RegisterSourceOutput(
             candidates.Collect().Combine(referenced),
             static (productionContext, input) => Emit(
-                productionContext, input.Left, input.Right.Candidates, input.Right.Selection));
+                productionContext, input.Left, input.Right.Candidates, input.Right.Selection, input.Right.SupportsCollectingPublisher));
     }
 
     private static void Emit(
         SourceProductionContext context,
         ImmutableArray<MediatorCandidate> collected,
         ImmutableArray<MediatorCandidate> referenced,
-        ModuleSelection selection)
+        ModuleSelection selection,
+        bool supportsCollectingPublisher)
     {
         var excludedRequests = new HashSet<string>(StringComparer.Ordinal);
         var excludedStreams = new HashSet<string>(StringComparer.Ordinal);
@@ -133,10 +135,11 @@ public sealed class MediatorGenerator : IIncrementalGenerator
         var notificationHandlers = new Dictionary<string, NotificationHandlerModel>(StringComparer.Ordinal);
         var streamRequests = new Dictionary<string, StreamRequestModel>(StringComparer.Ordinal);
         var streamHandlers = new Dictionary<string, StreamHandlerModel>(StringComparer.Ordinal);
+        var streamBehaviors = new Dictionary<string, BehaviorModel>(StringComparer.Ordinal);
         var unsupportedComponents = new Dictionary<string, UnsupportedModel>(StringComparer.Ordinal);
 
-        AddCandidates(collected, requests, handlers, behaviors, decorators, notifications, notificationHandlers, streamRequests, streamHandlers, unsupportedComponents);
-        AddCandidates(referenced, requests, handlers, behaviors, decorators, notifications, notificationHandlers, streamRequests, streamHandlers, unsupportedComponents);
+        AddCandidates(collected, requests, handlers, behaviors, decorators, notifications, notificationHandlers, streamRequests, streamHandlers, streamBehaviors, unsupportedComponents);
+        AddCandidates(referenced, requests, handlers, behaviors, decorators, notifications, notificationHandlers, streamRequests, streamHandlers, streamBehaviors, unsupportedComponents);
 
         var handlersByRequest = handlers.Values
             .GroupBy(handler => handler.RequestKey, StringComparer.Ordinal)
@@ -234,10 +237,28 @@ public sealed class MediatorGenerator : IIncrementalGenerator
             notificationEntries.Add(new NotificationEntry(notificationEntries.Count, notificationKey, handlersForNotification));
         }
 
+        var orderedStreamBehaviors = streamBehaviors.Values
+            .OrderBy(behavior => behavior.Order)
+            .ThenBy(behavior => behavior.SortName, StringComparer.Ordinal)
+            .ToList();
+
         var streamEntries = validStreams
             .OrderByDescending(handler => handler.Specificity)
             .ThenBy(handler => handler.RequestKey, StringComparer.Ordinal)
-            .Select((handler, index) => new StreamEntry(index, handler))
+            .Select((handler, index) =>
+            {
+                var applicable = new List<AppliedBehavior>();
+                foreach (var behavior in orderedStreamBehaviors)
+                {
+                    if (TryCloseBehavior(behavior, handler.RequestKey, handler.ResponseKey, handler.ResponseShape,
+                        handler.Facts, handler.RequestMarkers, out var closedType))
+                    {
+                        applicable.Add(new AppliedBehavior(closedType));
+                    }
+                }
+
+                return new StreamEntry(index, handler, applicable);
+            })
             .ToList();
 
         if (!selection.Enabled && validHandlers.Count == 0 && notificationEntries.Count == 0 && streamEntries.Count == 0)
@@ -261,7 +282,8 @@ public sealed class MediatorGenerator : IIncrementalGenerator
             var applicable = new List<AppliedBehavior>();
             foreach (var behavior in orderedBehaviors)
             {
-                if (TryCloseBehavior(behavior, handler, out var closedType))
+                if (TryCloseBehavior(behavior, handler.RequestKey, handler.ResponseKey, handler.ResponseShape,
+                    handler.Facts, handler.RequestMarkers, out var closedType))
                 {
                     applicable.Add(new AppliedBehavior(closedType));
                 }
@@ -269,7 +291,8 @@ public sealed class MediatorGenerator : IIncrementalGenerator
 
             foreach (var decorator in orderedDecorators)
             {
-                if (TryCloseBehavior(decorator, handler, out var closedType))
+                if (TryCloseBehavior(decorator, handler.RequestKey, handler.ResponseKey, handler.ResponseShape,
+                    handler.Facts, handler.RequestMarkers, out var closedType))
                 {
                     applicable.Add(new AppliedBehavior(closedType));
                 }
@@ -280,7 +303,7 @@ public sealed class MediatorGenerator : IIncrementalGenerator
 
         context.AddSource(
             "ResulTus.Mediator.Generated.GeneratedMediator.g.cs",
-            SourceText.From(MediatorEmitter.Emit(entries, notificationEntries, streamEntries), Encoding.UTF8));
+            SourceText.From(MediatorEmitter.Emit(entries, notificationEntries, streamEntries, supportsCollectingPublisher), Encoding.UTF8));
     }
 
     private static ImmutableArray<MediatorCandidate> FilterCandidates(
@@ -318,9 +341,16 @@ public sealed class MediatorGenerator : IIncrementalGenerator
         return active.ToImmutable();
     }
 
-    private static bool TryCloseBehavior(BehaviorModel behavior, HandlerModel handler, out string closedType)
+    private static bool TryCloseBehavior(
+        BehaviorModel behavior,
+        string requestKey,
+        string responseKey,
+        TypeShape responseShape,
+        FactSet facts,
+        PipelineMarkers requestMarkers,
+        out string closedType)
     {
-        if (!behavior.Eligibility.Allows(handler.RequestMarkers))
+        if (!behavior.Eligibility.Allows(requestMarkers))
         {
             closedType = string.Empty;
             return false;
@@ -328,8 +358,8 @@ public sealed class MediatorGenerator : IIncrementalGenerator
 
         if (!behavior.IsOpenGeneric)
         {
-            if (behavior.ClosedRequestKey == handler.RequestKey
-                && behavior.ClosedResponseKey == handler.ResponseKey)
+            if (behavior.ClosedRequestKey == requestKey
+                && behavior.ClosedResponseKey == responseKey)
             {
                 closedType = behavior.ClosedTypeName!;
                 return true;
@@ -341,14 +371,14 @@ public sealed class MediatorGenerator : IIncrementalGenerator
 
         var bindings = new TypeShape?[behavior.OpenArity];
         if (behavior.ResponseTemplate is null
-            || !behavior.ResponseTemplate.TryUnify(handler.ResponseShape, bindings))
+            || !behavior.ResponseTemplate.TryUnify(responseShape, bindings))
         {
             closedType = string.Empty;
             return false;
         }
 
         var arguments = new string[behavior.OpenArity];
-        arguments[0] = handler.RequestKey;
+        arguments[0] = requestKey;
         for (var index = 1; index < arguments.Length; index++)
         {
             if (bindings[index] is null)
@@ -360,7 +390,7 @@ public sealed class MediatorGenerator : IIncrementalGenerator
             arguments[index] = bindings[index]!.Rendered;
         }
 
-        if (!behavior.Constraints.IsSatisfiedBy(handler.Facts, arguments))
+        if (!behavior.Constraints.IsSatisfiedBy(facts, arguments))
         {
             closedType = string.Empty;
             return false;
@@ -380,6 +410,7 @@ public sealed class MediatorGenerator : IIncrementalGenerator
         Dictionary<string, NotificationHandlerModel> notificationHandlers,
         Dictionary<string, StreamRequestModel> streamRequests,
         Dictionary<string, StreamHandlerModel> streamHandlers,
+        Dictionary<string, BehaviorModel> streamBehaviors,
         Dictionary<string, UnsupportedModel> unsupportedComponents)
     {
         foreach (var candidate in candidates)
@@ -432,6 +463,15 @@ public sealed class MediatorGenerator : IIncrementalGenerator
             if (candidate.StreamRequest is { } streamRequest && !streamRequests.ContainsKey(streamRequest.Key))
             {
                 streamRequests.Add(streamRequest.Key, streamRequest);
+            }
+
+            if (candidate.StreamBehavior is { } streamBehavior)
+            {
+                var key = streamBehavior.IsOpenGeneric ? streamBehavior.OpenDefinitionName! : streamBehavior.ClosedTypeName!;
+                if (!streamBehaviors.ContainsKey(key))
+                {
+                    streamBehaviors.Add(key, streamBehavior);
+                }
             }
 
             if (candidate.StreamHandler is { } streamHandler

@@ -6,7 +6,7 @@
 `ResulTus.Mapper.SourceGenerators` is the Roslyn incremental generator that implements the
 `partial` mapping methods declared on classes marked with `[Mapper]` from
 [`ResulTus.Mapper`](https://github.com/sergteje/ResulTus/blob/main/src/ResulTus.Mapper/README.md).
-It emits plain C# with no runtime reflection and reports `RESULTMAP001`–`RESULTMAP008` diagnostics.
+It emits plain C# with no runtime reflection and reports `RESULTMAP001`–`RESULTMAP009` diagnostics.
 
 ## Install
 
@@ -87,9 +87,12 @@ private helper per nested type pair. Recursive pairs preserve source reference i
 target can be constructed before its recursive mutable members are mapped. A per-call context
 handles cycles and repeated references; non-recursive helper graphs keep the direct path.
 `[MapProperty]`, `[MapIgnoreSource]`,
+`[MapStrictSource(true)]` and `[MapStrictTarget(true)]` (mapper or method; method overrides mapper; `false` restores legacy behavior),
 `[MapIgnoreTarget]`, `[MapCondition]` and `[MapConverter]` configure members; `Option<T>` and
 `Either<TLeft, TRight>` from `ResulTus.Union` map structurally when the consumer references the
 Union package.
+
+Strict source coverage audits readable root source members on each object mapping (creation, update, projection). Constructor arguments, emitted assignments and emitted conditions account for root usage, including dotted or flattened paths. Explicit source exclusions account for intentionally omitted roots. Target exclusions alone do not account for unused source roots; nested descendants are not audited individually. This opt-in changes diagnostics only, not emitted runtime code.
 
 ## Diagnostics
 
@@ -103,6 +106,7 @@ Union package.
 | `RESULTMAP006` | Error | Invalid or ambiguous converter method. |
 | `RESULTMAP007` | Error | Ambiguous flattened source member; map it explicitly with `[MapProperty]` or skip it with `[MapIgnoreTarget]`. |
 | `RESULTMAP008` | Error | Unsupported structural projection; use a supported scalar path, ignore the member, or use ordinary creation mapping. |
+| `RESULTMAP009` | Error | Opt-in strict source coverage found an unused readable root member; map it or use `[MapIgnoreSource]`. |
 
 A mapper with any diagnostic produces no generated source. The pipeline is incremental: the extracted
 model holds rendered text and structural values, so an unchanged mapper is cached when unrelated

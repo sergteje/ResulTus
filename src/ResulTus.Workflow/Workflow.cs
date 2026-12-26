@@ -26,6 +26,10 @@ public sealed class Workflow<TState>
         _exceptionalCompensation = exceptionalCompensation;
     }
 
+    internal bool HasExecutionPolicy => _recovery is not null || _exceptionalCompensation is not null;
+
+    internal void AppendNodesTo(List<WorkflowNode<TState>> nodes) => nodes.AddRange(_nodes);
+
     /// <summary>
     /// Executes the workflow from <paramref name="initialState"/>.
     /// </summary>

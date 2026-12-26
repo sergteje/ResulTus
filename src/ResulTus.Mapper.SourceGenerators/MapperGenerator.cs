@@ -78,6 +78,14 @@ public sealed class MapperGenerator : IIncrementalGenerator
         defaultSeverity: DiagnosticSeverity.Error,
         isEnabledByDefault: true);
 
+    private static readonly DiagnosticDescriptor Source = new(
+        id: MapperDiagnosticIds.Source,
+        title: "Unmapped source member",
+        messageFormat: "{0}",
+        category: "ResulTus.Mapper",
+        defaultSeverity: DiagnosticSeverity.Error,
+        isEnabledByDefault: true);
+
     /// <inheritdoc />
     public void Initialize(IncrementalGeneratorInitializationContext context)
     {
@@ -125,6 +133,7 @@ public sealed class MapperGenerator : IIncrementalGenerator
         MapperDiagnosticIds.Target => Target,
         MapperDiagnosticIds.Converter => Converter,
         MapperDiagnosticIds.Projection => Projection,
+        MapperDiagnosticIds.Source => Source,
         _ => AmbiguousFlatten,
     };
 }

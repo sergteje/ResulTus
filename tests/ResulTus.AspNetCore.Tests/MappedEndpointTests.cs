@@ -186,10 +186,7 @@ internal sealed class MappedApp : IAsyncDisposable
     /// <returns>The status code and body the request delegate wrote.</returns>
     internal async Task<EndpointResponse> InvokeAsync(string path)
     {
-        var endpoint = ((IEndpointRouteBuilder)_app).DataSources
-            .SelectMany(dataSource => dataSource.Endpoints)
-            .OfType<RouteEndpoint>()
-            .Single(candidate => string.Equals(candidate.RoutePattern.RawText, path, StringComparison.Ordinal));
+        var endpoint = GetEndpoint(path);
 
         var context = new DefaultHttpContext { RequestServices = _app.Services };
         context.Request.Method = HttpMethods.Get;
@@ -201,6 +198,14 @@ internal sealed class MappedApp : IAsyncDisposable
 
         return await ReadAsync(context);
     }
+
+    /// <summary>Returns the built Minimal API endpoint for the given route pattern.</summary>
+    /// <param name="path">The literal route pattern.</param>
+    /// <returns>The endpoint including its final convention metadata.</returns>
+    internal RouteEndpoint GetEndpoint(string path) => ((IEndpointRouteBuilder)_app).DataSources
+        .SelectMany(dataSource => dataSource.Endpoints)
+        .OfType<RouteEndpoint>()
+        .Single(candidate => string.Equals(candidate.RoutePattern.RawText, path, StringComparison.Ordinal));
 
     /// <summary>
     /// Executes a result directly, with the application's services, so the comparison against the

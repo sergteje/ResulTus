@@ -177,7 +177,20 @@ Notifications fan out to every handler: implement `INotification`, add one or mo
 (registered by `AddResulTusMediator`). Handlers
 run sequentially in deterministic full-type-name order; a notification with no handlers is a
 no-op, cancellation propagates, and `AddResulTusMediator` registers every handler with the shared
-lifetime.
+lifetime. The existing `Publish` stops at the first exception.
+
+For a sequential publication that continues after ordinary failures, resolve
+`ICollectingNotificationPublisher` from the generated registrations and await
+`PublishCollecting(notification, cancellationToken)`. It invokes the same selected handlers in
+the same order and throws an `AggregateException` only after all have completed; inner
+exceptions are the original observed exceptions, in handler order (even a single failure is
+aggregated). A known notification with no handlers completes normally. Caller cancellation is
+checked before dispatch, between handlers and before completing; an observed
+`OperationCanceledException` propagates immediately instead of being collected. Cancellation
+takes precedence over collected failures. No parallel tasks or changes to the lifetimes,
+selection rules or business `Result` types are introduced. A notification type unknown to the
+generator remains unsupported. Upgrade both mediator packages to opt into this strategy; a
+new generator paired with an older runtime does not emit the new interface or its registration.
 
 ```csharp
 public sealed record MediatorUserCreated(string Name) : INotification;
@@ -211,6 +224,50 @@ public sealed class MediatorNumbersHandler : IStreamRequestHandler<MediatorNumbe
         {
             await Task.Yield();
             yield return index;
+        }
+    }
+}
+```
+
+### Streaming behaviors
+
+Opt in through a class implementing `IStreamPipelineBehavior<TRequest, TResponse>`. The
+`StreamHandlerDelegate<TRequest, TResponse>` passed to its `Handle` returns the next asynchronous
+sequence, not a task or a wrapped result. Closed classes and supported open generic response
+templates follow the same generic constraint, module, `[PipelineBehavior(order)]` and
+`[PipelineFilter]` rules as request behaviors. The lowest order is outermost, with ties broken
+by the ordinal full type name. Unary behaviors and handler decorators do not wrap streams.
+
+For an opted-in stream, the generated mediator caches delegates for its lifetime, and invokes
+the chain on the first `MoveNextAsync`; no elements are buffered. The dispatcher combines the
+token passed to `CreateStream` with the consumer enumeration token (e.g. `WithCancellation`).
+Forward that effective token to the next step and to its enumeration; use
+`[EnumeratorCancellation]` on async iterators. Use `await foreach` or explicitly dispose any
+downstream enumerator you acquire, including when you stop early. Disposing the outer enumeration
+disposes the active sequence; a behavior that intentionally opens another sequence owns its
+disposal. Cancellation and enumeration exceptions propagate normally; a failure-valued
+`Result<T>` element is merely an element and is not converted into an exception.
+
+Streams without applicable stream behaviors retain the existing direct handler dispatch and
+its cancellation/iteration semantics. There is no automatic buffering, retry, or stream
+decorator.
+
+Example transformation:
+
+```csharp
+using System.Runtime.CompilerServices;
+
+public sealed class MediatorStreamIncrement<TRequest> : IStreamPipelineBehavior<TRequest, int>
+    where TRequest : IStreamRequest<int>
+{
+    public async IAsyncEnumerable<int> Handle(
+        TRequest request,
+        StreamHandlerDelegate<TRequest, int> next,
+        [EnumeratorCancellation] CancellationToken cancellationToken)
+    {
+        await foreach (var value in next(request, cancellationToken).WithCancellation(cancellationToken))
+        {
+            yield return value + 1;
         }
     }
 }

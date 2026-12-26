@@ -317,6 +317,35 @@ named status. `ToCreatedHttpResult` and `ToCreatedActionResult` also accept a
 `null` throws `InvalidOperationException`. `validationErrors.ToProblemHttpResult()` and
 `ToProblemActionResult()` render a `ValidationErrors` directly.
 
+## Opt-in endpoint response metadata
+
+For Minimal API handlers that explicitly return converted `IResult` responses, replace repeated
+`Produces<T>()` and `ProducesProblem()` calls with `ProducesResult<T>()` (JSON body) or
+`ProducesResult()` (no body). Specify only the statuses that the endpoint actually emits.
+
+```text
+app.MapPost("/orders", () => Result<int>.Success(7).ToCreatedHttpResult("/orders/7"))
+    .ProducesResult<int>(201, 400, 403, 404, 409);
+
+app.MapDelete("/orders/7", () => Result.Success().ToNoContentHttpResult())
+    .ProducesResult(204, 404);
+```
+
+The helper adds native ASP.NET Core response metadata only. It never changes the handler,
+MVC, error mapping, success status, or response serialization. The success status must be 2xx;
+the JSON-body overload excludes 204/205. Problem statuses must be 4xx or 5xx.
+
+Native response metadata already present for a status wins, including metadata inferred from a
+handler's return type. Native conventions can appear before or after this helper; repeated helper
+calls and repeated problem codes do not add another entry for a documented status. To describe
+a validation failure carrying an `errors` map, use the existing native
+`ProducesValidationProblem()` convention alongside the helper. It takes precedence over a plain
+400 ProblemDetails entry requested by the helper. Select the appropriate schema for each status;
+the helper does not infer a business error or build a union of multiple schemas for one status.
+For non-JSON responses or to override existing handler metadata, use the framework's explicit
+`Produces` conventions instead. Metadata is consumed by API Explorer/OpenAPI tooling already
+installed by the application; the package does not add an OpenAPI generator or dependency.
+
 ## Status mapping
 
 `ResultHttpStatus.GetStatusCode` is the default, total mapping:
