@@ -44,7 +44,7 @@ public enum HttpClientFailureKind : byte
 
     /// <summary>
     /// A successful (2xx) response was received, but its body could not be read or deserialized into
-    /// the expected shape.
+    /// the expected shape, or exceeded the explicit download byte limit.
     /// </summary>
     InvalidResponse,
 }

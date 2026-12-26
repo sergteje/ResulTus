@@ -4,6 +4,10 @@ All notable changes to `ResulTus.HttpClient` are documented in this file.
 
 ## [Unreleased]
 
+### Added
+
+- Bounded success-body downloads into caller-owned writable streams with explicit byte limits, existing HTTP failure classification and no retries.
+
 ## [1.9.2] - 2026-12-25
 
 ### Fixed

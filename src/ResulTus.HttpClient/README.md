@@ -40,6 +40,7 @@ Two extension classes expose the same three result families: send and convert
 | `client.SendResultAsync(request, ct)` | `Result<HttpResponseMessage, HttpClientError>` |
 | `client.SendResultAsync(request, jsonTypeInfo, ct)` | `Result<TSuccess, HttpClientError>` |
 | `client.SendResultAsync<TSuccess>(request, options, ct)` | `Result<TSuccess, HttpClientError>` |
+| `client.DownloadResultAsync(request, destination, maximumBodyBytes, ct)` | `Result<long, HttpClientError>` |
 | `response.ToResultAsync(ct)` | `Result<HttpResponseMessage, HttpClientError>` |
 | `response.ToResultAsync(jsonTypeInfo, ct)` | `Result<TSuccess, HttpClientError>` |
 | `response.ToResultAsync<TSuccess>(options, ct)` | `Result<TSuccess, HttpClientError>` |
@@ -97,6 +98,45 @@ var options = new JsonSerializerOptions(JsonSerializerDefaults.Web);
 Result<JsonElement, HttpClientError> product = await response.ToResultAsync<JsonElement>(options);
 ```
 
+## Bounded downloads
+
+Use `DownloadResultAsync(request, destination, maximumBodyBytes, cancellationToken)` to stream
+the raw bytes of a successful (2xx) response into a caller-owned writable stream. The success value
+is a `long` giving the number of bytes written, independent of the destination's original position.
+
+```csharp
+using System.IO;
+using System.Net.Http;
+using ResulTus;
+using ResulTus.HttpClient;
+
+using var client = new System.Net.Http.HttpClient();
+using var request = new HttpRequestMessage(HttpMethod.Get, "https://example.com/archive");
+using var destination = new MemoryStream(); // A file or other writable stream works too.
+Result<long, HttpClientError> downloaded =
+    await client.DownloadResultAsync(request, destination, 16 * 1024 * 1024);
+```
+
+- A single request uses `ResponseHeadersRead`; a fixed-size pooled buffer (at most 64 KiB requested)
+  is reused, and each write is awaited before the next read. The explicit success byte limit replaces
+  `HttpClient.MaxResponseContentBufferSize` for this path.
+- The limit is based on bytes actually read from the content stream, after any handler decompression;
+  missing or incorrect `Content-Length` does not bypass or falsely trigger the limit. The downloader
+  reads at most one byte beyond the limit to detect overflow, and never writes that byte. Zero allows
+  only an empty body.
+- Overflow returns `InvalidResponse` with the actual success status and an `InvalidDataException`.
+  No failure-kind enum member was added. Non-2xx retains the existing StatusError and ProblemDetails
+  budget (optionally specify `maximumProblemDetailsBytes`; a stricter client buffer cap applies).
+  HTTP body I/O failures use transport classification; destination I/O errors propagate.
+- The response owns the source stream; the downloader disposes the response. The caller owns the
+  client, request and destination; the destination is not disposed, flushed, rewound or truncated.
+  Partial bytes can remain on any failure, timeout or cancellation. Use a temporary destination and
+  commit it separately if atomic publication is required.
+- Caller cancellation propagates; the client timeout covers headers, reads and writes. No retries
+  occur. Real HTTP transport responses stream progressively; custom `HttpContent` implementations
+  can buffer internally when exposing a read stream. The downloader's bounded buffer cannot limit
+  memory inside such content implementations.
+
 ## The error model
 
 `HttpClientError` is a sealed class that always represents a failure — it has no "no error" default
@@ -117,7 +157,7 @@ or a problem document:
 | `Transport` | The request failed before any response: DNS, connection, protocol |
 | `Timeout` | `HttpClient.Timeout` elapsed |
 | `StatusError` | A response arrived but its status was not 2xx |
-| `InvalidResponse` | A 2xx response arrived but its body could not be read as the expected JSON |
+| `InvalidResponse` | A 2xx response arrived but its body could not be read as the expected JSON, or a download exceeded its explicit limit |
 
 ### Construction helpers
 
@@ -129,7 +169,7 @@ shape:
 | `HttpClientError.Transport(Exception? exception = null)` | A `Transport` failure | The optional originating exception |
 | `HttpClientError.Timeout(Exception? exception = null)` | A `Timeout` failure | The optional underlying timeout exception |
 | `HttpClientError.StatusError(HttpStatusCode status, HttpProblemDetails? problemDetails = null, Exception? exception = null)` | A `StatusError` failure | The required response status, plus an optional problem document and exception |
-| `HttpClientError.InvalidResponse(HttpStatusCode? status = null, Exception? exception = null)` | An `InvalidResponse` failure | The optional status and parsing exception |
+| `HttpClientError.InvalidResponse(HttpStatusCode? status = null, Exception? exception = null)` | An `InvalidResponse` failure | The optional status and parsing or download-limit exception |
 
 Every factory returns a failure; there is no success factory, because `HttpClientError` always
 represents a failure.
