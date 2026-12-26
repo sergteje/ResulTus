@@ -44,25 +44,40 @@ M: static ResulTus.Union.OptionEitherExtensions.ToEither<TLeft, T>(ResulTus.Unio
 M: static ResulTus.Union.OptionEitherExtensions.ToEither<TLeft, T>(ResulTus.Union.Option<T> option, System.Func<TLeft> leftFactory) -> ResulTus.Union.Either<TLeft, T>
 T: sealed class ResulTus.Union.Serialization.EitherJsonConverter<TLeft, TRight> : System.Text.Json.Serialization.JsonConverter<ResulTus.Union.Either<TLeft, TRight>>
 M: ResulTus.Union.Serialization.EitherJsonConverter<TLeft, TRight>.ctor()
+M: ResulTus.Union.Serialization.EitherJsonConverter<TLeft, TRight>.ctor(ResulTus.Union.Serialization.UnionJsonReadOptions readOptions)
 M: ResulTus.Union.Serialization.EitherJsonConverter<TLeft, TRight>.ctor(System.Text.Json.Serialization.Metadata.JsonTypeInfo<TLeft> leftTypeInfo, System.Text.Json.Serialization.Metadata.JsonTypeInfo<TRight> rightTypeInfo)
+M: ResulTus.Union.Serialization.EitherJsonConverter<TLeft, TRight>.ctor(System.Text.Json.Serialization.Metadata.JsonTypeInfo<TLeft> leftTypeInfo, System.Text.Json.Serialization.Metadata.JsonTypeInfo<TRight> rightTypeInfo, ResulTus.Union.Serialization.UnionJsonReadOptions readOptions)
 M: ResulTus.Union.Serialization.EitherJsonConverter<TLeft, TRight>.Write(System.Text.Json.Utf8JsonWriter writer, ResulTus.Union.Either<TLeft, TRight> value, System.Text.Json.JsonSerializerOptions options) -> System.Void
 M: ResulTus.Union.Serialization.EitherJsonConverter<TLeft, TRight>.Read(ref System.Text.Json.Utf8JsonReader reader, System.Type typeToConvert, System.Text.Json.JsonSerializerOptions options) -> ResulTus.Union.Either<TLeft, TRight>
 T: sealed class ResulTus.Union.Serialization.OptionJsonConverter<T> : System.Text.Json.Serialization.JsonConverter<ResulTus.Union.Option<T>>
 M: ResulTus.Union.Serialization.OptionJsonConverter<T>.ctor()
+M: ResulTus.Union.Serialization.OptionJsonConverter<T>.ctor(ResulTus.Union.Serialization.UnionJsonReadOptions readOptions)
 M: ResulTus.Union.Serialization.OptionJsonConverter<T>.ctor(System.Text.Json.Serialization.Metadata.JsonTypeInfo<T> valueTypeInfo)
+M: ResulTus.Union.Serialization.OptionJsonConverter<T>.ctor(System.Text.Json.Serialization.Metadata.JsonTypeInfo<T> valueTypeInfo, ResulTus.Union.Serialization.UnionJsonReadOptions readOptions)
 M: ResulTus.Union.Serialization.OptionJsonConverter<T>.Write(System.Text.Json.Utf8JsonWriter writer, ResulTus.Union.Option<T> value, System.Text.Json.JsonSerializerOptions options) -> System.Void
 M: ResulTus.Union.Serialization.OptionJsonConverter<T>.Read(ref System.Text.Json.Utf8JsonReader reader, System.Type typeToConvert, System.Text.Json.JsonSerializerOptions options) -> ResulTus.Union.Option<T>
 T: sealed class ResulTus.Union.Serialization.UnionJsonConverter<T1, T2> : System.Text.Json.Serialization.JsonConverter<ResulTus.Union.Union<T1, T2>>
 M: ResulTus.Union.Serialization.UnionJsonConverter<T1, T2>.ctor()
+M: ResulTus.Union.Serialization.UnionJsonConverter<T1, T2>.ctor(ResulTus.Union.Serialization.UnionJsonReadOptions readOptions)
 M: ResulTus.Union.Serialization.UnionJsonConverter<T1, T2>.ctor(System.Text.Json.Serialization.Metadata.JsonTypeInfo<T1> firstTypeInfo, System.Text.Json.Serialization.Metadata.JsonTypeInfo<T2> secondTypeInfo)
+M: ResulTus.Union.Serialization.UnionJsonConverter<T1, T2>.ctor(System.Text.Json.Serialization.Metadata.JsonTypeInfo<T1> firstTypeInfo, System.Text.Json.Serialization.Metadata.JsonTypeInfo<T2> secondTypeInfo, ResulTus.Union.Serialization.UnionJsonReadOptions readOptions)
 M: ResulTus.Union.Serialization.UnionJsonConverter<T1, T2>.Write(System.Text.Json.Utf8JsonWriter writer, ResulTus.Union.Union<T1, T2> value, System.Text.Json.JsonSerializerOptions options) -> System.Void
 M: ResulTus.Union.Serialization.UnionJsonConverter<T1, T2>.Read(ref System.Text.Json.Utf8JsonReader reader, System.Type typeToConvert, System.Text.Json.JsonSerializerOptions options) -> ResulTus.Union.Union<T1, T2>
 T: sealed class ResulTus.Union.Serialization.UnionJsonConverterFactory : System.Text.Json.Serialization.JsonConverterFactory
 M: ResulTus.Union.Serialization.UnionJsonConverterFactory.ctor()
+M: ResulTus.Union.Serialization.UnionJsonConverterFactory.ctor(ResulTus.Union.Serialization.UnionJsonReadOptions readOptions)
 M: ResulTus.Union.Serialization.UnionJsonConverterFactory.CanConvert(System.Type typeToConvert) -> System.Boolean
 M: ResulTus.Union.Serialization.UnionJsonConverterFactory.CreateConverter(System.Type typeToConvert, System.Text.Json.JsonSerializerOptions options) -> System.Text.Json.Serialization.JsonConverter
+T: enum ResulTus.Union.Serialization.UnionJsonReadOptions : System.Int32
+F: System.Int32 ResulTus.Union.Serialization.UnionJsonReadOptions.value__
+F: static ResulTus.Union.Serialization.UnionJsonReadOptions ResulTus.Union.Serialization.UnionJsonReadOptions.None = 0
+F: static ResulTus.Union.Serialization.UnionJsonReadOptions ResulTus.Union.Serialization.UnionJsonReadOptions.RejectDuplicateMembers = 1
+F: static ResulTus.Union.Serialization.UnionJsonReadOptions ResulTus.Union.Serialization.UnionJsonReadOptions.RejectContradictoryMembers = 2
+F: static ResulTus.Union.Serialization.UnionJsonReadOptions ResulTus.Union.Serialization.UnionJsonReadOptions.RejectUnknownMembers = 4
+F: static ResulTus.Union.Serialization.UnionJsonReadOptions ResulTus.Union.Serialization.UnionJsonReadOptions.Strict = 3
 T: static class ResulTus.Union.Serialization.UnionJsonSerializerOptionsExtensions : System.Object
 M: static ResulTus.Union.Serialization.UnionJsonSerializerOptionsExtensions.AddResulTusUnionConverters(System.Text.Json.JsonSerializerOptions options) -> System.Text.Json.JsonSerializerOptions
+M: static ResulTus.Union.Serialization.UnionJsonSerializerOptionsExtensions.AddResulTusUnionConverters(System.Text.Json.JsonSerializerOptions options, ResulTus.Union.Serialization.UnionJsonReadOptions readOptions) -> System.Text.Json.JsonSerializerOptions
 T: struct ResulTus.Union.Union<T1, T2> : System.ValueType, System.IEquatable<ResulTus.Union.Union<T1, T2>>
 P: System.Boolean ResulTus.Union.Union<T1, T2>.IsFirst { get; }
 P: System.Boolean ResulTus.Union.Union<T1, T2>.IsSecond { get; }

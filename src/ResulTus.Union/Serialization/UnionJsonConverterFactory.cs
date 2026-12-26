@@ -18,6 +18,22 @@ namespace ResulTus.Union.Serialization;
 /// </remarks>
 public sealed class UnionJsonConverterFactory : JsonConverterFactory
 {
+    internal UnionJsonReadOptions ReadOptions { get; }
+
+    /// <summary>Initializes the compatible Union converter factory.</summary>
+    public UnionJsonConverterFactory()
+    {
+    }
+
+    /// <summary>Initializes the factory with a per-converter envelope read policy.</summary>
+    /// <param name="readOptions">The read policy applied to Option, Either and Union converters.</param>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="readOptions"/> contains unknown bits.</exception>
+    public UnionJsonConverterFactory(UnionJsonReadOptions readOptions)
+    {
+        UnionJsonReadPolicy.Validate(readOptions);
+        ReadOptions = readOptions;
+    }
+
     /// <inheritdoc />
     public override bool CanConvert(Type typeToConvert)
     {
@@ -42,7 +58,7 @@ public sealed class UnionJsonConverterFactory : JsonConverterFactory
     [UnconditionalSuppressMessage(
         "Trimming",
         "IL2026:RequiresUnreferencedCode",
-        Justification = "The closed converter type is built from the union type and its type arguments only, and has a public parameterless constructor; no application members are reflected over.")]
+        Justification = "The closed converter type is built from the union type and its type arguments only, and exposes public constructors for the read policy; no application members are reflected over.")]
     public override JsonConverter CreateConverter(Type typeToConvert, JsonSerializerOptions options)
     {
         ArgumentNullException.ThrowIfNull(typeToConvert);
@@ -64,6 +80,8 @@ public sealed class UnionJsonConverterFactory : JsonConverterFactory
             converterType = typeof(UnionJsonConverter<,>).MakeGenericType(typeArguments[0], typeArguments[1]);
         }
 
-        return (JsonConverter)Activator.CreateInstance(converterType)!;
+        return ReadOptions == UnionJsonReadOptions.None
+            ? (JsonConverter)Activator.CreateInstance(converterType)!
+            : (JsonConverter)Activator.CreateInstance(converterType, ReadOptions)!;
     }
 }
