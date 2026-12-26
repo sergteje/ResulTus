@@ -3,6 +3,7 @@
 using System;
 using System.Collections.Generic;
 using System.Runtime.ExceptionServices;
+using System.Runtime.CompilerServices;
 using System.Threading;
 using System.Threading.Tasks;
 
@@ -131,6 +132,126 @@ public static class ResultTraversalExtensions
         CancellationToken cancellationToken = default)
         => TraverseParallelCoreAsync<TSource, Result<TSuccess>, TSuccess, Error>(
             source, selector, ToTyped, maxDegreeOfParallelism, cancellationToken);
+
+    /// <summary>Reads the source once and yields independent, read-only batches of at most the specified size.</summary>
+    /// <typeparam name="TSource">The source element type.</typeparam>
+    /// <param name="source">The asynchronous source.</param>
+    /// <param name="batchSize">The positive maximum size of each batch.</param>
+    /// <param name="cancellationToken">The caller token, combined with enumeration cancellation.</param>
+    /// <returns>A lazy sequence of nonempty batches, including the final incomplete batch.</returns>
+    /// <remarks>No next batch is read until the consumer advances. Validation occurs at enumeration.
+    /// Payload objects retain their original reference semantics.</remarks>
+    public static async IAsyncEnumerable<IReadOnlyList<TSource>> BatchAsync<TSource>(
+        this IAsyncEnumerable<TSource> source, int batchSize,
+        [EnumeratorCancellation] CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(source);
+        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(batchSize);
+        cancellationToken.ThrowIfCancellationRequested();
+
+        var batch = new List<TSource>(Math.Min(batchSize, 16));
+        await foreach (var element in source.WithCancellation(cancellationToken).ConfigureAwait(false))
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            batch.Add(element);
+            if (batch.Count == batchSize)
+            {
+                yield return batch.AsReadOnly();
+                cancellationToken.ThrowIfCancellationRequested();
+                batch = new List<TSource>(Math.Min(batchSize, 16));
+            }
+        }
+
+        cancellationToken.ThrowIfCancellationRequested();
+        if (batch.Count != 0)
+        {
+            yield return batch.AsReadOnly();
+            cancellationToken.ThrowIfCancellationRequested();
+        }
+    }
+
+    /// <summary>Processes independent typed results in bounded batches, yielding each report before reading the next batch.</summary>
+    /// <typeparam name="TSource">The source element type.</typeparam>
+    /// <typeparam name="TSuccess">The success value type.</typeparam>
+    /// <typeparam name="TError">The error value type.</typeparam>
+    /// <param name="source">The asynchronous source, enumerated once.</param>
+    /// <param name="selector">The fallible asynchronous projection.</param>
+    /// <param name="batchSize">The positive maximum number of source and report elements per batch.</param>
+    /// <param name="maxDegreeOfParallelism">The positive maximum number of concurrent projections; defaults to one.</param>
+    /// <param name="cancellationToken">The caller token, combined with enumeration cancellation.</param>
+    /// <returns>Read-only reports with the zero-based global offset of their first element.</returns>
+    /// <remarks>Each batch is fully read, then processed in source order. The global index of an outcome
+    /// is Offset + its report index. The consumer controls retention of previous reports. Functional
+    /// failures are collected; exceptions or cancellation propagate and no incomplete report is yielded.
+    /// Already yielded reports and completed side effects are not rolled back.</remarks>
+    public static IAsyncEnumerable<(long Offset, TraversalReport<TSuccess, TError> Report)> TraverseBatchesAsync<TSource, TSuccess, TError>(
+        this IAsyncEnumerable<TSource> source,
+        Func<TSource, CancellationToken, Task<Result<TSuccess, TError>>> selector,
+        int batchSize, int maxDegreeOfParallelism = 1, CancellationToken cancellationToken = default)
+        => TraverseBatchesCoreAsync<TSource, Result<TSuccess, TError>, TSuccess, TError>(
+            source, selector, static result => result, batchSize, maxDegreeOfParallelism, cancellationToken);
+
+    /// <summary>Processes independent value-tier outcomes in bounded batches, yielding each report before reading the next batch.</summary>
+    /// <typeparam name="TSource">The source element type.</typeparam>
+    /// <typeparam name="TSuccess">The success value type.</typeparam>
+    /// <param name="source">The asynchronous source, enumerated once.</param>
+    /// <param name="selector">The fallible asynchronous projection.</param>
+    /// <param name="batchSize">The positive maximum number of source and report elements per batch.</param>
+    /// <param name="maxDegreeOfParallelism">The positive maximum number of concurrent projections; defaults to one.</param>
+    /// <param name="cancellationToken">The caller token, combined with enumeration cancellation.</param>
+    /// <returns>Read-only reports with the zero-based global offset of their first element.</returns>
+    /// <remarks>Each batch is fully read, then processed in source order. The global index of an outcome
+    /// is Offset + its report index. The consumer controls retention of previous reports. Functional
+    /// failures are collected; exceptions or cancellation propagate and no incomplete report is yielded.
+    /// Already yielded reports and completed side effects are not rolled back.</remarks>
+    public static IAsyncEnumerable<(long Offset, TraversalReport<TSuccess, Error> Report)> TraverseBatchesAsync<TSource, TSuccess>(
+        this IAsyncEnumerable<TSource> source,
+        Func<TSource, CancellationToken, Task<Result<TSuccess>>> selector,
+        int batchSize, int maxDegreeOfParallelism = 1, CancellationToken cancellationToken = default)
+        => TraverseBatchesCoreAsync<TSource, Result<TSuccess>, TSuccess, Error>(
+            source, selector, ToTyped, batchSize, maxDegreeOfParallelism, cancellationToken);
+
+    private static async IAsyncEnumerable<(long Offset, TraversalReport<TSuccess, TError> Report)> TraverseBatchesCoreAsync<TSource, TResult, TSuccess, TError>(
+        IAsyncEnumerable<TSource> source,
+        Func<TSource, CancellationToken, Task<TResult>> selector,
+        Func<TResult, Result<TSuccess, TError>> convert,
+        int batchSize, int maxDegreeOfParallelism,
+        [EnumeratorCancellation] CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(source);
+        ArgumentNullException.ThrowIfNull(selector);
+        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(batchSize);
+        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(maxDegreeOfParallelism);
+        cancellationToken.ThrowIfCancellationRequested();
+
+        long offset = 0;
+        await foreach (var batch in source.BatchAsync(batchSize, cancellationToken).ConfigureAwait(false))
+        {
+            var elements = EnumerateBatchAsync(batch, cancellationToken);
+            var report = maxDegreeOfParallelism == 1
+                ? await TraverseAllCoreAsync<TSource, TResult, TSuccess, TError>(
+                    elements, selector, convert, cancellationToken).ConfigureAwait(false)
+                : await TraverseParallelCoreAsync<TSource, TResult, TSuccess, TError>(
+                    elements, selector, convert, maxDegreeOfParallelism, cancellationToken).ConfigureAwait(false);
+            cancellationToken.ThrowIfCancellationRequested();
+            yield return (offset, report);
+            cancellationToken.ThrowIfCancellationRequested();
+            offset = checked(offset + report.ProcessedCount);
+        }
+
+        cancellationToken.ThrowIfCancellationRequested();
+    }
+
+    private static async IAsyncEnumerable<TSource> EnumerateBatchAsync<TSource>(
+        IReadOnlyList<TSource> batch, [EnumeratorCancellation] CancellationToken cancellationToken = default)
+    {
+        await Task.CompletedTask.ConfigureAwait(false);
+        foreach (var element in batch)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            yield return element;
+        }
+    }
 
     private static async Task<TraversalReport<TSuccess, TError>> TraverseParallelCoreAsync<TSource, TResult, TSuccess, TError>(
         IAsyncEnumerable<TSource> source,
