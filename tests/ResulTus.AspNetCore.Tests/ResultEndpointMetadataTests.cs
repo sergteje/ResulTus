@@ -80,9 +80,9 @@ public class ResultEndpointMetadataTests
             .ApiDescriptionGroups.Items.SelectMany(group => group.Items);
         var responses = Assert.Single(descriptions).SupportedResponseTypes;
         responses.Select(response => response.StatusCode).Order().Should().Equal(200, 400, 404, 409);
-        Assert.Single(responses.Where(response => response.StatusCode == 400)).Type
+        Assert.Single(responses, response => response.StatusCode == 400).Type
             .Should().Be(typeof(HttpValidationProblemDetails));
-        Assert.Single(responses.Where(response => response.StatusCode == 200)).Type.Should().Be(typeof(string));
+        Assert.Single(responses, response => response.StatusCode == 200).Type.Should().Be(typeof(string));
     }
 
     /// <summary>Validation metadata composes with the real Result validation conversion and does not change it.</summary>
@@ -143,7 +143,7 @@ public class ResultEndpointMetadataTests
         Type type,
         params string[] contentTypes)
     {
-        var response = Assert.Single(metadata.Where(item => item.StatusCode == statusCode));
+        var response = Assert.Single(metadata, item => item.StatusCode == statusCode);
         response.Type.Should().Be(type);
         response.ContentTypes.Should().Equal(contentTypes);
     }
