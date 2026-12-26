@@ -1,5 +1,6 @@
 // Copyright (c) ResulTus. All rights reserved.
 
+using System.Buffers;
 using System.Text.Json;
 using System.Text.Json.Serialization.Metadata;
 using HttpCli = System.Net.Http.HttpClient;
@@ -26,7 +27,7 @@ namespace ResulTus.HttpClient;
 /// <see cref="System.Net.Http.HttpRequestMessage"/>; neither is created, disposed or replaced here. The raw
 /// overload returns the response to the caller for inspection and disposal, while the typed overloads
 /// dispose the response they receive after consuming it. The request is never disposed and the operation
-/// is never retried.
+/// is never retried. The download overload also owns the response, but never owns its destination.
 /// </para>
 /// <para>
 /// Cancellation is control flow, not an HTTP failure: a cancelled caller token surfaces as
@@ -190,6 +191,183 @@ public static class HttpClientSendResultExtensions
             .ConfigureAwait(false);
     }
 
+    /// <summary>
+    /// Sends one request and progressively copies a successful HTTP response body into a caller-owned stream.
+    /// </summary>
+    /// <param name="client">The caller-owned HTTP client.</param>
+    /// <param name="request">The caller-owned HTTP request.</param>
+    /// <param name="destination">The writable, caller-owned stream. It is never flushed, rewound or disposed.</param>
+    /// <param name="maximumBodyBytes">The maximum number of success-body bytes to write. Zero accepts only an empty body.</param>
+    /// <param name="cancellationToken">A token that cancels sending, reading and writing.</param>
+    /// <param name="maximumProblemDetailsBytes">The maximum bytes accepted in a problem body; positive and at most <see cref="Array.MaxLength"/>.</param>
+    /// <returns>
+    /// A success containing the number of bytes written, or an HTTP failure. Exceeding the success-body
+    /// limit returns <see cref="HttpClientFailureKind.InvalidResponse"/> with an <see cref="InvalidDataException"/>.
+    /// </returns>
+    /// <remarks>
+    /// Uses headers-only completion and a bounded read buffer. The explicit body limit, rather than
+    /// <c>HttpClient.MaxResponseContentBufferSize</c>, applies to the actual bytes delivered by the
+    /// response content stream (after any handler decompression). Content-Length is not trusted.
+    /// The client timeout covers the download as well as the send. The response owns the source stream;
+    /// both are released when the response is disposed. A failed or cancelled operation may have
+    /// written a prefix into the destination. No rollback or retry is performed. Custom
+    /// <see cref="HttpContent"/> implementations may buffer internally when exposing a read stream.
+    /// </remarks>
+    /// <exception cref="ArgumentNullException"><paramref name="client"/>, <paramref name="request"/> or <paramref name="destination"/> is null.</exception>
+    /// <exception cref="ArgumentException"><paramref name="destination"/> is not writable.</exception>
+    /// <exception cref="ArgumentOutOfRangeException">Either byte limit is outside the supported range.</exception>
+    /// <exception cref="OperationCanceledException">The caller cancelled the operation.</exception>
+    /// <exception cref="IOException">Writing to the destination failed.</exception>
+    public static async Task<Result<long, HttpClientError>> DownloadResultAsync(
+        this HttpCli client,
+        HttpRequestMessage request,
+        Stream destination,
+        long maximumBodyBytes,
+        CancellationToken cancellationToken = default,
+        int maximumProblemDetailsBytes = HttpResponseMessageResultExtensions.DefaultMaximumProblemDetailsBytes)
+    {
+        ArgumentNullException.ThrowIfNull(client);
+        ArgumentNullException.ThrowIfNull(request);
+        ArgumentNullException.ThrowIfNull(destination);
+        ArgumentOutOfRangeException.ThrowIfNegative(maximumBodyBytes);
+        HttpResponseMessageResultExtensions.ValidateProblemDetailsLimit(maximumProblemDetailsBytes);
+        if (!destination.CanWrite)
+        {
+            throw new ArgumentException("The destination stream must be writable.", nameof(destination));
+        }
+
+        cancellationToken.ThrowIfCancellationRequested();
+        using var deadline = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+        deadline.CancelAfter(client.Timeout);
+        try
+        {
+            using var response = await client.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, deadline.Token)
+                .ConfigureAwait(false);
+            deadline.Token.ThrowIfCancellationRequested();
+
+            if (!response.IsSuccessStatusCode)
+            {
+                var problemLimit = (int)Math.Min(maximumProblemDetailsBytes, client.MaxResponseContentBufferSize);
+                try
+                {
+                    var status = await response.ToResultAsync(deadline.Token, problemLimit).ConfigureAwait(false);
+                    deadline.Token.ThrowIfCancellationRequested();
+                    status.TryGetError(out var error);
+                    return Result<long, HttpClientError>.Failure(error!);
+                }
+                catch (IOException ex)
+                {
+                    deadline.Token.ThrowIfCancellationRequested();
+                    return Result<long, HttpClientError>.Failure(
+                        HttpClientError.Transport(new HttpRequestException("Failed to read the HTTP response body.", ex)));
+                }
+            }
+
+            var result = await CopyDownloadAsync(response, destination, maximumBodyBytes, deadline.Token)
+                .ConfigureAwait(false);
+            deadline.Token.ThrowIfCancellationRequested();
+            return result;
+        }
+        catch (OperationCanceledException ex) when (!cancellationToken.IsCancellationRequested
+            && (deadline.IsCancellationRequested || ex.InnerException is TimeoutException))
+        {
+            return Result<long, HttpClientError>.Failure(CreateTimeoutError(ex));
+        }
+        catch (HttpRequestException ex)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            return Result<long, HttpClientError>.Failure(deadline.IsCancellationRequested
+                ? CreateTimeoutError(ex, deadline.Token)
+                : HttpClientError.Transport(ex));
+        }
+    }
+
+    private static async Task<Result<long, HttpClientError>> CopyDownloadAsync(
+        HttpResponseMessage response,
+        Stream destination,
+        long maximumBodyBytes,
+        CancellationToken cancellationToken)
+    {
+        Stream source;
+        try
+        {
+            // HttpContent caches and owns the returned stream; disposing the response releases it.
+            source = await response.Content.ReadAsStreamAsync(cancellationToken).ConfigureAwait(false);
+            cancellationToken.ThrowIfCancellationRequested();
+        }
+        catch (IOException ex)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            return Result<long, HttpClientError>.Failure(
+                HttpClientError.Transport(new HttpRequestException("Failed to read the HTTP response body.", ex)));
+        }
+
+        var bufferSize = (int)Math.Min(64 * 1024, Math.Max(1L, maximumBodyBytes));
+        var buffer = ArrayPool<byte>.Shared.Rent(bufferSize);
+        try
+        {
+            long written = 0;
+            while (true)
+            {
+                cancellationToken.ThrowIfCancellationRequested();
+                var remaining = maximumBodyBytes - written;
+                // Once the budget is used, read exactly one byte to distinguish EOF from overflow.
+                var requested = remaining == 0 ? 1 : (int)Math.Min(remaining, bufferSize);
+                int read;
+                try
+                {
+                    read = await source.ReadAsync(buffer.AsMemory(0, requested), cancellationToken)
+                        .ConfigureAwait(false);
+                    cancellationToken.ThrowIfCancellationRequested();
+                }
+                catch (IOException ex)
+                {
+                    cancellationToken.ThrowIfCancellationRequested();
+                    return Result<long, HttpClientError>.Failure(
+                        HttpClientError.Transport(new HttpRequestException("Failed to read the HTTP response body.", ex)));
+                }
+
+                if (read == 0)
+                {
+                    return Result<long, HttpClientError>.Success(written);
+                }
+
+                if (read > remaining)
+                {
+                    return Result<long, HttpClientError>.Failure(HttpClientError.InvalidResponse(
+                        response.StatusCode, new InvalidDataException("The response body exceeds the configured download byte limit.")));
+                }
+
+                // Destination I/O is caller-owned, not an HTTP transport failure.
+                try
+                {
+                    await destination.WriteAsync(buffer.AsMemory(0, read), cancellationToken).ConfigureAwait(false);
+                    cancellationToken.ThrowIfCancellationRequested();
+                }
+                catch (IOException)
+                {
+                    cancellationToken.ThrowIfCancellationRequested();
+                    throw;
+                }
+                written += read;
+            }
+        }
+        finally
+        {
+            ArrayPool<byte>.Shared.Return(buffer, clearArray: true);
+        }
+    }
+
+    private static HttpClientError CreateTimeoutError(OperationCanceledException exception)
+        => HttpClientError.Timeout(exception.InnerException is TimeoutException
+            ? exception
+            : new TaskCanceledException("The configured HttpClient.Timeout elapsed.",
+                new TimeoutException("The HTTP operation timed out.", exception), exception.CancellationToken));
+
+    private static HttpClientError CreateTimeoutError(HttpRequestException exception, CancellationToken cancellationToken)
+        => HttpClientError.Timeout(new TaskCanceledException("The configured HttpClient.Timeout elapsed.",
+            new TimeoutException("The HTTP operation timed out.", exception), cancellationToken));
+
     private static async Task<Result<TSuccess, HttpClientError>> SendTypedAsync<TSuccess>(
         HttpCli client,
         HttpRequestMessage request,
@@ -226,20 +404,14 @@ public static class HttpClientSendResultExtensions
         catch (OperationCanceledException ex) when (!cancellationToken.IsCancellationRequested
             && (deadline.IsCancellationRequested || ex.InnerException is TimeoutException))
         {
-            var timeout = ex.InnerException is TimeoutException
-                ? ex
-                : new TaskCanceledException("The configured HttpClient.Timeout elapsed.",
-                    new TimeoutException("The HTTP operation timed out.", ex), ex.CancellationToken);
-            return Result<TSuccess, HttpClientError>.Failure(HttpClientError.Timeout(timeout));
+            return Result<TSuccess, HttpClientError>.Failure(CreateTimeoutError(ex));
         }
         catch (HttpRequestException ex)
         {
             cancellationToken.ThrowIfCancellationRequested();
             if (deadline.IsCancellationRequested)
             {
-                return Result<TSuccess, HttpClientError>.Failure(HttpClientError.Timeout(
-                    new TaskCanceledException("The configured HttpClient.Timeout elapsed.",
-                        new TimeoutException("The HTTP operation timed out.", ex), deadline.Token)));
+                return Result<TSuccess, HttpClientError>.Failure(CreateTimeoutError(ex, deadline.Token));
             }
 
             return Result<TSuccess, HttpClientError>.Failure(HttpClientError.Transport(ex));

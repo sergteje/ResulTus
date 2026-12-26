@@ -93,10 +93,10 @@ public sealed class HttpClientError : IEquatable<HttpClientError>
         => new(HttpClientFailureKind.StatusError, status, problemDetails, exception);
 
     /// <summary>
-    /// Creates an <see cref="HttpClientFailureKind.InvalidResponse"/> failure for a malformed or unreadable body.
+    /// Creates an <see cref="HttpClientFailureKind.InvalidResponse"/> failure for a malformed, unreadable or oversized download body.
     /// </summary>
     /// <param name="status">The optional response status.</param>
-    /// <param name="exception">The optional parsing exception.</param>
+    /// <param name="exception">The optional parsing or download-limit exception.</param>
     /// <returns>An invalid-response failure.</returns>
     public static HttpClientError InvalidResponse(HttpStatusCode? status = null, Exception? exception = null)
         => new(HttpClientFailureKind.InvalidResponse, status, exception: exception);

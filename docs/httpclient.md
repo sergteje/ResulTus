@@ -20,7 +20,7 @@ All types live in the `ResulTus.HttpClient` namespace. Every operation returns a
 | `Transport` | The request failed before any response: DNS, connection, protocol. |
 | `Timeout` | `HttpClient.Timeout` elapsed. |
 | `StatusError` | A response arrived but its status was not 2xx. |
-| `InvalidResponse` | A 2xx response arrived but its body could not be read as the expected JSON. |
+| `InvalidResponse` | A 2xx response arrived but its body could not be read as the expected JSON, or a download exceeded its explicit limit. |
 
 There is deliberately no cancellation member: a cancelled caller token rethrows `OperationCanceledException` rather than being captured as an error.
 
@@ -104,6 +104,45 @@ using var request = new HttpRequestMessage(HttpMethod.Get, "https://api.example.
 using var response = await client.SendAsync(request);
 Result<Product, HttpClientError> result = await response.ToResultAsync(AppJsonContext.Default.Product);
 ```
+
+## Bounded downloads
+
+Use `DownloadResultAsync(request, destination, maximumBodyBytes, cancellationToken)` to stream
+the raw bytes of a successful (2xx) response into a caller-owned writable stream. The success value
+is a `long` giving the number of bytes written, independent of the destination's original position.
+
+```csharp
+using System.IO;
+using System.Net.Http;
+using ResulTus;
+using ResulTus.HttpClient;
+
+using var client = new System.Net.Http.HttpClient();
+using var request = new HttpRequestMessage(HttpMethod.Get, "https://example.com/archive");
+using var destination = new MemoryStream(); // A file or other writable stream works too.
+Result<long, HttpClientError> downloaded =
+    await client.DownloadResultAsync(request, destination, 16 * 1024 * 1024);
+```
+
+- A single request uses `ResponseHeadersRead`; a fixed-size pooled buffer (at most 64 KiB requested)
+  is reused, and each write is awaited before the next read. The explicit success byte limit replaces
+  `HttpClient.MaxResponseContentBufferSize` for this path.
+- The limit is based on bytes actually read from the content stream, after any handler decompression;
+  missing or incorrect `Content-Length` does not bypass or falsely trigger the limit. The downloader
+  reads at most one byte beyond the limit to detect overflow, and never writes that byte. Zero allows
+  only an empty body.
+- Overflow returns `InvalidResponse` with the actual success status and an `InvalidDataException`.
+  No failure-kind enum member was added. Non-2xx retains the existing StatusError and ProblemDetails
+  budget (optionally specify `maximumProblemDetailsBytes`; a stricter client buffer cap applies).
+  HTTP body I/O failures use transport classification; destination I/O errors propagate.
+- The response owns the source stream; the downloader disposes the response. The caller owns the
+  client, request and destination; the destination is not disposed, flushed, rewound or truncated.
+  Partial bytes can remain on any failure, timeout or cancellation. Use a temporary destination and
+  commit it separately if atomic publication is required.
+- Caller cancellation propagates; the client timeout covers headers, reads and writes. No retries
+  occur. Real HTTP transport responses stream progressively; custom `HttpContent` implementations
+  can buffer internally when exposing a read stream. The downloader's bounded buffer cannot limit
+  memory inside such content implementations.
 
 ## Inspecting status and ProblemDetails
 
