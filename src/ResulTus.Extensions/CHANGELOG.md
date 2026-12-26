@@ -4,6 +4,8 @@ All notable changes to `ResulTus.Extensions` are documented in this file.
 
 ## [Unreleased]
 
+## [1.9.0] - 2026-12-26
+
 ### Added
 
 - Typed `Combine` overloads for the ordered tuple or a two-value selector, preserving the first error.

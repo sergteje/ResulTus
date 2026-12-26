@@ -4,6 +4,8 @@ All notable changes to `ResulTus.Mapper.SourceGenerators` are documented in this
 
 ## [Unreleased]
 
+## [1.2.0] - 2026-12-26
+
 ### Added
 
 - Opt-in parameterless `Expression<Func<TSource, TTarget>>` projection methods for structural

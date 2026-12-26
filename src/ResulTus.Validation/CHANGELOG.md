@@ -4,6 +4,8 @@ All notable changes to `ResulTus.Validation` are documented in this file.
 
 ## [Unreleased]
 
+## [1.9.0] - 2026-12-26
+
 ### Added
 
 - Opt-in `ValidationReport` and severity-bearing incidents for retaining warnings alongside errors, querying nested field paths, and explicitly projecting errors into the unchanged `ValidationErrors` contract.

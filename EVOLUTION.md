@@ -578,7 +578,7 @@ No se abrirán todas las issues de golpe. Mantener un backlog priorizado, inicia
 
 ### 7.3 Registro de seguimiento
 
-Registro al 26-12-2026. Los EVO no enumerados permanecen como propuestas o sujetos a sus condiciones. Los incrementos parciales no cierran automáticamente su EVO padre. Las versiones quedan pendientes mientras no exista prueba pública de la release; no se han rebajado gates ni introducido EF/ORM.
+Registro al 26-12-2026 (integración de la segunda oleada). Los EVO no enumerados permanecen como propuestas o sujetos a sus condiciones. Los incrementos parciales no cierran automáticamente su EVO padre. Las versiones quedan pendientes mientras no exista prueba pública de la release; no se han rebajado gates ni introducido EF/ORM.
 
 | ID | Estado | Issue | PR | Commit / CI | Versión/tag | Observaciones |
 |---|---|---|---|---|---|---|
@@ -589,14 +589,17 @@ Registro al 26-12-2026. Los EVO no enumerados permanecen como propuestas o sujet
 | EVO-301b | Integrada | [#221](https://github.com/sergteje/ResulTus/issues/221) | [#223](https://github.com/sergteje/ResulTus/pull/223) | [CI 51885260916](https://github.com/sergteje/ResulTus/actions/runs/51885260916) | Pendiente | Selección explícita de propiedades DataAnnotations. |
 | EVO-401a | Integrada | [#215](https://github.com/sergteje/ResulTus/issues/215) | [#216](https://github.com/sergteje/ResulTus/pull/216) | [CI 51885260916](https://github.com/sergteje/ResulTus/actions/runs/51885260916) | Pendiente | TraverseAll; rendimiento no medido. |
 | EVO-602 | Integrada | [#220](https://github.com/sergteje/ResulTus/issues/220) | [#225](https://github.com/sergteje/ResulTus/pull/225) | [CI 51906445221](https://github.com/sergteje/ResulTus/actions/runs/51906445221) | Pendiente | Combine y LINQ; merge fc6f596. |
-| EVO-202 | PR abierta | [#222](https://github.com/sergteje/ResulTus/issues/222) | [#226](https://github.com/sergteje/ResulTus/pull/226) | [CI 51907471465](https://github.com/sergteje/ResulTus/actions/runs/51907471465) | — | Tests funcionales pasaron; gate de cobertura motivó pruebas adicionales. Revalidación. |
-| EVO-401b | PR abierta | [#229](https://github.com/sergteje/ResulTus/issues/229) | [#230](https://github.com/sergteje/ResulTus/pull/230) | [CI 51906940108](https://github.com/sergteje/ResulTus/actions/runs/51906940108) | — | Paridad typed: Partition, AllSucceeded y TryFirstFailure. |
-| EVO-701a | PR abierta | [#224](https://github.com/sergteje/ResulTus/issues/224) | [#231](https://github.com/sergteje/ResulTus/pull/231) | [CI 51907583325](https://github.com/sergteje/ResulTus/actions/runs/51907583325) | — | Corrección de falso positivo de assertions unitarias. |
-| EVO-302a | PR abierta | [#227](https://github.com/sergteje/ResulTus/issues/227) | [#232](https://github.com/sergteje/ResulTus/pull/232) | [CI 51907009345](https://github.com/sergteje/ResulTus/actions/runs/51907009345) | — | Contexto y cultura por ejecución; no incluye propagación a hijos ni dependencias. |
-| EVO-102a | PR abierta | [#228](https://github.com/sergteje/ResulTus/issues/228) | [#233](https://github.com/sergteje/ResulTus/pull/233) | [CI 51907053967](https://github.com/sergteje/ResulTus/actions/runs/51907053967) | — | Proyección estructural escalar; sin ORM. |
-| EVO-506c | PR abierta | [#234](https://github.com/sergteje/ResulTus/issues/234) | [#237](https://github.com/sergteje/ResulTus/pull/237) | CI pendiente | — | DTOs de página/cursor; sin consultas implícitas. |
-| EVO-603a | PR abierta | [#236](https://github.com/sergteje/ResulTus/issues/236) | [#238](https://github.com/sergteje/ResulTus/pull/238) | CI pendiente | — | Strict Error JSON opt-in; Union queda pendiente. |
-| EVO-505a | PR abierta | [#235](https://github.com/sergteje/ResulTus/issues/235) | [#239](https://github.com/sergteje/ResulTus/pull/239) | CI pendiente | — | Streaming de descarga a destino del consumidor; no incluye upload. |
+| EVO-202 | Integrada | [#222](https://github.com/sergteje/ResulTus/issues/222) | [#226](https://github.com/sergteje/ResulTus/pull/226) | [CI 51907471465](https://github.com/sergteje/ResulTus/actions/runs/51907471465) | Pendiente | Pruebas adicionales de cobertura; CI íntegra verde. |
+| EVO-401b | Integrada | [#229](https://github.com/sergteje/ResulTus/issues/229) | [#230](https://github.com/sergteje/ResulTus/pull/230) | [CI 51906940108](https://github.com/sergteje/ResulTus/actions/runs/51906940108) | Pendiente | Paridad typed: Partition, AllSucceeded y TryFirstFailure. |
+| EVO-701a | Integrada | [#224](https://github.com/sergteje/ResulTus/issues/224) | [#231](https://github.com/sergteje/ResulTus/pull/231) | [CI 51907583325](https://github.com/sergteje/ResulTus/actions/runs/51907583325) | Pendiente | Corrección de falso positivo de assertions unitarias. |
+| EVO-302a | Integrada | [#227](https://github.com/sergteje/ResulTus/issues/227) | [#232](https://github.com/sergteje/ResulTus/pull/232) | [CI 51907009345](https://github.com/sergteje/ResulTus/actions/runs/51907009345) | Pendiente | Contexto y cultura por ejecución; no incluye propagación a hijos ni dependencias. |
+| EVO-102a | Integrada | [#228](https://github.com/sergteje/ResulTus/issues/228) | [#233](https://github.com/sergteje/ResulTus/pull/233) | [CI 51907053967](https://github.com/sergteje/ResulTus/actions/runs/51907053967) | Pendiente | Proyección estructural escalar; sin ORM. |
+| EVO-506c | Integrada | [#234](https://github.com/sergteje/ResulTus/issues/234) | [#237](https://github.com/sergteje/ResulTus/pull/237) | [CI 51907682379](https://github.com/sergteje/ResulTus/actions/runs/51907682379) | Pendiente | DTOs de página/cursor; sin consultas implícitas. |
+| EVO-603a | Integrada | [#236](https://github.com/sergteje/ResulTus/issues/236) | [#238](https://github.com/sergteje/ResulTus/pull/238) | [CI 51907719719](https://github.com/sergteje/ResulTus/actions/runs/51907719719) | Pendiente | Strict Error JSON opt-in; Union queda pendiente. |
+| EVO-505a | Integrada | [#235](https://github.com/sergteje/ResulTus/issues/235) | [#239](https://github.com/sergteje/ResulTus/pull/239) | [CI 51907767684](https://github.com/sergteje/ResulTus/actions/runs/51907767684) | Pendiente | Streaming de descarga a destino del consumidor; no incluye upload. |
+| EVO-402a | En desarrollo | [#241](https://github.com/sergteje/ResulTus/issues/241) | — | — | — | Procesamiento paralelo collect acotado. |
+| EVO-303a | En desarrollo | [#242](https://github.com/sergteje/ResulTus/issues/242) | — | — | — | Contratos genéricos top-level. |
+| EVO-203a | En desarrollo | [#243](https://github.com/sergteje/ResulTus/issues/243) | — | — | — | Pipelines opt-in de streaming. |
 
 ## 8. Referencias y gobierno de cambios
 

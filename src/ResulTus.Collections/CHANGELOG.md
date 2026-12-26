@@ -4,6 +4,8 @@ All notable changes to `ResulTus.Collections` are documented in this file.
 
 ## [Unreleased]
 
+## [1.9.0] - 2026-12-26
+
 ### Added
 
 - Typed `Partition`, `TryFirstFailure` and `AllSucceeded` for enumerable, array and read-only list sources, preserving null domain errors.

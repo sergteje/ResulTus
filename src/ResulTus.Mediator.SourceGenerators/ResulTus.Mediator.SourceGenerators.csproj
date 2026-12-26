@@ -1,7 +1,7 @@
 <Project Sdk="Microsoft.NET.Sdk" TreatAsLocalProperty="PublishTrimmed;PublishAot">
 
   <PropertyGroup>
-    <Version>1.10.2</Version>
+    <Version>1.11.0</Version>
     <PackageValidationBaselineVersion>1.10.0</PackageValidationBaselineVersion>
     <TargetFramework>netstandard2.0</TargetFramework>
     <RootNamespace>ResulTus.Mediator.SourceGenerators</RootNamespace>

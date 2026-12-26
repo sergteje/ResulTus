@@ -4,6 +4,8 @@ All notable changes to `ResulTus.Serialization` are documented in this file.
 
 ## [Unreleased]
 
+## [1.10.0] - 2026-12-26
+
 ### Added
 
 - Independent opt-in Error read policies for recognized duplicate members and unknown members,
