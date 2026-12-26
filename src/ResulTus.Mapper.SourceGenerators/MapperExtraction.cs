@@ -18,6 +18,7 @@ internal static class MapperExtraction
     private const string MapIgnoreTargetAttributeName = "ResulTus.Mapper.MapIgnoreTargetAttribute";
     private const string MapConditionAttributeName = "ResulTus.Mapper.MapConditionAttribute";
     private const string MapConverterAttributeName = "ResulTus.Mapper.MapConverterAttribute";
+    private const string MapSkipNullAttributeName = "ResulTus.Mapper.MapSkipNullAttribute";
 
     /// <summary>Extracts one mapper declaration.</summary>
     /// <param name="context">The Roslyn context for the attributed declaration.</param>
@@ -58,6 +59,7 @@ internal static class MapperExtraction
         private readonly HashSet<string> _graphHelpers = new(StringComparer.Ordinal);
         private int _collectionHelperCounter;
         private int _variableCounter;
+        private readonly HashSet<string> _reservedVariables = new(StringComparer.Ordinal);
 
         internal MapperExtractor(
             INamedTypeSymbol mapper,
@@ -111,9 +113,10 @@ internal static class MapperExtraction
                     return byName;
                 }
 
-                return string.CompareOrdinal(
+                var bySource = string.CompareOrdinal(
                     left.Parameters.Length == 0 ? string.Empty : left.Parameters[0].Type.ToDisplayString(),
                     right.Parameters.Length == 0 ? string.Empty : right.Parameters[0].Type.ToDisplayString());
+                return bySource != 0 ? bySource : string.CompareOrdinal(left.ToDisplayString(), right.ToDisplayString());
             });
 
             var implementations = new List<(IMethodSymbol Method, TopLevelBody Body)>();
@@ -130,8 +133,16 @@ internal static class MapperExtraction
                     continue;
                 }
 
+                _reservedVariables.Clear();
+                foreach (var parameter in method.Parameters)
+                {
+                    _reservedVariables.Add(parameter.Name);
+                }
+
                 var config = ReadMethodConfig(method, methodLocation);
-                var body = BuildTopLevelBody(method, config, methodLocation);
+                var body = IsUpdateMethod(method)
+                    ? BuildUpdateBody(method, config, methodLocation)
+                    : BuildTopLevelBody(method, config, methodLocation);
                 if (body is null)
                 {
                     continue;
@@ -140,6 +151,7 @@ internal static class MapperExtraction
                 implementations.Add((method, body));
             }
 
+            _reservedVariables.Clear();
             ExpandHelpers();
 
             if (_diagnostics.Count > 0)
@@ -453,6 +465,9 @@ internal static class MapperExtraction
             return false;
         }
 
+        private static bool IsUpdateMethod(IMethodSymbol method)
+            => method.ReturnsVoid && method.Parameters.Length == 2;
+
         private static bool IsValidMappingMethod(IMethodSymbol method, out string reason)
         {
             if (method.IsStatic)
@@ -473,9 +488,10 @@ internal static class MapperExtraction
                 return false;
             }
 
-            if (method.Parameters.Length != 1)
+            var updating = IsUpdateMethod(method);
+            if (method.Parameters.Length != 1 && !updating)
             {
-                reason = "must have exactly one source parameter";
+                reason = "must have one source parameter, or a source and target parameter with a void return";
                 return false;
             }
 
@@ -485,15 +501,24 @@ internal static class MapperExtraction
                 return false;
             }
 
-            if (method.ReturnsVoid || method.ReturnsByRef || method.ReturnsByRefReadonly)
+            if ((!updating && method.ReturnsVoid) || method.ReturnsByRef || method.ReturnsByRefReadonly)
             {
-                reason = "must return the target type by value";
+                reason = "must return the target type by value, or return void for an update";
                 return false;
             }
 
             if (method.DeclaredAccessibility is not (Accessibility.Public or Accessibility.Internal))
             {
                 reason = "must be declared public or internal";
+                return false;
+            }
+
+            if (updating && (method.Parameters[1].RefKind != RefKind.None
+                || method.Parameters[1].IsParams
+                || method.Parameters[1].Type.TypeKind != TypeKind.Class
+                || method.Parameters[1].Type.SpecialType != SpecialType.None))
+            {
+                reason = "must take an existing reference-type target class by value for an update";
                 return false;
             }
 
@@ -574,6 +599,17 @@ internal static class MapperExtraction
                     if (config.IgnoreTargetNames.Add(member))
                     {
                         config.IgnoreTargets.Add(new NamedSpec(member, location));
+                    }
+                }
+                else if (attributeName == MapSkipNullAttributeName)
+                {
+                    if (!IsUpdateMethod(method))
+                    {
+                        Report(MapperDiagnosticIds.Configuration, "'[MapSkipNull]' is only supported on update methods.", location);
+                    }
+                    else
+                    {
+                        config.SkipNull = true;
                     }
                 }
                 else if (attributeName == MapConditionAttributeName)
@@ -674,20 +710,67 @@ internal static class MapperExtraction
             return new TopLevelBody(body.ToString(), expression, objectPair, config.IsEmpty);
         }
 
+        private TopLevelBody? BuildUpdateBody(
+            IMethodSymbol method,
+            MethodConfig config,
+            Location location)
+        {
+            var source = method.Parameters[0];
+            var target = method.Parameters[1];
+            var sourceName = MemberAccess(source.Name);
+            var targetName = MemberAccess(target.Name);
+            var sourceCore = NormalizeCore(source.Type);
+            var targetCore = NormalizeCore(target.Type);
+            if (!IsObjectType(sourceCore, allowInterface: true) || !IsObjectType(targetCore, allowInterface: false))
+            {
+                Report(MapperDiagnosticIds.MethodShape,
+                    "Updates require a source object and an existing destination class, not scalar or collection roots.",
+                    location);
+                return null;
+            }
+
+            var prefix = new StringBuilder();
+            if (source.Type.IsReferenceType)
+            {
+                prefix.Append("        global::System.ArgumentNullException.ThrowIfNull(")
+                    .Append(sourceName).Append(");\n");
+            }
+
+            prefix.Append("        global::System.ArgumentNullException.ThrowIfNull(")
+                .Append(targetName).Append(");\n");
+
+            var mapping = BuildObjectMapping(sourceCore, targetCore, sourceName, config, location, targetName);
+            return mapping is null
+                ? null
+                : new TopLevelBody(prefix.ToString(), mapping.Expression, HelperKey(sourceCore, targetCore), false);
+        }
+
         private string RenderMethod(IMethodSymbol method, TopLevelBody body)
         {
             var accessibility = method.DeclaredAccessibility == Accessibility.Public ? "public" : "internal";
             var parameter = method.Parameters[0];
             var builder = new StringBuilder();
+            var updating = IsUpdateMethod(method);
             builder.Append("    ").Append(accessibility).Append(" partial ")
-                .Append(TypeName(method.ReturnType)).Append(' ')
+                .Append(updating ? "void" : TypeName(method.ReturnType)).Append(' ')
                 .Append(MemberAccess(method.Name)).Append('(')
                 .Append(TypeName(parameter.Type)).Append(' ')
-                .Append(MemberAccess(parameter.Name)).Append(")\n");
+                .Append(MemberAccess(parameter.Name));
+            if (updating)
+            {
+                var target = method.Parameters[1];
+                builder.Append(", ").Append(TypeName(target.Type)).Append(' ').Append(MemberAccess(target.Name));
+            }
+
+            builder.Append(")\n");
             builder.Append("    {\n");
             builder.Append(body.Prefix);
             var expression = body.Expression;
-            var graphName = parameter.Name == "__graph" ? "__graph0" : "__graph";
+            var graphName = "__graph";
+            while (method.Parameters.Any(item => item.Name == graphName))
+            {
+                graphName += "0";
+            }
             if (NeedsGraph(expression))
             {
                 builder.Append("        var ").Append(graphName).Append(" = new __MappingGraph();\n");
@@ -710,7 +793,14 @@ internal static class MapperExtraction
                 }
             }
 
-            builder.Append("        return ").Append(RenderGraphCalls(expression, graphName)).Append(";\n");
+            if (updating)
+            {
+                builder.Append(RenderGraphCalls(expression, graphName));
+            }
+            else
+            {
+                builder.Append("        return ").Append(RenderGraphCalls(expression, graphName)).Append(";\n");
+            }
             builder.Append("    }\n");
             return builder.ToString();
         }
@@ -912,8 +1002,10 @@ internal static class MapperExtraction
             ITypeSymbol targetType,
             string sourceExpression,
             MethodConfig config,
-            Location location)
+            Location location,
+            string? existingTarget = null)
         {
+            var updating = existingTarget is not null;
             var diagnosticsBefore = _diagnostics.Count;
             var sourceMembers = BuildSourceMemberMap(sourceType);
 
@@ -956,7 +1048,7 @@ internal static class MapperExtraction
             }
 
             var targetNamed = (INamedTypeSymbol)targetType;
-            var writableProperties = GetWritableTargetProperties(targetType);
+            var writableProperties = GetWritableTargetProperties(targetType, updating);
             var writableByName = new Dictionary<string, MappableMember>(StringComparer.Ordinal);
             foreach (var property in writableProperties)
             {
@@ -964,7 +1056,7 @@ internal static class MapperExtraction
             }
 
             IMethodSymbol? selectedConstructor = null;
-            if (!HasAccessibleParameterlessConstructor(targetNamed))
+            if (!updating && !HasAccessibleParameterlessConstructor(targetNamed))
             {
                 var constructorCandidates = new List<IMethodSymbol>();
                 foreach (var constructor in targetNamed.InstanceConstructors)
@@ -1152,6 +1244,7 @@ internal static class MapperExtraction
             }
 
             var propertyAssignments = new List<string>();
+            var updateStatements = updating ? new StringBuilder() : null;
             var constructionAssignments = new List<string>();
             var postConstructionAssignments = new List<string>();
             foreach (var property in mappedProperties)
@@ -1212,6 +1305,18 @@ internal static class MapperExtraction
                     return null;
                 }
 
+                if (existingTarget is not null)
+                {
+                    if (!AppendUpdateAssignment(
+                        updateStatements!, sourcePath, property, sourceExpression, existingTarget,
+                        config.SkipNull, activeConditions, location))
+                    {
+                        return null;
+                    }
+
+                    continue;
+                }
+
                 var converted = ConvertSourcePath(sourcePath, property.Type, sourceExpression, location);
                 if (converted is null)
                 {
@@ -1235,6 +1340,11 @@ internal static class MapperExtraction
                 {
                     constructionAssignments.Add(assignment);
                 }
+            }
+
+            if (updating)
+            {
+                return new ObjectMapping(updateStatements!.ToString(), null, new List<string>());
             }
 
             var targetDisplayName = TypeName(targetType);
@@ -1452,15 +1562,105 @@ internal static class MapperExtraction
             return true;
         }
 
-        private string? ConvertSourcePath(
+        private bool AppendUpdateAssignment(
+            StringBuilder body,
             SourcePath path,
-            ITypeSymbol targetType,
+            MappableMember target,
             string sourceExpression,
+            string targetExpression,
+            bool skipNull,
+            Dictionary<string, MappableMember> conditions,
             Location location)
+        {
+            var assignmentTarget = targetExpression + "." + MemberAccess(target.Name);
+            var indentation = "        ";
+            var hasCondition = conditions.TryGetValue(target.Name, out var condition);
+            if (hasCondition)
+            {
+                body.Append(indentation).Append("if (").Append(MemberExpression(sourceExpression, condition!))
+                    .Append(")\n").Append(indentation).Append("{\n");
+                indentation += "    ";
+            }
+
+            var pathExpression = SourcePathExpression(path, sourceExpression, out var nullableIntermediate);
+            var leafType = path.Leaf.Type;
+            var mayBeNull = nullableIntermediate || leafType.IsReferenceType || IsNullableValueType(leafType);
+            var nullError = "throw new global::System.InvalidOperationException(\"Cannot assign null to a non-nullable target member.\")";
+
+            string? converted;
+            if (mayBeNull)
+            {
+                var value = NextVariable("updateValue");
+                body.Append(indentation).Append("if (").Append(pathExpression).Append(" is { } ")
+                    .Append(value).Append(")\n").Append(indentation).Append("{\n");
+                var nonNullType = NormalizeCore(leafType).WithNullableAnnotation(NullableAnnotation.NotAnnotated);
+                var hasExactConverter = FindConverter(leafType, target.Type) is not null;
+                var conversionType = hasExactConverter ? leafType : nonNullType;
+                var conversionValue = hasExactConverter && IsNullableValueType(leafType)
+                    ? "(" + TypeName(leafType) + ")" + value
+                    : value;
+                converted = Convert(conversionType, target.Type, conversionValue, location);
+                if (converted is null)
+                {
+                    return false;
+                }
+
+                body.Append(indentation).Append("    ").Append(assignmentTarget).Append(" = ")
+                    .Append(GuardConvertedValue(converted)).Append(";\n")
+                    .Append(indentation).Append("}\n");
+                if (!skipNull)
+                {
+                    body.Append(indentation).Append("else\n").Append(indentation).Append("{\n")
+                        .Append(indentation).Append("    ");
+                    if (IsNullableType(target.Type))
+                    {
+                        body.Append(assignmentTarget).Append(" = default;");
+                    }
+                    else
+                    {
+                        body.Append(nullError).Append(';');
+                    }
+
+                    body.Append('\n').Append(indentation).Append("}\n");
+                }
+            }
+            else
+            {
+                converted = Convert(leafType, target.Type, pathExpression, location);
+                if (converted is null)
+                {
+                    return false;
+                }
+
+                body.Append(indentation).Append(assignmentTarget).Append(" = ")
+                    .Append(GuardConvertedValue(converted)).Append(";\n");
+            }
+
+            if (hasCondition)
+            {
+                body.Append("        }\n");
+            }
+
+            return true;
+
+            string GuardConvertedValue(string expression)
+            {
+                if (target.Type.IsReferenceType && !IsNullableReference(target.Type))
+                {
+                    var nullableTarget = TypeName(target.Type.WithNullableAnnotation(NullableAnnotation.Annotated));
+                    return "((" + nullableTarget + ")(" + expression + ") ?? " + nullError + ")";
+                }
+
+                return expression;
+            }
+        }
+
+        private static string SourcePathExpression(
+            SourcePath path, string sourceExpression, out bool nullableIntermediate)
         {
             var segments = path.Segments;
             var expression = new StringBuilder(sourceExpression);
-            var nullableIntermediate = false;
+            nullableIntermediate = false;
             for (var index = 0; index < segments.Count; index++)
             {
                 var conditional = index > 0 && IsNullableType(segments[index - 1].Type);
@@ -1473,7 +1673,16 @@ internal static class MapperExtraction
                 }
             }
 
-            var pathExpression = expression.ToString();
+            return expression.ToString();
+        }
+
+        private string? ConvertSourcePath(
+            SourcePath path,
+            ITypeSymbol targetType,
+            string sourceExpression,
+            Location location)
+        {
+            var pathExpression = SourcePathExpression(path, sourceExpression, out var nullableIntermediate);
             var leafType = path.Leaf.Type;
             if (!nullableIntermediate)
             {
@@ -2177,7 +2386,7 @@ internal static class MapperExtraction
             return properties;
         }
 
-        private List<MappableMember> GetWritableTargetProperties(ITypeSymbol type)
+        private List<MappableMember> GetWritableTargetProperties(ITypeSymbol type, bool updating = false)
         {
             var properties = new List<MappableMember>();
             var seen = new HashSet<string>(StringComparer.Ordinal);
@@ -2186,18 +2395,26 @@ internal static class MapperExtraction
             {
                 foreach (var member in current.GetMembers())
                 {
+                    if (updating && !member.IsImplicitlyDeclared && !seen.Add(member.Name))
+                    {
+                        continue;
+                    }
+
                     if (member is IPropertySymbol property)
                     {
                         if (property.IsStatic
                             || property.IsIndexer
                             || property.SetMethod is null
+                            || (updating && (property.SetMethod.IsInitOnly
+                                || property.SetMethod.DeclaredAccessibility != Accessibility.Public
+                                || property.DeclaredAccessibility != Accessibility.Public))
                             || !_compilation.IsSymbolAccessibleWithin(property.SetMethod, _mapper)
                             || !_compilation.IsSymbolAccessibleWithin(property, _mapper))
                         {
                             continue;
                         }
 
-                        if (seen.Add(property.Name))
+                        if (updating || seen.Add(property.Name))
                         {
                             properties.Add(new MappableMember(property.Name, property.Type, !property.IsRequired && !property.SetMethod.IsInitOnly));
                         }
@@ -2212,12 +2429,13 @@ internal static class MapperExtraction
                             || field.IsReadOnly
                             || field.IsImplicitlyDeclared
                             || field.IsFixedSizeBuffer
+                            || (updating && field.DeclaredAccessibility != Accessibility.Public)
                             || !_compilation.IsSymbolAccessibleWithin(field, _mapper))
                         {
                             continue;
                         }
 
-                        if (seen.Add(field.Name))
+                        if (updating || seen.Add(field.Name))
                         {
                             properties.Add(new MappableMember(field.Name, field.Type, !field.IsRequired));
                         }
@@ -2552,7 +2770,16 @@ internal static class MapperExtraction
                 && to.NullableAnnotation != NullableAnnotation.Annotated;
 
         private string NextVariable(string prefix)
-            => "__" + prefix + (_variableCounter++).ToString(CultureInfo.InvariantCulture);
+        {
+            string name;
+            do
+            {
+                name = "__" + prefix + (_variableCounter++).ToString(CultureInfo.InvariantCulture);
+            }
+            while (_reservedVariables.Contains(name));
+
+            return name;
+        }
 
         private string TypeName(ITypeSymbol type) => type.ToDisplayString(TypeFormat);
 
@@ -2633,8 +2860,11 @@ internal static class MapperExtraction
 
             internal List<MapConditionSpec> Conditions { get; } = new();
 
+            internal bool SkipNull { get; set; }
+
             internal bool IsEmpty
-                => Properties.Count == 0
+                => !SkipNull
+                    && Properties.Count == 0
                     && IgnoreSources.Count == 0
                     && IgnoreTargets.Count == 0
                     && Conditions.Count == 0;

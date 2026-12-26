@@ -58,8 +58,19 @@ as `[MapProperty("Customer.Address.City", "City")]`.
 | `[MapProperty("Source", "Target")]` | mapping method | Overrides the source member or dotted source path for a target property or constructor parameter. |
 | `[MapIgnoreSource("Member")]` | mapping method | Excludes a source property from convention matching. |
 | `[MapIgnoreTarget("Member")]` | mapping method | Skips a writable target property without requiring a source member. |
+| `[MapSkipNull]` | update method | Omits null source assignments before conversion. |
 | `[MapCondition("Target", "Condition")]` | mapping method | Assigns a target property only when the boolean source condition is true. |
 | `[MapConverter]` | helper method | Registers a custom conversion for its parameter→return type pair. |
+
+## Updating an existing destination
+
+Declare `public partial void Update(Source input, Target target);` in a mapper.
+The generator assigns eligible public mutable members of the existing class instance without
+constructing a new root. Ignored members and false conditions keep their existing values.
+A null member is assigned to a nullable target or rejected for a non-nullable target; use
+the update-only `[MapSkipNull]` attribute to omit null source members before conversion.
+Both root reference arguments must be non-null. Nested and collection members use existing
+mapping/conversion semantics, not an implicit merge. Updates are not atomic.
 
 ## Dependencies and limits
 

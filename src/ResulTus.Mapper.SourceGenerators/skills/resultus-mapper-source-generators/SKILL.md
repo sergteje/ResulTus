@@ -20,7 +20,7 @@ Use this skill when a `[Mapper]` partial method is not generated, when resolving
 - Collections and dictionaries support only the documented collection/dictionary interfaces and concrete types; unsupported shapes report `RESULTMAP004`.
 - Convention flattening supports up to four nested source segments; ambiguous flattening reports `RESULTMAP007` and requires `[MapProperty]` or `[MapIgnoreTarget]`.
 - `Option<T>`/`Either<TLeft,TRight>` map structurally only when `ResulTus.Union` is referenced; `[Union]` hierarchies require a converter or manual code.
-- Generated methods return the target directly and guard null top-level reference sources with `ArgumentNullException`.
+- Creation methods return a target; two-parameter void update methods write public mutable members of an existing class instance. Both reference root arguments are guarded; `[MapSkipNull]` omits null source values. Ignore/false-condition leaves existing values intact.
 
 ## Decision Gates
 

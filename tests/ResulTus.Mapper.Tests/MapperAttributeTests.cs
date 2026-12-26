@@ -25,6 +25,7 @@ public class MapperAttributeTests
         condition.Condition.Should().Be("IncludeContact");
 
         new MapConverterAttribute().Should().NotBeNull();
+        new MapSkipNullAttribute().Should().NotBeNull();
     }
 
     /// <summary>GIVEN attribute usages WHEN inspected THEN inheritance, multiplicity and targets match the contract.</summary>
@@ -37,6 +38,7 @@ public class MapperAttributeTests
         AssertUsage<MapIgnoreTargetAttribute>(AttributeTargets.Method, allowMultiple: true);
         AssertUsage<MapConditionAttribute>(AttributeTargets.Method, allowMultiple: true);
         AssertUsage<MapConverterAttribute>(AttributeTargets.Method, allowMultiple: false);
+        AssertUsage<MapSkipNullAttribute>(AttributeTargets.Method, allowMultiple: false);
     }
 
     /// <summary>GIVEN invalid constructor arguments WHEN constructed THEN they throw.</summary>

@@ -23,9 +23,9 @@ Roslyn incremental generator packed as an analyzer; the consumer references it a
 ## Declaring a mapper
 
 A `[Mapper]` type must be a top-level, non-static, non-generic, non-record `partial` class. Each
-mapping method is an instance `public` or `internal` `partial` method with one by-value source
-parameter and a non-void return type. The source parameter is the type to map from and the return
-type is the target; declare one method per direction.
+mapping method is an instance `public` or `internal` `partial` method. Creation methods take
+one by-value source parameter and return the constructed target; update methods take a source
+and existing target by value and return `void`. Declare one method per direction.
 
 ```csharp
 using ResulTus.Mapper;
@@ -97,6 +97,40 @@ var order = new OrderEntity
 var dto = new OrderMapper().ToDto(order);
 string summary = $"{dto.Number}|{dto.ShippingAddress?.City}|{dto.Lines[0].Sku}";
 ```
+
+## Updating an existing object
+
+Declare a second partial method of the shape `void Update(Source input, Target target)`.
+The existing target must be a non-null class instance; a null reference source is rejected as well.
+The generator does not select or call a root constructor. Only public mutable instance fields
+and public properties with a public non-init setter are eligible for writes.
+
+```text
+[Mapper]
+public partial class CustomerMapper
+{
+    [MapIgnoreTarget("Id")]
+    [MapCondition("Email", "IncludeEmail")]
+    public partial void Update(CustomerDto input, Customer target);
+
+    [MapSkipNull]
+    [MapIgnoreTarget("Id")]
+    public partial void Patch(CustomerDto input, Customer target);
+}
+```
+
+These declarations preserve the target instance. Explicit ignore attributes and false conditions
+leave existing values intact without invoking setters. Conventions, rename paths and converters
+operate on eligible members; an explicitly mapped immutable target diagnoses `RESULTMAP003`.
+A null source member is assigned to a nullable target or rejected for a non-nullable target.
+`[MapSkipNull]` is an update-only, method-wide opt-in to omit null source values before conversion.
+A null conversion result cannot be assigned to a non-nullable reference target.
+
+Updates replace nested values using the existing creation/conversion plan (including collection
+replacement or existing implicit conversions); they do not merge collections, detect patch
+presence or run atomically. A failure can leave previous assignments in place. A recursive
+back-edge through the updated root is rejected rather than creating a second root. Struct,
+interface, scalar and collection destinations are not eligible as update roots.
 
 ## Convention mapping
 
@@ -396,8 +430,8 @@ manual code for those types.
 | Id | Meaning |
 | --- | --- |
 | `RESULTMAP001` | Unsupported mapper type shape (must be a top-level, non-static, non-generic, non-record partial class). |
-| `RESULTMAP002` | Unsupported mapping method shape (instance, non-generic, public/internal `partial` definition, one by-value source parameter, non-void return, non-`Nullable<T>` source). |
-| `RESULTMAP003` | Invalid mapping configuration (`[MapProperty]`, `[MapIgnoreSource]`, `[MapIgnoreTarget]`, `[MapCondition]` target/source/duplicates/conflicts). |
+| `RESULTMAP002` | Unsupported mapping method shape (instance, non-generic, public/internal `partial` definition, one by-value source parameter and non-void return, or by-value source and class target with void return; non-`Nullable<T>` source). |
+| `RESULTMAP003` | Invalid mapping configuration (`[MapProperty]`, `[MapIgnoreSource]`, `[MapIgnoreTarget]`, `[MapCondition]`, `[MapSkipNull]` target/source/duplicates/conflicts). |
 | `RESULTMAP004` | Unsupported member conversion (no implicit conversion, converter, collection mapping or object mapping). |
 | `RESULTMAP005` | Target construction failure or unmapped target member. |
 | `RESULTMAP006` | Invalid or ambiguous `[MapConverter]` method. |
