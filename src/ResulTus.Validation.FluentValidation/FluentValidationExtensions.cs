@@ -6,6 +6,7 @@ using System.Threading;
 using System.Threading.Tasks;
 using FluentValidation;
 using FluentValidation.Results;
+using FluentValidation.Internal;
 
 namespace ResulTus.Validation.FluentValidation;
 
@@ -71,6 +72,49 @@ public static class FluentValidationExtensions
         return ToResult(instance, validationResult);
     }
 
+    /// <summary>Validates an instance using native FluentValidation selection and call-local data.</summary>
+    /// <typeparam name="T">The type being validated.</typeparam>
+    /// <param name="instance">The instance to validate.</param>
+    /// <param name="validator">The validator to run.</param>
+    /// <param name="options">Configures FluentValidation's selection strategy, for example rulesets or properties.</param>
+    /// <param name="rootContextData">Optional data copied into a fresh root context; values are not deep-cloned.</param>
+    /// <returns>The instance on success or every failure in validator order.</returns>
+    public static Result<T, ValidationErrors> ValidateWithOptions<T>(
+        this T instance,
+        IValidator<T> validator,
+        Action<ValidationStrategy<T>> options,
+        IReadOnlyDictionary<string, object>? rootContextData = null)
+    {
+        ArgumentNullException.ThrowIfNull(instance);
+        ArgumentNullException.ThrowIfNull(validator);
+        ArgumentNullException.ThrowIfNull(options);
+
+        return ToResult(instance, validator.Validate(CreateContext(instance, options, SnapshotData(rootContextData))));
+    }
+
+    /// <summary>Validates an instance asynchronously using native selection and call-local data.</summary>
+    /// <typeparam name="T">The type being validated.</typeparam>
+    /// <param name="instance">The instance to validate.</param>
+    /// <param name="validator">The validator to run.</param>
+    /// <param name="options">Configures the native selection strategy.</param>
+    /// <param name="rootContextData">Optional data copied into a fresh root context; values are not deep-cloned.</param>
+    /// <param name="cancellationToken">Forwarded to the validator.</param>
+    /// <returns>The instance on success or every failure in validator order.</returns>
+    public static async Task<Result<T, ValidationErrors>> ValidateWithOptionsAsync<T>(
+        this T instance,
+        IValidator<T> validator,
+        Action<ValidationStrategy<T>> options,
+        IReadOnlyDictionary<string, object>? rootContextData = null,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(instance);
+        ArgumentNullException.ThrowIfNull(validator);
+        ArgumentNullException.ThrowIfNull(options);
+
+        var context = CreateContext(instance, options, SnapshotData(rootContextData));
+        return ToResult(instance, await validator.ValidateAsync(context, cancellationToken).ConfigureAwait(false));
+    }
+
     /// <summary>
     /// Validates <paramref name="instance"/> with every validator in <paramref name="validators"/>,
     /// collecting every failure in validator order.
@@ -99,6 +143,30 @@ public static class FluentValidationExtensions
     public static Result<T, ValidationErrors> ValidateAll<T>(
         this T instance,
         IEnumerable<IValidator<T>> validators)
+        => ValidateAllCore(instance, validators, null, null);
+
+    /// <summary>Runs all validators with native selection and a fresh root context for each validator.</summary>
+    /// <typeparam name="T">The type being validated.</typeparam>
+    /// <param name="instance">The instance to validate.</param>
+    /// <param name="validators">The validators to run in order.</param>
+    /// <param name="options">Configures the native selection strategy separately for each validator.</param>
+    /// <param name="rootContextData">Optional data copied independently into each root context; values are not deep-cloned.</param>
+    /// <returns>The instance on success or every failure in validator order.</returns>
+    public static Result<T, ValidationErrors> ValidateAllWithOptions<T>(
+        this T instance,
+        IEnumerable<IValidator<T>> validators,
+        Action<ValidationStrategy<T>> options,
+        IReadOnlyDictionary<string, object>? rootContextData = null)
+    {
+        ArgumentNullException.ThrowIfNull(options);
+        return ValidateAllCore(instance, validators, options, SnapshotData(rootContextData));
+    }
+
+    private static Result<T, ValidationErrors> ValidateAllCore<T>(
+        T instance,
+        IEnumerable<IValidator<T>> validators,
+        Action<ValidationStrategy<T>>? options,
+        IReadOnlyDictionary<string, object>? rootContextData)
     {
         ArgumentNullException.ThrowIfNull(instance);
         ArgumentNullException.ThrowIfNull(validators);
@@ -109,7 +177,9 @@ public static class FluentValidationExtensions
         {
             ThrowIfNullValidator(validator);
 
-            var validationResult = validator.Validate(instance);
+            var validationResult = options is null
+                ? validator.Validate(instance)
+                : validator.Validate(CreateContext(instance, options, rootContextData));
             if (!validationResult.IsValid)
             {
                 AppendIssues(issues, validationResult.Errors);
@@ -174,10 +244,54 @@ public static class FluentValidationExtensions
     /// Cancellation surfaces as <see cref="OperationCanceledException"/> rather than as a
     /// validation failure.
     /// </remarks>
-    public static async ValueTask<Result<T, ValidationErrors>> ValidateAllValueTaskAsync<T>(
+    public static ValueTask<Result<T, ValidationErrors>> ValidateAllValueTaskAsync<T>(
         this T instance,
         IEnumerable<IValidator<T>> validators,
         CancellationToken cancellationToken = default)
+        => ValidateAllAsyncCore(instance, validators, null, null, cancellationToken);
+
+    /// <summary>Runs all validators asynchronously using native selection and independent root contexts.</summary>
+    /// <typeparam name="T">The type being validated.</typeparam>
+    /// <param name="instance">The instance to validate.</param>
+    /// <param name="validators">The validators to run sequentially in order.</param>
+    /// <param name="options">Configures the native selection strategy separately for each validator.</param>
+    /// <param name="rootContextData">Optional data copied independently into each root context; values are not deep-cloned.</param>
+    /// <param name="cancellationToken">Forwarded to each validator.</param>
+    /// <returns>The instance on success or every failure in validator order.</returns>
+    public static Task<Result<T, ValidationErrors>> ValidateAllWithOptionsAsync<T>(
+        this T instance,
+        IEnumerable<IValidator<T>> validators,
+        Action<ValidationStrategy<T>> options,
+        IReadOnlyDictionary<string, object>? rootContextData = null,
+        CancellationToken cancellationToken = default)
+        => instance.ValidateAllWithOptionsValueTaskAsync(validators, options, rootContextData, cancellationToken).AsTask();
+
+    /// <summary>Runs all validators asynchronously using native selection and independent root contexts.</summary>
+    /// <typeparam name="T">The type being validated.</typeparam>
+    /// <param name="instance">The instance to validate.</param>
+    /// <param name="validators">The validators to run sequentially in order.</param>
+    /// <param name="options">Configures the native selection strategy separately for each validator.</param>
+    /// <param name="rootContextData">Optional data copied independently into each root context; values are not deep-cloned.</param>
+    /// <param name="cancellationToken">Forwarded to each validator.</param>
+    /// <returns>The instance on success or every failure in validator order.</returns>
+    public static async ValueTask<Result<T, ValidationErrors>> ValidateAllWithOptionsValueTaskAsync<T>(
+        this T instance,
+        IEnumerable<IValidator<T>> validators,
+        Action<ValidationStrategy<T>> options,
+        IReadOnlyDictionary<string, object>? rootContextData = null,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(options);
+        return await ValidateAllAsyncCore(instance, validators, options, SnapshotData(rootContextData), cancellationToken)
+            .ConfigureAwait(false);
+    }
+
+    private static async ValueTask<Result<T, ValidationErrors>> ValidateAllAsyncCore<T>(
+        T instance,
+        IEnumerable<IValidator<T>> validators,
+        Action<ValidationStrategy<T>>? options,
+        IReadOnlyDictionary<string, object>? rootContextData,
+        CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(instance);
         ArgumentNullException.ThrowIfNull(validators);
@@ -188,7 +302,9 @@ public static class FluentValidationExtensions
         {
             ThrowIfNullValidator(validator);
 
-            var validationResult = await validator.ValidateAsync(instance, cancellationToken).ConfigureAwait(false);
+            var validationResult = options is null
+                ? await validator.ValidateAsync(instance, cancellationToken).ConfigureAwait(false)
+                : await validator.ValidateAsync(CreateContext(instance, options, rootContextData), cancellationToken).ConfigureAwait(false);
             if (!validationResult.IsValid)
             {
                 AppendIssues(issues, validationResult.Errors);
@@ -196,6 +312,26 @@ public static class FluentValidationExtensions
         }
 
         return FromIssues(instance, issues);
+    }
+
+    private static Dictionary<string, object>? SnapshotData(IReadOnlyDictionary<string, object>? data)
+        => data is null ? null : new Dictionary<string, object>(data);
+
+    private static ValidationContext<T> CreateContext<T>(
+        T instance,
+        Action<ValidationStrategy<T>> options,
+        IReadOnlyDictionary<string, object>? rootContextData)
+    {
+        var context = ValidationContext<T>.CreateWithOptions(instance, options);
+        if (rootContextData is not null)
+        {
+            foreach (var pair in rootContextData)
+            {
+                context.RootContextData.Add(pair.Key, pair.Value);
+            }
+        }
+
+        return context;
     }
 
     /// <summary>
