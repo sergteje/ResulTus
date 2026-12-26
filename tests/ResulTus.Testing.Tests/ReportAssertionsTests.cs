@@ -58,6 +58,17 @@ public sealed class ReportAssertionsTests
     }
 
     [Fact]
+    public async Task GivenNullArgumentsAndFaultedTasks_WhenAsserting_ThenOriginalErrorsPropagate()
+    {
+        Assert.Throws<ArgumentNullException>(() => ReportAssertions.ShouldHaveIncident(null!, "", null));
+        await Assert.ThrowsAsync<ArgumentNullException>(() => ReportAssertions.ShouldHaveIncidentAsync(null!, "", null));
+        await Assert.ThrowsAsync<ArgumentNullException>(() => ReportAssertions.ShouldFailAtAsync<int>((Task<IReadOnlyList<Result<int>>>)null!, 0));
+        await Assert.ThrowsAsync<ArgumentNullException>(() => ReportAssertions.ShouldFailAtAsync<int, string>((Task<IReadOnlyList<Result<int, string>>>)null!, 0));
+        var faulted = Task.FromException<ValidationReport>(new InvalidOperationException("expected"));
+        Assert.Equal("expected", (await Assert.ThrowsAsync<InvalidOperationException>(() => faulted.ShouldHaveIncidentAsync("", null))).Message);
+    }
+
+    [Fact]
     public async Task GivenAsyncRows_WhenMatching_ThenErrorIsReturned()
     {
         IReadOnlyList<Result<int, string>> rows = new[] { Result<int, string>.Failure("IMPORT_LIMIT") };
