@@ -33,7 +33,7 @@ types and `Error` these operations consume and produce. It adds no other package
 | Typed `Result<TSuccess, TError>` | `Sequence`, `Traverse`, `Fold`, `Partition`, `TryFirstFailure`, `AllSucceeded` |
 | Async tasks | `WhenAllAsync`, `WhenAnyAsync` |
 | Async streams | `SequenceAsync`, `TraverseAsync`, `PartitionAsync` |
-| Collecting traversal | `TraverseAll`, `TraverseAllAsync`, `TraverseParallelAsync` (value and typed) |
+| Collecting traversal | `TraverseAll`, `TraverseAllAsync`, `TraverseParallelAsync`, `BatchAsync`, `TraverseBatchesAsync` (value and typed reports) |
 
 Existing synchronous fail-fast and inspection operations except `Flatten` also have `T[]` and `IReadOnlyList<T>` overloads that read the count
 up front and index directly.
@@ -105,6 +105,24 @@ var parallelReport = await ImportRows().TraverseParallelAsync(
   initiated are not rolled back; callers must make parallel operations safe for concurrent execution.
   Scheduler storage is bounded by the degree of parallelism, but the materialized report still
   occupies space proportional to the number of source rows.
+
+### Incremental bounded batches
+
+Use `BatchAsync(batchSize, cancellationToken)` to read one nonempty, read-only snapshot at a
+time, including the final incomplete batch. Use `TraverseBatchesAsync(selector, batchSize,
+maxDegreeOfParallelism, cancellationToken)` to yield independent collecting reports for
+value-tier or typed outcomes. Every returned tuple has an `Offset` (zero-based global row
+index as a long) and a `Report`; add the report-local index to the offset to identify an
+error or success globally. Degree defaults to one. Each batch is fully read before processing;
+concurrency is bounded within that batch and outcomes remain in input order. No next batch
+is read until the consumer advances. The consumer decides whether to retain previous reports.
+
+Both sizes must be positive; arguments are validated on enumeration. Empty input yields
+nothing. Cancellation (including the consumer enumeration token) and exceptions propagate,
+dispose the source, and never yield an incomplete report. Already delivered reports or
+completed side effects are not rolled back. Source storage, report storage and in-flight work
+are bounded by batch size and degree, excluding caller-retained snapshots and payload-owned
+memory. No whole-source materialization or retry is performed.
 
 ### Value tier — `Result<T>`
 

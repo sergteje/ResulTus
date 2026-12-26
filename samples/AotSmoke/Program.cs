@@ -140,12 +140,31 @@ if (GreetTrace.Calls != 2)
     Fail("mediator behavior pipeline did not run for both dispatches");
 }
 
+// Streaming pipeline: observe an element transformation and upstream disposal in the native build.
+var streamMediator = scope.ServiceProvider.GetRequiredService<IStreamMediator>();
+var streamValues = 0;
+await foreach (var value in streamMediator.CreateStream(new SmokeNumbers()))
+{
+    streamValues++;
+    if (value != 42)
+    {
+        Fail("stream pipeline did not transform the first element");
+    }
+
+    break;
+}
+
+if (streamValues != 1 || !SmokeNumbersHandler.Disposed)
+{
+    Fail("stream pipeline did not dispose upstream on early exit");
+}
+
 // Union types: Option/Either/Union boundary conversions plus the AOT-safe converter route with
 // JsonTypeInfo metadata from the source-generated context.
 var unionJsonOptions = new JsonSerializerOptions();
 
 var optionSomeJson = RoundTripUnionJson(
-    new OptionJsonConverter<int>(SmokeJsonContext.Default.Int32),
+    new OptionJsonConverter<int>(SmokeJsonContext.Default.Int32, UnionJsonReadOptions.Strict),
     Option<int>.Some(42),
     unionJsonOptions);
 if (!string.Equals(optionSomeJson, """{"isSome":true,"value":42}""", StringComparison.Ordinal))
@@ -163,7 +182,7 @@ if (!string.Equals(optionNoneJson, """{"isSome":false}""", StringComparison.Ordi
 }
 
 var eitherLeftJson = RoundTripUnionJson(
-    new EitherJsonConverter<int, string>(SmokeJsonContext.Default.Int32, SmokeJsonContext.Default.String),
+    new EitherJsonConverter<int, string>(SmokeJsonContext.Default.Int32, SmokeJsonContext.Default.String, UnionJsonReadOptions.Strict),
     Either<int, string>.Left(7),
     unionJsonOptions);
 if (!string.Equals(eitherLeftJson, """{"isLeft":true,"left":7}""", StringComparison.Ordinal))
@@ -181,7 +200,7 @@ if (!string.Equals(eitherRightJson, """{"isLeft":false,"right":"ok"}""", StringC
 }
 
 var unionFirstJson = RoundTripUnionJson(
-    new UnionJsonConverter<int, string>(SmokeJsonContext.Default.Int32, SmokeJsonContext.Default.String),
+    new UnionJsonConverter<int, string>(SmokeJsonContext.Default.Int32, SmokeJsonContext.Default.String, UnionJsonReadOptions.Strict),
     Union<int, string>.First(3),
     unionJsonOptions);
 if (!string.Equals(unionFirstJson, """{"isFirst":true,"first":3}""", StringComparison.Ordinal))
@@ -197,6 +216,15 @@ if (!string.Equals(unionSecondJson, """{"isFirst":false,"second":"ok"}""", Strin
 {
     Fail($"union second wrote '{unionSecondJson}'");
 }
+
+ExpectUnionJsonRejection(new OptionJsonConverter<int>(SmokeJsonContext.Default.Int32, UnionJsonReadOptions.Strict),
+    """{"isSome":false,"value":42}""", unionJsonOptions);
+ExpectUnionJsonRejection(new EitherJsonConverter<int, string>(SmokeJsonContext.Default.Int32,
+    SmokeJsonContext.Default.String, UnionJsonReadOptions.Strict),
+    """{"isLeft":true,"left":1,"left":2}""", unionJsonOptions);
+ExpectUnionJsonRejection(new UnionJsonConverter<int, string>(SmokeJsonContext.Default.Int32,
+    SmokeJsonContext.Default.String, UnionJsonReadOptions.Strict | UnionJsonReadOptions.RejectUnknownMembers),
+    """{"isFirst":false,"second":"ok","extra":0}""", unionJsonOptions);
 
 var optionFailure = Option<int>.None.ToResult(Error.NotFound("NOPE"));
 if (optionFailure.IsSuccess
@@ -300,7 +328,7 @@ if (!resilient.TryGetValue(out var resilientValue) || resilientValue != 7 || res
 // Workflow: a branched pipeline with a compensation, failure and recovery runs under trimming and
 // Native AOT.
 var workflowCompensatedState = -1;
-var workflow = WorkflowBuilder<int>.Create()
+var workflowSubsequence = WorkflowBuilder<int>.Create()
     .ThenCompensated(
         state => Result<int>.Success(state + 1),
         state =>
@@ -308,6 +336,9 @@ var workflow = WorkflowBuilder<int>.Create()
             workflowCompensatedState = state;
             return Result.Success();
         })
+    .Build();
+var workflow = WorkflowBuilder<int>.Create()
+    .ThenWorkflow(workflowSubsequence)
     .Branch(
         state => state > 0,
         onTrue: branch => branch
@@ -434,6 +465,27 @@ static string RoundTripUnionJson<T>(JsonConverter<T> converter, T value, JsonSer
     }
 
     return json;
+}
+
+// Exercises strict envelopes without invoking reflection-based serializer metadata resolution.
+static void ExpectUnionJsonRejection<T>(JsonConverter<T> converter, string json, JsonSerializerOptions options)
+{
+    var reader = new Utf8JsonReader(Encoding.UTF8.GetBytes(json));
+    if (!reader.Read())
+    {
+        Fail("empty strict union JSON payload");
+    }
+
+    try
+    {
+        converter.Read(ref reader, typeof(T), options);
+    }
+    catch (JsonException)
+    {
+        return;
+    }
+
+    Fail("strict union converter accepted malformed envelope");
 }
 
 // Sends the value through the converter's full write/read cycle and returns
@@ -581,6 +633,50 @@ public sealed class ExcludedGreetHandler : IRequestHandler<Greet, Result<string>
     /// <inheritdoc />
     public ValueTask<Result<string>> Handle(Greet request, CancellationToken cancellationToken)
         => throw new InvalidOperationException("The excluded handler must never be dispatched.");
+}
+
+/// <summary>A streaming request dispatched through a generated behavior.</summary>
+public sealed record SmokeNumbers : IStreamRequest<int>;
+
+/// <summary>Returns a lazy stream and records when its enumeration is disposed.</summary>
+public sealed class SmokeNumbersHandler : IStreamRequestHandler<SmokeNumbers, int>
+{
+    /// <summary>Gets whether the stream has been disposed.</summary>
+    public static bool Disposed { get; private set; }
+
+    /// <inheritdoc />
+    public async IAsyncEnumerable<int> Handle(
+        SmokeNumbers request,
+        [System.Runtime.CompilerServices.EnumeratorCancellation] CancellationToken cancellationToken)
+    {
+        try
+        {
+            await Task.Yield();
+            cancellationToken.ThrowIfCancellationRequested();
+            yield return 41;
+            yield return 99;
+        }
+        finally
+        {
+            Disposed = true;
+        }
+    }
+}
+
+/// <summary>Transforms stream elements without materializing the sequence.</summary>
+public sealed class SmokeStreamBehavior : IStreamPipelineBehavior<SmokeNumbers, int>
+{
+    /// <inheritdoc />
+    public async IAsyncEnumerable<int> Handle(
+        SmokeNumbers request,
+        StreamHandlerDelegate<SmokeNumbers, int> next,
+        [System.Runtime.CompilerServices.EnumeratorCancellation] CancellationToken cancellationToken)
+    {
+        await foreach (var value in next(request, cancellationToken).WithCancellation(cancellationToken))
+        {
+            yield return value + 1;
+        }
+    }
 }
 
 /// <summary>One open generic behavior closed by the generator for every request.</summary>

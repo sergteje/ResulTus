@@ -105,6 +105,36 @@ public static class UnitResultAsyncExtensions
         return BindAsync(new ValueTask<Result>(result), bind, cancellationToken);
     }
 
+    /// <summary>Chains an asynchronous value result directly from a synchronous unit result.</summary>
+    /// <typeparam name="T">The type of the output success value.</typeparam>
+    /// <param name="result">The result to bind.</param>
+    /// <param name="bind">Asynchronous binder, invoked only on success.</param>
+    /// <param name="cancellationToken">Token checked before binding and passed to the binder.</param>
+    /// <returns>The binder's result, or the original failure.</returns>
+    public static ValueTask<Result<T>> BindAsync<T>(
+        this Result result,
+        Func<CancellationToken, ValueTask<Result<T>>> bind,
+        CancellationToken cancellationToken = default)
+        => BindAsync(new ValueTask<Result>(result), bind, cancellationToken);
+
+    /// <summary>Chains an asynchronous unit result directly from a synchronous unit result.</summary>
+    /// <param name="result">The result to bind.</param>
+    /// <param name="bind">Asynchronous binder, invoked only on success.</param>
+    /// <param name="cancellationToken">Token checked before binding and passed to the binder.</param>
+    /// <returns>The binder's result, or the original failure.</returns>
+    public static async ValueTask<Result> BindAsync(
+        this Result result,
+        Func<CancellationToken, ValueTask<Result>> bind,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(bind);
+        cancellationToken.ThrowIfCancellationRequested();
+
+        return result.TryGetError(out var error)
+            ? Result.Failure(error)
+            : await bind(cancellationToken).ConfigureAwait(false);
+    }
+
     /// <summary>
     /// Runs an asynchronous side effect on a successful unit result and returns the original result.
     /// </summary>

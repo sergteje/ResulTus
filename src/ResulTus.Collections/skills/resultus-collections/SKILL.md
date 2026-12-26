@@ -1,6 +1,6 @@
 ---
 name: resultus-collections
-description: "Trigger: ResulTus.Collections, Sequence, Traverse, Fold, Partition, TraverseAll, TraverseAllAsync, TraverseParallelAsync, Flatten, WhenAllAsync, WhenAnyAsync, async streams. Combine collections of results."
+description: "Trigger: ResulTus.Collections, Sequence, Traverse, Fold, Partition, TraverseAll, TraverseAllAsync, TraverseParallelAsync, BatchAsync, TraverseBatchesAsync, Flatten, WhenAllAsync, WhenAnyAsync, async streams. Combine collections of results."
 license: MIT
 metadata:
   author: "sergteje"
@@ -19,6 +19,7 @@ Use this skill when working with a sequence, array or read-only list of `Result`
 - Typed `Partition` consumes all elements once, preserving order, duplicates and null errors. `TryFirstFailure` and `AllSucceeded` stop at the first failed result; the former returns true even for a null error. On empty input, partition arrays are empty, `TryFirstFailure` is false and `AllSucceeded` is true.
 - Fail-fast typed operations select the first error. Use `TraverseAll` or `TraverseAllAsync` to collect every typed or value-tier result in a materialized read-only report, with the original zero-based index and outcome counts. These methods propagate exceptions and cancellation.
 - Use `TraverseParallelAsync(selector, maxDegreeOfParallelism, ct)` only for independent async work. Its positive degree bounds in-flight operations and read-ahead, and the collected report retains source order. Functional failures are collected; exceptions or caller cancellation stop admission, signal and drain started work, then propagate. Do not promise rollback or immediate cancellation of non-cooperative work.
+- For large imports, use `BatchAsync` or `TraverseBatchesAsync` with a positive batch size and positive optional degree. Process each read-only report before requesting the next; global row index is Offset plus the report index. Cancellation/disposal propagate; previously yielded results and side effects are not rolled back.
 - `WhenAllAsync` reports the first failure in enumeration order; `WhenAnyAsync` returns the first completed task and throws `ArgumentException` for an empty sequence.
 - Cancellation is control flow: async streams check the token, pass it via `WithCancellation` and rethrow `OperationCanceledException`.
 - Prefer the `T[]`/`IReadOnlyList<T>` overloads when the source already exposes a count; they avoid extra enumeration and can allocate exactly sized results.

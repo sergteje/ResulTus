@@ -19,6 +19,7 @@ namespace ResulTus.Union.Serialization;
 /// </remarks>
 public sealed class OptionJsonConverter<T> : JsonConverter<Option<T>>
 {
+    private readonly UnionJsonReadOptions _readOptions;
     private readonly JsonTypeInfo<T>? _valueTypeInfo;
 
     /// <summary>
@@ -27,6 +28,15 @@ public sealed class OptionJsonConverter<T> : JsonConverter<Option<T>>
     /// </summary>
     public OptionJsonConverter()
     {
+    }
+
+    /// <summary>Initializes a converter using ambient payload metadata and an explicit read policy.</summary>
+    /// <param name="readOptions">The envelope read policy.</param>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="readOptions"/> contains unknown bits.</exception>
+    public OptionJsonConverter(UnionJsonReadOptions readOptions)
+    {
+        UnionJsonReadPolicy.Validate(readOptions);
+        _readOptions = readOptions;
     }
 
     /// <summary>
@@ -38,6 +48,17 @@ public sealed class OptionJsonConverter<T> : JsonConverter<Option<T>>
     /// </param>
     /// <exception cref="ArgumentNullException"><paramref name="valueTypeInfo"/> is <c>null</c>.</exception>
     public OptionJsonConverter(JsonTypeInfo<T> valueTypeInfo)
+        : this(valueTypeInfo, UnionJsonReadOptions.None)
+    {
+    }
+
+    /// <summary>Initializes a converter using source-generated payload metadata and an explicit read policy.</summary>
+    /// <param name="valueTypeInfo">Source-generated metadata for <typeparamref name="T"/>.</param>
+    /// <param name="readOptions">The envelope read policy.</param>
+    /// <exception cref="ArgumentNullException">A metadata argument is null.</exception>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="readOptions"/> contains unknown bits.</exception>
+    public OptionJsonConverter(JsonTypeInfo<T> valueTypeInfo, UnionJsonReadOptions readOptions)
+        : this(readOptions)
     {
         ArgumentNullException.ThrowIfNull(valueTypeInfo);
         _valueTypeInfo = valueTypeInfo;
@@ -83,6 +104,8 @@ public sealed class OptionJsonConverter<T> : JsonConverter<Option<T>>
                 {
                     true when hasValue => Option<T>.Some(value!),
                     true => throw new JsonException("The Option object reports Some but carries no 'value'."),
+                    false when hasValue && (_readOptions & UnionJsonReadOptions.RejectContradictoryMembers) != 0
+                        => throw new JsonException("The Option object reports None but carries a 'value'."),
                     false => Option<T>.None,
                     null => throw new JsonException("The Option object is missing the required 'isSome' property."),
                 };
@@ -95,17 +118,20 @@ public sealed class OptionJsonConverter<T> : JsonConverter<Option<T>>
 
             if (reader.ValueTextEquals("isSome"))
             {
+                UnionJsonReadPolicy.CheckDuplicate(_readOptions, isSome.HasValue, "isSome");
                 reader.Read();
                 isSome = JsonPayloadConverter.ReadBoolean(ref reader, "isSome");
             }
             else if (reader.ValueTextEquals("value"))
             {
+                UnionJsonReadPolicy.CheckDuplicate(_readOptions, hasValue, "value");
                 reader.Read();
                 value = JsonPayloadConverter.Read(ref reader, _valueTypeInfo, options);
                 hasValue = true;
             }
             else
             {
+                UnionJsonReadPolicy.CheckUnknown(_readOptions);
                 reader.Read();
                 reader.Skip();
             }

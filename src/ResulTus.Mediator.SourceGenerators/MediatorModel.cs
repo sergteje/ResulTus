@@ -122,11 +122,14 @@ internal sealed record StreamHandlerModel(
     string RequestKey,
     string RequestDisplayName,
     string ResponseKey,
+    TypeShape ResponseShape,
+    FactSet Facts,
     string HandlerTypeName,
     string HandlerDisplayName,
     DiagnosticLocation Location)
 {
     internal int Specificity { get; init; }
+    internal PipelineMarkers RequestMarkers { get; init; } = PipelineMarkers.Empty;
 }
 
 /// <summary>A component shape the generator cannot support, with the reason.</summary>
@@ -155,6 +158,7 @@ internal sealed record MediatorCandidate(
     StreamHandlerModel? StreamHandler,
     UnsupportedModel? Unsupported)
 {
+    internal BehaviorModel? StreamBehavior { get; init; }
     internal string? ModuleKey { get; init; }
     internal string? ModuleError { get; init; }
     internal UnsupportedModel? InvalidPipelineFilter { get; init; }

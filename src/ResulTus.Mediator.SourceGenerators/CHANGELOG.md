@@ -4,6 +4,11 @@ All notable changes to `ResulTus.Mediator.SourceGenerators` are documented in th
 
 ## [Unreleased]
 
+### Added
+
+- Opt-in typed streaming pipeline behaviors with generated generic closure, ordering, module
+  and request filtering, lazy enumeration, effective cancellation and early disposal.
+
 ## [1.11.0] - 2026-12-26
 
 ### Added

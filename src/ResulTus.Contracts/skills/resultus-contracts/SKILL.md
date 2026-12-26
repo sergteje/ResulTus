@@ -15,6 +15,7 @@ Use this skill when creating or consuming `ResulTus.Contracts` validators, choos
 
 - Validation returns `Result<T, ValidationErrors>` and never throws `ValidationException` or other exceptions for invalid values; only invalid API arguments/configuration (including missing context for a reached contextual rule), predicates throwing or cancellation propagate.
 - Two authoring modes: derive from `ContractValidator<T>` and configure rules in the constructor, or mark a top-level type with `[Contract]` and use `ResulTus.Contracts.SourceGenerators`.
+- Top-level generic annotated contracts generate matching constrained generic validators; instantiate their closed types explicitly. Generic child contracts in automatic composition and ref-like types/constraints remain unsupported.
 - `RuleFor(x => x.Request.Email)` uses a `Func` getter and derives the path from the caller expression. For computed selectors such as `x => x.Name.Trim()`, pass `propertyName:` explicitly; `OverridePropertyName` renames a chain.
 - Default codes are `Contract.<RuleName>` (`Contract.NotEmpty`, `Contract.MaximumLength`, `Contract.EmailAddress`, `Contract.Must`, `Contract.Custom`, ...); override with `WithErrorCode`.
 - Rules run in declaration order and collect every issue by default. `Cascade(CascadeMode.Stop)` stops only that chain; `ClassLevelCascadeMode` controls following chains.

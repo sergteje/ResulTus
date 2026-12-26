@@ -5,7 +5,7 @@ using System;
 namespace ResulTus.Mediator;
 
 /// <summary>
-/// Selects requests for a pipeline behavior or handler decorator at compile time. The marker may
+/// Selects requests for a request or stream pipeline behavior or handler decorator at compile time. The marker may
 /// be a non-generic request type, base type, interface, or directly applied attribute type.
 /// </summary>
 /// <remarks>
