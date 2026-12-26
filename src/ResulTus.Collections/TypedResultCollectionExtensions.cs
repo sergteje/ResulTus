@@ -12,10 +12,10 @@ namespace ResulTus.Collections;
 /// <see cref="Result{TSuccess, TError}"/>.
 /// </summary>
 /// <remarks>
-/// Mirrors the <see cref="Result{T}"/> collection operators without dropping the typed error. Every
-/// method short-circuits on the first failure and stops enumerating there, and the failure it returns
-/// is the exact <c>TError</c> of that first failed element in source order — never an
-/// aggregate of several errors. The materializing operations return an exactly sized array; the
+/// Mirrors the <see cref="Result{T}"/> collection operators without dropping the typed error.
+/// Fail-fast operations stop at the first failure and preserve its exact typed error, even when it
+/// is <c>null</c>. Partition visits all outcomes, keeping successes and failures in source order.
+/// The materializing operations return exactly sized arrays; the
 /// internal buffering used to build it is either an indexed write straight into that array or a rented
 /// <see cref="ArrayPool{T}"/> buffer that is always returned.
 /// </remarks>
@@ -338,6 +338,353 @@ public static class TypedResultCollectionExtensions
         }
 
         return Result<TAcc, TError>.Success(accumulator);
+    }
+
+    /// <summary>
+    /// Splits the sequence into its success values and its errors, preserving order.
+    /// </summary>
+    /// <typeparam name="TSuccess">The type of the success values.</typeparam>
+    /// <typeparam name="TError">The type of the error values.</typeparam>
+    /// <param name="results">The results to partition.</param>
+    /// <returns>Two exactly sized arrays: the success values and the errors.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="results"/> is <c>null</c>.</exception>
+    public static (TSuccess[] Successes, TError[] Failures) Partition<TSuccess, TError>(this IEnumerable<Result<TSuccess, TError>> results)
+    {
+        ArgumentNullException.ThrowIfNull(results);
+
+        var capacity = InitialCapacity(results);
+
+        var clearOnReturn = RuntimeHelpers.IsReferenceOrContainsReferences<TSuccess>();
+        var clearErrorsOnReturn = RuntimeHelpers.IsReferenceOrContainsReferences<TError>();
+        var successBuffer = ArrayPool<TSuccess>.Shared.Rent(capacity);
+        TError[]? failureBuffer = null;
+        var successCount = 0;
+        var failureCount = 0;
+
+        try
+        {
+            // Rented inside the guarded region so a failure here still returns successBuffer.
+            failureBuffer = ArrayPool<TError>.Shared.Rent(capacity);
+
+            foreach (var result in results)
+            {
+                result.Deconstruct(out var isSuccess, out var value, out var error);
+                if (isSuccess)
+                {
+                    if (successCount == successBuffer.Length)
+                    {
+                        successBuffer = Grow(successBuffer, successCount, clearOnReturn);
+                    }
+
+                    successBuffer[successCount++] = value!;
+                }
+                else
+                {
+                    if (failureCount == failureBuffer.Length)
+                    {
+                        failureBuffer = Grow(failureBuffer, failureCount, clearErrorsOnReturn);
+                    }
+
+                    failureBuffer[failureCount++] = error!;
+                }
+            }
+
+            var successes = successCount == 0 ? Array.Empty<TSuccess>() : new TSuccess[successCount];
+            Array.Copy(successBuffer, successes, successCount);
+            var failures = failureCount == 0 ? Array.Empty<TError>() : new TError[failureCount];
+            Array.Copy(failureBuffer, failures, failureCount);
+            return (successes, failures);
+        }
+        finally
+        {
+            ArrayPool<TSuccess>.Shared.Return(successBuffer, clearOnReturn);
+            if (failureBuffer is not null)
+            {
+                ArrayPool<TError>.Shared.Return(failureBuffer, clearErrorsOnReturn);
+            }
+        }
+    }
+
+    /// <summary>
+    /// Splits an array of results into success values and errors, preserving order.
+    /// </summary>
+    /// <typeparam name="TSuccess">The type of each success value.</typeparam>
+    /// <typeparam name="TError">The type of the error values.</typeparam>
+    /// <param name="results">The results to partition.</param>
+    /// <returns>Two arrays containing all successes and failures in source order.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="results"/> is <c>null</c>.</exception>
+    public static (TSuccess[] Successes, TError[] Failures) Partition<TSuccess, TError>(this Result<TSuccess, TError>[] results)
+    {
+        ArgumentNullException.ThrowIfNull(results);
+
+        var capacity = results.Length;
+        if (capacity == 0)
+        {
+            return (Array.Empty<TSuccess>(), Array.Empty<TError>());
+        }
+
+        var clearOnReturn = RuntimeHelpers.IsReferenceOrContainsReferences<TSuccess>();
+        var clearErrorsOnReturn = RuntimeHelpers.IsReferenceOrContainsReferences<TError>();
+        var successBuffer = ArrayPool<TSuccess>.Shared.Rent(capacity);
+        TError[]? failureBuffer = null;
+        var successCount = 0;
+        var failureCount = 0;
+
+        try
+        {
+            // Rented inside the guarded region so a failure here still returns successBuffer.
+            failureBuffer = ArrayPool<TError>.Shared.Rent(capacity);
+
+            for (var index = 0; index < capacity; index++)
+            {
+                results[index].Deconstruct(out var isSuccess, out var value, out var error);
+                if (isSuccess)
+                {
+                    if (successCount == successBuffer.Length)
+                    {
+                        successBuffer = Grow(successBuffer, successCount, clearOnReturn);
+                    }
+
+                    successBuffer[successCount++] = value!;
+                }
+                else
+                {
+                    if (failureCount == failureBuffer.Length)
+                    {
+                        failureBuffer = Grow(failureBuffer, failureCount, clearErrorsOnReturn);
+                    }
+
+                    failureBuffer[failureCount++] = error!;
+                }
+            }
+
+            var successes = successCount == 0 ? Array.Empty<TSuccess>() : new TSuccess[successCount];
+            Array.Copy(successBuffer, successes, successCount);
+            var failures = failureCount == 0 ? Array.Empty<TError>() : new TError[failureCount];
+            Array.Copy(failureBuffer, failures, failureCount);
+            return (successes, failures);
+        }
+        finally
+        {
+            ArrayPool<TSuccess>.Shared.Return(successBuffer, clearOnReturn);
+            if (failureBuffer is not null)
+            {
+                ArrayPool<TError>.Shared.Return(failureBuffer, clearErrorsOnReturn);
+            }
+        }
+    }
+
+    /// <summary>
+    /// Splits a read-only list of results into success values and errors, preserving order.
+    /// </summary>
+    /// <typeparam name="TSuccess">The type of each success value.</typeparam>
+    /// <typeparam name="TError">The type of the error values.</typeparam>
+    /// <param name="results">The results to partition.</param>
+    /// <returns>Two arrays containing all successes and failures in source order.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="results"/> is <c>null</c>.</exception>
+    public static (TSuccess[] Successes, TError[] Failures) Partition<TSuccess, TError>(this IReadOnlyList<Result<TSuccess, TError>> results)
+    {
+        ArgumentNullException.ThrowIfNull(results);
+
+        var capacity = results.Count;
+        if (capacity == 0)
+        {
+            return (Array.Empty<TSuccess>(), Array.Empty<TError>());
+        }
+
+        var clearOnReturn = RuntimeHelpers.IsReferenceOrContainsReferences<TSuccess>();
+        var clearErrorsOnReturn = RuntimeHelpers.IsReferenceOrContainsReferences<TError>();
+        var successBuffer = ArrayPool<TSuccess>.Shared.Rent(capacity);
+        TError[]? failureBuffer = null;
+        var successCount = 0;
+        var failureCount = 0;
+
+        try
+        {
+            // Rented inside the guarded region so a failure here still returns successBuffer.
+            failureBuffer = ArrayPool<TError>.Shared.Rent(capacity);
+
+            for (var index = 0; index < capacity; index++)
+            {
+                results[index].Deconstruct(out var isSuccess, out var value, out var error);
+                if (isSuccess)
+                {
+                    if (successCount == successBuffer.Length)
+                    {
+                        successBuffer = Grow(successBuffer, successCount, clearOnReturn);
+                    }
+
+                    successBuffer[successCount++] = value!;
+                }
+                else
+                {
+                    if (failureCount == failureBuffer.Length)
+                    {
+                        failureBuffer = Grow(failureBuffer, failureCount, clearErrorsOnReturn);
+                    }
+
+                    failureBuffer[failureCount++] = error!;
+                }
+            }
+
+            var successes = successCount == 0 ? Array.Empty<TSuccess>() : new TSuccess[successCount];
+            Array.Copy(successBuffer, successes, successCount);
+            var failures = failureCount == 0 ? Array.Empty<TError>() : new TError[failureCount];
+            Array.Copy(failureBuffer, failures, failureCount);
+            return (successes, failures);
+        }
+        finally
+        {
+            ArrayPool<TSuccess>.Shared.Return(successBuffer, clearOnReturn);
+            if (failureBuffer is not null)
+            {
+                ArrayPool<TError>.Shared.Return(failureBuffer, clearErrorsOnReturn);
+            }
+        }
+    }
+
+    /// <summary>
+    /// Determines whether every element succeeded. An empty sequence returns <c>true</c>.
+    /// </summary>
+    /// <typeparam name="TSuccess">The type of the success values.</typeparam>
+    /// <typeparam name="TError">The type of the error values.</typeparam>
+    /// <param name="results">The results to inspect.</param>
+    /// <returns><c>true</c> when no element failed.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="results"/> is <c>null</c>.</exception>
+    public static bool AllSucceeded<TSuccess, TError>(this IEnumerable<Result<TSuccess, TError>> results)
+    {
+        ArgumentNullException.ThrowIfNull(results);
+
+        foreach (var result in results)
+        {
+            if (!result.IsSuccess)
+            {
+                return false;
+            }
+        }
+
+        return true;
+    }
+
+    /// <summary>
+    /// Determines whether every result in an array succeeded. An empty array returns <c>true</c>.
+    /// </summary>
+    /// <typeparam name="TSuccess">The type of each success value.</typeparam>
+    /// <typeparam name="TError">The type of the error values.</typeparam>
+    /// <param name="results">The results to inspect.</param>
+    /// <returns><c>true</c> when no result failed.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="results"/> is <c>null</c>.</exception>
+    public static bool AllSucceeded<TSuccess, TError>(this Result<TSuccess, TError>[] results)
+    {
+        ArgumentNullException.ThrowIfNull(results);
+
+        for (var index = 0; index < results.Length; index++)
+        {
+            if (!results[index].IsSuccess)
+            {
+                return false;
+            }
+        }
+
+        return true;
+    }
+
+    /// <summary>
+    /// Determines whether every result in a read-only list succeeded. An empty list returns <c>true</c>.
+    /// </summary>
+    /// <typeparam name="TSuccess">The type of each success value.</typeparam>
+    /// <typeparam name="TError">The type of the error values.</typeparam>
+    /// <param name="results">The results to inspect.</param>
+    /// <returns><c>true</c> when no result failed.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="results"/> is <c>null</c>.</exception>
+    public static bool AllSucceeded<TSuccess, TError>(this IReadOnlyList<Result<TSuccess, TError>> results)
+    {
+        ArgumentNullException.ThrowIfNull(results);
+
+        for (var index = 0; index < results.Count; index++)
+        {
+            if (!results[index].IsSuccess)
+            {
+                return false;
+            }
+        }
+
+        return true;
+    }
+
+    /// <summary>
+    /// Attempts to find the first failure in source order, stopping as soon as one is found.
+    /// </summary>
+    /// <typeparam name="TSuccess">The type of the success values.</typeparam>
+    /// <typeparam name="TError">The type of the error values.</typeparam>
+    /// <param name="results">The results to inspect.</param>
+    /// <param name="error">The first typed error, which may be <c>null</c>, or the default value when no failure exists.</param>
+    /// <returns><c>true</c> if a failure exists, even if its typed error is <c>null</c>; otherwise <c>false</c>.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="results"/> is <c>null</c>.</exception>
+    public static bool TryFirstFailure<TSuccess, TError>(this IEnumerable<Result<TSuccess, TError>> results, out TError? error)
+    {
+        ArgumentNullException.ThrowIfNull(results);
+
+        foreach (var result in results)
+        {
+            if (result.TryGetError(out error))
+            {
+                return true;
+            }
+        }
+
+        error = default;
+        return false;
+    }
+
+    /// <summary>
+    /// Attempts to find the first failure in source order, stopping as soon as one is found.
+    /// </summary>
+    /// <typeparam name="TSuccess">The type of the success values.</typeparam>
+    /// <typeparam name="TError">The type of the error values.</typeparam>
+    /// <param name="results">The results to inspect.</param>
+    /// <param name="error">The first typed error, which may be <c>null</c>, or the default value when no failure exists.</param>
+    /// <returns><c>true</c> if a failure exists, even if its typed error is <c>null</c>; otherwise <c>false</c>.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="results"/> is <c>null</c>.</exception>
+    public static bool TryFirstFailure<TSuccess, TError>(this Result<TSuccess, TError>[] results, out TError? error)
+    {
+        ArgumentNullException.ThrowIfNull(results);
+
+        for (var index = 0; index < results.Length; index++)
+        {
+            if (results[index].TryGetError(out error))
+            {
+                return true;
+            }
+        }
+
+        error = default;
+        return false;
+    }
+
+    /// <summary>
+    /// Attempts to find the first failure in source order, stopping as soon as one is found.
+    /// </summary>
+    /// <typeparam name="TSuccess">The type of the success values.</typeparam>
+    /// <typeparam name="TError">The type of the error values.</typeparam>
+    /// <param name="results">The results to inspect.</param>
+    /// <param name="error">The first typed error, which may be <c>null</c>, or the default value when no failure exists.</param>
+    /// <returns><c>true</c> if a failure exists, even if its typed error is <c>null</c>; otherwise <c>false</c>.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="results"/> is <c>null</c>.</exception>
+    public static bool TryFirstFailure<TSuccess, TError>(this IReadOnlyList<Result<TSuccess, TError>> results, out TError? error)
+    {
+        ArgumentNullException.ThrowIfNull(results);
+
+        for (var index = 0; index < results.Count; index++)
+        {
+            if (results[index].TryGetError(out error))
+            {
+                return true;
+            }
+        }
+
+        error = default;
+        return false;
     }
 
     private static int InitialCapacity<T>(IEnumerable<T> source)

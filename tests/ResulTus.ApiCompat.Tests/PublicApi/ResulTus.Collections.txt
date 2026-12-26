@@ -58,6 +58,15 @@ M: static ResulTus.Collections.TypedResultCollectionExtensions.Traverse<TSource,
 M: static ResulTus.Collections.TypedResultCollectionExtensions.Traverse<TSource, TSuccess, TError>(System.Collections.Generic.IReadOnlyList<TSource> source, System.Func<TSource, ResulTus.Result<TSuccess, TError>> selector) -> ResulTus.Result<System.Collections.Generic.IReadOnlyList<TSuccess>, TError>
 M: static ResulTus.Collections.TypedResultCollectionExtensions.Fold<TSuccess, TError, TAcc>(ResulTus.Result<TSuccess, TError>[] results, TAcc seed, System.Func<TAcc, TSuccess, TAcc> accumulate) -> ResulTus.Result<TAcc, TError>
 M: static ResulTus.Collections.TypedResultCollectionExtensions.Fold<TSuccess, TError, TAcc>(System.Collections.Generic.IReadOnlyList<ResulTus.Result<TSuccess, TError>> results, TAcc seed, System.Func<TAcc, TSuccess, TAcc> accumulate) -> ResulTus.Result<TAcc, TError>
+M: static ResulTus.Collections.TypedResultCollectionExtensions.Partition<TSuccess, TError>(System.Collections.Generic.IEnumerable<ResulTus.Result<TSuccess, TError>> results) -> System.ValueTuple<TSuccess[], TError[]>
+M: static ResulTus.Collections.TypedResultCollectionExtensions.Partition<TSuccess, TError>(ResulTus.Result<TSuccess, TError>[] results) -> System.ValueTuple<TSuccess[], TError[]>
+M: static ResulTus.Collections.TypedResultCollectionExtensions.Partition<TSuccess, TError>(System.Collections.Generic.IReadOnlyList<ResulTus.Result<TSuccess, TError>> results) -> System.ValueTuple<TSuccess[], TError[]>
+M: static ResulTus.Collections.TypedResultCollectionExtensions.AllSucceeded<TSuccess, TError>(System.Collections.Generic.IEnumerable<ResulTus.Result<TSuccess, TError>> results) -> System.Boolean
+M: static ResulTus.Collections.TypedResultCollectionExtensions.AllSucceeded<TSuccess, TError>(ResulTus.Result<TSuccess, TError>[] results) -> System.Boolean
+M: static ResulTus.Collections.TypedResultCollectionExtensions.AllSucceeded<TSuccess, TError>(System.Collections.Generic.IReadOnlyList<ResulTus.Result<TSuccess, TError>> results) -> System.Boolean
+M: static ResulTus.Collections.TypedResultCollectionExtensions.TryFirstFailure<TSuccess, TError>(System.Collections.Generic.IEnumerable<ResulTus.Result<TSuccess, TError>> results, out TError error) -> System.Boolean
+M: static ResulTus.Collections.TypedResultCollectionExtensions.TryFirstFailure<TSuccess, TError>(ResulTus.Result<TSuccess, TError>[] results, out TError error) -> System.Boolean
+M: static ResulTus.Collections.TypedResultCollectionExtensions.TryFirstFailure<TSuccess, TError>(System.Collections.Generic.IReadOnlyList<ResulTus.Result<TSuccess, TError>> results, out TError error) -> System.Boolean
 T: static class ResulTus.Collections.UnitResultCollectionExtensions : System.Object
 M: static ResulTus.Collections.UnitResultCollectionExtensions.Combine(System.Collections.Generic.IEnumerable<ResulTus.Result> results) -> ResulTus.Result
 M: static ResulTus.Collections.UnitResultCollectionExtensions.Fold<TAcc>(System.Collections.Generic.IEnumerable<ResulTus.Result> results, TAcc seed, System.Func<TAcc, TAcc> accumulate) -> ResulTus.Result<TAcc>

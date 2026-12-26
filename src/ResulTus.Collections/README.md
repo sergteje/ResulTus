@@ -30,7 +30,7 @@ types and `Error` these operations consume and produce. It adds no other package
 | --- | --- |
 | Value `Result<T>` | `Sequence`, `Traverse`, `Fold`, `FirstFailure`, `FirstSuccess`, `Partition`, `Flatten`, `ForEach`, `AllSucceeded`, `AnySucceeded`, `NoneSucceeded` |
 | Unit `Result` | `Combine`, `Fold`, `FirstFailure`, `ForEach`, `AllSucceeded`, `AnySucceeded`, `NoneSucceeded` |
-| Typed `Result<TSuccess, TError>` | `Sequence`, `Traverse`, `Fold` |
+| Typed `Result<TSuccess, TError>` | `Sequence`, `Traverse`, `Fold`, `Partition`, `TryFirstFailure`, `AllSucceeded` |
 | Async tasks | `WhenAllAsync`, `WhenAnyAsync` |
 | Async streams | `SequenceAsync`, `TraverseAsync`, `PartitionAsync` |
 | Collecting traversal | `TraverseAll`, `TraverseAllAsync` (value and typed) |
@@ -39,8 +39,8 @@ Existing synchronous fail-fast and inspection operations except `Flatten` also h
 up front and index directly.
 
 The unit tier has no `Sequence`: a unit result carries no value to collect, so `Combine` is the whole
-operation. The typed fail-fast tier offers `Sequence`, `Traverse` and `Fold`. The collecting traversal is
-available for both the value and typed tiers.
+operation. The typed tier offers fail-fast `Sequence`, `Traverse` and `Fold`, plus `Partition`,
+`TryFirstFailure` and `AllSucceeded`. The collecting traversal is available for both the value and typed tiers.
 
 ## Collecting traversal
 
@@ -132,8 +132,11 @@ Result<IReadOnlyList<int>, Error> rows = new[] { 1, 2, 3 }
     .Traverse(id => Result<int, Error>.Success(id * 10));   // [10, 20, 30]
 ```
 
-The failure returned is the exact `TError` of the first failed element in source order, never an
-aggregate of several errors.
+Fail-fast operations return the exact `TError` of the first failed element in source order, never an
+aggregate of several errors. For inspection, the boolean returned by `TryFirstFailure` tells you
+whether a failure occurred, even if its error is null. It and `AllSucceeded` stop at the first failure.
+`Partition` visits all elements once and preserves order, duplicates and null errors in exactly sized arrays.
+Empty sources return an empty partition, no first failure and `true` from `AllSucceeded`.
 
 ### Async collections
 
