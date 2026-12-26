@@ -9,7 +9,7 @@ metadata:
 
 ## Activation Contract
 
-Use this skill when wiring `ResulTus.Mediator.SourceGenerators`, diagnosing `RESULTMED001`-`RESULTMED004`, or checking behavior/decorator/streaming generation rules.
+Use this skill when wiring `ResulTus.Mediator.SourceGenerators`, diagnosing `RESULTMED001`-`RESULTMED006`, or checking behavior/decorator/streaming generation rules.
 
 ## Hard Rules
 
@@ -23,6 +23,8 @@ Use this skill when wiring `ResulTus.Mediator.SourceGenerators`, diagnosing `RES
 - Streaming requests without a stream handler report `RESULTMED004`.
 - Public handlers and behaviors in referenced libraries are discovered through Roslyn metadata symbols; no runtime scanning exists.
 
+- Module selection is opt-in: assign components using `[MediatorModule(typeof(Marker))]` on a type or assembly and choose modules in the current root using repeatable `[assembly: MediatorModuleSelection(typeof(Marker), include: true)]` attributes. At least one inclusion enables an allowlist; exclusion-only selection preserves the others. Unmarked components remain eligible; type-level assignments override assembly defaults. Both packages must support the new attributes. Conflicting selections or invalid markers report RESULTMED006; deliberately omitted request handlers are distinguished by RESULTMED005.
+
 ## Decision Gates
 
 | Diagnostic | Cause and action |
@@ -31,6 +33,8 @@ Use this skill when wiring `ResulTus.Mediator.SourceGenerators`, diagnosing `RES
 | `RESULTMED002` | Keep one handler per request type; remove or rename duplicates |
 | `RESULTMED003` | Make handlers non-generic and behaviors/decorators top-level with the request as first type parameter |
 | `RESULTMED004` | Add `IStreamRequestHandler<TRequest, TResponse>` for a stream request or stop streaming it |
+| `RESULTMED005` | Handler deliberately excluded; select its module if dispatch is required |
+| `RESULTMED006` | Use non-generic named markers and remove contradictory selections |
 | No dispatcher generated | Check Roslyn 5.12+ SDK and that `ResulTus.Mediator` is referenced |
 
 ## Execution Steps

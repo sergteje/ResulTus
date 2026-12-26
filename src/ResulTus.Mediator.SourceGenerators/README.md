@@ -78,6 +78,41 @@ Notifications (`INotificationHandler<T>` with `Publish` on `INotificationPublish
 (`IHandlerDecorator<TRequest, TResponse>` marked with `[HandlerDecorator(order)]`) are also closed
 at compile time and registered by `AddResulTusMediator`.
 
+## Opt-in module selection
+
+The composition root can include or exclude typed mediator modules at compile time. Annotate a
+library assembly with `[assembly: MediatorModule(typeof(SalesMarker))]` to assign a default module
+to its components, or annotate individual request, handler, behavior, decorator or notification
+classes and structs with `[MediatorModule(typeof(SalesMarker))]`. Type-level assignments override
+the assembly default. Markers must be non-generic named types; a marker is identified by its type
+and defining assembly, not merely its name.
+
+In the application assembly, use repeatable selection attributes. For example, these directives
+select Sales and exclude Legacy from the generated dispatcher (the marker types are defined in
+and referenced from their respective projects):
+
+```text
+[assembly: MediatorModuleSelection(typeof(SalesMarker))]
+[assembly: MediatorModuleSelection(typeof(LegacyMarker), false)]
+```
+
+With no selection attributes, existing automatic composition is unchanged. With any inclusion,
+only marked components belonging to the included modules are eligible; with exclusions alone,
+other marked components remain eligible. Unmarked components always remain eligible. Conflicting
+include/exclude declarations for the same marker report RESULTMED006. Referenced assemblies
+provide public components as before; selection is determined by the current root, not selection
+attributes in referenced assemblies. No runtime scanning or marker instantiation is required.
+
+Filtering happens before handler uniqueness checks and generic pipeline closure, and only eligible
+components are registered. Messages and their handlers are independently assigned; mark both when
+a declaration and its handler should be excluded together. If a locally declared eligible request
+has only deliberately excluded handlers, RESULTMED005 (informational) distinguishes that case from
+RESULTMED001/004 (missing handler). Calling an excluded request is not supported by the generated
+dispatcher. An explicit selection may produce an empty dispatcher, which can still be registered.
+
+This opt-in feature requires both the runtime package that defines these attributes and the
+corresponding generator version; the existing automatic composition continues to work without them.
+
 ## Diagnostics
 
 | Id | Severity | Meaning |
@@ -85,8 +120,11 @@ at compile time and registered by `AddResulTusMediator`.
 | `RESULTMED001` | Error | A request type implements `IRequest<TResponse>` with no matching `IRequestHandler<TRequest, TResponse>` in the compilation. |
 | `RESULTMED002` | Error | More than one handler handles the same request type; the message names the request and every duplicate handler. |
 | `RESULTMED003` | Error | Unsupported component shape: a generic handler, a nested generic behavior or decorator, or a generic behavior/decorator whose first type parameter is not the request or whose response template does not bind its remaining type parameters, or a component implementing multiple handler, behavior or opted-in decorator interfaces of the same kind. |
+| `RESULTMED004` | Error | A streaming request has no matching handler. |
+| `RESULTMED005` | Info | A locally declared eligible request has only handlers excluded by module selection. |
+| `RESULTMED006` | Error | A module marker is invalid or the same module is both included and excluded. |
 
-A broken pair produces no dispatcher. Valid handlers still emit; unsupported components are
+No dispatcher entry is emitted for a broken pair. Valid handlers still emit; unsupported components are
 reported rather than silently skipped.
 
 ## Related packages

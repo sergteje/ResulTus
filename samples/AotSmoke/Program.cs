@@ -26,6 +26,8 @@ using ResulTus.Union;
 using ResulTus.Union.Serialization;
 using ResulTus.Workflow;
 
+[assembly: MediatorModuleSelection(typeof(SmokeExcludedMediatorModule), false)]
+
 var successResult = Result<int>.Success(41);
 var failureResult = Result<int>.Failure(Error.Failure("E1", "boom"));
 
@@ -567,6 +569,18 @@ public sealed class GreetHandler : IRequestHandler<Greet, Result<string>>
         => new(request.Name.Length == 0
             ? Result<string>.Failure(Error.Failure("EMPTY", "name is empty"))
             : Result<string>.Success("hello " + request.Name));
+}
+
+/// <summary>Marker for intentionally excluded AOT smoke components.</summary>
+public sealed class SmokeExcludedMediatorModule { }
+
+/// <summary>An alternative handler that must be omitted before duplicate detection in native builds.</summary>
+[MediatorModule(typeof(SmokeExcludedMediatorModule))]
+public sealed class ExcludedGreetHandler : IRequestHandler<Greet, Result<string>>
+{
+    /// <inheritdoc />
+    public ValueTask<Result<string>> Handle(Greet request, CancellationToken cancellationToken)
+        => throw new InvalidOperationException("The excluded handler must never be dispatched.");
 }
 
 /// <summary>One open generic behavior closed by the generator for every request.</summary>

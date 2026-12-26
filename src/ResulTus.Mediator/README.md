@@ -108,10 +108,45 @@ public static class MediatorCountDispatch
 
 Reference requests keep the ergonomic form `await mediator.Send(new MediatorGetUser("42"))`.
 
+## Opt-in module selection
+
+The composition root can include or exclude typed mediator modules at compile time. Annotate a
+library assembly with `[assembly: MediatorModule(typeof(SalesMarker))]` to assign a default module
+to its components, or annotate individual request, handler, behavior, decorator or notification
+classes and structs with `[MediatorModule(typeof(SalesMarker))]`. Type-level assignments override
+the assembly default. Markers must be non-generic named types; a marker is identified by its type
+and defining assembly, not merely its name.
+
+In the application assembly, use repeatable selection attributes. For example, these directives
+select Sales and exclude Legacy from the generated dispatcher (the marker types are defined in
+and referenced from their respective projects):
+
+```text
+[assembly: MediatorModuleSelection(typeof(SalesMarker))]
+[assembly: MediatorModuleSelection(typeof(LegacyMarker), false)]
+```
+
+With no selection attributes, existing automatic composition is unchanged. With any inclusion,
+only marked components belonging to the included modules are eligible; with exclusions alone,
+other marked components remain eligible. Unmarked components always remain eligible. Conflicting
+include/exclude declarations for the same marker report RESULTMED006. Referenced assemblies
+provide public components as before; selection is determined by the current root, not selection
+attributes in referenced assemblies. No runtime scanning or marker instantiation is required.
+
+Filtering happens before handler uniqueness checks and generic pipeline closure, and only eligible
+components are registered. Messages and their handlers are independently assigned; mark both when
+a declaration and its handler should be excluded together. If a locally declared eligible request
+has only deliberately excluded handlers, RESULTMED005 (informational) distinguishes that case from
+RESULTMED001/004 (missing handler). Calling an excluded request is not supported by the generated
+dispatcher. An explicit selection may produce an empty dispatcher, which can still be registered.
+
+This opt-in feature requires both the runtime package that defines these attributes and the
+corresponding generator version; the existing automatic composition continues to work without them.
+
 ## Limitations
 
 The generated mediator and `AddResulTusMediator` are internal to each assembly; a composition root
-automatically includes public handlers, decorated handlers, streaming handlers and behaviors from
+by default automatically includes public handlers, decorated handlers, streaming handlers and behaviors from
 referenced libraries that reference `ResulTus.Mediator`. Notifications fan out to every
 `INotificationHandler<T>` in deterministic order; a notification without handlers is a no-op;
 streaming requests use `IStreamRequest<T>`/`CreateStream`, and `[HandlerDecorator]` wraps handler

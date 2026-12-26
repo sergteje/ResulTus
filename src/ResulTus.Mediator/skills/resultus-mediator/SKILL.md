@@ -22,6 +22,8 @@ Use this skill when adding requests, handlers, behaviors, notifications, streami
 - Notifications use `INotificationHandler<T>` and `Publish` on `INotificationPublisher`; streaming uses `IStreamRequestHandler<TRequest, TResponse>` and `CreateStream` on `IStreamMediator`.
 - `OperationCanceledException` propagates unchanged; `Result` values flow through behaviors untouched.
 
+- Module selection is opt-in: assign components using `[MediatorModule(typeof(Marker))]` on a type or assembly and choose modules in the current root using repeatable `[assembly: MediatorModuleSelection(typeof(Marker), include: true)]` attributes. At least one inclusion enables an allowlist; exclusion-only selection preserves the others. Unmarked components remain eligible; type-level assignments override assembly defaults. Both packages must support the new attributes. Conflicting selections or invalid markers report RESULTMED006; deliberately omitted request handlers are distinguished by RESULTMED005.
+
 ## Decision Gates
 
 | Need | Contract |
