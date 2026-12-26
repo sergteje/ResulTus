@@ -1,0 +1,10 @@
+[
+  "ResulTus.Collections-v1.10.0",
+  "ResulTus.Extensions-v1.10.0",
+  "ResulTus.Mapper.SourceGenerators-v1.3.0",
+  "ResulTus.Mediator.SourceGenerators-v1.12.0",
+  "ResulTus.Union-v0.3.0",
+  "ResulTus.Workflow-v0.4.0",
+  "ResulTus.Validation.FluentValidation-v1.10.0",
+  "ResulTus.AspNetCore-v1.13.0"
+]
