@@ -47,7 +47,7 @@ Use this skill when wiring `ResulTus.Mediator.SourceGenerators`, diagnosing `RES
 2. Declare requests and exactly one handler per request; add optional behaviors/decorators with order attributes.
 3. Build and resolve `RESULTMED` diagnostics.
 4. Call the generated `AddResulTusMediator` from the composition root.
-5. Use two type arguments for value-type request dispatch and verify notifications/streams close correctly.
+5. Use two type arguments for value-type request dispatch and verify notifications/streams close correctly. For explicit sequential exception collection, resolve `ICollectingNotificationPublisher` and await `PublishCollecting`; verify stable failure order and cancellation, while the default `INotificationPublisher.Publish` remains stop-first.
 
 ## Output Contract
 

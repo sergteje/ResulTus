@@ -60,7 +60,7 @@ internal static class MediatorEmitter
         Line(builder, Indent + "/// <summary>");
         Line(builder, Indent + "/// Compile-time generated mediator for the handlers declared in this assembly.");
         Line(builder, Indent + "/// </summary>");
-        Line(builder, Indent + "internal sealed class GeneratedMediator : global::ResulTus.Mediator.IMediator, global::ResulTus.Mediator.INotificationPublisher, global::ResulTus.Mediator.IStreamMediator");
+        Line(builder, Indent + "internal sealed class GeneratedMediator : global::ResulTus.Mediator.IMediator, global::ResulTus.Mediator.INotificationPublisher, global::ResulTus.Mediator.ICollectingNotificationPublisher, global::ResulTus.Mediator.IStreamMediator");
         Line(builder, Indent + "{");
 
         foreach (var entry in entries)
@@ -98,6 +98,7 @@ internal static class MediatorEmitter
         EmitSendByResponse(builder, entries);
         EmitSendByRequest(builder, entries);
         EmitPublish(builder, notificationEntries);
+        EmitPublishCollecting(builder, notificationEntries);
         EmitCreateStream(builder, streamEntries);
 
         foreach (var entry in entries)
@@ -115,6 +116,7 @@ internal static class MediatorEmitter
         foreach (var notification in notificationEntries)
         {
             EmitNotificationMethods(builder, notification);
+            EmitCollectingNotificationMethod(builder, notification);
         }
 
         Line(builder, Indent + "}");
@@ -368,6 +370,75 @@ internal static class MediatorEmitter
         Line(builder, string.Empty);
     }
 
+    private static void EmitPublishCollecting(StringBuilder builder, IReadOnlyList<NotificationEntry> notificationEntries)
+    {
+        Line(builder, Indent + Indent + "/// <inheritdoc />");
+        Line(builder, Indent + Indent + "public global::System.Threading.Tasks.ValueTask PublishCollecting<TNotification>(");
+        Line(builder, Indent + Indent + Indent + "TNotification notification,");
+        Line(builder, Indent + Indent + Indent + "global::System.Threading.CancellationToken cancellationToken = default)");
+        Line(builder, Indent + Indent + Indent + "where TNotification : global::ResulTus.Mediator.INotification");
+        Line(builder, Indent + Indent + "{");
+        Line(builder, Indent + Indent + Indent + "global::System.ArgumentNullException.ThrowIfNull(notification);");
+        Line(builder, Indent + Indent + Indent + "cancellationToken.ThrowIfCancellationRequested();");
+
+        foreach (var notification in notificationEntries)
+        {
+            Line(builder, Indent + Indent + Indent + "if (notification is " + notification.NotificationKey + " typed" + notification.Index + ")");
+            Line(builder, Indent + Indent + Indent + "{");
+            Line(builder, Indent + Indent + Indent + Indent + "return PublishCollecting" + notification.Index + "(typed" + notification.Index + ", cancellationToken);");
+            Line(builder, Indent + Indent + Indent + "}");
+        }
+
+        Line(builder, string.Empty);
+        Line(builder, Indent + Indent + Indent + "throw new global::System.NotSupportedException(\"No generated handler handles the supplied notification type.\");");
+        Line(builder, Indent + Indent + "}");
+        Line(builder, string.Empty);
+    }
+
+    private static void EmitCollectingNotificationMethod(StringBuilder builder, NotificationEntry notification)
+    {
+        var index = notification.Index;
+        if (notification.Handlers.Count == 0)
+        {
+            Line(builder, Indent + Indent + "private static global::System.Threading.Tasks.ValueTask PublishCollecting" + index + "(");
+            Line(builder, Indent + Indent + Indent + notification.NotificationKey + " notification,");
+            Line(builder, Indent + Indent + Indent + "global::System.Threading.CancellationToken cancellationToken)");
+            Line(builder, Indent + Indent + Indent + "=> default;");
+            Line(builder, string.Empty);
+            return;
+        }
+
+        Line(builder, Indent + Indent + "private async global::System.Threading.Tasks.ValueTask PublishCollecting" + index + "(");
+        Line(builder, Indent + Indent + Indent + notification.NotificationKey + " notification,");
+        Line(builder, Indent + Indent + Indent + "global::System.Threading.CancellationToken cancellationToken)");
+        Line(builder, Indent + Indent + "{");
+        Line(builder, Indent + Indent + Indent + "global::System.Collections.Generic.List<global::System.Exception>? failures = null;");
+        for (var position = 0; position < notification.Handlers.Count; position++)
+        {
+            Line(builder, Indent + Indent + Indent + "cancellationToken.ThrowIfCancellationRequested();");
+            Line(builder, Indent + Indent + Indent + "try");
+            Line(builder, Indent + Indent + Indent + "{");
+            Line(builder, Indent + Indent + Indent + Indent + "await _notification" + index + "_" + position + ".Handle(notification, cancellationToken).ConfigureAwait(false);");
+            Line(builder, Indent + Indent + Indent + "}");
+            Line(builder, Indent + Indent + Indent + "catch (global::System.OperationCanceledException)");
+            Line(builder, Indent + Indent + Indent + "{");
+            Line(builder, Indent + Indent + Indent + Indent + "throw;");
+            Line(builder, Indent + Indent + Indent + "}");
+            Line(builder, Indent + Indent + Indent + "catch (global::System.Exception failure)");
+            Line(builder, Indent + Indent + Indent + "{");
+            Line(builder, Indent + Indent + Indent + Indent + "(failures ??= new global::System.Collections.Generic.List<global::System.Exception>()).Add(failure);");
+            Line(builder, Indent + Indent + Indent + "}");
+        }
+
+        Line(builder, Indent + Indent + Indent + "cancellationToken.ThrowIfCancellationRequested();");
+        Line(builder, Indent + Indent + Indent + "if (failures != null)");
+        Line(builder, Indent + Indent + Indent + "{");
+        Line(builder, Indent + Indent + Indent + Indent + "throw new global::System.AggregateException(failures);");
+        Line(builder, Indent + Indent + Indent + "}");
+        Line(builder, Indent + Indent + "}");
+        Line(builder, string.Empty);
+    }
+
     private static void EmitNotificationMethods(StringBuilder builder, NotificationEntry notification)
     {
         var index = notification.Index;
@@ -609,6 +680,7 @@ internal static class MediatorEmitter
             Line(builder, Indent + Indent + Indent + Indent + "case global::Microsoft.Extensions.DependencyInjection.ServiceLifetime." + lifetime + ":");
             Line(builder, Indent + Indent + Indent + Indent + Indent + "services.TryAdd" + suffix + "<global::ResulTus.Mediator.IMediator, global::ResulTus.Mediator.Generated.GeneratedMediator>();");
             Line(builder, Indent + Indent + Indent + Indent + Indent + "services.TryAdd" + suffix + "<global::ResulTus.Mediator.INotificationPublisher, global::ResulTus.Mediator.Generated.GeneratedMediator>();");
+            Line(builder, Indent + Indent + Indent + Indent + Indent + "services.TryAdd" + suffix + "<global::ResulTus.Mediator.ICollectingNotificationPublisher, global::ResulTus.Mediator.Generated.GeneratedMediator>();");
             Line(builder, Indent + Indent + Indent + Indent + Indent + "services.TryAdd" + suffix + "<global::ResulTus.Mediator.IStreamMediator, global::ResulTus.Mediator.Generated.GeneratedMediator>();");
             foreach (var service in handlerTypes)
             {

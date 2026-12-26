@@ -19,6 +19,38 @@ await foreach (var value in streamMediator.CreateStream(new StreamCount(41)))
 if (values.Count != 1 || values[0] != 42)
     throw new InvalidOperationException("Generated streaming pipeline failed.");
 
+var collectingPublisher = scope.ServiceProvider.GetRequiredService<ICollectingNotificationPublisher>();
+try
+{
+    await collectingPublisher.PublishCollecting(new Notice());
+    throw new InvalidOperationException("Notification failure was not aggregated.");
+}
+catch (AggregateException failure) when (failure.InnerExceptions.Count == 1
+    && failure.InnerExceptions[0].Message == "first"
+    && ZNoticeSuccess.Called)
+{
+    // Generated collection continued after the first handler failed.
+}
+
+public sealed record Notice : INotification;
+
+public sealed class ANoticeFailure : INotificationHandler<Notice>
+{
+    public ValueTask Handle(Notice notification, CancellationToken cancellationToken)
+        => throw new InvalidOperationException("first");
+}
+
+public sealed class ZNoticeSuccess : INotificationHandler<Notice>
+{
+    public static bool Called { get; private set; }
+
+    public ValueTask Handle(Notice notification, CancellationToken cancellationToken)
+    {
+        Called = true;
+        return default;
+    }
+}
+
 public interface ICountMarker { }
 public sealed record Count(int Value) : IRequest<int>, ICountMarker;
 public sealed record Plain : IRequest<int>;
