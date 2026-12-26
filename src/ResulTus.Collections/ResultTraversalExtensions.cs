@@ -2,6 +2,7 @@
 
 using System;
 using System.Collections.Generic;
+using System.Runtime.ExceptionServices;
 using System.Threading;
 using System.Threading.Tasks;
 
@@ -77,6 +78,204 @@ public static class ResultTraversalExtensions
         CancellationToken cancellationToken = default)
         => TraverseAllCoreAsync<TSource, Result<TSuccess>, TSuccess, Error>(
             source, selector, ToTyped, cancellationToken);
+
+    /// <summary>
+    /// Collects every typed outcome with a bounded window of concurrent asynchronous projections.
+    /// </summary>
+    /// <typeparam name="TSource">The source element type.</typeparam>
+    /// <typeparam name="TSuccess">The success value type.</typeparam>
+    /// <typeparam name="TError">The error value type.</typeparam>
+    /// <param name="source">The async source, enumerated once.</param>
+    /// <param name="selector">The fallible asynchronous projection.</param>
+    /// <param name="maxDegreeOfParallelism">The positive maximum number of in-flight projections.</param>
+    /// <param name="cancellationToken">The caller cancellation token.</param>
+    /// <returns>A materialized report in source order, regardless of completion order.</returns>
+    /// <remarks>
+    /// Functional failures are collected without stopping admission. Exceptions and cancellation stop
+    /// admission, signal cooperative work, and drain every started projection before disposing the source.
+    /// Work that ignores cancellation is still awaited. No partial report or rollback is provided.
+    /// </remarks>
+    /// <exception cref="ArgumentNullException"><paramref name="source"/> or <paramref name="selector"/> is null.</exception>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="maxDegreeOfParallelism"/> is not positive.</exception>
+    /// <exception cref="OperationCanceledException">The operation was cancelled.</exception>
+    public static Task<TraversalReport<TSuccess, TError>> TraverseParallelAsync<TSource, TSuccess, TError>(
+        this IAsyncEnumerable<TSource> source,
+        Func<TSource, CancellationToken, Task<Result<TSuccess, TError>>> selector,
+        int maxDegreeOfParallelism,
+        CancellationToken cancellationToken = default)
+        => TraverseParallelCoreAsync<TSource, Result<TSuccess, TError>, TSuccess, TError>(
+            source, selector, static result => result, maxDegreeOfParallelism, cancellationToken);
+
+    /// <summary>
+    /// Collects every value-tier outcome with a bounded window of concurrent asynchronous projections.
+    /// </summary>
+    /// <typeparam name="TSource">The source element type.</typeparam>
+    /// <typeparam name="TSuccess">The success value type.</typeparam>
+    /// <param name="source">The async source, enumerated once.</param>
+    /// <param name="selector">The fallible asynchronous projection.</param>
+    /// <param name="maxDegreeOfParallelism">The positive maximum number of in-flight projections.</param>
+    /// <param name="cancellationToken">The caller cancellation token.</param>
+    /// <returns>A materialized report in source order, regardless of completion order.</returns>
+    /// <remarks>
+    /// Functional failures are collected without stopping admission. Exceptions and cancellation stop
+    /// admission, signal cooperative work, and drain every started projection before disposing the source.
+    /// Work that ignores cancellation is still awaited. No partial report or rollback is provided.
+    /// </remarks>
+    /// <exception cref="ArgumentNullException"><paramref name="source"/> or <paramref name="selector"/> is null.</exception>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="maxDegreeOfParallelism"/> is not positive.</exception>
+    /// <exception cref="OperationCanceledException">The operation was cancelled.</exception>
+    public static Task<TraversalReport<TSuccess, Error>> TraverseParallelAsync<TSource, TSuccess>(
+        this IAsyncEnumerable<TSource> source,
+        Func<TSource, CancellationToken, Task<Result<TSuccess>>> selector,
+        int maxDegreeOfParallelism,
+        CancellationToken cancellationToken = default)
+        => TraverseParallelCoreAsync<TSource, Result<TSuccess>, TSuccess, Error>(
+            source, selector, ToTyped, maxDegreeOfParallelism, cancellationToken);
+
+    private static async Task<TraversalReport<TSuccess, TError>> TraverseParallelCoreAsync<TSource, TResult, TSuccess, TError>(
+        IAsyncEnumerable<TSource> source,
+        Func<TSource, CancellationToken, Task<TResult>> selector,
+        Func<TResult, Result<TSuccess, TError>> convert,
+        int maxDegreeOfParallelism,
+        CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(source);
+        ArgumentNullException.ThrowIfNull(selector);
+        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(maxDegreeOfParallelism);
+        cancellationToken.ThrowIfCancellationRequested();
+
+        using var stop = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+        var results = new List<Result<TSuccess, TError>>();
+        var pending = new List<Task<(int Index, TResult Value)>>(Math.Min(maxDegreeOfParallelism, 16));
+        var succeeded = 0;
+        ExceptionDispatchInfo? firstFailure = null;
+
+        try
+        {
+            var enumerator = source.GetAsyncEnumerator(stop.Token);
+            await using (enumerator.ConfigureAwait(false))
+            {
+                try
+                {
+                    while (true)
+                    {
+                        stop.Token.ThrowIfCancellationRequested();
+
+                        // Make room before reading another element. There is no separate unbounded
+                        // producer queue, and completed work is harvested regardless of source index.
+                        if (pending.Count == maxDegreeOfParallelism)
+                        {
+                            await CollectOneAsync().ConfigureAwait(false);
+                        }
+
+                        stop.Token.ThrowIfCancellationRequested();
+                        var hasNext = await enumerator.MoveNextAsync().ConfigureAwait(false);
+                        stop.Token.ThrowIfCancellationRequested();
+                        if (!hasNext)
+                        {
+                            break;
+                        }
+
+                        var element = enumerator.Current;
+                        var index = results.Count;
+                        results.Add(default);
+                        var task = InvokeAsync(element, index);
+                        pending.Add(task);
+                        if (task.IsCompleted)
+                        {
+                            await CollectOneAsync().ConfigureAwait(false);
+                        }
+                    }
+
+                    while (pending.Count != 0)
+                    {
+                        await CollectOneAsync().ConfigureAwait(false);
+                    }
+                }
+                catch (Exception exception)
+                {
+                    SignalFailure(exception);
+                    try
+                    {
+                        // WhenAll waits for every initiated projection and observes all its faults.
+                        // Preserve the first failure, not a secondary cancellation caused by it.
+                        await Task.WhenAll(pending).ConfigureAwait(false);
+                    }
+                    catch (Exception)
+                    {
+                        // All remaining tasks have settled; the primary failure is rethrown below.
+                    }
+
+                    throw;
+                }
+            }
+
+            stop.Token.ThrowIfCancellationRequested();
+            return new TraversalReport<TSuccess, TError>(results, succeeded);
+        }
+        catch (Exception)
+        {
+            // Caller cancellation wins, including cancellation during source disposal.
+            cancellationToken.ThrowIfCancellationRequested();
+            Volatile.Read(ref firstFailure)?.Throw();
+            throw;
+        }
+
+        async Task<(int Index, TResult Value)> InvokeAsync(TSource element, int index)
+        {
+            try
+            {
+                stop.Token.ThrowIfCancellationRequested();
+                return (index, await selector(element, stop.Token).ConfigureAwait(false));
+            }
+            catch (Exception exception)
+            {
+                SignalFailure(exception);
+                throw;
+            }
+        }
+
+        async Task CollectOneAsync()
+        {
+            stop.Token.ThrowIfCancellationRequested();
+            var readyIndex = pending.FindIndex(static task => task.IsCompleted);
+            var completed = readyIndex >= 0
+                ? pending[readyIndex]
+                : await Task.WhenAny(pending).ConfigureAwait(false);
+
+            // Await first so a thrown task remains part of the drained set.
+            var (index, selected) = await completed.ConfigureAwait(false);
+            pending.Remove(completed);
+            stop.Token.ThrowIfCancellationRequested();
+
+            var result = convert(selected);
+            results[index] = result;
+            if (result.IsSuccess)
+            {
+                succeeded++;
+            }
+        }
+
+        void SignalFailure(Exception exception)
+        {
+            if (stop.IsCancellationRequested)
+            {
+                return;
+            }
+
+            if (Interlocked.CompareExchange(ref firstFailure, ExceptionDispatchInfo.Capture(exception), null) is null)
+            {
+                try
+                {
+                    stop.Cancel();
+                }
+                catch (AggregateException)
+                {
+                    // A cancellation callback must not replace the original operation failure.
+                }
+            }
+        }
+    }
 
     private static async Task<TraversalReport<TSuccess, TError>> TraverseAllCoreAsync<TSource, TResult, TSuccess, TError>(
         IAsyncEnumerable<TSource> source,

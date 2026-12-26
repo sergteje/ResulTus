@@ -31,6 +31,12 @@ if (partition.Successes.Length != 1 || partition.Successes[0] != 42
     || outcomes.AllSucceeded())
     throw new InvalidOperationException("Typed collection inspection failed.");
 
+var parallel = await Rows().TraverseParallelAsync(static (value, _) => Task.FromResult(
+    value == 0 ? Result<int, string?>.Failure(null) : Result<int, string?>.Success(value)), 2);
+if (parallel.ProcessedCount != 3 || parallel.SuccessCount != 2 || parallel.FailureCount != 1
+    || !parallel.Results[1].TryGetError(out var parallelError) || parallelError is not null)
+    throw new InvalidOperationException("Parallel collecting traversal failed.");
+
 static async IAsyncEnumerable<int> Rows()
 {
     await Task.CompletedTask;
