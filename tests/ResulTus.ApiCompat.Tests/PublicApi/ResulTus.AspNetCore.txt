@@ -1,4 +1,15 @@
-﻿T: static class ResulTus.AspNetCore.ResultActionResultExtensions : System.Object
+﻿T: sealed class ResulTus.AspNetCore.CursorPageResponse<T> : System.Object
+M: ResulTus.AspNetCore.CursorPageResponse<T>.ctor(System.Collections.Generic.IReadOnlyList<T> items, System.Int32 size, System.String nextCursor = default)
+P: System.Collections.Generic.IReadOnlyList<T> ResulTus.AspNetCore.CursorPageResponse<T>.Items { get; }
+P: System.Int32 ResulTus.AspNetCore.CursorPageResponse<T>.Size { get; }
+P: System.String ResulTus.AspNetCore.CursorPageResponse<T>.NextCursor { get; }
+T: sealed class ResulTus.AspNetCore.PagedResponse<T> : System.Object
+M: ResulTus.AspNetCore.PagedResponse<T>.ctor(System.Collections.Generic.IReadOnlyList<T> items, System.Int32 page, System.Int32 size, System.Nullable<System.Int64> total = default)
+P: System.Collections.Generic.IReadOnlyList<T> ResulTus.AspNetCore.PagedResponse<T>.Items { get; }
+P: System.Int32 ResulTus.AspNetCore.PagedResponse<T>.Page { get; }
+P: System.Int32 ResulTus.AspNetCore.PagedResponse<T>.Size { get; }
+P: System.Nullable<System.Int64> ResulTus.AspNetCore.PagedResponse<T>.Total { get; }
+T: static class ResulTus.AspNetCore.ResultActionResultExtensions : System.Object
 M: static ResulTus.AspNetCore.ResultActionResultExtensions.ToActionResult(ResulTus.Result result) -> Microsoft.AspNetCore.Mvc.IActionResult
 M: static ResulTus.AspNetCore.ResultActionResultExtensions.ToActionResult(ResulTus.Result result, System.Func<ResulTus.Error, System.Int32> statusSelector) -> Microsoft.AspNetCore.Mvc.IActionResult
 M: static ResulTus.AspNetCore.ResultActionResultExtensions.ToActionResult<T>(ResulTus.Result<T> result) -> Microsoft.AspNetCore.Mvc.ActionResult<T>

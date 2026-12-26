@@ -22,6 +22,41 @@ and a validation result renders its field errors as the `errors` member RFC 9457
 dotnet add package ResulTus.AspNetCore
 ```
 
+## Pagination responses
+
+Wrap items that the application has already selected. Offset and cursor pagination
+are separate, additive response shapes, so cursor and offset metadata cannot be mixed.
+
+```csharp
+using ResulTus;
+using ResulTus.AspNetCore;
+
+// Existing materialized items: no query or count is performed by either DTO.
+int[] items = [10, 20];
+var page = new PagedResponse<int>(items, page: 1, size: 2, total: 5);
+var http = Result<PagedResponse<int>>.Success(page).ToHttpResult();
+var mvc = Result<PagedResponse<int>>.Success(page).ToActionResult();
+
+var unknown = new PagedResponse<int>(items, page: 2, size: 2);
+var cursor = new CursorPageResponse<int>(items, size: 2, nextCursor: "opaque-token");
+var terminal = new CursorPageResponse<int>([], size: 2);
+```
+
+- Offset pagination: one-based `Page`, positive `Size`, and a nullable nonnegative
+  `long Total`. Null means unknown; zero is a known empty total. Empty items are valid,
+  including an out-of-range page. No page-count/offset arithmetic is performed.
+- Cursor pagination: positive `Size`, opaque `NextCursor`, and no offset or total.
+  Null means there is no next page. Non-blank tokens are preserved exactly, not interpreted.
+- Both expose `IReadOnlyList<T> Items` and retain the supplied reference without reading
+  its count, enumerating or copying it. The caller owns consistency (including number of
+  returned items and metadata), lifetime and mutation. Do not mutate it during serialization.
+- Invalid arguments are rejected with argument exceptions. These DTOs describe a
+  successful response; use ordinary result validation for invalid incoming requests.
+- Existing Result conversions apply without a new adapter, preserving failure behavior.
+  Default JSON naming/null rules remain the application's configuration. For source-generated
+  JSON, register each closed DTO type in the application's `JsonSerializerContext` and use
+  its `JsonTypeInfo<T>` in the application's AOT-safe JSON response path.
+
 ## Dependencies
 
 - [`ResulTus`](https://github.com/sergteje/ResulTus/blob/main/src/ResulTus/README.md) — the result

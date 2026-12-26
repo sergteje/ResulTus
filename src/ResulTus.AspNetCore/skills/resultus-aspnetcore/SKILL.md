@@ -22,6 +22,13 @@ Use this skill when an ASP.NET Core controller action or Minimal API endpoint mu
 - Success-shape helpers: `ToNoContentHttpResult`/`ToNoContentActionResult`, `ToCreatedHttpResult(location)`/`ToCreatedActionResult(location)`, `ToAcceptedHttpResult`/`ToAcceptedActionResult`.
 - On .NET 10+ `ActionResult<T>` converts through MVC; use unit `Result` conversions when you need `IActionResult` directly.
 
+- Use `PagedResponse<T>(items, page, size, total)` for one-based offset pagination and
+  `CursorPageResponse<T>(items, size, nextCursor)` for cursor pagination; positive size/page,
+  nullable nonnegative total (unknown when null), null next cursor (terminal page).
+  These DTOs retain an already-selected `IReadOnlyList<T>` and never query, enumerate,
+  count or copy it. Do not generate cursors or guess totals. Wrap the DTO in the existing result
+  tier if needed; register the closed type in source-generated JSON metadata for AOT-safe paths.
+
 ## Decision Gates
 
 | Context | Conversion |
@@ -32,6 +39,7 @@ Use this skill when an ASP.NET Core controller action or Minimal API endpoint mu
 | Typed result with validation detail | Pass a selector `error => error.Errors` |
 | Custom status by code | Pass `Func<Error, int>` selector |
 | No-content/created/accepted success | Use the named success-shape helpers |
+| Pagination success | Wrap already-selected items in `PagedResponse<T>` or `CursorPageResponse<T>`; convert the existing result |
 
 ## Execution Steps
 
