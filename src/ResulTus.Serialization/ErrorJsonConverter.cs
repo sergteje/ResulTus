@@ -17,6 +17,22 @@ namespace ResulTus.Serialization;
 /// </remarks>
 public sealed class ErrorJsonConverter : JsonConverter<Error>
 {
+    private readonly ErrorJsonReadOptions _readOptions;
+
+    /// <summary>Initializes a converter using the compatible Error reader.</summary>
+    public ErrorJsonConverter()
+    {
+    }
+
+    /// <summary>Initializes a converter with the selected Error read policy.</summary>
+    /// <param name="readOptions">The opt-in member validation policy; flags can be combined.</param>
+    /// <exception cref="ArgumentOutOfRangeException">Undefined option flags were supplied.</exception>
+    public ErrorJsonConverter(ErrorJsonReadOptions readOptions)
+    {
+        ValidateReadOptions(readOptions);
+        _readOptions = readOptions;
+    }
+
     /// <summary>
     /// Writes the <see cref="Error"/> as a JSON object.
     /// </summary>
@@ -35,7 +51,7 @@ public sealed class ErrorJsonConverter : JsonConverter<Error>
     /// <returns>The deserialized <see cref="Error"/>.</returns>
     /// <exception cref="JsonException">A required property is missing or malformed.</exception>
     public override Error Read(ref Utf8JsonReader reader, Type typeToConvert, JsonSerializerOptions options)
-        => ReadValue(ref reader);
+        => ReadValue(ref reader, _readOptions);
 
     /// <summary>
     /// Writes an <see cref="Error"/>, sharing the exact format used by the result converters.
@@ -63,9 +79,10 @@ public sealed class ErrorJsonConverter : JsonConverter<Error>
     /// Reads an <see cref="Error"/> from the object the reader is positioned at.
     /// </summary>
     /// <param name="reader">The reader positioned at the object.</param>
+    /// <param name="readOptions">The selected Error read policy.</param>
     /// <returns>The deserialized <see cref="Error"/>.</returns>
     /// <exception cref="JsonException">A required property is missing or malformed.</exception>
-    internal static Error ReadValue(ref Utf8JsonReader reader)
+    internal static Error ReadValue(ref Utf8JsonReader reader, ErrorJsonReadOptions readOptions = ErrorJsonReadOptions.None)
     {
         if (reader.TokenType != JsonTokenType.StartObject)
         {
@@ -75,6 +92,10 @@ public sealed class ErrorJsonConverter : JsonConverter<Error>
         string? code = null;
         string? message = null;
         ErrorType? type = null;
+        bool rejectDuplicates = (readOptions & ErrorJsonReadOptions.RejectDuplicateMembers) != 0;
+        bool rejectUnknown = (readOptions & ErrorJsonReadOptions.RejectUnknownMembers) != 0;
+        bool enforceShape = readOptions != ErrorJsonReadOptions.None;
+        byte seen = 0;
 
         while (reader.Read())
         {
@@ -100,27 +121,77 @@ public sealed class ErrorJsonConverter : JsonConverter<Error>
 
             if (reader.ValueTextEquals("code"))
             {
+                if (rejectDuplicates)
+                {
+                    MarkSeen(ref seen, 1, "code");
+                }
+
                 reader.Read();
-                code = reader.TokenType == JsonTokenType.Null ? null : reader.GetString();
+                code = ReadString(ref reader, "code", enforceShape);
             }
             else if (reader.ValueTextEquals("message"))
             {
+                if (rejectDuplicates)
+                {
+                    MarkSeen(ref seen, 2, "message");
+                }
+
                 reader.Read();
-                message = reader.TokenType == JsonTokenType.Null ? null : reader.GetString();
+                message = ReadString(ref reader, "message", enforceShape);
             }
             else if (reader.ValueTextEquals("type"))
             {
+                if (rejectDuplicates)
+                {
+                    MarkSeen(ref seen, 4, "type");
+                }
+
                 reader.Read();
-                type = ErrorTypeJsonConverter.ReadValue(ref reader);
+                type = ErrorTypeJsonConverter.ReadValue(ref reader, enforceShape);
             }
             else
             {
+                if (rejectUnknown)
+                {
+                    throw new JsonException("Unknown Error property.");
+                }
+
                 reader.Read();
                 reader.Skip();
             }
         }
 
         throw new JsonException("Unexpected end of JSON while reading an Error.");
+    }
+
+    internal static void ValidateReadOptions(ErrorJsonReadOptions readOptions)
+    {
+        const ErrorJsonReadOptions allowed =
+            ErrorJsonReadOptions.RejectDuplicateMembers | ErrorJsonReadOptions.RejectUnknownMembers;
+        if ((readOptions & ~allowed) != 0)
+        {
+            throw new ArgumentOutOfRangeException(nameof(readOptions), "Undefined Error JSON read options.");
+        }
+    }
+
+    private static void MarkSeen(ref byte seen, byte member, string name)
+    {
+        if ((seen & member) != 0)
+        {
+            throw new JsonException($"Duplicate Error property '{name}'.");
+        }
+
+        seen |= member;
+    }
+
+    private static string? ReadString(ref Utf8JsonReader reader, string name, bool enforceShape)
+    {
+        if (enforceShape && reader.TokenType is not (JsonTokenType.String or JsonTokenType.Null))
+        {
+            throw new JsonException($"Expected a string or null for Error property '{name}'.");
+        }
+
+        return reader.TokenType == JsonTokenType.Null ? null : reader.GetString();
     }
 
     private static Error Create(string code, string? message, ErrorType type) => type switch

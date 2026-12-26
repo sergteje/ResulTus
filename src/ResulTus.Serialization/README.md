@@ -218,7 +218,17 @@ converter's `Read`/`Write`, or serialize through a source-generated `JsonTypeInf
 
 ## JSON compatibility boundaries
 
-Strict validation checks the outer Result envelope before converting its payload. The nested Error reader retains its compatible behavior, including the last valid code for repeated code fields. Payload converters define their own rules. Applications requiring recursive uniqueness should validate that requirement independently.
+Strict envelope validation checks the outer Result object before converting its payload. Error
+members remain compatible unless separately selected via
+`AddResulTusConverters(strictValidation: true, errorReadOptions: ErrorJsonReadOptions.RejectDuplicateMembers)`.
+The duplicate policy rejects repeated recognized `code`, `message` and `type` (including escaped
+names and null values). Combine it with `ErrorJsonReadOptions.RejectUnknownMembers` to reject
+unknown Error members as well, or use either flag independently. Serialization remains unchanged.
+For direct metadata-bound use, pass the flags to `ResultJsonConverter<T>(valueTypeInfo,
+strictValidation, errorReadOptions)`, `UnitResultJsonConverter(strictValidation, errorReadOptions)`
+or `ErrorJsonConverter(readOptions)`. Typed error payloads follow their own converter or
+`JsonTypeInfo<TError>` (which can use the configured Error converter); arbitrary payloads are not
+recursively inspected.
 
 ## Agent skills
 

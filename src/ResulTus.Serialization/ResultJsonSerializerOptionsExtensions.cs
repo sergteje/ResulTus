@@ -35,13 +35,24 @@ public static class ResultJsonSerializerOptionsExtensions
     /// <param name="strictValidation">Whether to reject duplicate, unknown or contradictory envelope fields.</param>
     /// <returns>The same options instance, for chaining.</returns>
     public static JsonSerializerOptions AddResulTusConverters(this JsonSerializerOptions options, bool strictValidation)
+        => options.AddResulTusConverters(strictValidation, ErrorJsonReadOptions.None);
+
+    /// <summary>Registers ResulTus converters with independent Result envelope and Error read policies.</summary>
+    /// <param name="options">The options to configure, before their first use.</param>
+    /// <param name="strictValidation">Whether to reject duplicate, unknown or contradictory envelope fields.</param>
+    /// <param name="errorReadOptions">The read policy for standalone and embedded Error objects.</param>
+    /// <returns>The same options instance, for chaining.</returns>
+    public static JsonSerializerOptions AddResulTusConverters(
+        this JsonSerializerOptions options, bool strictValidation, ErrorJsonReadOptions errorReadOptions)
     {
         ArgumentNullException.ThrowIfNull(options);
 
+        ErrorJsonConverter.ValidateReadOptions(errorReadOptions);
+
         options.Converters.Add(new ErrorTypeJsonConverter());
-        options.Converters.Add(new ErrorJsonConverter());
-        options.Converters.Add(new UnitResultJsonConverter(strictValidation));
-        options.Converters.Add(new ResultJsonConverterFactory(strictValidation));
+        options.Converters.Add(new ErrorJsonConverter(errorReadOptions));
+        options.Converters.Add(new UnitResultJsonConverter(strictValidation, errorReadOptions));
+        options.Converters.Add(new ResultJsonConverterFactory(strictValidation, errorReadOptions));
 
         return options;
     }

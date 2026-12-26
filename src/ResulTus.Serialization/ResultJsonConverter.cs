@@ -52,6 +52,7 @@ namespace ResulTus.Serialization;
 public sealed class ResultJsonConverter<T> : JsonConverter<Result<T>>
 {
     private readonly bool _strictValidation;
+    private readonly ErrorJsonReadOptions _errorReadOptions;
     private readonly JsonTypeInfo<T>? _valueTypeInfo;
     private ConverterCache? _cachedConverter;
 
@@ -72,8 +73,18 @@ public sealed class ResultJsonConverter<T> : JsonConverter<Result<T>>
     /// </summary>
     /// <param name="strictValidation">Whether to reject duplicate, unknown or contradictory envelope fields.</param>
     public ResultJsonConverter(bool strictValidation)
+        : this(strictValidation, ErrorJsonReadOptions.None)
     {
+    }
+
+    /// <summary>Initializes a converter with independent Result envelope and embedded Error read policies.</summary>
+    /// <param name="strictValidation">Whether to reject duplicate, unknown or contradictory envelope fields.</param>
+    /// <param name="errorReadOptions">The read options for the embedded Error object.</param>
+    public ResultJsonConverter(bool strictValidation, ErrorJsonReadOptions errorReadOptions)
+    {
+        ErrorJsonConverter.ValidateReadOptions(errorReadOptions);
         _strictValidation = strictValidation;
+        _errorReadOptions = errorReadOptions;
     }
 
     /// <summary>
@@ -97,11 +108,22 @@ public sealed class ResultJsonConverter<T> : JsonConverter<Result<T>>
     /// <param name="valueTypeInfo">Source-generated metadata for the payload type.</param>
     /// <param name="strictValidation">Whether to reject duplicate, unknown or contradictory envelope fields.</param>
     public ResultJsonConverter(JsonTypeInfo<T> valueTypeInfo, bool strictValidation)
+        : this(valueTypeInfo, strictValidation, ErrorJsonReadOptions.None)
+    {
+    }
+
+    /// <summary>Initializes a metadata-bound converter with independent envelope and embedded Error read policies.</summary>
+    /// <param name="valueTypeInfo">Source-generated metadata for the payload type.</param>
+    /// <param name="strictValidation">Whether to reject duplicate, unknown or contradictory envelope fields.</param>
+    /// <param name="errorReadOptions">The read options for the embedded Error object.</param>
+    public ResultJsonConverter(JsonTypeInfo<T> valueTypeInfo, bool strictValidation, ErrorJsonReadOptions errorReadOptions)
     {
         ArgumentNullException.ThrowIfNull(valueTypeInfo);
+        ErrorJsonConverter.ValidateReadOptions(errorReadOptions);
 
         _valueTypeInfo = valueTypeInfo;
         _strictValidation = strictValidation;
+        _errorReadOptions = errorReadOptions;
     }
 
     /// <inheritdoc />
@@ -193,7 +215,7 @@ public sealed class ResultJsonConverter<T> : JsonConverter<Result<T>>
             else if (reader.ValueTextEquals("error"))
             {
                 reader.Read();
-                error = ErrorJsonConverter.ReadValue(ref reader);
+                error = ErrorJsonConverter.ReadValue(ref reader, _errorReadOptions);
             }
             else
             {
