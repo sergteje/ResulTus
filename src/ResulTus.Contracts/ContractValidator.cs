@@ -2,6 +2,7 @@
 
 using System;
 using System.Collections.Generic;
+using System.Globalization;
 using System.Runtime.CompilerServices;
 using System.Threading;
 using System.Threading.Tasks;
@@ -196,6 +197,41 @@ public abstract class ContractValidator<T> : IContractValidator<T>, IContractAsy
         return ValidateAsyncCore(instance, ruleSets, cancellationToken);
     }
 
+    /// <summary>Validates using caller data and an explicit culture, optionally selecting rule sets.</summary>
+    /// <typeparam name="TData">The caller data type.</typeparam>
+    /// <param name="instance">The instance to validate.</param>
+    /// <param name="context">The context provided for this execution only.</param>
+    /// <param name="ruleSets">Rule set names to include; omit to run the default chains.</param>
+    /// <returns>A successful result carrying the instance, or every collected issue.</returns>
+    /// <exception cref="ArgumentNullException">An argument is null.</exception>
+    /// <exception cref="ArgumentException">A rule set name is empty or whitespace.</exception>
+    /// <exception cref="InvalidOperationException">An asynchronous rule exists or an evaluated rule expects a different context type.</exception>
+    public Result<T, ValidationErrors> ValidateWithContext<TData>(
+        T instance, ContractValidationContext<TData> context, params string[] ruleSets)
+    {
+        ArgumentNullException.ThrowIfNull(context);
+        ValidateRuleSets(ruleSets);
+        return ValidateCore(instance, ruleSets, CancellationToken.None, context, context.Culture);
+    }
+
+    /// <summary>Validates asynchronously using caller data and an explicit culture, optionally selecting rule sets.</summary>
+    /// <typeparam name="TData">The caller data type.</typeparam>
+    /// <param name="instance">The instance to validate.</param>
+    /// <param name="context">The context provided for this execution only.</param>
+    /// <param name="cancellationToken">The caller's cancellation token.</param>
+    /// <param name="ruleSets">Rule set names to include; omit to run the default chains.</param>
+    /// <returns>A successful result carrying the instance, or every collected issue.</returns>
+    /// <exception cref="ArgumentNullException">An argument is null.</exception>
+    /// <exception cref="ArgumentException">A rule set name is empty or whitespace.</exception>
+    /// <exception cref="InvalidOperationException">An evaluated rule expects a different context type.</exception>
+    public ValueTask<Result<T, ValidationErrors>> ValidateAsyncWithContext<TData>(
+        T instance, ContractValidationContext<TData> context, CancellationToken cancellationToken, params string[] ruleSets)
+    {
+        ArgumentNullException.ThrowIfNull(context);
+        ValidateRuleSets(ruleSets);
+        return ValidateAsyncCore(instance, ruleSets, cancellationToken, context, context.Culture);
+    }
+
     private static void ValidateRuleSets(string[] ruleSets)
     {
         ArgumentNullException.ThrowIfNull(ruleSets);
@@ -205,7 +241,8 @@ public abstract class ContractValidator<T> : IContractValidator<T>, IContractAsy
         }
     }
 
-    private Result<T, ValidationErrors> ValidateCore(T instance, string[] ruleSets, CancellationToken cancellationToken)
+    private Result<T, ValidationErrors> ValidateCore(
+        T instance, string[] ruleSets, CancellationToken cancellationToken, object? context = null, CultureInfo? culture = null)
     {
         if (instance is null)
         {
@@ -222,11 +259,11 @@ public abstract class ContractValidator<T> : IContractValidator<T>, IContractAsy
         }
 
         // All rule evaluations in this path complete synchronously, including failures.
-        return EvaluateAsync(instance, ruleSets, cancellationToken, synchronous: true).GetAwaiter().GetResult();
+        return EvaluateAsync(instance, ruleSets, cancellationToken, synchronous: true, context, culture).GetAwaiter().GetResult();
     }
 
     private async ValueTask<Result<T, ValidationErrors>> ValidateAsyncCore(
-        T instance, string[] ruleSets, CancellationToken cancellationToken)
+        T instance, string[] ruleSets, CancellationToken cancellationToken, object? context = null, CultureInfo? culture = null)
     {
         if (instance is null)
         {
@@ -234,15 +271,15 @@ public abstract class ContractValidator<T> : IContractValidator<T>, IContractAsy
         }
 
         _configuration.Freeze();
-        return await EvaluateAsync(instance, ruleSets, cancellationToken, synchronous: false).ConfigureAwait(false);
+        return await EvaluateAsync(instance, ruleSets, cancellationToken, synchronous: false, context, culture).ConfigureAwait(false);
     }
 
     private async ValueTask<Result<T, ValidationErrors>> EvaluateAsync(
-        T instance, string[] ruleSets, CancellationToken cancellationToken, bool synchronous)
+        T instance, string[] ruleSets, CancellationToken cancellationToken, bool synchronous, object? context, CultureInfo? culture)
     {
         cancellationToken.ThrowIfCancellationRequested();
         List<ValidationIssue>? issues = null;
-        var conditions = new ContractConditionCache(synchronous);
+        var conditions = new ContractConditionCache(synchronous, context, culture);
         foreach (var chain in _chains)
         {
             issues = await chain.EvaluateAsync(

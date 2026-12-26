@@ -95,6 +95,8 @@ M: ResulTus.Contracts.ContractRuleBuilder<T, TProperty>.Must(System.Func<TProper
 M: ResulTus.Contracts.ContractRuleBuilder<T, TProperty>.Must(System.Func<T, TProperty, System.Boolean> predicate) -> ResulTus.Contracts.ContractRuleBuilder<T, TProperty>
 M: ResulTus.Contracts.ContractRuleBuilder<T, TProperty>.MustAsync(System.Func<TProperty, System.Threading.CancellationToken, System.Threading.Tasks.ValueTask<System.Boolean>> predicate) -> ResulTus.Contracts.ContractRuleBuilder<T, TProperty>
 M: ResulTus.Contracts.ContractRuleBuilder<T, TProperty>.MustAsync(System.Func<T, TProperty, System.Threading.CancellationToken, System.Threading.Tasks.ValueTask<System.Boolean>> predicate) -> ResulTus.Contracts.ContractRuleBuilder<T, TProperty>
+M: ResulTus.Contracts.ContractRuleBuilder<T, TProperty>.MustWithContext<TData>(System.Func<T, TProperty, ResulTus.Contracts.ContractValidationContext<TData>, System.Boolean> predicate) -> ResulTus.Contracts.ContractRuleBuilder<T, TProperty>
+M: ResulTus.Contracts.ContractRuleBuilder<T, TProperty>.MustAsyncWithContext<TData>(System.Func<T, TProperty, ResulTus.Contracts.ContractValidationContext<TData>, System.Threading.CancellationToken, System.Threading.Tasks.ValueTask<System.Boolean>> predicate) -> ResulTus.Contracts.ContractRuleBuilder<T, TProperty>
 M: ResulTus.Contracts.ContractRuleBuilder<T, TProperty>.When(System.Func<T, System.Boolean> condition) -> ResulTus.Contracts.ContractRuleBuilder<T, TProperty>
 M: ResulTus.Contracts.ContractRuleBuilder<T, TProperty>.When(System.Func<T, TProperty, System.Boolean> condition) -> ResulTus.Contracts.ContractRuleBuilder<T, TProperty>
 M: ResulTus.Contracts.ContractRuleBuilder<T, TProperty>.Unless(System.Func<T, System.Boolean> condition) -> ResulTus.Contracts.ContractRuleBuilder<T, TProperty>
@@ -135,11 +137,17 @@ M: ResulTus.Contracts.ContractRuleOutcome.GetHashCode() -> System.Int32
 M: ResulTus.Contracts.ContractRuleOutcome.Equals(System.Object obj) -> System.Boolean
 M: ResulTus.Contracts.ContractRuleOutcome.Equals(ResulTus.Contracts.ContractRuleOutcome other) -> System.Boolean
 M: ResulTus.Contracts.ContractRuleOutcome.Deconstruct(out System.Boolean IsValid, out System.String ErrorMessage) -> System.Void
+T: sealed class ResulTus.Contracts.ContractValidationContext<TData> : System.Object
+M: ResulTus.Contracts.ContractValidationContext<TData>.ctor(TData data, System.Globalization.CultureInfo culture = default)
+P: TData ResulTus.Contracts.ContractValidationContext<TData>.Data { get; }
+P: System.Globalization.CultureInfo ResulTus.Contracts.ContractValidationContext<TData>.Culture { get; }
 T: abstract class ResulTus.Contracts.ContractValidator<T> : System.Object, ResulTus.Contracts.IContractAsyncValidator<T>, ResulTus.Contracts.IContractValidator<T>
 M: ResulTus.Contracts.ContractValidator<T>.Validate(T instance) -> ResulTus.Result<T, ResulTus.Validation.ValidationErrors>
 M: ResulTus.Contracts.ContractValidator<T>.Validate(T instance, System.String[] ruleSets) -> ResulTus.Result<T, ResulTus.Validation.ValidationErrors>
 M: ResulTus.Contracts.ContractValidator<T>.ValidateAsync(T instance, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.ValueTask<ResulTus.Result<T, ResulTus.Validation.ValidationErrors>>
 M: ResulTus.Contracts.ContractValidator<T>.ValidateAsync(T instance, System.Threading.CancellationToken cancellationToken, System.String[] ruleSets) -> System.Threading.Tasks.ValueTask<ResulTus.Result<T, ResulTus.Validation.ValidationErrors>>
+M: ResulTus.Contracts.ContractValidator<T>.ValidateWithContext<TData>(T instance, ResulTus.Contracts.ContractValidationContext<TData> context, System.String[] ruleSets) -> ResulTus.Result<T, ResulTus.Validation.ValidationErrors>
+M: ResulTus.Contracts.ContractValidator<T>.ValidateAsyncWithContext<TData>(T instance, ResulTus.Contracts.ContractValidationContext<TData> context, System.Threading.CancellationToken cancellationToken, System.String[] ruleSets) -> System.Threading.Tasks.ValueTask<ResulTus.Result<T, ResulTus.Validation.ValidationErrors>>
 T: interface ResulTus.Contracts.IAsyncContractRule<T>
 M: ResulTus.Contracts.IAsyncContractRule<T>.TryValidateAsync(T value, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.ValueTask<ResulTus.Contracts.ContractRuleOutcome>
 T: interface ResulTus.Contracts.IContractAsyncValidator<T>

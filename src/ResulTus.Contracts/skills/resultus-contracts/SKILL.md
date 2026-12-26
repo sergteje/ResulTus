@@ -13,7 +13,7 @@ Use this skill when creating or consuming `ResulTus.Contracts` validators, choos
 
 ## Hard Rules
 
-- Validation returns `Result<T, ValidationErrors>` and never throws `ValidationException` or other exceptions for invalid values; only null reference instances, null arguments, predicates throwing or cancellation propagate.
+- Validation returns `Result<T, ValidationErrors>` and never throws `ValidationException` or other exceptions for invalid values; only invalid API arguments/configuration (including missing context for a reached contextual rule), predicates throwing or cancellation propagate.
 - Two authoring modes: derive from `ContractValidator<T>` and configure rules in the constructor, or mark a top-level type with `[Contract]` and use `ResulTus.Contracts.SourceGenerators`.
 - `RuleFor(x => x.Request.Email)` uses a `Func` getter and derives the path from the caller expression. For computed selectors such as `x => x.Name.Trim()`, pass `propertyName:` explicitly; `OverridePropertyName` renames a chain.
 - Default codes are `Contract.<RuleName>` (`Contract.NotEmpty`, `Contract.MaximumLength`, `Contract.EmailAddress`, `Contract.Must`, `Contract.Custom`, ...); override with `WithErrorCode`.
@@ -22,6 +22,7 @@ Use this skill when creating or consuming `ResulTus.Contracts` validators, choos
 - Collection element child rules use `RuleForEach(x => x.Items).ChildRules(item => ...)`; nested object rules use `RuleFor(x => x.Child).ChildRules(...)` or `SetValidator`.
 - `RuleSet(name, action)` rules run only when selected with `Validate(instance, "Name")` or `ValidateAsync(instance, token, "Name")`.
 - Nullable values skip value rules unless `NotNull`/`NotEmpty` is declared. Annotation rules are evaluated in ordinal name order; nested fields use `Parent.Child` and `Items[0].Child`.
+- Use `ContractValidationContext<TData>` with `ValidateWithContext` / `ValidateAsyncWithContext` and opt-in `MustWithContext` / `MustAsyncWithContext` for direct property rules requiring per-call caller data. Context data must be immutable or safe to share; culture is a read-only snapshot for template formatting. Missing or mismatched context on a reached rule throws. Nested child validators do not receive it; keep context-free rule sets separate where necessary.
 - Keep validation independent of Mediator unless the request must be validated in the mediator pipeline.
 
 ## Decision Gates
@@ -33,6 +34,7 @@ Use this skill when creating or consuming `ResulTus.Contracts` validators, choos
 | Complex or conditional fluent logic | `ContractValidator<T>` with `RuleFor`, `RuleForEach`, `When`/`Unless`, `Custom`/`CustomAsync` |
 | Nested object or child validator | `SetValidator` (instance, async, fluent/generated, factory) or `ChildRules` |
 | Dictionary-style or rule-set validation | `Validate(instance, ruleSetNames)` |
+| Per-call caller data | `ContractValidationContext<TData>` with contextual predicates and entry points |
 | Localized messages | `WithMessage` / `WithErrorCode`, or `MessageProvider` returning a localized template |
 
 ## Execution Steps

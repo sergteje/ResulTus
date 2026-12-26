@@ -8,8 +8,9 @@ namespace ResulTus.Contracts;
 
 internal static class ContractMessageFormatter
 {
-    internal static string Format(string template, in ContractMessageValues values)
+    internal static string Format(string template, in ContractMessageValues values, CultureInfo? culture = null)
     {
+        culture ??= CultureInfo.InvariantCulture;
         var output = new StringBuilder(template.Length);
         for (int index = 0; index < template.Length; index++)
         {
@@ -31,7 +32,7 @@ internal static class ContractMessageFormatter
                 }
 
                 var token = template.Substring(index + 1, close - index - 1);
-                if (TryResolve(token, values, out var replacement))
+                if (TryResolve(token, values, culture, out var replacement))
                 {
                     output.Append(replacement);
                 }
@@ -57,7 +58,7 @@ internal static class ContractMessageFormatter
         return output.ToString();
     }
 
-    private static bool TryResolve(string token, in ContractMessageValues values, out string replacement)
+    private static bool TryResolve(string token, in ContractMessageValues values, CultureInfo culture, out string replacement)
     {
         switch (token)
         {
@@ -65,26 +66,26 @@ internal static class ContractMessageFormatter
                 replacement = values.PropertyName;
                 return true;
             case "PropertyValue":
-                replacement = FormatValue(values.PropertyValue);
+                replacement = FormatValue(values.PropertyValue, culture);
                 return true;
             case "MinLength":
-                return TryFormat(values.MinLength, out replacement);
+                return TryFormat(values.MinLength, culture, out replacement);
             case "MaxLength":
-                return TryFormat(values.MaxLength, out replacement);
+                return TryFormat(values.MaxLength, culture, out replacement);
             case "TotalLength":
-                return TryFormat(values.TotalLength, out replacement);
+                return TryFormat(values.TotalLength, culture, out replacement);
             case "ComparisonValue":
-                return TryFormatPresent(values.ComparisonValue, out replacement);
+                return TryFormatPresent(values.ComparisonValue, culture, out replacement);
             case "From":
-                return TryFormatPresent(values.From, out replacement);
+                return TryFormatPresent(values.From, culture, out replacement);
             case "To":
-                return TryFormatPresent(values.To, out replacement);
+                return TryFormatPresent(values.To, culture, out replacement);
             case "ExpectedValue":
-                return TryFormatPresent(values.ExpectedValue, out replacement);
+                return TryFormatPresent(values.ExpectedValue, culture, out replacement);
             case "Precision":
-                return TryFormat(values.Precision, out replacement);
+                return TryFormat(values.Precision, culture, out replacement);
             case "Scale":
-                return TryFormat(values.Scale, out replacement);
+                return TryFormat(values.Scale, culture, out replacement);
             case "Pattern":
                 if (values.Pattern is not null)
                 {
@@ -98,7 +99,7 @@ internal static class ContractMessageFormatter
         if (int.TryParse(token, NumberStyles.None, CultureInfo.InvariantCulture, out int argument)
             && values.Arguments is not null && argument < values.Arguments.Length)
         {
-            replacement = FormatValue(values.Arguments[argument]);
+            replacement = FormatValue(values.Arguments[argument], culture);
             return true;
         }
 
@@ -106,11 +107,11 @@ internal static class ContractMessageFormatter
         return false;
     }
 
-    private static bool TryFormat(int? value, out string replacement)
+    private static bool TryFormat(int? value, CultureInfo culture, out string replacement)
     {
         if (value.HasValue)
         {
-            replacement = value.Value.ToString(CultureInfo.InvariantCulture);
+            replacement = value.Value.ToString(culture);
             return true;
         }
 
@@ -118,11 +119,11 @@ internal static class ContractMessageFormatter
         return false;
     }
 
-    private static bool TryFormatPresent(object? value, out string replacement)
+    private static bool TryFormatPresent(object? value, CultureInfo culture, out string replacement)
     {
         if (value is not null)
         {
-            replacement = FormatValue(value);
+            replacement = FormatValue(value, culture);
             return true;
         }
 
@@ -130,7 +131,7 @@ internal static class ContractMessageFormatter
         return false;
     }
 
-    private static string FormatValue(object? value)
+    private static string FormatValue(object? value, CultureInfo culture)
     {
         if (value is null)
         {
@@ -138,7 +139,7 @@ internal static class ContractMessageFormatter
         }
 
         return value is IFormattable formattable
-            ? formattable.ToString(null, CultureInfo.InvariantCulture)
+            ? formattable.ToString(null, culture)
             : value.ToString() ?? string.Empty;
     }
 }

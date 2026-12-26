@@ -3,6 +3,7 @@
 using System;
 using System.Collections;
 using System.Collections.Generic;
+using System.Globalization;
 using System.Threading;
 using System.Threading.Tasks;
 using ResulTus.Validation;
@@ -121,6 +122,48 @@ public sealed partial class ContractRuleBuilder<T, TProperty> : IContractRuleCha
         ArgumentNullException.ThrowIfNull(predicate);
         var rule = new Rule(nameof(MustAsync), "'{PropertyName}' is invalid.",
             (instance, value, token) => value is null ? new(true) : predicate(instance, value, token), Async: true);
+        _configuration.Change(() => _rules.Add(rule));
+        return this;
+    }
+
+    /// <summary>Checks a non-null property with caller data supplied through a typed validation context.</summary>
+    /// <typeparam name="TData">The caller data type.</typeparam>
+    /// <param name="predicate">The instance, property and context predicate.</param>
+    /// <returns>This builder.</returns>
+    /// <remarks>An evaluated rule requires a matching context even if the property is null.</remarks>
+    public ContractRuleBuilder<T, TProperty> MustWithContext<TData>(
+        Func<T, TProperty, ContractValidationContext<TData>, bool> predicate)
+    {
+        ArgumentNullException.ThrowIfNull(predicate);
+        var rule = new Rule(nameof(MustWithContext), "'{PropertyName}' is invalid.", static (_, _, _) => new(true))
+        {
+            ContextCheck = (instance, value, conditions, _) =>
+            {
+                var context = conditions.GetContext<TData>();
+                return new(value is null || predicate(instance, value, context));
+            },
+        };
+        _configuration.Change(() => _rules.Add(rule));
+        return this;
+    }
+
+    /// <summary>Checks a non-null property asynchronously with caller data from a typed validation context.</summary>
+    /// <typeparam name="TData">The caller data type.</typeparam>
+    /// <param name="predicate">The instance, property, context and cancellation token predicate.</param>
+    /// <returns>This builder.</returns>
+    /// <remarks>An evaluated rule requires a matching context even if the property is null.</remarks>
+    public ContractRuleBuilder<T, TProperty> MustAsyncWithContext<TData>(
+        Func<T, TProperty, ContractValidationContext<TData>, CancellationToken, ValueTask<bool>> predicate)
+    {
+        ArgumentNullException.ThrowIfNull(predicate);
+        var rule = new Rule(nameof(MustAsyncWithContext), "'{PropertyName}' is invalid.", static (_, _, _) => new(true), Async: true)
+        {
+            ContextCheck = (instance, value, conditions, token) =>
+            {
+                var context = conditions.GetContext<TData>();
+                return value is null ? new(true) : predicate(instance, value, context, token);
+            },
+        };
         _configuration.Change(() => _rules.Add(rule));
         return this;
     }
@@ -403,13 +446,15 @@ public sealed partial class ContractRuleBuilder<T, TProperty> : IContractRuleCha
                 continue;
             }
 
-            var valid = await rule.Check(instance, value, token).ConfigureAwait(false);
+            var valid = await (rule.ContextCheck is null
+                ? rule.Check(instance, value, token)
+                : rule.ContextCheck(instance, value, conditions, token)).ConfigureAwait(false);
             token.ThrowIfCancellationRequested();
             if (!valid)
             {
                 issues ??= [];
                 issues.Add(new ValidationIssue(
-                    propertyPath, RenderMessage(rule, instance, value, propertyPath, defaultCode), defaultCode));
+                    propertyPath, RenderMessage(rule, instance, value, propertyPath, defaultCode, conditions.Culture), defaultCode));
                 if ((_cascade ?? defaultCascade) == CascadeMode.Stop)
                 {
                     break;
@@ -509,7 +554,7 @@ public sealed partial class ContractRuleBuilder<T, TProperty> : IContractRuleCha
         Result<TChild, ValidationErrors> result, string prefix)
         => result.TryGetError(out var errors) ? PrefixIssues(errors, prefix) : null;
 
-    private string RenderMessage(Rule rule, T instance, TProperty value, string propertyPath, string code)
+    private string RenderMessage(Rule rule, T instance, TProperty value, string propertyPath, string code, CultureInfo culture)
     {
         if (rule.ModelMessage is not null)
         {
@@ -535,7 +580,7 @@ public sealed partial class ContractRuleBuilder<T, TProperty> : IContractRuleCha
             template = _messageProvider(code, template) ?? template;
         }
 
-        return ContractMessageFormatter.Format(template, values);
+        return ContractMessageFormatter.Format(template, values, culture);
     }
 
     private bool AppliesTo(string[] selectedRuleSets)
@@ -650,6 +695,7 @@ public sealed partial class ContractRuleBuilder<T, TProperty> : IContractRuleCha
     private sealed record Rule(string Name, string DefaultMessage,
         Func<T, TProperty, CancellationToken, ValueTask<bool>> Check, bool Async = false)
     {
+        internal Func<T, TProperty, ContractConditionCache, CancellationToken, ValueTask<bool>>? ContextCheck { get; set; }
         internal Func<T, bool>? ModelCondition { get; set; }
         internal Func<T, TProperty, bool>? ValueCondition { get; set; }
         internal Func<T, TProperty, ContractMessageValues>? Describe { get; set; }
