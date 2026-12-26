@@ -1,5 +1,6 @@
 ﻿T: static class ResulTus.Validation.DataAnnotationsValidationExtensions : System.Object
 M: static ResulTus.Validation.DataAnnotationsValidationExtensions.ValidateAnnotations<T>(T instance) -> ResulTus.Result<T, ResulTus.Validation.ValidationErrors>
+M: static ResulTus.Validation.DataAnnotationsValidationExtensions.ValidateAnnotationProperties<T>(T instance, System.String[] propertyNames) -> ResulTus.Result<T, ResulTus.Validation.ValidationErrors>
 T: sealed class ResulTus.Validation.ValidationErrors : System.Object
 M: ResulTus.Validation.ValidationErrors.ctor(System.Collections.Generic.IReadOnlyList<ResulTus.Validation.ValidationIssue> issues)
 P: System.Collections.Generic.IReadOnlyList<ResulTus.Validation.ValidationIssue> ResulTus.Validation.ValidationErrors.Issues { get; }

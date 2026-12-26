@@ -33,7 +33,7 @@ types and `Error`. It adds no other package reference.
 | `ValidationErrors` | A sealed class that owns the ordered `Issues` list. |
 | `ValidationIncident`, `ValidationSeverity` | Opt-in issue and error/warning severity. |
 | `ValidationReport` | An ordered, read-only snapshot of errors and warnings, retaining advisory issues even on success. |
-| `DataAnnotationsValidationExtensions` | `ValidateAnnotations<T>()`, returning `Result<T, ValidationErrors>`. |
+| `DataAnnotationsValidationExtensions` | Whole-object `ValidateAnnotations<T>()` and property-only `ValidateAnnotationProperties<T>()`, returning `Result<T, ValidationErrors>`. |
 
 `ValidationErrors` exposes `Issues`, `HasErrors`, `ToDictionary()` and `ToError()`:
 
@@ -129,6 +129,31 @@ if (!isSuccess)
 The method reflects over the validated type's properties, so it carries
 `[RequiresUnreferencedCode]` instead of silencing the trim analyzer. A caller that trims must keep
 the validated type's members reachable, or call it from code that is not trimmed.
+
+### Selective property validation
+
+For forms or partial edits, call `ValidateAnnotationProperties` with the exact top-level property
+names that should be evaluated. It returns the same typed result as `ValidateAnnotations`:
+
+```csharp
+using ResulTus.Validation;
+
+var (selectedValid, _, selectedErrors) = new SignUpRequest { Email = "user@example.com", Age = 17 }
+    .ValidateAnnotationProperties(nameof(SignUpRequest.Email));
+```
+
+Here the selected property passes even though the full object's age is invalid. Success means only
+that the selected properties passed their property attributes, not that the whole instance is valid.
+The names are case-sensitive and checked before any property is read. An empty selection or an
+empty, unknown, duplicate, nested or indexed property name throws `ArgumentException`; null
+arguments throw `ArgumentNullException`. Issues keep the caller's selection order and preserve
+explicit member names reported by attributes, falling back to the selected property when no member
+name is provided.
+
+Type-level attributes and `IValidatableObject.Validate` do not run in this property-only mode.
+A selected property attribute (for example `[Compare]`) retains the full object as its validation
+context and may read other properties. Use `ValidateAnnotations()` when full-object and object-level
+rules are needed. Both APIs require runtime metadata and carry `[RequiresUnreferencedCode]`.
 
 ## Related packages
 
