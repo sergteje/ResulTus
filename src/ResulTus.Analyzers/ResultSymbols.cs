@@ -132,8 +132,8 @@ internal static class ResultSymbols
         if (!method.IsExtensionMethod
             || method.Arity != 0
             || method.Parameters.Length != 1
-            || method.ContainingAssembly.Identity.Name != "ResulTus.Testing"
-            || method.ContainingType.ToDisplayString() != "ResulTus.Testing.ResultAssertions")
+            || method.ContainingAssembly!.Identity.Name != "ResulTus.Testing"
+            || method.ContainingType!.ToDisplayString() != "ResulTus.Testing.ResultAssertions")
         {
             return false;
         }
