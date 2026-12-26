@@ -5,7 +5,7 @@
     <RootNamespace>ResulTus.Union</RootNamespace>
     <AssemblyName>ResulTus.Union</AssemblyName>
     <Version>0.3.0</Version>
-    <PackageValidationBaselineVersion>0.2.0</PackageValidationBaselineVersion>
+    <PackageValidationBaselineVersion>0.3.0</PackageValidationBaselineVersion>
   </PropertyGroup>
 
   <ItemGroup>
