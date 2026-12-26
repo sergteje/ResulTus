@@ -80,8 +80,16 @@ internal static class MediatorHarness
     private static readonly ImmutableArray<MetadataReference> References = CreateReferences();
 
     public static GeneratorRun Run(string source, params (string Name, byte[] Image)[] libraries)
+        => RunWithReferences(source, References, libraries);
+
+    internal static GeneratorRun RunWithoutMediatorRuntime(string source)
+        => RunWithReferences(source,
+            References.Where(reference => !string.Equals(
+                reference.Display, typeof(IMediator).Assembly.Location, StringComparison.OrdinalIgnoreCase)).ToImmutableArray(),
+            []);
+
+    private static GeneratorRun RunWithReferences(string source, ImmutableArray<MetadataReference> references, (string Name, byte[] Image)[] libraries)
     {
-        var references = References;
         if (libraries.Length > 0)
         {
             var builder = ImmutableArray.CreateBuilder<MetadataReference>();

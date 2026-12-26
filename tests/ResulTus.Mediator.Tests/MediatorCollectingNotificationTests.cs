@@ -235,6 +235,57 @@ public class MediatorCollectingNotificationTests
         }
     }
 
+    /// <summary>A newer generator can still compile the old runtime contract without an opt-in interface.</summary>
+    [Fact]
+    public void GivenOldRuntimeContract_WhenGenerating_ThenTheEstablishedPublisherStillCompiles()
+    {
+        const string oldRuntime = """
+            using System.Collections.Generic;
+            using System.Threading;
+            using System.Threading.Tasks;
+            namespace ResulTus.Mediator
+            {
+                public interface IRequest<TResponse> { }
+                public interface IMediator
+                {
+                    ValueTask<TResponse> Send<TResponse>(IRequest<TResponse> request, CancellationToken token = default);
+                    ValueTask<TResponse> Send<TRequest, TResponse>(TRequest request, CancellationToken token = default)
+                        where TRequest : IRequest<TResponse>;
+                }
+                public interface INotification { }
+                public interface INotificationHandler<TNotification> where TNotification : INotification
+                {
+                    ValueTask Handle(TNotification notification, CancellationToken token);
+                }
+                public interface INotificationPublisher
+                {
+                    ValueTask Publish<TNotification>(TNotification notification, CancellationToken token = default)
+                        where TNotification : INotification;
+                }
+                public interface IStreamRequest<TResponse> { }
+                public interface IStreamMediator
+                {
+                    IAsyncEnumerable<TResponse> CreateStream<TResponse>(IStreamRequest<TResponse> request, CancellationToken token = default);
+                }
+            }
+
+            namespace Sample
+            {
+                public sealed record Notice : ResulTus.Mediator.INotification;
+                public sealed class Handler : ResulTus.Mediator.INotificationHandler<Notice>
+                {
+                    public ValueTask Handle(Notice notice, CancellationToken token) => default;
+                }
+            }
+            """;
+
+        var run = MediatorHarness.RunWithoutMediatorRuntime(oldRuntime);
+        run.ShouldCompile();
+        run.Text.Should().Contain("INotificationPublisher");
+        run.Text.Should().NotContain("ICollectingNotificationPublisher");
+        run.Text.Should().NotContain("PublishCollecting");
+    }
+
     private static INotification CreateNotification(Assembly assembly, string name)
         => (INotification)Activator.CreateInstance(assembly.GetType("Sample." + name, true)!)!;
 

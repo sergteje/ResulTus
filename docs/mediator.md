@@ -189,7 +189,8 @@ checked before dispatch, between handlers and before completing; an observed
 `OperationCanceledException` propagates immediately instead of being collected. Cancellation
 takes precedence over collected failures. No parallel tasks or changes to the lifetimes,
 selection rules or business `Result` types are introduced. A notification type unknown to the
-generator remains unsupported.
+generator remains unsupported. Upgrade both mediator packages to opt into this strategy; a
+new generator paired with an older runtime does not emit the new interface or its registration.
 
 ```csharp
 public sealed record MediatorUserCreated(string Name) : INotification;

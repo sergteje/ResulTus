@@ -86,19 +86,21 @@ public sealed class MediatorGenerator : IIncrementalGenerator
         var referenced = context.CompilationProvider.Select(
             static (compilation, cancellationToken) => (
                 Candidates: MediatorExtraction.FromReferences(compilation, cancellationToken),
-                Selection: MediatorModules.ReadSelection(compilation)));
+                Selection: MediatorModules.ReadSelection(compilation),
+                SupportsCollectingPublisher: compilation.GetTypeByMetadataName("ResulTus.Mediator.ICollectingNotificationPublisher") is not null));
 
         context.RegisterSourceOutput(
             candidates.Collect().Combine(referenced),
             static (productionContext, input) => Emit(
-                productionContext, input.Left, input.Right.Candidates, input.Right.Selection));
+                productionContext, input.Left, input.Right.Candidates, input.Right.Selection, input.Right.SupportsCollectingPublisher));
     }
 
     private static void Emit(
         SourceProductionContext context,
         ImmutableArray<MediatorCandidate> collected,
         ImmutableArray<MediatorCandidate> referenced,
-        ModuleSelection selection)
+        ModuleSelection selection,
+        bool supportsCollectingPublisher)
     {
         var excludedRequests = new HashSet<string>(StringComparer.Ordinal);
         var excludedStreams = new HashSet<string>(StringComparer.Ordinal);
@@ -301,7 +303,7 @@ public sealed class MediatorGenerator : IIncrementalGenerator
 
         context.AddSource(
             "ResulTus.Mediator.Generated.GeneratedMediator.g.cs",
-            SourceText.From(MediatorEmitter.Emit(entries, notificationEntries, streamEntries), Encoding.UTF8));
+            SourceText.From(MediatorEmitter.Emit(entries, notificationEntries, streamEntries, supportsCollectingPublisher), Encoding.UTF8));
     }
 
     private static ImmutableArray<MediatorCandidate> FilterCandidates(
