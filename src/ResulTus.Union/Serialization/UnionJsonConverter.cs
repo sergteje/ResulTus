@@ -20,6 +20,7 @@ namespace ResulTus.Union.Serialization;
 /// </remarks>
 public sealed class UnionJsonConverter<T1, T2> : JsonConverter<Union<T1, T2>>
 {
+    private readonly UnionJsonReadOptions _readOptions;
     private readonly JsonTypeInfo<T1>? _firstTypeInfo;
     private readonly JsonTypeInfo<T2>? _secondTypeInfo;
 
@@ -31,6 +32,15 @@ public sealed class UnionJsonConverter<T1, T2> : JsonConverter<Union<T1, T2>>
     {
     }
 
+    /// <summary>Initializes a converter using ambient payload metadata and an explicit read policy.</summary>
+    /// <param name="readOptions">The envelope read policy.</param>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="readOptions"/> contains unknown bits.</exception>
+    public UnionJsonConverter(UnionJsonReadOptions readOptions)
+    {
+        UnionJsonReadPolicy.Validate(readOptions);
+        _readOptions = readOptions;
+    }
+
     /// <summary>
     /// Initializes a converter bound to source-generated metadata for both alternatives.
     /// </summary>
@@ -38,6 +48,18 @@ public sealed class UnionJsonConverter<T1, T2> : JsonConverter<Union<T1, T2>>
     /// <param name="secondTypeInfo">The metadata for <typeparamref name="T2"/>.</param>
     /// <exception cref="ArgumentNullException">Either argument is <c>null</c>.</exception>
     public UnionJsonConverter(JsonTypeInfo<T1> firstTypeInfo, JsonTypeInfo<T2> secondTypeInfo)
+        : this(firstTypeInfo, secondTypeInfo, UnionJsonReadOptions.None)
+    {
+    }
+
+    /// <summary>Initializes a converter using source-generated payload metadata and an explicit read policy.</summary>
+    /// <param name="firstTypeInfo">Source-generated metadata for <typeparamref name="T1"/>.</param>
+    /// <param name="secondTypeInfo">Source-generated metadata for <typeparamref name="T2"/>.</param>
+    /// <param name="readOptions">The envelope read policy.</param>
+    /// <exception cref="ArgumentNullException">A metadata argument is null.</exception>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="readOptions"/> contains unknown bits.</exception>
+    public UnionJsonConverter(JsonTypeInfo<T1> firstTypeInfo, JsonTypeInfo<T2> secondTypeInfo, UnionJsonReadOptions readOptions)
+        : this(readOptions)
     {
         ArgumentNullException.ThrowIfNull(firstTypeInfo);
         ArgumentNullException.ThrowIfNull(secondTypeInfo);
@@ -120,23 +142,27 @@ public sealed class UnionJsonConverter<T1, T2> : JsonConverter<Union<T1, T2>>
 
             if (reader.ValueTextEquals("isFirst"))
             {
+                UnionJsonReadPolicy.CheckDuplicate(_readOptions, isFirst.HasValue, "isFirst");
                 reader.Read();
                 isFirst = JsonPayloadConverter.ReadBoolean(ref reader, "isFirst");
             }
             else if (reader.ValueTextEquals("first"))
             {
+                UnionJsonReadPolicy.CheckDuplicate(_readOptions, hasFirst, "first");
                 reader.Read();
                 first = JsonPayloadConverter.Read(ref reader, _firstTypeInfo, options);
                 hasFirst = true;
             }
             else if (reader.ValueTextEquals("second"))
             {
+                UnionJsonReadPolicy.CheckDuplicate(_readOptions, hasSecond, "second");
                 reader.Read();
                 second = JsonPayloadConverter.Read(ref reader, _secondTypeInfo, options);
                 hasSecond = true;
             }
             else
             {
+                UnionJsonReadPolicy.CheckUnknown(_readOptions);
                 reader.Read();
                 reader.Skip();
             }
