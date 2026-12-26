@@ -28,7 +28,7 @@ Use this skill when composing `Result`, `Result<T>` or `Result<TSuccess, TError>
 | Transform success value | `Map` / `MapAsync` |
 | Chain another fallible step | `Bind` / `BindAsync` |
 | Reject success when predicate fails | `Ensure` with eager or factory `Error` |
-| Replace failure with fallback value/result | `Recover` / `RecoverAsync` |
+| Replace failure with fallback value/result | `Recover` / `RecoverAsync`; for single-error async recovery returning a result, use `RecoverResultAsync` |
 | Transform the error on failure | `MapError` / `MapErrorAsync` |
 | Side effect without changing outcome | `Tap`/`OnSuccess`, `OnFailure`, `Finally` |
 | Run a branch and ignore result | `Switch` |
@@ -41,7 +41,7 @@ Use this skill when composing `Result`, `Result<T>` or `Result<TSuccess, TError>
 1. Start from the result already returned by the operation; do not wrap it again (`RESULT005`).
 2. Chain `Map`/`Bind`/`Ensure` in outcome order.
 3. Use `MapError` only when a new error type is required.
-4. Use `Recover` for fallback instead of branching with `IsSuccess`.
+4. Use `Recover` for fallback instead of branching with `IsSuccess`. For `Result<T>` use `RecoverResultAsync` when an async alternate operation can fail; guard eligibility by error code and return the original failure when ineligible. Never silently swallow authorization/infrastructure failures.
 5. For async pipelines use the `Async` twins and pass the caller's token through.
 6. Keep side effects in `Tap`/`OnFailure`/`Finally`; return the receiver unchanged.
 
