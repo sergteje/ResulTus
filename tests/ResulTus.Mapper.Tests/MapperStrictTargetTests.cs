@@ -114,4 +114,32 @@ public class MapperStrictTargetTests
         run.Diagnostics.Should().BeEmpty();
         run.ShouldCompile();
     }
+
+    /// <summary>GIVEN a constructor parameter matching a required property WHEN strict mapping cannot prove initialization THEN report the targeted error.</summary>
+    [Fact]
+    public void StrictPolicy_ShouldDiagnoseRequiredMemberMatchedByUnannotatedConstructor()
+    {
+        var run = MapperGeneratorHarness.Run(
+            "using ResulTus.Mapper; namespace Sample; "
+            + "public sealed class S { public int Id { get; set; } } "
+            + "public sealed class T { public T(int Id) { this.Id = Id; } public required int Id { get; init; } } "
+            + "[Mapper, MapStrictTarget(true)] public partial class M { public partial T Map(S source); }");
+        run.Diagnostics.Should().Contain(d => d.Id == "RESULTMAP005"
+            && d.GetMessage().Contains("Id") && d.GetMessage().Contains("SetsRequiredMembers"));
+        run.Sources.Should().BeEmpty();
+    }
+
+    /// <summary>GIVEN a matching constructor parameter and required-member annotation THEN strict constructor mapping compiles.</summary>
+    [Fact]
+    public void StrictPolicy_ShouldAllowRequiredMemberMatchedByAnnotatedConstructor()
+    {
+        var run = MapperGeneratorHarness.Run(
+            "using ResulTus.Mapper; namespace Sample; "
+            + "public sealed class S { public int Id { get; set; } } "
+            + "public sealed class T { [System.Diagnostics.CodeAnalysis.SetsRequiredMembers] public T(int Id) { this.Id = Id; } "
+            + "public required int Id { get; init; } } "
+            + "[Mapper, MapStrictTarget(true)] public partial class M { public partial T Map(S source); }");
+        run.Diagnostics.Should().BeEmpty();
+        run.ShouldCompile();
+    }
 }
