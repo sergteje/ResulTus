@@ -19,6 +19,18 @@ var streamed = await Rows().TraverseAllAsync(static (value, _) => Task.FromResul
 if (streamed.ProcessedCount != 3 || streamed.FailureCount != 1 || !streamed.Results[1].IsFailure)
     throw new InvalidOperationException("Async collecting traversal failed.");
 
+var outcomes = new[]
+{
+    Result<int, string?>.Success(42),
+    Result<int, string?>.Failure(null),
+};
+var partition = outcomes.Partition();
+if (partition.Successes.Length != 1 || partition.Successes[0] != 42
+    || partition.Failures.Length != 1 || partition.Failures[0] is not null
+    || !outcomes.TryFirstFailure(out var firstFailure) || firstFailure is not null
+    || outcomes.AllSucceeded())
+    throw new InvalidOperationException("Typed collection inspection failed.");
+
 static async IAsyncEnumerable<int> Rows()
 {
     await Task.CompletedTask;

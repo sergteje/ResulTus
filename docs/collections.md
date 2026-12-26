@@ -106,7 +106,7 @@ successful element.
 
 `TypedResultCollectionExtensions` mirrors the value tier without dropping the typed error. The failure it returns
 is the **exact `TError` of the first failed element in source order** — never an aggregate of several errors. It
-provides exactly three operations: `Sequence`, `Traverse` and `Fold`.
+provides fail-fast `Sequence`, `Traverse` and `Fold`, plus `Partition`, `TryFirstFailure` and `AllSucceeded`.
 
 ```csharp
 Result<IReadOnlyList<int>, DomainError> typedRows = new[] { 1, 2, 3 }.Traverse(id => id > 0
@@ -115,9 +115,28 @@ Result<IReadOnlyList<int>, DomainError> typedRows = new[] { 1, 2, 3 }.Traverse(i
 // success: [10, 20, 30]
 ```
 
-The typed tier has no `Partition`, `FirstSuccess`, `FirstFailure`, `Flatten`, `ForEach` or predicates. Those
-operate on the shared `Error` of the unit and value tiers; a typed error is an arbitrary domain value with no
-ordering the collection layer could assume.
+The typed inspection and partition operations support enumerable, array and read-only list inputs:
+
+```csharp
+var results = new[]
+{
+    Result<int, string?>.Success(42),
+    Result<int, string?>.Failure(null),
+    Result<int, string?>.Failure("invalid"),
+};
+
+var (successes, failures) = results.Partition(); // [42], [null, "invalid"]
+bool failed = results.TryFirstFailure(out var firstError); // true, firstError is null
+bool allSucceeded = results.AllSucceeded(); // false
+```
+
+`Partition` visits every element exactly once, returning exactly sized arrays with source order and duplicates
+preserved independently in each. `TryFirstFailure` and `AllSucceeded` stop at the first failure.
+For an empty source or an all-success source, `TryFirstFailure` returns false and sets the output to the
+default value of the error type. A null error is not an absent failure: trust the returned boolean.
+An empty source returns two empty arrays from `Partition` and true from `AllSucceeded`.
+The typed tier does not offer `FirstSuccess`, `FirstFailure`, `Flatten`, `ForEach`, `AnySucceeded`
+or `NoneSucceeded`.
 
 ## Collecting traversal
 

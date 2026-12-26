@@ -15,7 +15,8 @@ Use this skill when working with a sequence, array or read-only list of `Result`
 
 - For fail-fast operations, short-circuit on the first failure: enumeration stops and projections/actions after the failure never execute.
 - Value tier uses `Sequence`, `Traverse`, `Fold`, `FirstFailure`, `FirstSuccess`, `Partition`, `Flatten`, `ForEach`, `AllSucceeded`, `AnySucceeded`, `NoneSucceeded`.
-- Unit tier has `Combine` and `Fold` (no `Sequence`); the typed fail-fast tier has `Sequence`, `Traverse` and `Fold` and returns the exact first `TError`.
+- Unit tier has `Combine` and `Fold` (no `Sequence`); the typed fail-fast tier has `Sequence`, `Traverse` and `Fold` and returns the exact first `TError`. The typed tier also offers `Partition`, `TryFirstFailure` and `AllSucceeded`.
+- Typed `Partition` consumes all elements once, preserving order, duplicates and null errors. `TryFirstFailure` and `AllSucceeded` stop at the first failed result; the former returns true even for a null error. On empty input, partition arrays are empty, `TryFirstFailure` is false and `AllSucceeded` is true.
 - Fail-fast typed operations select the first error. Use `TraverseAll` or `TraverseAllAsync` to collect every typed or value-tier result in a materialized read-only report, with the original zero-based index and outcome counts. These methods propagate exceptions and cancellation.
 - `WhenAllAsync` reports the first failure in enumeration order; `WhenAnyAsync` returns the first completed task and throws `ArgumentException` for an empty sequence.
 - Cancellation is control flow: async streams check the token, pass it via `WithCancellation` and rethrow `OperationCanceledException`.
@@ -31,7 +32,7 @@ Use this skill when working with a sequence, array or read-only list of `Result`
 | Collect every indexed outcome (including failures) | `TraverseAll` / `TraverseAllAsync` |
 | Reduce successful values | `Fold` |
 | Split successes and errors | `Partition` / `PartitionAsync` |
-| Inspect emptiness/outcomes without materializing | `AllSucceeded`, `AnySucceeded`, `NoneSucceeded`, `FirstFailure`, `FirstSuccess` |
+| Inspect emptiness/outcomes without materializing | `AllSucceeded`; typed `TryFirstFailure`; value/unit tier predicates as available |
 | Run side effects for successes | `ForEach` |
 | Await a task sequence | `WhenAllAsync`, `WhenAnyAsync` |
 
