@@ -24,6 +24,8 @@ Use this skill when adding requests, handlers, behaviors, notifications, streami
 
 - Module selection is opt-in: assign components using `[MediatorModule(typeof(Marker))]` on a type or assembly and choose modules in the current root using repeatable `[assembly: MediatorModuleSelection(typeof(Marker), include: true)]` attributes. At least one inclusion enables an allowlist; exclusion-only selection preserves the others. Unmarked components remain eligible; type-level assignments override assembly defaults. Both packages must support the new attributes. Conflicting selections or invalid markers report RESULTMED006; deliberately omitted request handlers are distinguished by RESULTMED005.
 
+- Optional repeatable `[PipelineFilter(typeof(Marker), include: true)]` attributes restrict a behavior or decorator before generic closure: match non-generic request/base/interface or directly applied attribute types; inclusion is any-match and exclusion wins. Unmatched components are not registered or constructed. Invalid markers, contradictions and unsupported components report RESULTMED007. Both packages must support the feature.
+
 ## Decision Gates
 
 | Need | Contract |

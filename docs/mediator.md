@@ -252,6 +252,33 @@ extension are `internal` to the assembly that emits them, so libraries and the c
 never collide on generated type names. A library still gets its own internal mediator for its own
 handlers.
 
+## Selective pipelines
+
+Add repeatable `[PipelineFilter(typeof(Marker))]` on a behavior or an opted-in handler decorator
+to restrict it to matching requests at compile time. The marker may be a non-generic request type,
+base type, implemented interface or directly applied attribute type. Attribute matches are exact and
+not inherited. Marker identity includes its defining assembly; names alone are not used.
+
+For example, a behavior restricted to commands but not requests directly annotated with
+`SkipAuditAttribute` would declare the following attributes (marker types must be defined by the
+application or a referenced library):
+
+```text
+[PipelineFilter(typeof(ICommand))]
+[PipelineFilter(typeof(SkipAuditAttribute), include: false)]
+```
+
+With any inclusion, a request must match at least one inclusion marker. Exclusions take precedence;
+with exclusions alone, other compatible requests remain eligible. The same marker cannot appear
+on both sides. Invalid markers, contradictory rules and filters on unsupported components report
+RESULTMED007. Existing components without filters remain unchanged.
+
+Module selection is evaluated first. Filtering is then applied to the concrete request type
+before generic closure and pipeline construction; it does not override response templates or
+constraints. The generated registration omits unmatched closed components, preserving order and
+the inner decorator chain without extra dispatch-time checks or reflection. Use a matching runtime
+and generator version for this feature.
+
 ## Opt-in module selection
 
 The composition root can include or exclude typed mediator modules at compile time. Annotate a

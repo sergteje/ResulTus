@@ -6,6 +6,9 @@ All notable changes to `ResulTus.Mediator.SourceGenerators` are documented in th
 
 ### Added
 
+- Opt-in compile-time pipeline behavior and decorator filtering by request marker, with inclusion,
+  exclusion and diagnostics; unmatched components are never registered for that request.
+
 - Opt-in typed mediator module membership and composition-root inclusion/exclusion, with unchanged
   automatic composition when not selected and filtered compile-time registration when selected.
 

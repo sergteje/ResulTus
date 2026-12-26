@@ -65,6 +65,14 @@ public sealed class MediatorGenerator : IIncrementalGenerator
         defaultSeverity: DiagnosticSeverity.Error,
         isEnabledByDefault: true);
 
+    private static readonly DiagnosticDescriptor InvalidPipelineFilter = new(
+        id: "RESULTMED007",
+        title: "Invalid pipeline filter",
+        messageFormat: "{0}",
+        category: "ResulTus.Mediator",
+        defaultSeverity: DiagnosticSeverity.Error,
+        isEnabledByDefault: true);
+
     /// <inheritdoc />
     public void Initialize(IncrementalGeneratorInitializationContext context)
     {
@@ -105,6 +113,16 @@ public sealed class MediatorGenerator : IIncrementalGenerator
 
             collected = FilterCandidates(collected, selection, excludedRequests, excludedStreams);
             referenced = FilterCandidates(referenced, selection, excludedRequests, excludedStreams);
+        }
+
+        foreach (var invalid in collected.Concat(referenced)
+            .Select(candidate => candidate.InvalidPipelineFilter)
+            .OfType<UnsupportedModel>()
+            .GroupBy(component => component.Message, StringComparer.Ordinal)
+            .OrderBy(group => group.Key, StringComparer.Ordinal))
+        {
+            var component = invalid.First();
+            context.ReportDiagnostic(Diagnostic.Create(InvalidPipelineFilter, component.Location.ToLocation(), component.Message));
         }
 
         var requests = new Dictionary<string, RequestModel>(StringComparer.Ordinal);
@@ -302,6 +320,12 @@ public sealed class MediatorGenerator : IIncrementalGenerator
 
     private static bool TryCloseBehavior(BehaviorModel behavior, HandlerModel handler, out string closedType)
     {
+        if (!behavior.Eligibility.Allows(handler.RequestMarkers))
+        {
+            closedType = string.Empty;
+            return false;
+        }
+
         if (!behavior.IsOpenGeneric)
         {
             if (behavior.ClosedRequestKey == handler.RequestKey

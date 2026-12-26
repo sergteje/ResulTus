@@ -78,6 +78,33 @@ Notifications (`INotificationHandler<T>` with `Publish` on `INotificationPublish
 (`IHandlerDecorator<TRequest, TResponse>` marked with `[HandlerDecorator(order)]`) are also closed
 at compile time and registered by `AddResulTusMediator`.
 
+## Selective pipelines
+
+Add repeatable `[PipelineFilter(typeof(Marker))]` on a behavior or an opted-in handler decorator
+to restrict it to matching requests at compile time. The marker may be a non-generic request type,
+base type, implemented interface or directly applied attribute type. Attribute matches are exact and
+not inherited. Marker identity includes its defining assembly; names alone are not used.
+
+For example, a behavior restricted to commands but not requests directly annotated with
+`SkipAuditAttribute` would declare the following attributes (marker types must be defined by the
+application or a referenced library):
+
+```text
+[PipelineFilter(typeof(ICommand))]
+[PipelineFilter(typeof(SkipAuditAttribute), include: false)]
+```
+
+With any inclusion, a request must match at least one inclusion marker. Exclusions take precedence;
+with exclusions alone, other compatible requests remain eligible. The same marker cannot appear
+on both sides. Invalid markers, contradictory rules and filters on unsupported components report
+RESULTMED007. Existing components without filters remain unchanged.
+
+Module selection is evaluated first. Filtering is then applied to the concrete request type
+before generic closure and pipeline construction; it does not override response templates or
+constraints. The generated registration omits unmatched closed components, preserving order and
+the inner decorator chain without extra dispatch-time checks or reflection. Use a matching runtime
+and generator version for this feature.
+
 ## Opt-in module selection
 
 The composition root can include or exclude typed mediator modules at compile time. Annotate a
@@ -123,6 +150,7 @@ corresponding generator version; the existing automatic composition continues to
 | `RESULTMED004` | Error | A streaming request has no matching handler. |
 | `RESULTMED005` | Info | A locally declared eligible request has only handlers excluded by module selection. |
 | `RESULTMED006` | Error | A module marker is invalid or the same module is both included and excluded. |
+| `RESULTMED007` | Error | A pipeline filter marker is invalid, contradictory, or applied to an unsupported pipeline component. |
 
 No dispatcher entry is emitted for a broken pair. Valid handlers still emit; unsupported components are
 reported rather than silently skipped.
