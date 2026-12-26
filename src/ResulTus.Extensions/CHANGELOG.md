@@ -8,9 +8,6 @@ All notable changes to `ResulTus.Extensions` are documented in this file.
 
 - Direct `BindAsync` from synchronous unit and value results to asynchronous unit or value results.
 - Explicit `RequireValue` for reference-type nullable successes, with a lazy caller-defined error.
-- Result-returning asynchronous recovery for single-error `Result<T>` via `RecoverResultAsync`
-  on Task and ValueTask sources. Preserves alternate failures and explicit call-site eligibility
-  without changing raw-value recovery overload resolution.
 
 ## [1.9.0] - 2026-12-26
 
@@ -18,6 +15,10 @@ All notable changes to `ResulTus.Extensions` are documented in this file.
 
 - Typed `Combine` overloads for the ordered tuple or a two-value selector, preserving the first error.
 - Synchronous `Select` and three-argument `SelectMany` query-expression support for both value-bearing tiers.
+
+- Result-returning asynchronous recovery for single-error `Result<T>` via `RecoverResultAsync`
+  on Task and ValueTask sources. Preserves alternate failures and explicit call-site eligibility
+  without changing raw-value recovery overload resolution.
 
 ## [1.8.0] - 2026-12-24
 
