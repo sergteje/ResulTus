@@ -31,6 +31,8 @@ types and `Error`. It adds no other package reference.
 | --- | --- |
 | `ValidationIssue` | A `readonly record struct` of `Field`, `Message` and an optional `Code`. |
 | `ValidationErrors` | A sealed class that owns the ordered `Issues` list. |
+| `ValidationIncident`, `ValidationSeverity` | Opt-in issue and error/warning severity. |
+| `ValidationReport` | An ordered, read-only snapshot of errors and warnings, retaining advisory issues even on success. |
 | `DataAnnotationsValidationExtensions` | `ValidateAnnotations<T>()`, returning `Result<T, ValidationErrors>`. |
 
 `ValidationErrors` exposes `Issues`, `HasErrors`, `ToDictionary()` and `ToError()`:
@@ -55,6 +57,40 @@ object-level failure is kept under the empty field name, the convention ASP.NET 
 uses. `ToError(code = "Validation.Failed")` collapses the issues into a single
 `ErrorType.Validation` error whose message states the count — use it only for paths that cannot
 carry structured detail.
+
+## Opt-in validation reports
+
+Use a `ValidationReport` when validation produces advisory warnings as well as errors. Existing
+`ValidationIssue`, `ValidationErrors`, annotation validation and adapters retain their current
+failure-only contracts. Build the report explicitly from validation incidents; the existing
+validators do not emit warnings automatically.
+
+```csharp
+using ResulTus.Validation;
+
+var report = new ValidationReport(new[]
+{
+    new ValidationIncident(new ValidationIssue("Lines[2].Quantity", "Quantity must be positive", "QUANTITY")),
+    new ValidationIncident(new ValidationIssue("DeliveryDate", "Review delivery date", "DELIVERY"), ValidationSeverity.Warning),
+});
+
+bool failed = report.HasErrors;     // true
+bool hasWarnings = report.HasWarnings; // true
+var lineIncidents = report.ForField("Lines", includeDescendants: true);
+var errors = report.ToValidationErrors(); // explicit error-only projection
+```
+
+A report with no error incidents has `HasErrors == false`, even when `HasWarnings` is true.
+Keep the report to present its warnings to the caller. `ToValidationErrors()` excludes warnings
+and throws if the report contains no errors, so a warning-only report cannot be accidentally
+projected to a failure payload.
+
+`ForField(path)` matches the exact path using case-sensitive ordinal comparison; setting
+`includeDescendants: true` also matches paths with a dot or opening bracket boundary after the
+specified path (for example `Lines[2].Quantity`, but not `LinesTotal`, for `Lines`). An empty path
+always selects object-level incidents only. The report and query results retain original ordering
+and duplicates; the input sequence is copied and the returned collections are read-only.
+An empty string is allowed as a field; null fields/messages and undefined severities are rejected.
 
 ## DataAnnotations
 
