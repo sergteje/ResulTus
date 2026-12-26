@@ -6,6 +6,17 @@ P: System.Collections.Generic.IReadOnlyList<ResulTus.Validation.ValidationIssue>
 P: System.Boolean ResulTus.Validation.ValidationErrors.HasErrors { get; }
 M: ResulTus.Validation.ValidationErrors.ToDictionary() -> System.Collections.Generic.IReadOnlyDictionary<System.String, System.String[]>
 M: ResulTus.Validation.ValidationErrors.ToError(System.String code = "Validation.Failed") -> ResulTus.Error
+T: struct ResulTus.Validation.ValidationIncident : System.ValueType, System.IEquatable<ResulTus.Validation.ValidationIncident>
+M: ResulTus.Validation.ValidationIncident.ctor(ResulTus.Validation.ValidationIssue Issue, ResulTus.Validation.ValidationSeverity Severity = 0)
+P: ResulTus.Validation.ValidationIssue ResulTus.Validation.ValidationIncident.Issue { get; init; }
+P: ResulTus.Validation.ValidationSeverity ResulTus.Validation.ValidationIncident.Severity { get; init; }
+M: ResulTus.Validation.ValidationIncident.ToString() -> System.String
+O: ResulTus.Validation.ValidationIncident.op_Inequality(ResulTus.Validation.ValidationIncident left, ResulTus.Validation.ValidationIncident right) -> System.Boolean
+O: ResulTus.Validation.ValidationIncident.op_Equality(ResulTus.Validation.ValidationIncident left, ResulTus.Validation.ValidationIncident right) -> System.Boolean
+M: ResulTus.Validation.ValidationIncident.GetHashCode() -> System.Int32
+M: ResulTus.Validation.ValidationIncident.Equals(System.Object obj) -> System.Boolean
+M: ResulTus.Validation.ValidationIncident.Equals(ResulTus.Validation.ValidationIncident other) -> System.Boolean
+M: ResulTus.Validation.ValidationIncident.Deconstruct(out ResulTus.Validation.ValidationIssue Issue, out ResulTus.Validation.ValidationSeverity Severity) -> System.Void
 T: struct ResulTus.Validation.ValidationIssue : System.ValueType, System.IEquatable<ResulTus.Validation.ValidationIssue>
 M: ResulTus.Validation.ValidationIssue.ctor(System.String Field, System.String Message, System.String Code = default)
 P: System.String ResulTus.Validation.ValidationIssue.Field { get; init; }
@@ -18,3 +29,14 @@ M: ResulTus.Validation.ValidationIssue.GetHashCode() -> System.Int32
 M: ResulTus.Validation.ValidationIssue.Equals(System.Object obj) -> System.Boolean
 M: ResulTus.Validation.ValidationIssue.Equals(ResulTus.Validation.ValidationIssue other) -> System.Boolean
 M: ResulTus.Validation.ValidationIssue.Deconstruct(out System.String Field, out System.String Message, out System.String Code) -> System.Void
+T: sealed class ResulTus.Validation.ValidationReport : System.Object
+M: ResulTus.Validation.ValidationReport.ctor(System.Collections.Generic.IReadOnlyList<ResulTus.Validation.ValidationIncident> incidents)
+P: System.Collections.Generic.IReadOnlyList<ResulTus.Validation.ValidationIncident> ResulTus.Validation.ValidationReport.Incidents { get; }
+P: System.Boolean ResulTus.Validation.ValidationReport.HasErrors { get; }
+P: System.Boolean ResulTus.Validation.ValidationReport.HasWarnings { get; }
+M: ResulTus.Validation.ValidationReport.ForField(System.String field, System.Boolean includeDescendants = False) -> System.Collections.Generic.IReadOnlyList<ResulTus.Validation.ValidationIncident>
+M: ResulTus.Validation.ValidationReport.ToValidationErrors() -> ResulTus.Validation.ValidationErrors
+T: enum ResulTus.Validation.ValidationSeverity : System.Int32
+F: System.Int32 ResulTus.Validation.ValidationSeverity.value__
+F: static ResulTus.Validation.ValidationSeverity ResulTus.Validation.ValidationSeverity.Error = 0
+F: static ResulTus.Validation.ValidationSeverity ResulTus.Validation.ValidationSeverity.Warning = 1

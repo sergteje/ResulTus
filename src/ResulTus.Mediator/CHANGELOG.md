@@ -4,6 +4,11 @@ All notable changes to `ResulTus.Mediator` are documented in this file.
 
 ## [Unreleased]
 
+### Added
+
+- Opt-in typed mediator module membership and composition-root inclusion/exclusion, with unchanged
+  automatic composition when not selected and filtered compile-time registration when selected.
+
 ## [1.9.0] - 2026-12-24
 
 ### Added

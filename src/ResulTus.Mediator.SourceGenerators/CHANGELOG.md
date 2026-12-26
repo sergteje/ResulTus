@@ -4,6 +4,11 @@ All notable changes to `ResulTus.Mediator.SourceGenerators` are documented in th
 
 ## [Unreleased]
 
+### Added
+
+- Opt-in typed mediator module membership and composition-root inclusion/exclusion, with unchanged
+  automatic composition when not selected and filtered compile-time registration when selected.
+
 ## [1.10.2] - 2026-12-25
 
 ### Fixed
