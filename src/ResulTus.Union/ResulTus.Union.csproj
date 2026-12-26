@@ -4,7 +4,7 @@
     <TargetFrameworks>net8.0;net9.0;net10.0;net11.0</TargetFrameworks>
     <RootNamespace>ResulTus.Union</RootNamespace>
     <AssemblyName>ResulTus.Union</AssemblyName>
-    <Version>0.2.1</Version>
+    <Version>0.3.0</Version>
     <PackageValidationBaselineVersion>0.2.0</PackageValidationBaselineVersion>
   </PropertyGroup>
 

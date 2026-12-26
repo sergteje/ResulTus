@@ -4,6 +4,8 @@ All notable changes to `ResulTus.Validation.FluentValidation` are documented in 
 
 ## [Unreleased]
 
+## [1.10.0] - 2026-12-26
+
 ### Added
 
 - Opt-in native FluentValidation ruleset/property selection and fresh root-context data for single and ordered multi-validator sync/async methods. Existing default validation and error projection are unchanged.

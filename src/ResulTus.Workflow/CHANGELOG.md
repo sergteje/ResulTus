@@ -4,6 +4,8 @@ All notable changes to `ResulTus.Workflow` are documented in this file.
 
 ## [Unreleased]
 
+## [0.4.0] - 2026-12-26
+
 ### Added
 
 - Compose reusable same-state workflows with `ThenWorkflow`; appended nodes share the enclosing execution and compensation stack. Explicitly reject inner terminal recovery or exceptional-compensation policies.

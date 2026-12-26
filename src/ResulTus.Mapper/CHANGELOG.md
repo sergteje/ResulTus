@@ -4,6 +4,8 @@ All notable changes to `ResulTus.Mapper` are documented in this file.
 
 ## [Unreleased]
 
+## [1.3.0] - 2026-12-26
+
 ### Added
 
 - Opt-in strict readable root source coverage via `[MapStrictSource(true)]`, with method-level override.

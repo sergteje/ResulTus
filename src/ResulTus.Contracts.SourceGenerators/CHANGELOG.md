@@ -4,6 +4,8 @@ All notable changes to `ResulTus.Contracts.SourceGenerators` are documented in t
 
 ## [Unreleased]
 
+## [1.2.0] - 2026-12-26
+
 ### Added
 
 - Top-level generic contract validators with matching type parameters and constraints,
