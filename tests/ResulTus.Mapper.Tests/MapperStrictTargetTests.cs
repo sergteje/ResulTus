@@ -45,6 +45,19 @@ public class MapperStrictTargetTests
         run.Text.Should().NotContain("Secret =");
     }
 
+    /// <summary>GIVEN two mappers in one compilation THEN policy does not leak between them.</summary>
+    [Fact]
+    public void StrictPolicy_ShouldNotLeakAcrossMappers()
+    {
+        var run = MapperGeneratorHarness.Run(Pair
+            + "[Mapper, MapStrictTarget(true)] public partial class Strict { "
+            + "[MapIgnoreSource(\"Secret\")] public partial T Map(S source); } "
+            + "[Mapper] public partial class Legacy { "
+            + "[MapIgnoreSource(\"Secret\")] public partial T Map(S source); }");
+        run.Diagnostics.Should().ContainSingle(d => d.Id == "RESULTMAP005");
+        run.Sources.Should().ContainSingle().Which.Text.Should().Contain("partial class Legacy");
+    }
+
     /// <summary>GIVEN update and projection mappings THEN strict coverage uses the same member resolution.</summary>
     [Fact]
     public void StrictPolicy_ShouldApplyToUpdateAndProjection()
