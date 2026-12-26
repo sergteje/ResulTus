@@ -4,6 +4,11 @@ All notable changes to `ResulTus.Extensions` are documented in this file.
 
 ## [Unreleased]
 
+### Added
+
+- Typed `Combine` overloads for the ordered tuple or a two-value selector, preserving the first error.
+- Synchronous `Select` and three-argument `SelectMany` query-expression support for both value-bearing tiers.
+
 ## [1.8.0] - 2026-12-24
 
 ### Added

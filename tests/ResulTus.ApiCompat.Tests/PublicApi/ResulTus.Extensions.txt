@@ -36,6 +36,8 @@ M: static ResulTus.Extensions.ResultExtensions.Map<T, TOut>(ResulTus.Result<T> r
 M: static ResulTus.Extensions.ResultExtensions.Bind<T, TOut>(ResulTus.Result<T> result, System.Func<T, ResulTus.Result<TOut>> bind) -> ResulTus.Result<TOut>
 M: static ResulTus.Extensions.ResultExtensions.Bind<T>(ResulTus.Result<T> result, System.Func<T, ResulTus.Result> bind) -> ResulTus.Result
 M: static ResulTus.Extensions.ResultExtensions.Combine<TFirst, TSecond>(ResulTus.Result<TFirst> first, ResulTus.Result<TSecond> second) -> ResulTus.Result<System.ValueTuple<TFirst, TSecond>>
+M: static ResulTus.Extensions.ResultExtensions.Select<T, TOut>(ResulTus.Result<T> result, System.Func<T, TOut> map) -> ResulTus.Result<TOut>
+M: static ResulTus.Extensions.ResultExtensions.SelectMany<TFirst, TSecond, TOut>(ResulTus.Result<TFirst> first, System.Func<TFirst, ResulTus.Result<TSecond>> bind, System.Func<TFirst, TSecond, TOut> selector) -> ResulTus.Result<TOut>
 M: static ResulTus.Extensions.ResultExtensions.MapError<T>(ResulTus.Result<T> result, System.Func<ResulTus.Error, ResulTus.Error> map) -> ResulTus.Result<T>
 M: static ResulTus.Extensions.ResultExtensions.Tap<T>(ResulTus.Result<T> result, System.Action<T> tap) -> ResulTus.Result<T>
 M: static ResulTus.Extensions.ResultExtensions.OnSuccess<T>(ResulTus.Result<T> result, System.Action<T> onSuccess) -> ResulTus.Result<T>
@@ -75,6 +77,10 @@ M: static ResulTus.Extensions.TypedResultAsyncExtensions.EnsureAsync<TSuccess, T
 T: static class ResulTus.Extensions.TypedResultExtensions : System.Object
 M: static ResulTus.Extensions.TypedResultExtensions.Map<TSuccess, TError, TOut>(ResulTus.Result<TSuccess, TError> result, System.Func<TSuccess, TOut> map) -> ResulTus.Result<TOut, TError>
 M: static ResulTus.Extensions.TypedResultExtensions.Bind<TSuccess, TError, TOut>(ResulTus.Result<TSuccess, TError> result, System.Func<TSuccess, ResulTus.Result<TOut, TError>> bind) -> ResulTus.Result<TOut, TError>
+M: static ResulTus.Extensions.TypedResultExtensions.Combine<TFirst, TSecond, TError>(ResulTus.Result<TFirst, TError> first, ResulTus.Result<TSecond, TError> second) -> ResulTus.Result<System.ValueTuple<TFirst, TSecond>, TError>
+M: static ResulTus.Extensions.TypedResultExtensions.Combine<TFirst, TSecond, TError, TOut>(ResulTus.Result<TFirst, TError> first, ResulTus.Result<TSecond, TError> second, System.Func<TFirst, TSecond, TOut> selector) -> ResulTus.Result<TOut, TError>
+M: static ResulTus.Extensions.TypedResultExtensions.Select<TSuccess, TError, TOut>(ResulTus.Result<TSuccess, TError> result, System.Func<TSuccess, TOut> map) -> ResulTus.Result<TOut, TError>
+M: static ResulTus.Extensions.TypedResultExtensions.SelectMany<TFirst, TSecond, TError, TOut>(ResulTus.Result<TFirst, TError> first, System.Func<TFirst, ResulTus.Result<TSecond, TError>> bind, System.Func<TFirst, TSecond, TOut> selector) -> ResulTus.Result<TOut, TError>
 M: static ResulTus.Extensions.TypedResultExtensions.MapError<TSuccess, TError, TNewError>(ResulTus.Result<TSuccess, TError> result, System.Func<TError, TNewError> map) -> ResulTus.Result<TSuccess, TNewError>
 M: static ResulTus.Extensions.TypedResultExtensions.Tap<TSuccess, TError>(ResulTus.Result<TSuccess, TError> result, System.Action<TSuccess> tap) -> ResulTus.Result<TSuccess, TError>
 M: static ResulTus.Extensions.TypedResultExtensions.OnSuccess<TSuccess, TError>(ResulTus.Result<TSuccess, TError> result, System.Action<TSuccess> onSuccess) -> ResulTus.Result<TSuccess, TError>
