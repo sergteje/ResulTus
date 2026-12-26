@@ -181,7 +181,7 @@ catch (AggregateException failure)
 var unionJsonOptions = new JsonSerializerOptions();
 
 var optionSomeJson = RoundTripUnionJson(
-    new OptionJsonConverter<int>(SmokeJsonContext.Default.Int32),
+    new OptionJsonConverter<int>(SmokeJsonContext.Default.Int32, UnionJsonReadOptions.Strict),
     Option<int>.Some(42),
     unionJsonOptions);
 if (!string.Equals(optionSomeJson, """{"isSome":true,"value":42}""", StringComparison.Ordinal))
@@ -199,7 +199,7 @@ if (!string.Equals(optionNoneJson, """{"isSome":false}""", StringComparison.Ordi
 }
 
 var eitherLeftJson = RoundTripUnionJson(
-    new EitherJsonConverter<int, string>(SmokeJsonContext.Default.Int32, SmokeJsonContext.Default.String),
+    new EitherJsonConverter<int, string>(SmokeJsonContext.Default.Int32, SmokeJsonContext.Default.String, UnionJsonReadOptions.Strict),
     Either<int, string>.Left(7),
     unionJsonOptions);
 if (!string.Equals(eitherLeftJson, """{"isLeft":true,"left":7}""", StringComparison.Ordinal))
@@ -217,7 +217,7 @@ if (!string.Equals(eitherRightJson, """{"isLeft":false,"right":"ok"}""", StringC
 }
 
 var unionFirstJson = RoundTripUnionJson(
-    new UnionJsonConverter<int, string>(SmokeJsonContext.Default.Int32, SmokeJsonContext.Default.String),
+    new UnionJsonConverter<int, string>(SmokeJsonContext.Default.Int32, SmokeJsonContext.Default.String, UnionJsonReadOptions.Strict),
     Union<int, string>.First(3),
     unionJsonOptions);
 if (!string.Equals(unionFirstJson, """{"isFirst":true,"first":3}""", StringComparison.Ordinal))
@@ -233,6 +233,15 @@ if (!string.Equals(unionSecondJson, """{"isFirst":false,"second":"ok"}""", Strin
 {
     Fail($"union second wrote '{unionSecondJson}'");
 }
+
+ExpectUnionJsonRejection(new OptionJsonConverter<int>(SmokeJsonContext.Default.Int32, UnionJsonReadOptions.Strict),
+    """{"isSome":false,"value":42}""", unionJsonOptions);
+ExpectUnionJsonRejection(new EitherJsonConverter<int, string>(SmokeJsonContext.Default.Int32,
+    SmokeJsonContext.Default.String, UnionJsonReadOptions.Strict),
+    """{"isLeft":true,"left":1,"left":2}""", unionJsonOptions);
+ExpectUnionJsonRejection(new UnionJsonConverter<int, string>(SmokeJsonContext.Default.Int32,
+    SmokeJsonContext.Default.String, UnionJsonReadOptions.Strict | UnionJsonReadOptions.RejectUnknownMembers),
+    """{"isFirst":false,"second":"ok","extra":0}""", unionJsonOptions);
 
 var optionFailure = Option<int>.None.ToResult(Error.NotFound("NOPE"));
 if (optionFailure.IsSuccess
@@ -336,7 +345,7 @@ if (!resilient.TryGetValue(out var resilientValue) || resilientValue != 7 || res
 // Workflow: a branched pipeline with a compensation, failure and recovery runs under trimming and
 // Native AOT.
 var workflowCompensatedState = -1;
-var workflow = WorkflowBuilder<int>.Create()
+var workflowSubsequence = WorkflowBuilder<int>.Create()
     .ThenCompensated(
         state => Result<int>.Success(state + 1),
         state =>
@@ -344,6 +353,9 @@ var workflow = WorkflowBuilder<int>.Create()
             workflowCompensatedState = state;
             return Result.Success();
         })
+    .Build();
+var workflow = WorkflowBuilder<int>.Create()
+    .ThenWorkflow(workflowSubsequence)
     .Branch(
         state => state > 0,
         onTrue: branch => branch
@@ -470,6 +482,27 @@ static string RoundTripUnionJson<T>(JsonConverter<T> converter, T value, JsonSer
     }
 
     return json;
+}
+
+// Exercises strict envelopes without invoking reflection-based serializer metadata resolution.
+static void ExpectUnionJsonRejection<T>(JsonConverter<T> converter, string json, JsonSerializerOptions options)
+{
+    var reader = new Utf8JsonReader(Encoding.UTF8.GetBytes(json));
+    if (!reader.Read())
+    {
+        Fail("empty strict union JSON payload");
+    }
+
+    try
+    {
+        converter.Read(ref reader, typeof(T), options);
+    }
+    catch (JsonException)
+    {
+        return;
+    }
+
+    Fail("strict union converter accepted malformed envelope");
 }
 
 // Sends the value through the converter's full write/read cycle and returns

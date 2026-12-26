@@ -34,6 +34,25 @@ The core alone gives you the types and `Match`/`TryGetValue`. Add
 [`ResulTus.Extensions`](https://www.nuget.org/packages/ResulTus.Extensions) for the fluent
 operators (`Map`, `Bind`, `Ensure`, …).
 
+## Capturing async operations that already return results
+
+Use `Result.TryResultAsync` or `Result.TryResultValueTaskAsync` with an explicit exception
+classifier when an asynchronous operation already returns a unit `Result` or `Result<T>`.
+Both preserve the original result, including a failure or successful null. They differ from
+`TryAsync` / `TryValueTaskAsync`, which wrap a raw value in a success.
+
+```text
+var result = await Result.TryResultAsync(
+    token => operation(token), exception => ClassifyFailure(exception), cancellationToken);
+```
+
+The supplied classifier is invoked only for non-cancellation exceptions thrown by the operation;
+the same exception instance is passed. Cancellation is checked before invocation and propagated
+unchanged. As with the existing capture methods, cancellation is cooperative: a delegate that
+returns a result after cancellation was requested still returns that result. No retry or automatic
+conversion of returned failures occurs. The two method names
+distinguish Task and ValueTask delegates without competing overloads.
+
 ## What you get
 
 `Result` (the unit tier), `Result<T>` (the value tier), `Result<TSuccess, TError>` (the generic

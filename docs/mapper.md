@@ -323,15 +323,19 @@ string invoiceText = $"{invoiceDto.CustomerName}|{invoiceDto.CustomerAddressCity
 
 ## Declarative configuration
 
-Configuration attributes apply to a mapping method:
+Configuration attributes apply to a mapping method; strict coverage policies can also be set on the mapper class:
 
 | Attribute | Effect |
 | --- | --- |
 | `[MapProperty("Source", "Target")]` | Maps a target writable property, public field or constructor parameter from the named source member or dotted source path (`Customer.Address.City`) instead of the same-named one. Repeatable. |
+| `[MapStrictSource(true)]` | On a mapper class or mapping method, requires every readable root source member in an object mapping to be used or explicitly excluded; a method setting overrides the mapper. |
+| `[MapStrictTarget(true)]` | On a mapper class or mapping method, requires a target left unmapped by a source exclusion to be explicitly ignored. A method setting overrides the mapper; `false` restores legacy behavior. |
 | `[MapIgnoreSource("Member")]` | Excludes a source member from convention matching; a target member with the same name stays at its default value. |
 | `[MapIgnoreTarget("Member")]` | Skips a writable target property or field without requiring a source member. |
 | `[MapCondition("TargetProperty", "ConditionProperty")]` | Assigns the target writable member only when the named readable `bool` source member is true; otherwise the target keeps `default`. |
 | `[MapConverter]` | Marks a helper method on the mapper class as a custom conversion for its parameter→return type pair. |
+
+`[MapStrictSource(true)]` checks object creation, update and projection at compile time. Constructor arguments, actual target assignments (including dotted/flattened paths) and emitted conditions consume their respective root members. Nested descendants are not audited individually; static members, indexers and inaccessible members are outside the readable root set. Explicit `[MapIgnoreSource]` exclusions count as decisions. Ignoring a target alone does not account for an otherwise unused source member. Unused roots report `RESULTMAP009` in ordinal member order. Set `[MapStrictSource(false)]` on a method to override its mapper's opt-in. The default remains unchanged; this policy adds no runtime behavior.
 
 `[MapConverter]` helpers may be static or instance methods; they must be non-generic with one
 by-value parameter and a non-void return. A matching converter takes precedence over convention
@@ -498,6 +502,7 @@ manual code for those types.
 | `RESULTMAP006` | Invalid or ambiguous `[MapConverter]` method. |
 | `RESULTMAP007` | Two or more flattened source paths match the same target member; map it explicitly with `[MapProperty]` or skip it with `[MapIgnoreTarget]`. |
 | `RESULTMAP008` | Unsupported structural projection; use a supported scalar path, ignore the member, or use ordinary creation mapping. |
+| `RESULTMAP009` | Opt-in strict source coverage found an unused readable root member; map it or exclude it explicitly with `[MapIgnoreSource]`. |
 
 All diagnostics are errors; a mapper with any diagnostic emits no generated source. Generated code
 contains no reflection calls, no `Activator`, no `typeof` and no runtime type discovery.

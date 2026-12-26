@@ -140,6 +140,38 @@ cancellation as `OperationCanceledException` instead of a validation failure. A 
 or validator sequence throws `ArgumentNullException`; a `null` entry inside the sequence throws
 `ArgumentException` naming `validators`.
 
+## Native selection and per-call context data
+
+Use `ValidateWithOptions` or `ValidateWithOptionsAsync` when you need native FluentValidation
+12.2.0 selection. The `ValidationStrategy<T>` callback supports `IncludeRuleSets`,
+`IncludeRulesNotInRuleSet`, `IncludeAllRuleSets` and `IncludeProperties` using FluentValidation's
+own selection semantics. The original methods still call the original instance-based overloads.
+
+```csharp
+using System.Collections.Generic;
+using FluentValidation;
+using ResulTus.Validation.FluentValidation;
+
+var selected = new Customer { Name = "Ada", Age = 17 }.ValidateWithOptions(
+    new CustomerValidator(),
+    options => options.IncludeProperties(customer => customer.Name),
+    new Dictionary<string, object> { ["operation"] = "create" });
+```
+
+All opt-in methods create a new `ValidationContext<T>` with a shallow snapshot of the optional
+root data dictionary; validator writes to its `RootContextData` remain local. Data values are
+not deep-cloned, so callers should use immutable values or own their synchronization.
+`ValidateAllWithOptions`, `ValidateAllWithOptionsAsync` and
+`ValidateAllWithOptionsValueTaskAsync` apply the selection callback to a fresh context for each
+validator, preserving order, duplicate errors and cancellation. A no-op callback selects native
+default rules. For root data alone, use `_ => { }`. By default, validation failures remain
+`Result.Failure` values. If a caller deliberately invokes FluentValidation's native
+`ThrowOnFailures()` in the strategy callback, the native `ValidationException` propagates instead;
+aggregation also stops on that exception. Do not opt into native throwing when a result-based
+validation outcome is required. Selection is not a custom rules engine, and custom state and
+severity are not projected into errors. No additional trimming or Native AOT
+compatibility is implied by these overloads.
+
 ## Related packages
 
 - [`ResulTus`](https://github.com/sergteje/ResulTus/blob/main/src/ResulTus/README.md) — required

@@ -106,4 +106,21 @@ public readonly record struct Either<TLeft, TRight>
         ArgumentNullException.ThrowIfNull(bind);
         return _isRight ? bind(_right) : Either<TLeft, TNewRight>.Left(_left);
     }
+
+    /// <summary>Maps the active alternative without changing its side.</summary>
+    /// <typeparam name="TNewLeft">The mapped left type.</typeparam>
+    /// <typeparam name="TNewRight">The mapped right type.</typeparam>
+    /// <param name="mapLeft">The left mapping function.</param>
+    /// <param name="mapRight">The right mapping function.</param>
+    /// <returns>The mapped either.</returns>
+    /// <exception cref="ArgumentNullException">Either callback is <c>null</c>.</exception>
+    public Either<TNewLeft, TNewRight> BiMap<TNewLeft, TNewRight>(
+        Func<TLeft, TNewLeft> mapLeft, Func<TRight, TNewRight> mapRight)
+    {
+        ArgumentNullException.ThrowIfNull(mapLeft);
+        ArgumentNullException.ThrowIfNull(mapRight);
+        return _isRight
+            ? Either<TNewLeft, TNewRight>.Right(mapRight(_right))
+            : Either<TNewLeft, TNewRight>.Left(mapLeft(_left));
+    }
 }

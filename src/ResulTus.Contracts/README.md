@@ -27,7 +27,7 @@ generated validators use. The package does not reference FluentValidation or Res
 
 | Type | Purpose |
 | --- | --- |
-| `ContractAttribute` | Marks a top-level class, record, struct or record struct for generator output. |
+| `ContractAttribute` | Marks a top-level class, record, struct or record struct (including supported generic declarations) for generator output. |
 | `ContractRequiredAttribute` | Value is not null; strings are not empty or whitespace. |
 | `ContractMinLengthAttribute` / `ContractMaxLengthAttribute` | String, array or countable collection length bounds. |
 | `ContractRangeAttribute` | Inclusive numeric bounds. |

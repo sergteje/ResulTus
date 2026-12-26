@@ -13,3 +13,4 @@ RESULTMAP005 | ResulTus.Mapper | Error | Target construction or unmapped target 
 RESULTMAP006 | ResulTus.Mapper | Error | Invalid or ambiguous converter method
 RESULTMAP007 | ResulTus.Mapper | Error | Ambiguous flattened source member
 RESULTMAP008 | ResulTus.Mapper | Error | Unsupported structural projection
+RESULTMAP009 | ResulTus.Mapper | Error | Unmapped source member

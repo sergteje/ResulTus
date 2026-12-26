@@ -18,6 +18,8 @@ internal static class MapperExtraction
     private const string MapIgnoreTargetAttributeName = "ResulTus.Mapper.MapIgnoreTargetAttribute";
     private const string MapConditionAttributeName = "ResulTus.Mapper.MapConditionAttribute";
     private const string MapConverterAttributeName = "ResulTus.Mapper.MapConverterAttribute";
+    private const string MapStrictSourceAttributeName = "ResulTus.Mapper.MapStrictSourceAttribute";
+    private const string MapStrictTargetAttributeName = "ResulTus.Mapper.MapStrictTargetAttribute";
     private const string MapSkipNullAttributeName = "ResulTus.Mapper.MapSkipNullAttribute";
 
     /// <summary>Extracts one mapper declaration.</summary>
@@ -570,6 +572,24 @@ internal static class MapperExtraction
         private MethodConfig ReadMethodConfig(IMethodSymbol method, Location methodLocation)
         {
             var config = new MethodConfig();
+            foreach (var attribute in _mapper.GetAttributes())
+            {
+                if (attribute.ConstructorArguments.Length != 1
+                    || attribute.ConstructorArguments[0].Value is not bool enabled)
+                {
+                    continue;
+                }
+
+                var name = attribute.AttributeClass?.ToDisplayString();
+                if (name == MapStrictTargetAttributeName)
+                {
+                    config.StrictTarget = enabled;
+                }
+                else if (name == MapStrictSourceAttributeName)
+                {
+                    config.StrictSource = enabled;
+                }
+            }
 
             foreach (var attribute in method.GetAttributes())
             {
@@ -634,6 +654,22 @@ internal static class MapperExtraction
                     if (config.IgnoreTargetNames.Add(member))
                     {
                         config.IgnoreTargets.Add(new NamedSpec(member, location));
+                    }
+                }
+                else if (attributeName == MapStrictSourceAttributeName)
+                {
+                    if (attribute.ConstructorArguments.Length == 1
+                        && attribute.ConstructorArguments[0].Value is bool enabled)
+                    {
+                        config.StrictSource = enabled;
+                    }
+                }
+                else if (attributeName == MapStrictTargetAttributeName)
+                {
+                    if (attribute.ConstructorArguments.Length == 1
+                        && attribute.ConstructorArguments[0].Value is bool enabled)
+                    {
+                        config.StrictTarget = enabled;
                     }
                 }
                 else if (attributeName == MapSkipNullAttributeName)
@@ -1179,12 +1215,28 @@ internal static class MapperExtraction
                 }
             }
 
+            var constructorSetsRequiredMembers = !updating && config.StrictTarget
+                && (selectedConstructor ?? targetNamed.InstanceConstructors.FirstOrDefault(constructor =>
+                    constructor.Parameters.Length == 0 && _compilation.IsSymbolAccessibleWithin(constructor, _mapper)))
+                    ?.GetAttributes().Any(attribute => attribute.AttributeClass?.ToDisplayString()
+                        == "System.Diagnostics.CodeAnalysis.SetsRequiredMembersAttribute") == true;
+
             var mappedProperties = new List<MappableMember>();
             foreach (var property in writableProperties)
             {
                 if (!constructorParameterNames.Contains(property.Name))
                 {
                     mappedProperties.Add(property);
+                }
+                else if (config.StrictTarget && property.IsRequired && !constructorSetsRequiredMembers)
+                {
+                    // A matching constructor parameter is not proof of C# required-member
+                    // initialization. Do not silently drop the initializer or read the source twice.
+                    Report(
+                        MapperDiagnosticIds.Target,
+                        $"The required target member '{property.Name}' of '{TypeName(targetType)}' is matched by a constructor parameter, but the selected constructor does not declare '[SetsRequiredMembers]'. Use a constructor that sets all required members and declares '[SetsRequiredMembers]', or map the member through a writable initializer.",
+                        location);
+                    return null;
                 }
             }
 
@@ -1208,6 +1260,14 @@ internal static class MapperExtraction
                     Report(
                         MapperDiagnosticIds.Configuration,
                         $"The '[MapIgnoreTarget]' member '{spec.Name}' is not a writable property of '{TypeName(targetType)}'.",
+                        spec.Location);
+                }
+                else if (config.StrictTarget && !updating && !constructorSetsRequiredMembers
+                    && writableByName[spec.Name].IsRequired)
+                {
+                    Report(
+                        MapperDiagnosticIds.Target,
+                        $"The required target member '{spec.Name}' of '{TypeName(targetType)}' cannot be ignored when the constructor does not set required members.",
                         spec.Location);
                 }
                 else if (config.PropertiesByTarget.ContainsKey(spec.Name))
@@ -1275,6 +1335,11 @@ internal static class MapperExtraction
                 return null;
             }
 
+            // Account only for roots used by the emitted mapping, not for unused candidates
+            // or targets excluded from assignment. An explicit source exclusion counts as a decision.
+            var accountedSource = config.StrictSource
+                ? new HashSet<string>(ignoredSource, StringComparer.Ordinal)
+                : null;
             var constructorArguments = new List<string>();
             if (selectedConstructor is not null)
             {
@@ -1315,6 +1380,7 @@ internal static class MapperExtraction
                     }
 
                     constructorArguments.Add(converted);
+                    accountedSource?.Add(sourcePath.Segments[0].Name);
                 }
             }
 
@@ -1341,6 +1407,15 @@ internal static class MapperExtraction
                 {
                     if (ignoredSource.Contains(property.Name))
                     {
+                        if (config.StrictTarget)
+                        {
+                            Report(
+                                MapperDiagnosticIds.Target,
+                                $"The strict target member '{property.Name}' of '{TypeName(targetType)}' is left unmapped by '[MapIgnoreSource]'; skip it explicitly with '[MapIgnoreTarget]'.",
+                                location);
+                            return null;
+                        }
+
                         continue;
                     }
 
@@ -1378,6 +1453,12 @@ internal static class MapperExtraction
                         $"The target member '{property.Name}' of '{TypeName(targetType)}' has no matching source property on '{TypeName(sourceType)}'; map it with '[MapProperty]' or skip it with '[MapIgnoreTarget]'.",
                         location);
                     return null;
+                }
+
+                accountedSource?.Add(sourcePath.Segments[0].Name);
+                if (accountedSource is not null && activeConditions.TryGetValue(property.Name, out var usedCondition))
+                {
+                    accountedSource.Add(usedCondition.Name);
                 }
 
                 if (existingTarget is not null)
@@ -1423,6 +1504,26 @@ internal static class MapperExtraction
                 else
                 {
                     constructionAssignments.Add(assignment);
+                }
+            }
+
+            if (accountedSource is not null)
+            {
+                foreach (var memberName in sourceMembers.Direct.Keys.OrderBy(name => name, StringComparer.Ordinal))
+                {
+                    _cancellationToken.ThrowIfCancellationRequested();
+                    if (!accountedSource.Contains(memberName))
+                    {
+                        Report(
+                            MapperDiagnosticIds.Source,
+                            $"The strict source member '{memberName}' of '{TypeName(sourceType)}' is not consumed by the mapping; map it or exclude it explicitly with '[MapIgnoreSource]'.",
+                            location);
+                    }
+                }
+
+                if (_diagnostics.Count > diagnosticsBefore)
+                {
+                    return null;
                 }
             }
 
@@ -2576,7 +2677,7 @@ internal static class MapperExtraction
 
                         if (updating || seen.Add(property.Name))
                         {
-                            properties.Add(new MappableMember(property.Name, property.Type, !property.IsRequired && !property.SetMethod.IsInitOnly));
+                            properties.Add(new MappableMember(property.Name, property.Type, !property.IsRequired && !property.SetMethod.IsInitOnly, isRequired: property.IsRequired));
                         }
 
                         continue;
@@ -2597,7 +2698,7 @@ internal static class MapperExtraction
 
                         if (updating || seen.Add(field.Name))
                         {
-                            properties.Add(new MappableMember(field.Name, field.Type, !field.IsRequired));
+                            properties.Add(new MappableMember(field.Name, field.Type, !field.IsRequired, isRequired: field.IsRequired));
                         }
                     }
                 }
@@ -3020,6 +3121,10 @@ internal static class MapperExtraction
 
             internal List<MapConditionSpec> Conditions { get; } = new();
 
+            internal bool StrictSource { get; set; }
+
+            internal bool StrictTarget { get; set; }
+
             internal bool SkipNull { get; set; }
 
             internal bool IsEmpty
@@ -3033,12 +3138,13 @@ internal static class MapperExtraction
         private sealed class MappableMember
         {
             internal MappableMember(string name, ITypeSymbol type, bool canAssignAfterConstruction = true,
-                bool unsupportedInProjection = false)
+                bool unsupportedInProjection = false, bool isRequired = false)
             {
                 Name = name;
                 Type = type;
                 CanAssignAfterConstruction = canAssignAfterConstruction;
                 UnsupportedInProjection = unsupportedInProjection;
+                IsRequired = isRequired;
             }
 
             internal string Name { get; }
@@ -3048,6 +3154,8 @@ internal static class MapperExtraction
             internal bool CanAssignAfterConstruction { get; }
 
             internal bool UnsupportedInProjection { get; }
+
+            internal bool IsRequired { get; }
         }
 
         private sealed class SourceMemberMap

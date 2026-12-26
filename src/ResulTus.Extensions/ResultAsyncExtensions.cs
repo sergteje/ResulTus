@@ -115,6 +115,38 @@ public static class ResultAsyncExtensions
         return BindAsync(new ValueTask<Result<T>>(result), bind, cancellationToken);
     }
 
+    /// <summary>Chains an asynchronous value result directly from a synchronous value result.</summary>
+    /// <typeparam name="T">The type of the input success value.</typeparam>
+    /// <typeparam name="TOut">The type of the output success value.</typeparam>
+    /// <param name="result">The result to bind.</param>
+    /// <param name="bind">Asynchronous binder, invoked only on success.</param>
+    /// <param name="cancellationToken">Token checked before binding and passed to the binder.</param>
+    /// <returns>The binder's result, or the original failure.</returns>
+    public static ValueTask<Result<TOut>> BindAsync<T, TOut>(
+        this Result<T> result,
+        Func<T, CancellationToken, ValueTask<Result<TOut>>> bind,
+        CancellationToken cancellationToken = default)
+        => BindAsync(new ValueTask<Result<T>>(result), bind, cancellationToken);
+
+    /// <summary>Chains an asynchronous unit result directly from a synchronous value result.</summary>
+    /// <typeparam name="T">The type of the input success value.</typeparam>
+    /// <param name="result">The result to bind.</param>
+    /// <param name="bind">Asynchronous binder, invoked only on success.</param>
+    /// <param name="cancellationToken">Token checked before binding and passed to the binder.</param>
+    /// <returns>The binder's result, or the original failure.</returns>
+    public static async ValueTask<Result> BindAsync<T>(
+        this Result<T> result,
+        Func<T, CancellationToken, ValueTask<Result>> bind,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(bind);
+        cancellationToken.ThrowIfCancellationRequested();
+
+        return result.TryGetValue(out var value, out var error)
+            ? await bind(value!, cancellationToken).ConfigureAwait(false)
+            : Result.Failure(error);
+    }
+
     /// <summary>
     /// Runs an asynchronous side effect with the success value and returns the original result.
     /// </summary>

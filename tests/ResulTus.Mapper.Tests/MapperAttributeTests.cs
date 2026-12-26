@@ -26,6 +26,10 @@ public class MapperAttributeTests
 
         new MapConverterAttribute().Should().NotBeNull();
         new MapSkipNullAttribute().Should().NotBeNull();
+        new MapStrictSourceAttribute(true).Enabled.Should().BeTrue();
+        new MapStrictSourceAttribute(false).Enabled.Should().BeFalse();
+        new MapStrictTargetAttribute(true).Enabled.Should().BeTrue();
+        new MapStrictTargetAttribute(false).Enabled.Should().BeFalse();
     }
 
     /// <summary>GIVEN attribute usages WHEN inspected THEN inheritance, multiplicity and targets match the contract.</summary>
@@ -39,6 +43,8 @@ public class MapperAttributeTests
         AssertUsage<MapConditionAttribute>(AttributeTargets.Method, allowMultiple: true);
         AssertUsage<MapConverterAttribute>(AttributeTargets.Method, allowMultiple: false);
         AssertUsage<MapSkipNullAttribute>(AttributeTargets.Method, allowMultiple: false);
+        AssertUsage<MapStrictSourceAttribute>(AttributeTargets.Class | AttributeTargets.Method, allowMultiple: false);
+        AssertUsage<MapStrictTargetAttribute>(AttributeTargets.Class | AttributeTargets.Method, allowMultiple: false);
     }
 
     /// <summary>GIVEN invalid constructor arguments WHEN constructed THEN they throw.</summary>

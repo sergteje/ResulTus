@@ -97,4 +97,48 @@ public readonly record struct Option<T>
         ArgumentNullException.ThrowIfNull(predicate);
         return _isSome && predicate(_value) ? this : None;
     }
+
+    /// <summary>Gets the payload or lazily produces a fallback when <c>None</c>.</summary>
+    /// <param name="fallback">The fallback function, invoked only when <c>None</c>.</param>
+    /// <returns>The payload or the produced fallback.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="fallback"/> is <c>null</c>.</exception>
+    public T GetValueOrElse(Func<T> fallback)
+    {
+        ArgumentNullException.ThrowIfNull(fallback);
+        return _isSome ? _value : fallback();
+    }
+
+    /// <summary>Keeps <c>Some</c> or lazily produces an alternative option when <c>None</c>.</summary>
+    /// <param name="alternative">The alternative function, invoked only when <c>None</c>.</param>
+    /// <returns>This option or the produced alternative.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="alternative"/> is <c>null</c>.</exception>
+    public Option<T> OrElse(Func<Option<T>> alternative)
+    {
+        ArgumentNullException.ThrowIfNull(alternative);
+        return _isSome ? this : alternative();
+    }
+
+    /// <summary>Pairs the payloads only when both options are <c>Some</c>.</summary>
+    /// <typeparam name="TOther">The other payload type.</typeparam>
+    /// <param name="other">The other option.</param>
+    /// <returns>A pair of payloads or <c>None</c>.</returns>
+    public Option<(T, TOther)> Zip<TOther>(Option<TOther> other)
+        => _isSome && other.TryGetValue(out var value)
+            ? Option<(T, TOther)>.Some((_value, value))
+            : Option<(T, TOther)>.None;
+
+    /// <summary>Combines the payloads only when both options are <c>Some</c>.</summary>
+    /// <typeparam name="TOther">The other payload type.</typeparam>
+    /// <typeparam name="TResult">The combined payload type.</typeparam>
+    /// <param name="other">The other option.</param>
+    /// <param name="selector">The combining function.</param>
+    /// <returns>The combined payload or <c>None</c>.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="selector"/> is <c>null</c>.</exception>
+    public Option<TResult> Zip<TOther, TResult>(Option<TOther> other, Func<T, TOther, TResult> selector)
+    {
+        ArgumentNullException.ThrowIfNull(selector);
+        return _isSome && other.TryGetValue(out var value)
+            ? Option<TResult>.Some(selector(_value, value))
+            : Option<TResult>.None;
+    }
 }

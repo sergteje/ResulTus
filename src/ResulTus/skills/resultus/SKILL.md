@@ -13,6 +13,8 @@ Use this skill when code uses `ResulTus` core types (`Result`, `Result<T>`, `Res
 
 ## Hard Rules
 
+- When an asynchronous operation already returns a unit or single-error value result, use `Result.TryResultAsync` (Task) or `Result.TryResultValueTaskAsync` (ValueTask) with an explicit non-cancellation exception classifier. The returned result is unchanged; cancellation propagates. Do not wrap it with ordinary `TryAsync` and accidentally create nested results.
+
 - Never expose or read a naked `Value` property. Use `Match`, `TryGetValue`, `GetValueOrDefault`, `GetValueOr` or `Deconstruct`.
 - Expected failures are values, not exceptions. Do not throw for expected outcomes; reserve exceptions for invalid arguments, cancellation and truly unexpected failures captured with `Error.FromException`.
 - `Error` keeps no untyped payload. Put structured failure detail in the typed tier `Result<TSuccess, TError>`.

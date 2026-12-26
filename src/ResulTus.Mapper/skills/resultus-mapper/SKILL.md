@@ -1,6 +1,6 @@
 ---
 name: resultus-mapper
-description: "Trigger: ResulTus.Mapper, [Mapper], MapProperty, MapIgnoreSource, MapCondition, MapConverter. Define compile-time object mappings without reflection."
+description: "Trigger: ResulTus.Mapper, [Mapper], MapProperty, MapStrictSource, MapIgnoreSource, MapCondition, MapConverter. Define compile-time object mappings without reflection."
 license: MIT
 metadata:
   author: "sergteje"
@@ -17,6 +17,7 @@ Use this skill when declaring or consuming compile-time mapping between source a
 - Mark the mapper `partial class` with `[Mapper]` and declare `partial` mapping methods; the generator implements them directly.
 - Convention maps matching public readable source members to writable target properties/constructor parameters, including public fields and init/required targets.
 - Nested source properties flatten by convention up to four segments (`Customer.Address.City` -> `CustomerAddressCity`); use `[MapProperty("Customer.Address.City", "City")]` for explicit paths or to resolve `RESULTMAP007` ambiguity.
+- `[MapStrictSource(true)]` opts into readable root source coverage for creation, update and projection; a method attribute overrides its mapper. Constructor, assignment and condition reads consume roots; add explicit source exclusions for otherwise-unused roots (target ignores alone do not count).
 - Use `[MapIgnoreSource("Member")]` to exclude a source property and `[MapIgnoreTarget("Member")]` to skip a writable target property.
 - Use `[MapCondition("Target", "Condition")]` to assign conditionally from a boolean source condition; `[MapConverter]` registers a custom converter for its parameter/return type pair.
 - Creation methods return the constructed target directly; updates return void and take source and an existing non-null class destination by value. Update writes only public mutable members; ignore/false-condition preserves values; `[MapSkipNull]` omits null source assignments. Both update root reference arguments are guarded with `ArgumentNullException`.
@@ -39,12 +40,13 @@ Use this skill when declaring or consuming compile-time mapping between source a
 | Custom type pair conversion | `[MapConverter]` helper method |
 | Flattening ambiguity `RESULTMAP007` | Explicit `[MapProperty]` or skip target |
 | Unsupported projection `RESULTMAP008` | Use scalar structural paths or conventional creation mapping |
+| Strict source omission `RESULTMAP009` | Map the root or exclude it with `[MapIgnoreSource]` |
 
 ## Execution Steps
 
 1. Declare source/target types and a `partial class` mapper with `[Mapper]`.
 2. Declare `partial` mapping methods for each direction/shape and add only exceptions/overrides needed.
-3. Build and resolve `RESULTMAP001`-`RESULTMAP008` diagnostics.
+3. Build and resolve `RESULTMAP001`-`RESULTMAP009` diagnostics.
 4. Construct the mapper (or resolve it via DI if it has dependencies) and call the partial method.
 5. Verify null-source guard, nested paths, collection/dictionary shapes and enum conversions in tests.
 

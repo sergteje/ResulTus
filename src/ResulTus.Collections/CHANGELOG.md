@@ -6,6 +6,8 @@ All notable changes to `ResulTus.Collections` are documented in this file.
 
 ### Added
 
+- Incremental read-only async batches and collecting batch reports with global offsets, bounded processing and no prefetch of the next batch.
+
 - Opt-in bounded parallel collecting traversal for typed and value-tier async streams, preserving source indexes while draining all started work on failure or cancellation.
 
 ## [1.9.0] - 2026-12-26
