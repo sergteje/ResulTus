@@ -96,6 +96,47 @@ public sealed class CompositeContractValidatorTests
         Assert.Throws<ArgumentNullException>(() => new CompositeContractValidator<Request>([null!]));
     }
 
+    [Fact]
+    public async Task GivenConcurrentScopes_WhenValidating_ThenUsesEachScopeDependency()
+    {
+        var services = new ServiceCollection();
+        services.AddScoped<ScopeCounter>();
+        services.AddScoped<IContractAsyncValidator<Request>>(provider =>
+        {
+            var counter = provider.GetRequiredService<ScopeCounter>();
+            return new CompositeContractValidator<Request>(
+            [
+                async (request, token) =>
+                {
+                    await Task.Yield();
+                    token.ThrowIfCancellationRequested();
+                    counter.Calls++;
+                    return Result<Request, ValidationErrors>.Success(request);
+                },
+            ]);
+        });
+        using var provider = services.BuildServiceProvider(validateScopes: true);
+        using var first = provider.CreateScope();
+        using var second = provider.CreateScope();
+        var token = TestContext.Current.CancellationToken;
+        var firstValidator = first.ServiceProvider.GetRequiredService<IContractAsyncValidator<Request>>();
+        var secondValidator = second.ServiceProvider.GetRequiredService<IContractAsyncValidator<Request>>();
+
+        var results = await Task.WhenAll(
+            firstValidator.ValidateAsync(new Request(), token).AsTask(),
+            secondValidator.ValidateAsync(new Request(), token).AsTask());
+
+        results.Should().OnlyContain(result => result.IsSuccess);
+        first.ServiceProvider.GetRequiredService<ScopeCounter>().Calls.Should().Be(1);
+        second.ServiceProvider.GetRequiredService<ScopeCounter>().Calls.Should().Be(1);
+        first.ServiceProvider.GetRequiredService<ScopeCounter>().Should().NotBeSameAs(second.ServiceProvider.GetRequiredService<ScopeCounter>());
+    }
+
+    private sealed class ScopeCounter
+    {
+        public int Calls { get; set; }
+    }
+
     private sealed class Mapper(Func<ValidationErrors, Result<int, ValidationErrors>> map)
         : IContractValidationFailureMapper<Request, Result<int, ValidationErrors>>
     {
