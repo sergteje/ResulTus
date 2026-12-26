@@ -21,6 +21,9 @@ Use this skill when composing `Result`, `Result<T>` or `Result<TSuccess, TError>
 - `Combine` receives already evaluated results and keeps the first error in argument order. Use `Bind` or `SelectMany` for dependent work; subsequent callbacks only execute on success. Query syntax is not database querying and may allocate compiler-generated objects.
 - Reuse core `Match` for folding; it is an instance method, not an extension.
 
+- Direct `BindAsync` on a synchronous `Result` or `Result<T>` accepts an async binder returning a unit or value result; a pre-cancelled token wins, and failed input skips the binder.
+- Use `RequireValue` on `Result<T?>` for reference types only when the caller must explicitly classify success(null) as a failure. The factory is lazy and prior failure is retained.
+
 ## Decision Gates
 
 | Need | Operator |

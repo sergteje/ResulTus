@@ -15,6 +15,25 @@ namespace ResulTus.Extensions;
 /// </remarks>
 public static class ResultExtensions
 {
+    /// <summary>Explicitly requires a non-null reference value from a nullable success result.</summary>
+    /// <typeparam name="T">The reference type of the success value.</typeparam>
+    /// <param name="result">The nullable value result.</param>
+    /// <param name="errorFactory">Creates the error only for a successful null value.</param>
+    /// <returns>A non-null success, the existing failure, or the failure produced by the error factory.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="errorFactory"/> is null.</exception>
+    public static Result<T> RequireValue<T>(this Result<T?> result, Func<Error> errorFactory)
+        where T : class
+    {
+        ArgumentNullException.ThrowIfNull(errorFactory);
+
+        if (!result.TryGetValue(out var value, out var error))
+        {
+            return Result<T>.Failure(error);
+        }
+
+        return value is null ? Result<T>.Failure(errorFactory()) : Result<T>.Success(value);
+    }
+
     /// <summary>
     /// Projects the success value with <paramref name="map"/>, leaving a failure untouched.
     /// </summary>
