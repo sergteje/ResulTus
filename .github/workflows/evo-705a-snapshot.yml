@@ -1,0 +1,23 @@
+name: Verify workflow activity API snapshot
+on:
+  push:
+    branches:
+      - verify/evo-705a-snapshot
+permissions:
+  contents: read
+jobs:
+  snapshot:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73
+        with:
+          dotnet-version: |
+            11.0.x
+            10.0.x
+      - name: Generate snapshot using repository tool
+        run: dotnet run --project scripts/ApiSnapshot -c Release -- --write
+      - name: Print generated Workflow snapshot
+        run: cat tests/ResulTus.ApiCompat.Tests/PublicApi/ResulTus.Workflow.txt
+      - name: Run focused activity tests
+        run: dotnet test tests/ResulTus.Workflow.Tests -c Release -f net10.0 --filter FullyQualifiedName~WorkflowActivityTests
