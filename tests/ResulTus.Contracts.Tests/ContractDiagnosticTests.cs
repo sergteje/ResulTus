@@ -16,6 +16,13 @@ public class ContractDiagnosticTests
     [InlineData("[Contract] public class Box<T> where T : allows ref struct { }")]
     [InlineData("[Contract] public class Box<Validate> { }")]
     [InlineData("public class Outer { [Contract] public class Inner { } }")]
+    [InlineData("public partial class Outer { [Contract] private class Inner { } }")]
+    [InlineData("public partial class Outer { [Contract] protected class Inner { } }")]
+    [InlineData("public partial class Outer { public class Middle { [Contract] public class Inner { } } }")]
+    [InlineData("public partial class Outer { private partial class Middle { [Contract] public class Inner { } } }")]
+    [InlineData("file partial class Outer { [Contract] public class Inner { } }")]
+    [InlineData("public ref partial struct Outer { [Contract] public class Inner { } }")]
+    [InlineData("public partial class Outer<Validate> { [Contract] public class Inner { } }")]
     [InlineData("[Contract] file class Local { }")]
     public void UnsupportedContractShape_ShouldReportResultContract001(string declaration)
     {
