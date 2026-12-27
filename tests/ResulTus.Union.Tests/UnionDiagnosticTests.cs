@@ -134,9 +134,9 @@ public class UnionDiagnosticTests
         run.ShouldCompile();
     }
 
-    /// <summary>A nested union must not be emitted as an unrelated top-level type.</summary>
+    /// <summary>A union under a nonpartial container must not be emitted as an unrelated top-level type.</summary>
     [Fact]
-    public void NestedUnion_ShouldReportShapeDiagnostic()
+    public void NestedUnionUnderNonPartialContainer_ShouldReportShapeDiagnostic()
     {
         var run = UnionGeneratorHarness.Run("""
             using ResulTus.Union;

@@ -112,7 +112,7 @@ Los 25 paquetes siguientes tienen versiones publicadas en [NuGet.org](https://ww
 | [`ResulTus.Extensions`](src/ResulTus.Extensions/README.md) | [NuGet](https://www.nuget.org/packages/ResulTus.Extensions) | Composición ROP, operadores síncronos/asíncronos, LINQ, estrechamiento de nulabilidad y recuperación. |
 | [`ResulTus.Collections`](src/ResulTus.Collections/README.md) | [NuGet](https://www.nuget.org/packages/ResulTus.Collections) | Recorrido y agregación de resultados, procesamiento paralelo acotado e informes por lotes incrementales. |
 | [`ResulTus.Union`](src/ResulTus.Union/README.md) | [NuGet](https://www.nuget.org/packages/ResulTus.Union) | Option, Either, Union, operadores funcionales, interoperabilidad con Result y JSON estricto opcional. |
-| [`ResulTus.Union.SourceGenerators`](src/ResulTus.Union.SourceGenerators/README.md) | [NuGet](https://www.nuget.org/packages/ResulTus.Union.SourceGenerators) | Uniones discriminadas en compilación, incluidas las formas genéricas de nivel superior compatibles. |
+| [`ResulTus.Union.SourceGenerators`](src/ResulTus.Union.SourceGenerators/README.md) | [NuGet](https://www.nuget.org/packages/ResulTus.Union.SourceGenerators) | Uniones discriminadas en compilación, incluidas las formas genéricas y anidadas compatibles. |
 | [`ResulTus.Serialization`](src/ResulTus.Serialization/README.md) | [NuGet](https://www.nuget.org/packages/ResulTus.Serialization) | Convertidores System.Text.Json, formato estable de resultado y lectura estricta explícita de Error. |
 
 ### Composición de aplicaciones

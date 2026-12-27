@@ -96,8 +96,32 @@ internal static class UnionGeneratorHarness
             out _,
             TestContext.Current.CancellationToken);
 
-        var result = driver.GetRunResult();
+        return Snapshot(driver, output);
+    }
 
+    public static (GeneratorRun Before, GeneratorRun After) RunAfterEdit(string source, string editedSource)
+    {
+        var assemblyName = "UnionTestAssembly" + Interlocked.Increment(ref _assemblyCounter);
+        var originalTree = CSharpSyntaxTree.ParseText(source, ParseOptions);
+        var compilation = CSharpCompilation.Create(assemblyName, [originalTree], References, CompilationOptions);
+        GeneratorDriver driver = CSharpGeneratorDriver.Create(
+            new[] { new ResulTus.Union.SourceGenerators.UnionGenerator().AsSourceGenerator() },
+            parseOptions: ParseOptions);
+
+        driver = driver.RunGeneratorsAndUpdateCompilation(compilation, out var beforeOutput, out _,
+            TestContext.Current.CancellationToken);
+        var before = Snapshot(driver, beforeOutput);
+
+        var editedTree = CSharpSyntaxTree.ParseText(editedSource, ParseOptions);
+        var editedCompilation = compilation.ReplaceSyntaxTree(originalTree, editedTree);
+        driver = driver.RunGeneratorsAndUpdateCompilation(editedCompilation, out var afterOutput, out _,
+            TestContext.Current.CancellationToken);
+        return (before, Snapshot(driver, afterOutput));
+    }
+
+    private static GeneratorRun Snapshot(GeneratorDriver driver, Compilation output)
+    {
+        var result = driver.GetRunResult();
         return new GeneratorRun(
             result.Results
                 .SelectMany(run => run.GeneratedSources)

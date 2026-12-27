@@ -126,12 +126,15 @@ bool isCircle = shape.IsCircle;
 bool gotCircle = shape.TryGetCircle(out var circle);
 ```
 
-The attributed type must be a top-level, non-file-local, non-static, non-abstract `partial` class
+The attributed type must be a non-file-local, non-static, non-abstract `partial` class
 or record class without a primary constructor (positional records included); generic declarations
-retain their type parameters and constraints. Alternatives are direct nested non-static,
-non-generic types, and at least two are required. Nested variants may reference the outer type
-parameters but cannot declare independent parameters. Invalid shapes fail the build with
-`RESULTUNION001`–`RESULTUNION004`.
+retain their type parameters and constraints. Nested unions may appear in partial non-file-local
+classes, records and non-ref-like structs. Containers retain their declaration kind, modifiers,
+accessibility and generic constraints. Alternatives are direct nested non-static, non-generic types,
+and at least two are required. Nested variants may reference the outer type parameters but cannot
+declare independent parameters. Internal variants require assembly-limited effective union
+accessibility. Shadowing enclosing generic parameters and names colliding with generated members
+are unsupported. Invalid shapes fail the build with `RESULTUNION001`–`RESULTUNION004`.
 
 ### .NET 11 native unions
 
@@ -240,10 +243,11 @@ var parsedOption = JsonSerializer.Deserialize<Option<int>>(
 
 - `Option<T>`, `Either<TLeft, TRight>` and `Union<T1, T2>` are two-alternative shapes; higher arities
   are expressed with `Either`/`Option` nesting or with a generated `[Union]` type.
-- `[Union]` supports top-level, non-file-local, non-static, non-abstract class and record class
+- `[Union]` supports non-file-local, non-static, non-abstract class and record class
   declarations (generic or nongeneric) without a primary constructor, and direct nested variants.
-  Nested containers, ref-like type parameters, generated name collisions and independently generic,
-  static or ref-like variants are compile-time errors.
+  Containing classes, records and non-ref-like structs must be partial and non-file-local. Interfaces,
+  ref-like containers or type parameters, shadowing type parameters, generated name collisions and
+  independently generic, static or ref-like variants are compile-time errors.
 - A generated union has no public parameterless constructor; every instance is created through a
   factory or an implicit conversion.
 - The `UnionJsonConverterFactory` path resolves the closed converter at runtime; Native AOT callers

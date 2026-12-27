@@ -15,6 +15,9 @@ internal sealed record UnionVariant(
 /// <summary>A compile-time problem found while inspecting a <c>[Union]</c> type.</summary>
 internal sealed record UnionProblem(string Code, Location Location, string Argument);
 
+/// <summary>A partial containing declaration reopened around a nested union.</summary>
+internal sealed record UnionContainer(string Declaration, string Constraints);
+
 /// <summary>Everything the emitter needs for one valid <c>[Union]</c> type.</summary>
 internal sealed record UnionModel(
     string Namespace,
@@ -27,6 +30,7 @@ internal sealed record UnionModel(
     bool IsRecord,
     bool IsSealed,
     string HintName,
+    ImmutableArray<UnionContainer> Containers,
     ImmutableArray<UnionVariant> Variants);
 
 /// <summary>A transform result: a model when the shape is valid, or the diagnostics explaining why not.</summary>
