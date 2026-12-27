@@ -863,6 +863,12 @@ internal static class MapperExtraction
                     prefix.Append("        var ").Append(valueName).Append(" = ").Append(expression).Append(";\n");
                 }
 
+                if (target.Type.IsReferenceType && !IsNullableReference(target.Type))
+                {
+                    prefix.Append("        if (").Append(valueName).Append(" is null)\n")
+                        .Append("        {\n            throw new global::System.InvalidOperationException(\"Cannot assign null to a non-nullable target member.\");\n        }\n");
+                }
+
                 assignments.Add(MemberAccess(target.Name) + " = " + valueName + "!");
             }
 
