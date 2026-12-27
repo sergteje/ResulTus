@@ -2,6 +2,7 @@
 
 namespace ResulTus.Contracts.Mediator.Tests;
 
+/// <summary>Exercises ordered request validation composition.</summary>
 public sealed class CompositeContractValidatorTests
 {
     private sealed record Request : IRequest<Result<int, ValidationErrors>>;
@@ -12,6 +13,7 @@ public sealed class CompositeContractValidatorTests
     [Theory]
     [InlineData(false, 1)]
     [InlineData(true, 2)]
+    /// <summary>GivenFailures WhenValidating ThenPreservesOrderAndStopsAsConfigured.</summary>
     public async Task GivenFailures_WhenValidating_ThenPreservesOrderAndStopsAsConfigured(bool collect, int expected)
     {
         var calls = new List<int>();
@@ -29,6 +31,7 @@ public sealed class CompositeContractValidatorTests
     }
 
     [Fact]
+    /// <summary>GivenNoValidators WhenValidating ThenSucceedsWithOriginalRequest.</summary>
     public async Task GivenNoValidators_WhenValidating_ThenSucceedsWithOriginalRequest()
     {
         var request = new Request();
@@ -38,6 +41,7 @@ public sealed class CompositeContractValidatorTests
     }
 
     [Fact]
+    /// <summary>GivenCancellationAfterValidator WhenValidating ThenDoesNotInvokeNextValidator.</summary>
     public async Task GivenCancellationAfterValidator_WhenValidating_ThenDoesNotInvokeNextValidator()
     {
         using var cancellation = CancellationTokenSource.CreateLinkedTokenSource(TestContext.Current.CancellationToken);
@@ -53,6 +57,7 @@ public sealed class CompositeContractValidatorTests
     }
 
     [Fact]
+    /// <summary>GivenCompositeInScope WhenValidationFails ThenMapsOnceAndSkipsHandler.</summary>
     public async Task GivenCompositeInScope_WhenValidationFails_ThenMapsOnceAndSkipsHandler()
     {
         var mapCalls = 0;
@@ -80,6 +85,7 @@ public sealed class CompositeContractValidatorTests
     }
 
     [Fact]
+    /// <summary>GivenInvalidFailure WhenValidating ThenRejectsEmptyIssues.</summary>
     public async Task GivenInvalidFailure_WhenValidating_ThenRejectsEmptyIssues()
     {
         var validator = new CompositeContractValidator<Request>(
@@ -90,6 +96,7 @@ public sealed class CompositeContractValidatorTests
     }
 
     [Fact]
+    /// <summary>GivenNullDelegateOrSequence WhenConstructing ThenThrows.</summary>
     public void GivenNullDelegateOrSequence_WhenConstructing_ThenThrows()
     {
         Assert.Throws<ArgumentNullException>(() => new CompositeContractValidator<Request>(null!));
@@ -97,6 +104,7 @@ public sealed class CompositeContractValidatorTests
     }
 
     [Fact]
+    /// <summary>GivenConcurrentScopes WhenValidating ThenUsesEachScopeDependency.</summary>
     public async Task GivenConcurrentScopes_WhenValidating_ThenUsesEachScopeDependency()
     {
         var services = new ServiceCollection();
