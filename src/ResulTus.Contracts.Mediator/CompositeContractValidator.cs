@@ -8,7 +8,9 @@ namespace ResulTus.Contracts.Mediator;
 /// <typeparam name="T">The request type.</typeparam>
 /// <remarks>
 /// Create an instance within the request's service scope when delegates capture scoped services.
-/// Delegates run sequentially in the supplied order. Cancellation is propagated as control flow.
+/// Delegates run sequentially in the supplied order against the original instance. A successful
+/// delegate's returned value is not passed to later validators; validation is not a transformation.
+/// Cancellation is propagated as control flow.
 /// </remarks>
 public sealed class CompositeContractValidator<T> : IContractAsyncValidator<T>
 {
