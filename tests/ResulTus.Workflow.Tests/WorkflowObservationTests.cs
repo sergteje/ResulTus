@@ -142,6 +142,36 @@ public sealed class WorkflowObservationTests
             "0:Compensation:Started", "0:Compensation:Succeeded", "workflow:Workflow:Cancelled");
     }
 
+    /// <summary>GIVEN a cancellation in ordinary rollback WHEN observed THEN rollback cancellation propagates unchanged.</summary>
+    [Fact]
+    public async Task OrdinaryCompensationCancellation_ShouldReportCancellationAndSkipRecovery()
+    {
+        var original = new OperationCanceledException("rollback");
+        var workflow = WorkflowBuilder<int>.Create()
+            .ThenCompensated(s => Result<int>.Success(s), _ => throw original)
+            .Then(_ => Result<int>.Failure(Error.Failure("STEP")))
+            .Recover((_, _) => throw new InvalidOperationException("unreachable"))
+            .Build();
+        var events = new List<string>();
+        var thrown = await Assert.ThrowsAnyAsync<OperationCanceledException>(async () =>
+        {
+            await workflow.ExecuteObservedAsync(0, e => events.Add(Format(e)), TestContext.Current.CancellationToken);
+        });
+        thrown.Should().BeSameAs(original);
+        events.TakeLast(2).Should().Equal("0:Compensation:Cancelled", "workflow:Workflow:Cancelled");
+    }
+
+    /// <summary>GIVEN failed result and observer faults WHEN executing THEN the primary error stays intact.</summary>
+    [Fact]
+    public async Task ObserverFaults_ShouldNotChangeReturnedError()
+    {
+        var workflow = WorkflowBuilder<int>.Create().Then(_ => Result<int>.Failure(Error.Failure("STEP"))).Build();
+        var result = await workflow.ExecuteObservedAsync(0, _ => throw new InvalidOperationException("observer"),
+            TestContext.Current.CancellationToken);
+        result.TryGetError(out var error).Should().BeTrue();
+        error!.Error.Should().Be(Error.Failure("STEP"));
+    }
+
     /// <summary>GIVEN observer faults WHEN executing THEN neither result nor actual cancellation changes.</summary>
     [Fact]
     public async Task ObserverFaults_ShouldNotChangeSuccessOrCancellation()
@@ -200,7 +230,7 @@ public sealed class WorkflowObservationTests
 
     /// <summary>GIVEN no observer WHEN executing more synchronous nodes THEN no per-node observation allocation occurs.</summary>
     [Fact]
-    public void DisabledObservation_ShouldNotAllocatePerForwardNode()
+    public async Task DisabledObservation_ShouldNotAllocatePerForwardNode()
     {
         var empty = WorkflowBuilder<int>.Create().Build();
         var builder = WorkflowBuilder<int>.Create();
@@ -209,17 +239,17 @@ public sealed class WorkflowObservationTests
         var many = builder.Build();
         var token = TestContext.Current.CancellationToken;
 
-        static long Measure(Workflow<int> workflow, CancellationToken token)
+        static async Task<long> Measure(Workflow<int> workflow, CancellationToken token)
         {
             for (var index = 0; index < 100; index++)
-                _ = workflow.ExecuteAsync(0, token).GetAwaiter().GetResult();
+                _ = await workflow.ExecuteAsync(0, token);
             var before = GC.GetAllocatedBytesForCurrentThread();
             for (var index = 0; index < 100; index++)
-                _ = workflow.ExecuteAsync(0, token).GetAwaiter().GetResult();
+                _ = await workflow.ExecuteAsync(0, token);
             return GC.GetAllocatedBytesForCurrentThread() - before;
         }
 
-        Measure(many, token).Should().Be(Measure(empty, token));
+        (await Measure(many, token)).Should().Be(await Measure(empty, token));
     }
 
     private static string Format(WorkflowObservation observation)
