@@ -620,6 +620,28 @@ Registro al 26-12-2026 (publicación verificada de las dos primeras oleadas func
 - Segunda oleada funcional, 13 versiones en tres manifiestos dependientes: [#277](https://github.com/sergteje/ResulTus/pull/277), [Release 52011019193](https://github.com/sergteje/ResulTus/actions/runs/52011019193), cuatro primeros; [#278](https://github.com/sergteje/ResulTus/pull/278), [Release 52014424991](https://github.com/sergteje/ResulTus/actions/runs/52014424991), ocho dependientes; [#279](https://github.com/sergteje/ResulTus/pull/279), [Release 52017954541](https://github.com/sergteje/ResulTus/actions/runs/52017954541), Union.SourceGenerators final. Las tres CI de main y los 13 recibos Created, archivos públicos exactos, restauraciones solo NuGet.org, mirrors y tags verificados. Los retrasos de indexación de Mapper.SourceGenerators y Union.SourceGenerators se recuperaron con reintentos solo de verificación, nunca de subida.
 - Referencia publicada `57b024cc7715b32a5af09c18e9cb8912619639de`, [CI 52017954630](https://github.com/sergteje/ResulTus/actions/runs/52017954630) verde. [Issue #276](https://github.com/sergteje/ResulTus/issues/276) y su [acta ODD](odd/tasks/issue-276-evolution-wave2-release.md) trazan la aceptación y el avance independiente de baselines públicas. Las versiones de la tabla inicial quedan como referencia histórica, no como última versión.
 
+
+### 7.5 Siguiente iteración — backlog propuesto
+
+Issues creadas tras contrastar el ecosistema publicado con `sergteje/Arquitectura` en su commit `f4a6a990`. La necesidad concreta de múltiples validadores, mapping fallible y presencia explícita debe confirmarse con escenarios de consumidor antes de congelar cada API. Issues abiertas son propuestas, no funcionalidades entregadas.
+
+| Prioridad orientativa | Incremento | Issue | Dependencia o validación |
+|---|---|---|---|
+| Alta | Varios validadores por petición | [#283](https://github.com/sergteje/ResulTus/issues/283) | Validar registro y mapper existentes en Arquitectura. |
+| Alta | Mapping fallible con Result | [#284](https://github.com/sergteje/ResulTus/issues/284) | Creación de destino; primera falla y excepciones preservadas. |
+| Alta | Presencia explícita para actualizaciones | [#285](https://github.com/sergteje/ResulTus/issues/285) | Acordar contrato ausente/null/valor con consumidor real. |
+| Alta | Assertions para informes | [#288](https://github.com/sergteje/ResulTus/issues/288) | Inventariar API; validar lectores de importación. |
+| Media | Contratos generados anidados | [#286](https://github.com/sergteje/ResulTus/issues/286) | Mantener diagnósticos existentes. |
+| Media | Observación de Workflow | [#287](https://github.com/sergteje/ResulTus/issues/287) | Acordar semántica y validar workflow de Arquitectura. |
+| Media | Límites por llamada para HTTP tipado | [#289](https://github.com/sergteje/ResulTus/issues/289) | Evaluar valor sobre MaxResponseContentBufferSize y límites existentes. |
+| Media | Análisis de resultados locales ignorados | [#290](https://github.com/sergteje/ResulTus/issues/290) | Análisis de flujo con pruebas negativas. |
+| Media | Code fix seguro para RESULT004 | [#291](https://github.com/sergteje/ResulTus/issues/291) | Solo transformaciones que preserven semántica. |
+| Media | Uniones generadas anidadas | [#292](https://github.com/sergteje/ResulTus/issues/292) | Partir de los genéricos top-level ya publicados. |
+| Media | Contexto de validación en hijos | [#293](https://github.com/sergteje/ResulTus/issues/293) | Coordinar con contratos anidados #286. |
+| Condicionada | Correlación de Workflow | [#294](https://github.com/sergteje/ResulTus/issues/294) | Diseñar después de la observación #287. |
+
+La verificación en Arquitectura se realizará sobre los paquetes publicados y con evidencia de commit y resultados. La aplicación conserva su propia arquitectura, sin introducir dependencia de Entity Framework. Paralelismo de Workflow y políticas avanzadas de resiliencia siguen condicionados por sus decisiones y casos de uso descritos en sus EVO.
+
 ## 8. Referencias y gobierno de cambios
 
 - [ECOSYSTEM.md](ECOSYSTEM.md): visión y límites de largo plazo.
