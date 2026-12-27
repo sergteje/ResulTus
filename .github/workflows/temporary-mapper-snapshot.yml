@@ -1,0 +1,19 @@
+name: Temporary mapper snapshot
+on:
+  push:
+    branches:
+      - feat/evo-104a-fallible-mapper
+    paths:
+      - .github/workflows/temporary-mapper-snapshot.yml
+permissions:
+  contents: read
+jobs:
+  snapshot:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73
+        with:
+          dotnet-version: '11.0.x'
+      - run: dotnet run --project scripts/ApiSnapshot -c Release -- --write
+      - run: cat tests/ResulTus.ApiCompat.Tests/PublicApi/ResulTus.Mapper.txt
