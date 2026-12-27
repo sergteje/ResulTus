@@ -8,9 +8,9 @@
   <img src="https://raw.githubusercontent.com/sergteje/ResulTus/main/assets/branding/logo-light.png" alt="ResulTus - Make every result count." width="420">
 </picture>
 
-This package ships nine Roslyn analyzers that turn [ResulTus](https://github.com/sergteje/ResulTus)
+This package ships ten Roslyn analyzers that turn [ResulTus](https://github.com/sergteje/ResulTus)
 misuse into build-time diagnostics instead of a runtime surprise. The ids `RESULT001` through
-`RESULT009` are part of the public contract, so a rule is suppressed or escalated by id, not by
+`RESULT010` are part of the public contract, so a rule is suppressed or escalated by id, not by
 toggling the package.
 
 ## Install
@@ -46,6 +46,7 @@ is outside the verified SDK matrix. See the [compiler compatibility guide](https
 | `RESULT007` | Async result is not awaited | Warning | A `Task<Result<...>>` or `ValueTask<Result<...>>` produced as an expression statement and then dropped, so nothing observes the outcome and an exception inside it becomes an unobserved task exception. Assigning the task, discarding it with `_ =`, awaiting it, returning it, or passing it to another call are all deliberate and do not report. |
 | `RESULT008` | Awaited result is discarded | Warning | An `await` used as a whole expression statement whose awaited value is a `Result`, so the failure is lost after the work is done. Assigning the awaited value, returning it, passing it as an argument, using it in a condition, or discarding it with `_ = await` do not report. Awaiting the official Testing `ShouldSucceedAsync` unit assertion also checks the outcome. |
 | `RESULT009` | Error created inline | Warning | A direct consumer call to a code-carrying `ResulTus.Error` factory (`Failure`, `Validation`, `NotFound`, `Conflict`, `Unauthorized`, `Forbidden`, `Timeout`, `Cancelled`, `Unexpected`). Use a generated `[ResultErrors]` factory instead; `Error.FromException` and `Error.None` do not report. |
+| `RESULT010` | Local result is not consumed | Info | A result-producing invocation or await initializes a local that is provably never read, or is overwritten by the immediately following assignment without reading the old value. Captured locals, explicit discards, guards, returns, argument reads and uncertain flow are excluded. |
 
 `RESULT004` is `Info` because a redundant `Bind` is noise, not a lost outcome. Every other rule is
 a `Warning`.

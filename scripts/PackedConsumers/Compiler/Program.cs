@@ -91,5 +91,6 @@ public static class AnalyzerProbe
     public static void IgnoredResult()
     {
         Result.Success();
+        var unread = Result<int>.Success(1);
     }
 }

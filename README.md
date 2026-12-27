@@ -150,7 +150,7 @@ All 25 packages below have published versions on [NuGet.org](https://www.nuget.o
 | --- | --- | --- |
 | [`ResulTus.Logging`](src/ResulTus.Logging/README.md) | [NuGet](https://www.nuget.org/packages/ResulTus.Logging) | Structured ILogger outcome fields and opt-in message suppression. |
 | [`ResulTus.Diagnostics`](src/ResulTus.Diagnostics/README.md) | [NuGet](https://www.nuget.org/packages/ResulTus.Diagnostics) | Opt-in Activity/DiagnosticListener instrumentation and measurements. |
-| [`ResulTus.Analyzers`](src/ResulTus.Analyzers/README.md) | [NuGet](https://www.nuget.org/packages/ResulTus.Analyzers) | Nine Roslyn diagnostics for result misuse and composition mistakes. |
+| [`ResulTus.Analyzers`](src/ResulTus.Analyzers/README.md) | [NuGet](https://www.nuget.org/packages/ResulTus.Analyzers) | Ten Roslyn diagnostics for result misuse and composition mistakes. |
 | [`ResulTus.SourceGenerators`](src/ResulTus.SourceGenerators/README.md) | [NuGet](https://www.nuget.org/packages/ResulTus.SourceGenerators) | Compile-time error factories and error-code constants with diagnostics. |
 | [`ResulTus.Testing`](src/ResulTus.Testing/README.md) | [NuGet](https://www.nuget.org/packages/ResulTus.Testing) | Framework-agnostic result and contract-validation assertions. |
 
