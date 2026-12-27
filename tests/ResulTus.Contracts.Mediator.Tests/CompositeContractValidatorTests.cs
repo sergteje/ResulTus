@@ -60,8 +60,8 @@ public sealed class CompositeContractValidatorTests
         var result = await validator.ValidateAsync(original, TestContext.Current.CancellationToken);
 
         seenBySecond.Should().BeSameAs(original);
-        result.TryGetValue(out var actual).Should().BeTrue();
-        actual.Should().BeSameAs(original);
+        result.IsSuccess.Should().BeTrue();
+        result.Match(value => value, _ => throw new InvalidOperationException()).Should().BeSameAs(original);
     }
 
     [Fact]
