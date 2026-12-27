@@ -14,9 +14,9 @@ Branch: feat/evo-405b-workflow-observation. Delivery: draft feature PR; runner: 
 
 | Task | Spec | Route | Status | Commit |
 |---|---|---|---|---|
-| T1: Add explicit per-execution observer and structural identifiers | S1,S3,S4 | implementation | Planned | — |
-| T2: Preserve forward, reverse cleanup, recovery and cancellation semantics | S1,S4 | implementation and regression tests | Planned | — |
-| T3: Public API, package documentation, packed consumer and AOT sample | S1,S3,S4 | tests/docs | Planned | — |
+| T1: Add explicit per-execution observer and structural identifiers | S1,S3,S4 | implementation | Implemented; CI pending | — |
+| T2: Preserve forward, reverse cleanup, recovery and cancellation semantics | S1,S4 | implementation and regression tests | Implemented; CI pending | — |
+| T3: Public API, package documentation, packed consumer and AOT sample | S1,S3,S4 | tests/docs | Implemented; snapshot generation and CI pending | — |
 | T4: Verify Release CI and applicable Arquitectura scenario | S2,S4 | CI and consumer | Pending post-release | — |
 
 ## Log
@@ -25,3 +25,5 @@ Branch: feat/evo-405b-workflow-observation. Delivery: draft feature PR; runner: 
 - L2: Issue #287. Explicit per-call ExecuteObservedAsync(initialState, Action<WorkflowObservation>, cancellationToken) avoids changing existing ExecuteAsync or putting callbacks on reusable builders. Every started operation has exactly one terminal event (success, Result failure, cancellation, or fault). Workflow start occurs even for a pre-canceled token; skipped operations never start. Forward events are nested and ordered; branch paths use positional indexes and true/false segments; composed sequences are flattened so duplicate occurrences remain distinct. Compensation events reuse the completed step path with a distinct operation, in reverse order, for ordinary and exceptional cleanup; recovery has its own path. Observations contain only structure, operation and phase; no state, error, exception, timestamp, or request data.
 - L3: Synchronous callbacks execute inline and should be non-blocking; observer exceptions are ignored, including observer-only OperationCanceledException, to preserve workflow termination. Callbacks are serialized within an execution but concurrent executions may call the same callback concurrently. Caller/workflow cancellation and exceptions remain unchanged. The disabled execution does not allocate path strings, event collections or observation context. No timing/allocation claim without measurement. 
 - L4: Arquitectura docs/lab-request-workflow.md describes an authorized command validation, private snapshot, conditional separation and terminal SQL unit of work. Metadata-only observation fits preflight/terminal stage visibility without exposing private state, tenant IDs, SQL data, notes or inventing compensation after commit. Verify a fictional consumer scenario after package publication. #294 correlation is a separate follow-up.
+
+- L5: Added execution-local context, path generation only on opt-in, metadata-only operation events, and callback fault isolation. Tests cover sync/async, branches, reusable subworkflows, compensation and recovery, exceptions and cancellation, observer faults, concurrent and disabled execution. Packed and AOT samples execute the observer path. No local SDK; CI and the generated API snapshot are pending.
