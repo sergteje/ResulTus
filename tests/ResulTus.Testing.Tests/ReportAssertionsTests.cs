@@ -4,8 +4,10 @@ using ResulTus.Validation;
 
 namespace ResulTus.Testing.Tests;
 
+/// <summary>Exercises assertions for indexed results and validation reports.</summary>
 public sealed class ReportAssertionsTests
 {
+    /// <summary>Preserves indexed typed errors including null.</summary>
     [Fact]
     public void GivenIndexedFailures_WhenAsserting_ThenOriginalErrorAndNullArePreserved()
     {
@@ -22,6 +24,7 @@ public sealed class ReportAssertionsTests
         Assert.Throws<ArgumentNullException>(() => ReportAssertions.ShouldFailAt<int, string>(null!, 0));
     }
 
+    /// <summary>Preserves the shared error for a failed import row.</summary>
     [Fact]
     public async Task GivenImportRows_WhenFinalRowFails_ThenSharedErrorAndIndexArePreserved()
     {
@@ -34,6 +37,7 @@ public sealed class ReportAssertionsTests
         Assert.Throws<ArgumentNullException>(() => ReportAssertions.ShouldFailAt<int>(null!, 0));
     }
 
+    /// <summary>Propagates cancellation from awaited results.</summary>
     [Fact]
     public async Task GivenAwaitedResults_WhenCancelled_ThenCancellationPropagates()
     {
@@ -43,6 +47,7 @@ public sealed class ReportAssertionsTests
         await Assert.ThrowsAnyAsync<OperationCanceledException>(() => task.ShouldFailAtAsync(0));
     }
 
+    /// <summary>Retains matching validation incidents in their original order.</summary>
     [Fact]
     public async Task GivenValidationReport_WhenMatchingPathAndCode_ThenDuplicatesAndOrderRemain()
     {
@@ -57,6 +62,7 @@ public sealed class ReportAssertionsTests
         Assert.Throws<ArgumentNullException>(() => report.ShouldHaveIncident(null!, "INVALID"));
     }
 
+    /// <summary>Propagates null argument and task failures.</summary>
     [Fact]
     public async Task GivenNullArgumentsAndFaultedTasks_WhenAsserting_ThenOriginalErrorsPropagate()
     {
@@ -68,6 +74,7 @@ public sealed class ReportAssertionsTests
         Assert.Equal("expected", (await Assert.ThrowsAsync<InvalidOperationException>(() => faulted.ShouldHaveIncidentAsync("", null))).Message);
     }
 
+    /// <summary>Returns the typed error from an awaited list.</summary>
     [Fact]
     public async Task GivenAsyncRows_WhenMatching_ThenErrorIsReturned()
     {
