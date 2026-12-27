@@ -45,6 +45,10 @@ unions and other unsupported conversions diagnose `RESULTMAP008`. Projection is 
 of creation and update mapping. No query-provider-specific translation is promised.
 See the [Mapper guide](https://github.com/sergteje/ResulTus/blob/main/docs/mapper.md#query-projections).
 
+## Fallible creation mappings
+
+The `[MapFallible]` method attribute opts into mapping a non-nullable object source to `Result<TTarget>` or `Result<TTarget, TError>`. A compatible `[MapConverter]` returns the same Result tier and error type. Direct source members are evaluated in ordinal target-member order, each converter executes once, and the first failure returns before the destination is constructed. Converter exceptions and cancellation propagate. The initial subset requires an accessible parameterless target constructor and direct convention members. Configuration attributes, nested paths and unsupported conversions receive generator diagnostics. Existing creation and update methods retain their original semantics.
+
 ## Compiler compatibility
 
 Compiler compatibility is separate from application runtime compatibility. This package is built
