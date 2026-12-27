@@ -398,7 +398,7 @@ if (workflowFailure.IsSuccess
 var fallibleMapper = new SmokeFallibleMapper();
 var fallibleSuccess = fallibleMapper.Map(new SmokeFallibleInput { Value = "42" });
 var fallibleFailure = fallibleMapper.Map(new SmokeFallibleInput { Value = "invalid" });
-if (!fallibleSuccess.TryGetValue(out var mappedValue, out _) || mappedValue.Value != 42
+if (!fallibleSuccess.TryGetValue(out var mappedValue, out _) || mappedValue?.Value != 42
     || fallibleFailure.TryGetValue(out _, out var mappingError) || mappingError.Code != "INVALID_NUMBER")
 {
     Fail("generated fallible mapping");
