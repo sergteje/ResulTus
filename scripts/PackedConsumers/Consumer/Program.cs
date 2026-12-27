@@ -74,6 +74,11 @@ Check(PackedFormValidator.Instance.Validate(new PackedForm { Name = "" }).IsFail
     "Contracts.SourceGenerators");
 Check(new PackedMapper().ToDto(new PackedCustomer { Name = "Ada" }).Name == "Ada",
     "Mapper.SourceGenerators");
+var packedFallible = new PackedFallibleMapper().Map(new PackedFallibleInput { Value = "42" });
+Check(packedFallible.TryGetValue(out var packedValue, out _) && packedValue?.Value == 42,
+    "Mapper.SourceGenerators fallible");
+Check(new PackedFallibleMapper().Map(new PackedFallibleInput { Value = "bad" }).IsFailure,
+    "Mapper.SourceGenerators fallible failure");
 
 // Runtime mediator + generated registrations, Contracts integration and Resilience DI.
 var services = new ServiceCollection()
@@ -161,4 +166,18 @@ public sealed class PackedDto
 public partial class PackedMapper
 {
     public partial PackedDto ToDto(PackedCustomer source);
+}
+
+public sealed class PackedFallibleInput { public string Value { get; set; } = ""; }
+public sealed class PackedFallibleOutput { public int Value { get; set; } }
+[Mapper]
+public partial class PackedFallibleMapper
+{
+    [MapFallible]
+    public partial Result<PackedFallibleOutput> Map(PackedFallibleInput input);
+
+    [MapConverter]
+    private static Result<int> Parse(string input) => int.TryParse(input, out var value)
+        ? Result<int>.Success(value)
+        : Result<int>.Failure(Error.Validation("INVALID_NUMBER"));
 }
