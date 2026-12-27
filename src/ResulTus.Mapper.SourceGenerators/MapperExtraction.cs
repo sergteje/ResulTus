@@ -142,11 +142,13 @@ internal static class MapperExtraction
                 }
 
                 var config = ReadMethodConfig(method, methodLocation);
-                var body = TryGetProjectionTypes(method, out var projectionSource, out var projectionTarget)
-                    ? BuildProjectionBody(projectionSource, projectionTarget, config, methodLocation)
-                    : IsUpdateMethod(method)
-                        ? BuildUpdateBody(method, config, methodLocation)
-                        : BuildTopLevelBody(method, config, methodLocation);
+                var body = HasAttribute(method, "ResulTus.Mapper.MapFallibleAttribute")
+                    ? BuildFallibleBody(method, config, methodLocation)
+                    : TryGetProjectionTypes(method, out var projectionSource, out var projectionTarget)
+                        ? BuildProjectionBody(projectionSource, projectionTarget, config, methodLocation)
+                        : IsUpdateMethod(method)
+                            ? BuildUpdateBody(method, config, methodLocation)
+                            : BuildTopLevelBody(method, config, methodLocation);
                 if (body is null)
                 {
                     continue;
@@ -712,6 +714,160 @@ internal static class MapperExtraction
             }
 
             return config;
+        }
+
+        // Initial, deliberately narrow fallible plan: direct readable members and an
+        // accessible parameterless target. Diagnose unsupported shapes rather than emit
+        // a mapping which could construct the destination before a later failure.
+        private TopLevelBody? BuildFallibleBody(IMethodSymbol method, MethodConfig config, Location location)
+        {
+            if (method.Parameters.Length != 1
+                || method.ReturnType is not INamedTypeSymbol resultType
+                || resultType.IsUnboundGenericType)
+            {
+                Report(MapperDiagnosticIds.MethodShape,
+                    "Fallible mappings require one source parameter and a Result<T> or Result<T, TError> return.", location);
+                return null;
+            }
+
+            var resultDefinition = resultType.OriginalDefinition;
+            var shared = SymbolEqualityComparer.Default.Equals(resultDefinition,
+                _compilation.GetTypeByMetadataName("ResulTus.Result`1"));
+            var typed = SymbolEqualityComparer.Default.Equals(resultDefinition,
+                _compilation.GetTypeByMetadataName("ResulTus.Result`2"));
+            if (!shared && !typed)
+            {
+                Report(MapperDiagnosticIds.MethodShape,
+                    "A fallible mapping must return ResulTus.Result<T> or ResulTus.Result<T, TError>.", location);
+                return null;
+            }
+
+            if (!config.IsEmpty || config.StrictSource || config.StrictTarget)
+            {
+                Report(MapperDiagnosticIds.Configuration,
+                    "Fallible mappings currently support convention members only; mapping configuration is not supported.", location);
+                return null;
+            }
+
+            var source = method.Parameters[0];
+            var sourceType = NormalizeCore(source.Type);
+            var targetType = resultType.TypeArguments[0];
+            if (IsNullableType(source.Type) || IsNullableType(targetType)
+                || !IsObjectType(sourceType, allowInterface: true)
+                || targetType is not INamedTypeSymbol targetNamed
+                || targetNamed.IsAbstract || targetNamed.IsRefLikeType
+                || !IsObjectType(targetType, allowInterface: false)
+                || !HasAccessibleParameterlessConstructor(targetNamed))
+            {
+                Report(MapperDiagnosticIds.MethodShape,
+                    "Fallible mappings currently require a non-nullable object source and a constructible object target with an accessible parameterless constructor.", location);
+                return null;
+            }
+
+            var sourceMembers = BuildSourceMemberMap(sourceType);
+            var properties = GetWritableTargetProperties(targetType);
+            var prefix = new StringBuilder();
+            var sourceName = MemberAccess(source.Name);
+            if (source.Type.IsReferenceType)
+            {
+                prefix.Append("        global::System.ArgumentNullException.ThrowIfNull(")
+                    .Append(sourceName).Append(");\\n");
+            }
+
+            var assignments = new List<string>();
+            foreach (var target in properties)
+            {
+                _cancellationToken.ThrowIfCancellationRequested();
+                if (!sourceMembers.Direct.TryGetValue(target.Name, out var path))
+                {
+                    Report(MapperDiagnosticIds.Target,
+                        $"The fallible target member '{target.Name}' needs a directly matching readable source member.", location);
+                    return null;
+                }
+
+                var sourceMember = path.Leaf;
+                ConverterInfo? fallible = null;
+                var incompatible = false;
+                foreach (var converter in _converters)
+                {
+                    if (!SymbolEqualityComparer.Default.Equals(StripNullability(converter.ParameterType),
+                            StripNullability(sourceMember.Type))
+                        || converter.ReturnType is not INamedTypeSymbol converterResult)
+                    {
+                        continue;
+                    }
+
+                    var converterShared = SymbolEqualityComparer.Default.Equals(converterResult.OriginalDefinition,
+                        _compilation.GetTypeByMetadataName("ResulTus.Result`1"));
+                    var converterTyped = SymbolEqualityComparer.Default.Equals(converterResult.OriginalDefinition,
+                        _compilation.GetTypeByMetadataName("ResulTus.Result`2"));
+                    if ((!converterShared && !converterTyped)
+                        || !SymbolEqualityComparer.Default.Equals(StripNullability(converterResult.TypeArguments[0]),
+                            StripNullability(target.Type)))
+                    {
+                        continue;
+                    }
+
+                    if (shared != converterShared || (typed
+                        && !SymbolEqualityComparer.Default.Equals(converterResult.TypeArguments[1], resultType.TypeArguments[1])))
+                    {
+                        incompatible = true;
+                        continue;
+                    }
+
+                    if (fallible is not null)
+                    {
+                        Report(MapperDiagnosticIds.Converter,
+                            $"Multiple fallible converters apply to target member '{target.Name}'.", location);
+                        return null;
+                    }
+
+                    fallible = converter;
+                }
+
+                var direct = FindConverter(sourceMember.Type, target.Type);
+                if (incompatible || (fallible is not null && direct is not null))
+                {
+                    Report(MapperDiagnosticIds.Converter,
+                        $"The converter for fallible target member '{target.Name}' has an incompatible error type or is ambiguous.", location);
+                    return null;
+                }
+
+                var valueName = NextVariable("fallibleValue");
+                var sourceExpression = MemberExpression(sourceName, sourceMember);
+                if (fallible is not null)
+                {
+                    var resultName = NextVariable("fallibleResult");
+                    var errorName = NextVariable("fallibleError");
+                    var argument = NeedsSuppression(sourceMember.Type, fallible.ParameterType)
+                        ? "(" + sourceExpression + "!)" : sourceExpression;
+                    prefix.Append("        var ").Append(resultName).Append(" = ")
+                        .Append(MemberAccess(fallible.Name)).Append('(').Append(argument).Append(");\\n")
+                        .Append("        if (!").Append(resultName).Append(".TryGetValue(out var ")
+                        .Append(valueName).Append(", out var ").Append(errorName).Append("))\\n")
+                        .Append("        {\\n            return ").Append(TypeName(method.ReturnType))
+                        .Append(".Failure(").Append(errorName).Append("!);\\n        }\\n");
+                }
+                else
+                {
+                    if (direct is null && !_compilation.ClassifyConversion(sourceMember.Type, target.Type).IsImplicit)
+                    {
+                        Report(MapperDiagnosticIds.Conversion,
+                            $"No direct or fallible converter maps member '{target.Name}'.", location);
+                        return null;
+                    }
+
+                    var expression = direct is null
+                        ? sourceExpression
+                        : InvokeConverter(direct, sourceMember.Type, target.Type, sourceExpression);
+                    prefix.Append("        var ").Append(valueName).Append(" = ").Append(expression).Append(";\\n");
+                }
+
+                assignments.Add(MemberAccess(target.Name) + " = " + valueName + "!");
+            }
+
+            var destination = "new " + TypeName(targetType) + " { " + string.Join(", ", assignments) + " }";
+            return new TopLevelBody(prefix.ToString(), TypeName(method.ReturnType) + ".Success(" + destination + ")", null, false);
         }
 
         private TopLevelBody? BuildTopLevelBody(
