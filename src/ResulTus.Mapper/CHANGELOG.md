@@ -4,6 +4,10 @@ All notable changes to `ResulTus.Mapper` are documented in this file.
 
 ## [Unreleased]
 
+### Added
+
+- Add the opt-in `[MapFallible]` method marker for Result-returning creation mappings.
+
 ## [1.3.0] - 2026-12-26
 
 ### Added
