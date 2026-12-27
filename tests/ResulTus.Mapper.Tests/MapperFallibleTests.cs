@@ -127,4 +127,39 @@ public class MapperFallibleTests
         MapperGeneratorHarness.InvokeStatic(assembly, "Sample.Exercise", "Run")
             .Should().Be("original");
     }
+
+    /// <summary>GIVEN a converter throwing WHEN mapping THEN the original exception propagates.</summary>
+    [Fact]
+    public void FallibleMapping_ConverterException_ShouldPropagate()
+    {
+        var run = MapperGeneratorHarness.Run("""
+            using System;
+            using ResulTus;
+            using ResulTus.Mapper;
+            namespace Sample;
+            public sealed class Input { public string Value { get; set; } = ""; }
+            public sealed class Output { public int Value { get; set; } }
+            [Mapper]
+            public partial class Example
+            {
+                [MapFallible]
+                public partial Result<Output> Map(Input input);
+                [MapConverter]
+                private Result<int> Parse(string input) => throw new InvalidOperationException("original");
+            }
+            public static class Exercise
+            {
+                public static string Run()
+                {
+                    try { new Example().Map(new Input()); return "swallowed"; }
+                    catch (InvalidOperationException exception) { return exception.Message; }
+                }
+            }
+            """);
+
+        run.Diagnostics.Should().BeEmpty();
+        var assembly = run.Emit();
+        MapperGeneratorHarness.InvokeStatic(assembly, "Sample.Exercise", "Run")
+            .Should().Be("original");
+    }
 }
