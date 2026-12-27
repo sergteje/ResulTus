@@ -41,6 +41,30 @@ public sealed class CompositeContractValidatorTests
     }
 
     [Fact]
+    /// <summary>Successful validators receive and return the original request.</summary>
+    public async Task GivenReplacementSuccess_WhenValidating_ThenPreservesOriginalRequest()
+    {
+        var original = new Request();
+        var replacement = new Request();
+        Request? seenBySecond = null;
+        var validator = new CompositeContractValidator<Request>(
+        [
+            (_, _) => ValueTask.FromResult(Result<Request, ValidationErrors>.Success(replacement)),
+            (request, _) =>
+            {
+                seenBySecond = request;
+                return ValueTask.FromResult(Result<Request, ValidationErrors>.Success(request));
+            },
+        ]);
+
+        var result = await validator.ValidateAsync(original, TestContext.Current.CancellationToken);
+
+        seenBySecond.Should().BeSameAs(original);
+        result.TryGetValue(out var actual).Should().BeTrue();
+        actual.Should().BeSameAs(original);
+    }
+
+    [Fact]
     /// <summary>GivenCancellationAfterValidator WhenValidating ThenDoesNotInvokeNextValidator.</summary>
     public async Task GivenCancellationAfterValidator_WhenValidating_ThenDoesNotInvokeNextValidator()
     {
