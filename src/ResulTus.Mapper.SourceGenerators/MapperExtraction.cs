@@ -771,7 +771,7 @@ internal static class MapperExtraction
             if (source.Type.IsReferenceType)
             {
                 prefix.Append("        global::System.ArgumentNullException.ThrowIfNull(")
-                    .Append(sourceName).Append(");\\n");
+                    .Append(sourceName).Append(");\n");
             }
 
             var assignments = new List<string>();
@@ -842,11 +842,11 @@ internal static class MapperExtraction
                     var argument = NeedsSuppression(sourceMember.Type, fallible.ParameterType)
                         ? "(" + sourceExpression + "!)" : sourceExpression;
                     prefix.Append("        var ").Append(resultName).Append(" = ")
-                        .Append(MemberAccess(fallible.Name)).Append('(').Append(argument).Append(");\\n")
+                        .Append(MemberAccess(fallible.Name)).Append('(').Append(argument).Append(");\n")
                         .Append("        if (!").Append(resultName).Append(".TryGetValue(out var ")
-                        .Append(valueName).Append(", out var ").Append(errorName).Append("))\\n")
-                        .Append("        {\\n            return ").Append(TypeName(method.ReturnType))
-                        .Append(".Failure(").Append(errorName).Append("!);\\n        }\\n");
+                        .Append(valueName).Append(", out var ").Append(errorName).Append("))\n")
+                        .Append("        {\n            return ").Append(TypeName(method.ReturnType))
+                        .Append(".Failure(").Append(errorName).Append("!);\n        }\n");
                 }
                 else
                 {
@@ -860,7 +860,7 @@ internal static class MapperExtraction
                     var expression = direct is null
                         ? sourceExpression
                         : InvokeConverter(direct, sourceMember.Type, target.Type, sourceExpression);
-                    prefix.Append("        var ").Append(valueName).Append(" = ").Append(expression).Append(";\\n");
+                    prefix.Append("        var ").Append(valueName).Append(" = ").Append(expression).Append(";\n");
                 }
 
                 assignments.Add(MemberAccess(target.Name) + " = " + valueName + "!");
