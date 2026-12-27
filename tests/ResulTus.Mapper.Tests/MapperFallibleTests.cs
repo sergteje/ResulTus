@@ -162,4 +162,85 @@ public class MapperFallibleTests
         MapperGeneratorHarness.InvokeStatic(assembly, "Sample.Exercise", "Run")
             .Should().Be("original");
     }
+
+    /// <summary>GIVEN a converter for a different error tier WHEN mapping THEN a diagnostic is emitted.</summary>
+    [Fact]
+    public void FallibleMapping_IncompatibleErrors_ShouldReportDiagnostic()
+    {
+        var run = MapperGeneratorHarness.Run("""
+            using ResulTus;
+            using ResulTus.Mapper;
+            namespace Sample;
+            public sealed class Input { public string Value { get; set; } = ""; }
+            public sealed class Output { public int Value { get; set; } }
+            [Mapper]
+            public partial class Example
+            {
+                [MapFallible]
+                public partial Result<Output, string> Map(Input input);
+                [MapConverter]
+                private Result<int> Parse(string input) => Result<int>.Success(1);
+            }
+            """);
+
+        run.Diagnostics.Should().Contain(d => d.Id == "RESULTMAP006"
+            && d.GetMessage().Contains("incompatible"));
+        run.Sources.Should().BeEmpty();
+    }
+
+    /// <summary>GIVEN a configured fallible mapping WHEN the shape is unsupported THEN the generator diagnoses it.</summary>
+    [Fact]
+    public void FallibleMapping_UnsupportedConfiguration_ShouldReportDiagnostic()
+    {
+        var run = MapperGeneratorHarness.Run("""
+            using ResulTus;
+            using ResulTus.Mapper;
+            namespace Sample;
+            public sealed class Input { public int Value { get; set; } }
+            public sealed class Output { public int Value { get; set; } }
+            [Mapper]
+            public partial class Example
+            {
+                [MapFallible, MapIgnoreTarget("Value")]
+                public partial Result<Output> Map(Input input);
+            }
+            """);
+
+        run.Diagnostics.Should().Contain(d => d.Id == "RESULTMAP003"
+            && d.GetMessage().Contains("configuration"));
+        run.Sources.Should().BeEmpty();
+    }
+
+    /// <summary>GIVEN a null source WHEN a fallible mapping is invoked THEN argument validation is preserved.</summary>
+    [Fact]
+    public void FallibleMapping_NullSource_ShouldThrowArgumentNullException()
+    {
+        var run = MapperGeneratorHarness.Run("""
+            using System;
+            using ResulTus;
+            using ResulTus.Mapper;
+            namespace Sample;
+            public sealed class Input { public int Value { get; set; } }
+            public sealed class Output { public int Value { get; set; } }
+            [Mapper]
+            public partial class Example
+            {
+                [MapFallible]
+                public partial Result<Output> Map(Input input);
+            }
+            public static class Exercise
+            {
+                public static string Run()
+                {
+                    try { new Example().Map(null!); return "swallowed"; }
+                    catch (ArgumentNullException exception) { return exception.ParamName ?? ""; }
+                }
+            }
+            """);
+
+        run.Diagnostics.Should().BeEmpty();
+        var assembly = run.Emit();
+        MapperGeneratorHarness.InvokeStatic(assembly, "Sample.Exercise", "Run")
+            .Should().Be("input");
+    }
 }
