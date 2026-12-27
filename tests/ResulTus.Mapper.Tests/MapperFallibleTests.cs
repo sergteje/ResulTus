@@ -243,4 +243,82 @@ public class MapperFallibleTests
         MapperGeneratorHarness.InvokeStatic(assembly, "Sample.Exercise", "Run")
             .Should().Be("input");
     }
+
+    /// <summary>GIVEN a constructor requiring arguments WHEN mapped in the initial fallible subset THEN a diagnostic is emitted.</summary>
+    [Fact]
+    public void FallibleMapping_UnsupportedConstructor_ShouldReportDiagnostic()
+    {
+        var run = MapperGeneratorHarness.Run("""
+            using ResulTus;
+            using ResulTus.Mapper;
+            namespace Sample;
+            public sealed class Input { public int Value { get; set; } }
+            public sealed class Output { public Output(int value) { Value = value; } public int Value { get; } }
+            [Mapper]
+            public partial class Example
+            {
+                [MapFallible]
+                public partial Result<Output> Map(Input input);
+            }
+            """);
+
+        run.Diagnostics.Should().Contain(d => d.Id == "RESULTMAP002"
+            && d.GetMessage().Contains("parameterless constructor"));
+        run.Sources.Should().BeEmpty();
+    }
+
+    /// <summary>GIVEN nullable conversion input WHEN the converter accepts null THEN it observes the supplied null.</summary>
+    [Fact]
+    public void FallibleMapping_NullableMember_ShouldReachNullableConverter()
+    {
+        var run = MapperGeneratorHarness.Run("""
+            using ResulTus;
+            using ResulTus.Mapper;
+            namespace Sample;
+            public sealed class Input { public string? Value { get; set; } }
+            public sealed class Output { public int Value { get; set; } }
+            [Mapper]
+            public partial class Example
+            {
+                [MapFallible]
+                public partial Result<Output> Map(Input input);
+                [MapConverter]
+                private Result<int> Parse(string? input) => Result<int>.Success(input is null ? 7 : 8);
+            }
+            public static class Exercise
+            {
+                public static int Run() => new Example().Map(new Input())
+                    .Match(value => value.Value, error => -1);
+            }
+            """);
+
+        run.Diagnostics.Should().BeEmpty();
+        var assembly = run.Emit();
+        MapperGeneratorHarness.InvokeStatic(assembly, "Sample.Exercise", "Run")
+            .Should().Be(7);
+    }
+
+    /// <summary>GIVEN a legacy mapper WHEN a fallible mapper is declared too THEN the legacy path still compiles.</summary>
+    [Fact]
+    public void FallibleMapping_ExistingMapping_ShouldRemainAvailable()
+    {
+        var run = MapperGeneratorHarness.Run("""
+            using ResulTus;
+            using ResulTus.Mapper;
+            namespace Sample;
+            public sealed class Input { public int Value { get; set; } }
+            public sealed class Output { public int Value { get; set; } }
+            [Mapper]
+            public partial class Example
+            {
+                public partial Output Map(Input input);
+                [MapFallible]
+                public partial Result<Output> MapResult(Input input);
+            }
+            """);
+
+        run.Diagnostics.Should().BeEmpty();
+        run.ShouldCompile();
+        run.Text.Should().Contain("partial global::Sample.Output Map(");
+    }
 }
