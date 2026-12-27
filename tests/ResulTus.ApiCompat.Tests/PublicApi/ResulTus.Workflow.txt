@@ -1,6 +1,7 @@
 ﻿T: sealed class ResulTus.Workflow.Workflow<TState> : System.Object
 M: ResulTus.Workflow.Workflow<TState>.ExecuteAsync(TState initialState, System.Threading.CancellationToken cancellationToken = default) -> System.Threading.Tasks.ValueTask<ResulTus.Result<TState, ResulTus.Workflow.WorkflowError>>
 M: ResulTus.Workflow.Workflow<TState>.ExecuteObservedAsync(TState initialState, System.Action<ResulTus.Workflow.WorkflowObservation> observer, System.Threading.CancellationToken cancellationToken = default) -> System.Threading.Tasks.ValueTask<ResulTus.Result<TState, ResulTus.Workflow.WorkflowError>>
+M: ResulTus.Workflow.Workflow<TState>.ExecuteWithActivityAsync(TState initialState, System.Threading.CancellationToken cancellationToken = default) -> System.Threading.Tasks.ValueTask<ResulTus.Result<TState, ResulTus.Workflow.WorkflowError>>
 T: sealed class ResulTus.Workflow.WorkflowBranchBuilder<TState> : System.Object
 M: ResulTus.Workflow.WorkflowBranchBuilder<TState>.Then(System.Func<TState, ResulTus.Result<TState>> step) -> ResulTus.Workflow.WorkflowBranchBuilder<TState>
 M: ResulTus.Workflow.WorkflowBranchBuilder<TState>.Then(System.Func<TState, System.Threading.CancellationToken, System.Threading.Tasks.Task<ResulTus.Result<TState>>> step) -> ResulTus.Workflow.WorkflowBranchBuilder<TState>

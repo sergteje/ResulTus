@@ -16,7 +16,7 @@ Branch: feat/evo-705a-workflow-activity. Delivery: stacked draft PR on EVO-405b 
 |---|---|---|---|---|
 | T1: Evaluate ambient correlation in real consumer and choose bounded opt-in | S1,S2,S3 | design | Done | — |
 | T2: Add BCL Activity observer route with no dependency or exporter | S1,S3,S4 | implementation | Implemented; CI pending | — |
-| T3: Cover parent capture, absence/downsampling, cancellation, bounded tags, no-listener allocations, docs and consumers | S1,S4 | tests/docs | Implemented; snapshot and CI pending | — |
+| T3: Cover parent capture, absence/downsampling, cancellation, bounded tags, no-listener allocations, docs and consumers | S1,S4 | tests/docs | Implemented; snapshot generated; CI pending | — |
 | T4: Verify Release CI and applicable Arquitectura scenario after release | S2,S4 | CI and consumer | Pending | — |
 
 ## Log
@@ -26,3 +26,5 @@ Branch: feat/evo-705a-workflow-activity. Delivery: stacked draft PR on EVO-405b 
 - L3: Explicit ExecuteWithActivityAsync captures Activity.Current once at call entry. If there is no ambient activity or IsAllDataRequested is false, execute through ordinary ExecuteAsync without allocating observation context or tags. Otherwise add exactly one event per enabled workflow observation on that captured activity, using a fixed event name and exactly three fixed tags: operation and phase from finite enums, structural path from the existing observation bounded to 128 characters; use a fixed "overflow" marker if longer. No metric dimensions or span tags, no trace IDs or custom payloads, and no new spans. Existing ambient activity ownership is unchanged; caller controls recording/export. Only opt in for bounded in-process workflows because events are retained until span completion. Existing ExecuteAsync/ExecuteObservedAsync are unchanged; cancellation and errors are preserved.
 
 - L4: Added explicit captured-Activity route and fixed event mapping. Closure creation remains in a separate helper only used when data is requested. Tests cover captured parent even if a step opens another activity, bounded paths/tags, no listener and propagation-only paths, and cancellation identity. Packed consumer and AOT samples execute the recorded route. Snapshot generation and CI pending; no new dependencies or exporter.
+
+- L5: Isolated verification workflow [52166132708](https://github.com/sergteje/ResulTus/actions/runs/52166132708) generated the public snapshot using repository ApiSnapshot --write and executed five focused tests on net10.0 successfully, including disabled allocation shape. Copied the generated lines without alteration. Full branch CI and actual Arquitectura publication/consumer evidence remain pending.
