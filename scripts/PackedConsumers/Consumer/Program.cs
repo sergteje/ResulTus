@@ -172,7 +172,7 @@ public partial class PackedMapper
 }
 
 public sealed class PackedFallibleInput { public string Value { get; set; } = ""; }
-public sealed class PackedFallibleOutput { public int Value { get; set; } }
+public sealed class PackedFallibleOutput(int Value) { public int Value { get; } = Value; }
 [Mapper]
 public partial class PackedFallibleMapper
 {

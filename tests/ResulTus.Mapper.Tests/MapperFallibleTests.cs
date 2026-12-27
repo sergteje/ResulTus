@@ -201,13 +201,13 @@ public class MapperFallibleTests
             [Mapper]
             public partial class Example
             {
-                [MapFallible, MapIgnoreTarget("Value")]
+                [MapFallible, MapIgnoreTarget("Missing")]
                 public partial Result<Output> Map(Input input);
             }
             """);
 
         run.Diagnostics.Should().Contain(d => d.Id == "RESULTMAP003"
-            && d.GetMessage().Contains("configuration"));
+            && d.GetMessage().Contains("exclusion"));
         run.Sources.Should().BeEmpty();
     }
 
@@ -244,7 +244,7 @@ public class MapperFallibleTests
             .Should().Be("input");
     }
 
-    /// <summary>GIVEN a constructor requiring arguments WHEN mapped in the initial fallible subset THEN a diagnostic is emitted.</summary>
+    /// <summary>GIVEN a constructor with an unmatched parameter WHEN mapping THEN a diagnostic is emitted.</summary>
     [Fact]
     public void FallibleMapping_UnsupportedConstructor_ShouldReportDiagnostic()
     {
@@ -262,8 +262,8 @@ public class MapperFallibleTests
             }
             """);
 
-        run.Diagnostics.Should().Contain(d => d.Id == "RESULTMAP002"
-            && d.GetMessage().Contains("parameterless constructor"));
+        run.Diagnostics.Should().Contain(d => d.Id == "RESULTMAP005"
+            && d.GetMessage().Contains("constructor"));
         run.Sources.Should().BeEmpty();
     }
 
@@ -383,4 +383,140 @@ public class MapperFallibleTests
             && d.GetMessage().Contains("ambiguous"));
         run.Sources.Should().BeEmpty();
     }
+
+    /// <summary>GIVEN constructor and property conversions WHEN the latter fails THEN no destination is constructed.</summary>
+    [Fact]
+    public void FallibleMapping_ConstructorAndProperty_ShouldConvertBeforeConstruction()
+    {
+        var run = MapperGeneratorHarness.Run("""
+            using ResulTus;
+            using ResulTus.Mapper;
+            namespace Sample;
+            public sealed class Input { public string First { get; set; } = ""; public string Second { get; set; } = ""; }
+            public sealed class Output
+            {
+                public Output(int First) { this.First = First; Counters.Constructed++; }
+                public int First { get; }
+                public int Second { get; init; }
+            }
+            public static class Counters { public static string Calls = ""; public static int Constructed; }
+            [Mapper]
+            public partial class Example
+            {
+                [MapFallible]
+                public partial Result<Output, string> Map(Input input);
+                [MapConverter]
+                private Result<int, string> Parse(string input)
+                {
+                    Counters.Calls += input;
+                    return int.TryParse(input, out int value)
+                        ? Result<int, string>.Success(value) : Result<int, string>.Failure("invalid");
+                }
+            }
+            public static class Exercise
+            {
+                public static string Run()
+                {
+                    var mapper = new Example();
+                    var failed = mapper.Map(new Input { First = "1", Second = "x" });
+                    var failure = failed.Match(_ => "unexpected", error => error);
+                    var before = Counters.Constructed;
+                    var good = mapper.Map(new Input { First = "2", Second = "3" });
+                    return failure + ":" + before + ":" + good.Match(x => x.First + x.Second, _ => -1)
+                        + ":" + Counters.Calls + ":" + Counters.Constructed;
+                }
+            }
+            """);
+
+        run.Diagnostics.Should().BeEmpty();
+        MapperGeneratorHarness.InvokeStatic(run.Emit(), "Sample.Exercise", "Run")
+            .Should().Be("invalid:0:5:1x23:1");
+    }
+
+    /// <summary>GIVEN renamed and flattened paths WHEN mapping THEN ignored members retain defaults.</summary>
+    [Fact]
+    public void FallibleMapping_ConfiguredPaths_ShouldHonorExplicitAndStrictCoverage()
+    {
+        var run = MapperGeneratorHarness.Run("""
+            using ResulTus;
+            using ResulTus.Mapper;
+            namespace Sample;
+            public sealed class Nested { public string Text { get; set; } = ""; public string Other { get; set; } = ""; }
+            public sealed class Input { public Nested Inner { get; set; } = new(); public int Extra { get; set; } }
+            public sealed class Output { public int Value { get; set; } public int InnerOther { get; set; } public int Ignored { get; set; } = 8; }
+            [Mapper]
+            public partial class Example
+            {
+                [MapFallible, MapProperty("Inner.Text", "Value"), MapIgnoreSource("Extra"), MapIgnoreTarget("Ignored"), MapStrictSource(true)]
+                public partial Result<Output> Map(Input input);
+                [MapConverter]
+                private Result<int> Parse(string input) => Result<int>.Success(int.Parse(input));
+            }
+            public static class Exercise
+            {
+                public static int Run() => new Example().Map(new Input { Inner = new Nested { Text = "1", Other = "2" } })
+                    .Match(value => value.Value + value.InnerOther + value.Ignored, _ => -1);
+            }
+            """);
+
+        run.Diagnostics.Should().BeEmpty();
+        MapperGeneratorHarness.InvokeStatic(run.Emit(), "Sample.Exercise", "Run").Should().Be(11);
+    }
+
+    /// <summary>GIVEN a nullable intermediate WHEN mapping a flattened path THEN the missing-path policy is diagnosed.</summary>
+    [Fact]
+    public void FallibleMapping_NullablePath_ShouldReportDiagnostic()
+    {
+        var run = MapperGeneratorHarness.Run("""
+            using ResulTus;
+            using ResulTus.Mapper;
+            namespace Sample;
+            public sealed class Nested { public string Text { get; set; } = ""; }
+            public sealed class Input { public Nested? Inner { get; set; } }
+            public sealed class Output { public int InnerText { get; set; } }
+            [Mapper]
+            public partial class Example
+            {
+                [MapFallible]
+                public partial Result<Output> Map(Input input);
+                [MapConverter]
+                private Result<int> Parse(string input) => Result<int>.Success(int.Parse(input));
+            }
+            """);
+        run.Diagnostics.Should().Contain(d => d.Id == "RESULTMAP003" && d.GetMessage().Contains("nullable intermediate"));
+        run.Sources.Should().BeEmpty();
+    }
+
+    /// <summary>GIVEN a null leaf and a non-null converter parameter WHEN mapping THEN the converter is not invoked.</summary>
+    [Fact]
+    public void FallibleMapping_NullNonNullableArgument_ShouldThrowBeforeConverter()
+    {
+        var run = MapperGeneratorHarness.Run("""
+            using System;
+            using ResulTus;
+            using ResulTus.Mapper;
+            namespace Sample;
+            public sealed class Input { public string? Value { get; set; } }
+            public sealed class Output { public int Value { get; set; } }
+            [Mapper]
+            public partial class Example
+            {
+                [MapFallible]
+                public partial Result<Output> Map(Input input);
+                [MapConverter]
+                private Result<int> Parse(string input) => throw new Exception("converter invoked");
+            }
+            public static class Exercise
+            {
+                public static string Run()
+                {
+                    try { new Example().Map(new Input()); return "swallowed"; }
+                    catch (InvalidOperationException) { return "rejected"; }
+                }
+            }
+            """);
+        run.Diagnostics.Should().BeEmpty();
+        MapperGeneratorHarness.InvokeStatic(run.Emit(), "Sample.Exercise", "Run").Should().Be("rejected");
+    }
+
 }

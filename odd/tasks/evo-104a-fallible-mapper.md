@@ -14,8 +14,8 @@ Branch: feat/evo-104a-fallible-mapper. Delivery: draft PR for issue #284. Test r
 | Task | Spec | Route | Status | Commit |
 |---|---|---|---|---|
 | T1: Analyze existing generator and document contract | S1,S2,S3 | Mapper extraction | Done | — |
-| T2: Implement opt-in mapping and diagnostics | S1,S3 | generator | Initial direct-member subset; incomplete | — |
-| T3: Public-interface regressions, packed consumer, AOT and CI | S1,S2 | tests | Pending | — |
+| T2: Implement opt-in mapping and diagnostics | S1,S3 | generator | Implemented bounded creation shapes; CI pending | — |
+| T3: Public-interface regressions, packed consumer, AOT and CI | S1,S2 | tests | Expanded; CI pending | — |
 | T4: Evaluate scenario in Arquitectura after release | S2 | consumer | Pending | — |
 
 ## Log
@@ -29,3 +29,5 @@ Branch: feat/evo-104a-fallible-mapper. Delivery: draft PR for issue #284. Test r
 - L6: Added initial public-consumer regression tests for shared and typed errors, first-failure short circuit, one call per conversion, and constructing the destination only after success. These tests are expected to fail until the proposed marker and generator implementation exist. Additional tests remain necessary for null, constructor parameters, exceptions, cancellation, ambiguity, and unchanged legacy behavior. CI and Arquitectura validation are pending.
 
 - L7: Implemented an initial opt-in plan for direct readable members and parameterless destination construction. It executes each member conversion before construction and returns the first matching-tier Result failure. Configured and unsupported object shapes emit diagnostics. Added tests for shared/typed errors, successful values, exception and cancellation propagation, nullable converter arguments, null source, ambiguity and legacy paths. This subset does not complete issue #284: constructor arguments, configured/flattened paths, richer null policies and complete compatibility still require implementation and tests. Current CI and generated API snapshot remain pending; no merge or release authorization inferred.
+
+- L8: Initial branch CI 52164181289 passed after replacing direct Error.Validation in the packed consumer with a generated error factory. Extended the straight-line plan to by-value constructors, non-nullable flattened/configured paths, explicit exclusions and strict root source coverage; typed direct conversions now complete before construction. Reject nullable intermediate paths and conditional/update shapes with explicit diagnostics rather than invent missing-path semantics. Tests and packed constructor example added; full new-head CI and Arquitectura are still pending. No new dependency or API marker beyond the original proposal.

@@ -716,9 +716,7 @@ internal static class MapperExtraction
             return config;
         }
 
-        // Initial, deliberately narrow fallible plan: direct readable members and an
-        // accessible parameterless target. Diagnose unsupported shapes rather than emit
-        // a mapping which could construct the destination before a later failure.
+        // Fallible creation uses a separate straight-line plan to keep construction after conversion.
         private TopLevelBody? BuildFallibleBody(IMethodSymbol method, MethodConfig config, Location location)
         {
             if (method.Parameters.Length != 1
@@ -742,10 +740,10 @@ internal static class MapperExtraction
                 return null;
             }
 
-            if (!config.IsEmpty || config.StrictSource || config.StrictTarget)
+            if (config.SkipNull || config.Conditions.Count != 0)
             {
                 Report(MapperDiagnosticIds.Configuration,
-                    "Fallible mappings currently support convention members only; mapping configuration is not supported.", location);
+                    "Fallible mapping configuration does not support conditional assignments or skip-null updates.", location);
                 return null;
             }
 
@@ -756,16 +754,100 @@ internal static class MapperExtraction
                 || !IsObjectType(sourceType, allowInterface: true)
                 || targetType is not INamedTypeSymbol targetNamed
                 || targetNamed.IsAbstract || targetNamed.IsRefLikeType
-                || !IsObjectType(targetType, allowInterface: false)
-                || !HasAccessibleParameterlessConstructor(targetNamed))
+                || !IsObjectType(targetType, allowInterface: false))
             {
                 Report(MapperDiagnosticIds.MethodShape,
-                    "Fallible mappings currently require a non-nullable object source and a constructible object target with an accessible parameterless constructor.", location);
+                    "Fallible mappings require a non-nullable object source and a constructible object target.", location);
                 return null;
             }
 
+            // Resolve the same explicit and convention paths as ordinary creation mappings, but
+            // materialize every conversion before invoking the destination constructor.
             var sourceMembers = BuildSourceMemberMap(sourceType);
+            var ignoredSource = new HashSet<string>(StringComparer.Ordinal);
+            foreach (var spec in config.IgnoreSources)
+            {
+                if (!sourceMembers.Direct.ContainsKey(spec.Name))
+                {
+                    Report(MapperDiagnosticIds.Configuration, $"Unknown fallible source member '{spec.Name}'.", spec.Location);
+                    return null;
+                }
+                ignoredSource.Add(spec.Name);
+            }
+
+            var explicitPaths = new Dictionary<string, SourcePath>(StringComparer.Ordinal);
+            foreach (var spec in config.Properties)
+            {
+                if (!TryResolveExplicitPath(sourceType, spec.Source, out var path)
+                    || ignoredSource.Contains(path.Segments[0].Name))
+                {
+                    Report(MapperDiagnosticIds.Configuration, $"Invalid or excluded fallible source path '{spec.Source}'.", spec.Location);
+                    return null;
+                }
+                explicitPaths[spec.Target] = path;
+            }
+
+            IMethodSymbol? constructor = null;
+            if (!HasAccessibleParameterlessConstructor(targetNamed))
+            {
+                constructor = targetNamed.InstanceConstructors
+                    .Where(candidate => _compilation.IsSymbolAccessibleWithin(candidate, _mapper)
+                        && candidate.Parameters.All(parameter => parameter.RefKind == RefKind.None))
+                    .OrderByDescending(candidate => candidate.Parameters.Length)
+                    .ThenBy(candidate => candidate.ToDisplayString(), StringComparer.Ordinal)
+                    .FirstOrDefault(candidate => ParametersCanMap(candidate, sourceMembers, explicitPaths, ignoredSource, config));
+                if (constructor is null)
+                {
+                    Report(MapperDiagnosticIds.Target,
+                        $"No accessible by-value constructor of '{TypeName(targetType)}' has mappable source parameters.", location);
+                    return null;
+                }
+            }
+
+            var constructorNames = new HashSet<string>(StringComparer.Ordinal);
+            if (constructor is not null)
+            {
+                foreach (var parameter in constructor.Parameters)
+                {
+                    constructorNames.Add(parameter.Name);
+                }
+            }
+            bool setsRequired = (constructor ?? targetNamed.InstanceConstructors.FirstOrDefault(candidate =>
+                candidate.Parameters.Length == 0 && _compilation.IsSymbolAccessibleWithin(candidate, _mapper)))
+                ?.GetAttributes().Any(attribute => attribute.AttributeClass?.ToDisplayString()
+                    == "System.Diagnostics.CodeAnalysis.SetsRequiredMembersAttribute") == true;
             var properties = GetWritableTargetProperties(targetType);
+            var targetNames = new HashSet<string>(constructorNames, StringComparer.Ordinal);
+            foreach (var property in properties)
+            {
+                targetNames.Add(property.Name);
+                if (property.IsRequired && !setsRequired
+                    && (constructorNames.Contains(property.Name) || config.IgnoreTargetNames.Contains(property.Name)))
+                {
+                    Report(MapperDiagnosticIds.Target,
+                        $"Required fallible target member '{property.Name}' needs an initializer or a constructor marked '[SetsRequiredMembers]'.", location);
+                    return null;
+                }
+            }
+
+            foreach (var spec in config.Properties)
+            {
+                if (!targetNames.Contains(spec.Target))
+                {
+                    Report(MapperDiagnosticIds.Configuration, $"Unknown fallible target member '{spec.Target}'.", spec.Location);
+                    return null;
+                }
+            }
+            foreach (var spec in config.IgnoreTargets)
+            {
+                if (constructorNames.Contains(spec.Name) || !targetNames.Contains(spec.Name)
+                    || explicitPaths.ContainsKey(spec.Name))
+                {
+                    Report(MapperDiagnosticIds.Configuration, $"Invalid exclusion of fallible target member '{spec.Name}'.", spec.Location);
+                    return null;
+                }
+            }
+
             var prefix = new StringBuilder();
             var sourceName = MemberAccess(source.Name);
             if (source.Type.IsReferenceType)
@@ -774,17 +856,80 @@ internal static class MapperExtraction
                     .Append(sourceName).Append(");\n");
             }
 
+            var accountedSource = new HashSet<string>(ignoredSource, StringComparer.Ordinal);
+            var constructorArguments = new List<string>();
+            if (constructor is not null)
+            {
+                foreach (var parameter in constructor.Parameters)
+                {
+                    var value = AppendConversion(new MappableMember(parameter.Name, parameter.Type));
+                    if (value is null)
+                    {
+                        return null;
+                    }
+                    constructorArguments.Add(value);
+                }
+            }
+
             var assignments = new List<string>();
             foreach (var target in properties)
             {
-                _cancellationToken.ThrowIfCancellationRequested();
-                if (!sourceMembers.Direct.TryGetValue(target.Name, out var path))
+                if (constructorNames.Contains(target.Name) || config.IgnoreTargetNames.Contains(target.Name))
                 {
-                    Report(MapperDiagnosticIds.Target,
-                        $"The fallible target member '{target.Name}' needs a directly matching readable source member.", location);
+                    continue;
+                }
+
+                var value = AppendConversion(target);
+                if (value is null)
+                {
+                    return null;
+                }
+                assignments.Add(MemberAccess(target.Name) + " = " + value);
+            }
+
+            if (config.StrictSource)
+            {
+                foreach (var memberName in sourceMembers.Direct.Keys.OrderBy(name => name, StringComparer.Ordinal))
+                {
+                    if (!accountedSource.Contains(memberName))
+                    {
+                        Report(MapperDiagnosticIds.Source,
+                            $"The strict fallible source member '{memberName}' is not consumed by the mapping.", location);
+                        return null;
+                    }
+                }
+            }
+
+            var destination = "new " + TypeName(targetType) + "(" + string.Join(", ", constructorArguments) + ")"
+                + (assignments.Count == 0 ? "" : " { " + string.Join(", ", assignments) + " }");
+            return new TopLevelBody(prefix.ToString(), TypeName(method.ReturnType) + ".Success(" + destination + ")", null, false);
+
+            string? AppendConversion(MappableMember target)
+            {
+                _cancellationToken.ThrowIfCancellationRequested();
+                SourcePath? path;
+                if (!explicitPaths.TryGetValue(target.Name, out path)
+                    && !TryResolveConventionPath(sourceMembers, target.Name, ignoredSource, out path, out var ambiguous))
+                {
+                    Report(ambiguous is null ? MapperDiagnosticIds.Target : MapperDiagnosticIds.AmbiguousFlatten,
+                        $"Fallible target member '{target.Name}' needs an unambiguous readable source member or path.", location);
                     return null;
                 }
 
+                if (path is null)
+                {
+                    return null;
+                }
+                // Nullable intermediate traversal needs an explicit missing-path policy; do not
+                // silently turn an absent object into a converter argument or a successful value.
+                if (path.Segments.Take(path.Segments.Count - 1).Any(segment => IsNullableType(segment.Type)))
+                {
+                    Report(MapperDiagnosticIds.Configuration,
+                        $"Fallible source path '{path.DisplayName}' has a nullable intermediate member; use an explicit nullable leaf converter instead.", location);
+                    return null;
+                }
+
+                accountedSource.Add(path.Segments[0].Name);
                 var sourceMember = path.Leaf;
                 ConverterInfo? fallible = null;
                 var incompatible = false;
@@ -834,13 +979,19 @@ internal static class MapperExtraction
                 }
 
                 var valueName = NextVariable("fallibleValue");
-                var sourceExpression = MemberExpression(sourceName, sourceMember);
+                var sourceExpression = SourcePathExpression(path, sourceName, out _);
                 if (fallible is not null)
                 {
                     var resultName = NextVariable("fallibleResult");
                     var errorName = NextVariable("fallibleError");
-                    var argument = NeedsSuppression(sourceMember.Type, fallible.ParameterType)
-                        ? "(" + sourceExpression + "!)" : sourceExpression;
+                    var argument = NextVariable("fallibleArgument");
+                    prefix.Append("        ").Append(TypeName(fallible.ParameterType)).Append(' ').Append(argument)
+                        .Append(" = (").Append(sourceExpression).Append(")!;\n");
+                    if (fallible.ParameterType.IsReferenceType && !IsNullableReference(fallible.ParameterType))
+                    {
+                        prefix.Append("        if (").Append(argument).Append(" is null)\n")
+                            .Append("        {\n            throw new global::System.InvalidOperationException(\"Cannot pass null to a non-nullable fallible converter parameter.\");\n        }\n");
+                    }
                     prefix.Append("        var ").Append(resultName).Append(" = ")
                         .Append(MemberAccess(fallible.Name)).Append('(').Append(argument).Append(");\n")
                         .Append("        if (!").Append(resultName).Append(".TryGetValue(out var ")
@@ -860,7 +1011,13 @@ internal static class MapperExtraction
                     var expression = direct is null
                         ? sourceExpression
                         : InvokeConverter(direct, sourceMember.Type, target.Type, sourceExpression);
-                    prefix.Append("        var ").Append(valueName).Append(" = ").Append(expression).Append(";\n");
+                    if (expression is null)
+                    {
+                        return null;
+                    }
+
+                    prefix.Append("        ").Append(TypeName(target.Type)).Append(' ').Append(valueName)
+                        .Append(" = (").Append(expression).Append(")!;\n");
                 }
 
                 if (target.Type.IsReferenceType && !IsNullableReference(target.Type))
@@ -869,11 +1026,8 @@ internal static class MapperExtraction
                         .Append("        {\n            throw new global::System.InvalidOperationException(\"Cannot assign null to a non-nullable target member.\");\n        }\n");
                 }
 
-                assignments.Add(MemberAccess(target.Name) + " = " + valueName + "!");
+                return valueName + "!";
             }
-
-            var destination = "new " + TypeName(targetType) + " { " + string.Join(", ", assignments) + " }";
-            return new TopLevelBody(prefix.ToString(), TypeName(method.ReturnType) + ".Success(" + destination + ")", null, false);
         }
 
         private TopLevelBody? BuildTopLevelBody(
