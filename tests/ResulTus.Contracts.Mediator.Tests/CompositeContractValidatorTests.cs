@@ -10,10 +10,10 @@ public sealed class CompositeContractValidatorTests
     private static Result<Request, ValidationErrors> Failure(string code)
         => Result<Request, ValidationErrors>.Failure(new ValidationErrors([new ValidationIssue("Name", "invalid", code)]));
 
+    /// <summary>GivenFailures WhenValidating ThenPreservesOrderAndStopsAsConfigured.</summary>
     [Theory]
     [InlineData(false, 1)]
     [InlineData(true, 2)]
-    /// <summary>GivenFailures WhenValidating ThenPreservesOrderAndStopsAsConfigured.</summary>
     public async Task GivenFailures_WhenValidating_ThenPreservesOrderAndStopsAsConfigured(bool collect, int expected)
     {
         var calls = new List<int>();
@@ -30,8 +30,8 @@ public sealed class CompositeContractValidatorTests
         calls.Should().Equal(Enumerable.Range(1, expected));
     }
 
-    [Fact]
     /// <summary>GivenNoValidators WhenValidating ThenSucceedsWithOriginalRequest.</summary>
+    [Fact]
     public async Task GivenNoValidators_WhenValidating_ThenSucceedsWithOriginalRequest()
     {
         var request = new Request();
@@ -40,8 +40,8 @@ public sealed class CompositeContractValidatorTests
         result.IsSuccess.Should().BeTrue();
     }
 
-    [Fact]
     /// <summary>Successful validators receive and return the original request.</summary>
+    [Fact]
     public async Task GivenReplacementSuccess_WhenValidating_ThenPreservesOriginalRequest()
     {
         var original = new Request();
@@ -64,8 +64,8 @@ public sealed class CompositeContractValidatorTests
         result.Match(value => value, _ => throw new InvalidOperationException()).Should().BeSameAs(original);
     }
 
-    [Fact]
     /// <summary>GivenCancellationAfterValidator WhenValidating ThenDoesNotInvokeNextValidator.</summary>
+    [Fact]
     public async Task GivenCancellationAfterValidator_WhenValidating_ThenDoesNotInvokeNextValidator()
     {
         using var cancellation = CancellationTokenSource.CreateLinkedTokenSource(TestContext.Current.CancellationToken);
@@ -80,8 +80,8 @@ public sealed class CompositeContractValidatorTests
         calls.Should().Be(0);
     }
 
-    [Fact]
     /// <summary>GivenCompositeInScope WhenValidationFails ThenMapsOnceAndSkipsHandler.</summary>
+    [Fact]
     public async Task GivenCompositeInScope_WhenValidationFails_ThenMapsOnceAndSkipsHandler()
     {
         var mapCalls = 0;
@@ -108,8 +108,8 @@ public sealed class CompositeContractValidatorTests
         handlerCalls.Should().Be(0);
     }
 
-    [Fact]
     /// <summary>GivenInvalidFailure WhenValidating ThenRejectsEmptyIssues.</summary>
+    [Fact]
     public async Task GivenInvalidFailure_WhenValidating_ThenRejectsEmptyIssues()
     {
         var validator = new CompositeContractValidator<Request>(
@@ -119,16 +119,16 @@ public sealed class CompositeContractValidatorTests
         await Assert.ThrowsAsync<InvalidOperationException>(async () => await validator.ValidateAsync(new Request(), TestContext.Current.CancellationToken));
     }
 
-    [Fact]
     /// <summary>GivenNullDelegateOrSequence WhenConstructing ThenThrows.</summary>
+    [Fact]
     public void GivenNullDelegateOrSequence_WhenConstructing_ThenThrows()
     {
         Assert.Throws<ArgumentNullException>(() => new CompositeContractValidator<Request>(null!));
         Assert.Throws<ArgumentNullException>(() => new CompositeContractValidator<Request>([null!]));
     }
 
-    [Fact]
     /// <summary>GivenConcurrentScopes WhenValidating ThenUsesEachScopeDependency.</summary>
+    [Fact]
     public async Task GivenConcurrentScopes_WhenValidating_ThenUsesEachScopeDependency()
     {
         var services = new ServiceCollection();
