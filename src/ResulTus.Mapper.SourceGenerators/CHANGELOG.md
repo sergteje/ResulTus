@@ -4,6 +4,10 @@ All notable changes to `ResulTus.Mapper.SourceGenerators` are documented in this
 
 ## [Unreleased]
 
+### Added
+
+- Generate opt-in fallible direct-member creation mappings, preserving the first compatible Result error before destination construction.
+
 ## [1.3.0] - 2026-12-26
 
 ### Added
