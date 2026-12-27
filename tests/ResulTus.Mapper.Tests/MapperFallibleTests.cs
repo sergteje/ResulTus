@@ -321,4 +321,66 @@ public class MapperFallibleTests
         run.ShouldCompile();
         run.Text.Should().Contain("partial global::Sample.Output Map(");
     }
+
+    /// <summary>GIVEN cancellation thrown by a converter WHEN mapping THEN cancellation is propagated.</summary>
+    [Fact]
+    public void FallibleMapping_ConverterCancellation_ShouldPropagate()
+    {
+        var run = MapperGeneratorHarness.Run("""
+            using System;
+            using ResulTus;
+            using ResulTus.Mapper;
+            namespace Sample;
+            public sealed class Input { public string Value { get; set; } = ""; }
+            public sealed class Output { public int Value { get; set; } }
+            [Mapper]
+            public partial class Example
+            {
+                [MapFallible]
+                public partial Result<Output> Map(Input input);
+                [MapConverter]
+                private Result<int> Parse(string input) => throw new OperationCanceledException();
+            }
+            public static class Exercise
+            {
+                public static bool Run()
+                {
+                    try { new Example().Map(new Input()); return false; }
+                    catch (OperationCanceledException) { return true; }
+                }
+            }
+            """);
+
+        run.Diagnostics.Should().BeEmpty();
+        var assembly = run.Emit();
+        MapperGeneratorHarness.InvokeStatic(assembly, "Sample.Exercise", "Run")
+            .Should().Be(true);
+    }
+
+    /// <summary>GIVEN direct and fallible converters for a member WHEN mapping THEN ambiguity is diagnosed.</summary>
+    [Fact]
+    public void FallibleMapping_AmbiguousConverters_ShouldReportDiagnostic()
+    {
+        var run = MapperGeneratorHarness.Run("""
+            using ResulTus;
+            using ResulTus.Mapper;
+            namespace Sample;
+            public sealed class Input { public string Value { get; set; } = ""; }
+            public sealed class Output { public int Value { get; set; } }
+            [Mapper]
+            public partial class Example
+            {
+                [MapFallible]
+                public partial Result<Output> Map(Input input);
+                [MapConverter]
+                private Result<int> Parse(string input) => Result<int>.Success(1);
+                [MapConverter]
+                private int ParseDirect(string input) => 1;
+            }
+            """);
+
+        run.Diagnostics.Should().Contain(d => d.Id == "RESULTMAP006"
+            && d.GetMessage().Contains("ambiguous"));
+        run.Sources.Should().BeEmpty();
+    }
 }
