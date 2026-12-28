@@ -323,3 +323,14 @@ consumers can explicitly escalate it. All other analyzer rules are `Warning`. Th
 `[ErrorFactory]` declaration cannot be generated, `RESULTGEN002`-`RESULTGEN004` for template and
 duplicate/conflicting code problems, and `RESULTCONTRACT001`-`RESULTCONTRACT008` for contract
 declarations.
+
+### Safe RESULT004 code fix
+
+A compatible Roslyn C# Workspace host may suggest replacing a canonical
+shared-error Result Bind/Success lambda with Map, including Fix All for eligible calls.
+The fixer requires identity typing and the same resolved ResulTus overload, type arguments
+and return type; unsupported tiers, conversions, uncertain binding, named or enclosing
+arguments, expression trees and significant trivia/line breaks in removed syntax receive
+no automated edit. It does not change diagnostic
+coverage or severity. The separate IDE assembly introduces no consumer dependency.
+See the [analyzer package](../src/ResulTus.Analyzers/README.md) for precise limitations.

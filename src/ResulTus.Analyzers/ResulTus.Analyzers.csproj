@@ -23,12 +23,16 @@
     <IncludeBuildOutput>false</IncludeBuildOutput>
     <IncludeSymbols>false</IncludeSymbols>
     <NoPackageAnalysis>true</NoPackageAnalysis>
+    <DefaultItemExcludes>$(DefaultItemExcludes);ResulTus.Analyzers.CodeFixes/**</DefaultItemExcludes>
   </PropertyGroup>
 
   <ItemGroup>
     <!-- PrivateAssets keeps the compiler API out of a consumer's package graph: the analyzer runs
          inside Roslyn, it does not hand Roslyn types to the project it analyses. -->
     <PackageReference Include="Microsoft.CodeAnalysis.CSharp" PrivateAssets="all" />
+    <!-- Build the separate IDE component without linking Workspaces into this compiler DLL. -->
+    <ProjectReference Include="ResulTus.Analyzers.CodeFixes/ResulTus.Analyzers.CodeFixes.csproj"
+                      ReferenceOutputAssembly="false" PrivateAssets="all" />
   </ItemGroup>
 
   <ItemGroup>
@@ -47,6 +51,8 @@
     <None Include="$(OutputPath)$(AssemblyName).dll"
           Pack="true"
           PackagePath="analyzers/dotnet/roslyn5.12/cs/" />
+    <None Include="ResulTus.Analyzers.CodeFixes/bin/$(Configuration)/netstandard2.0/ResulTus.Analyzers.CodeFixes.dll"
+          Pack="true" PackagePath="analyzers/dotnet/roslyn5.12/cs/" />
   </ItemGroup>
 
 

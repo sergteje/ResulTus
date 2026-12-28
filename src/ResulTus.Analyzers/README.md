@@ -92,6 +92,27 @@ public static class AnalyzerSamplesDeconstructor
 }
 ```
 
+## RESULT004 code fix
+
+A host with Roslyn C# Workspaces 5.12 or later can offer **Replace redundant Bind with Map**
+and Fix All. It handles the canonical shared-error `Result<T>` value-to-value `Bind`
+whose expression lambda (or single-return block) wraps an identity-typed value in
+`Result<TOut>.Success`. It preserves the receiver, lambda, explicit generic arguments and
+surviving trivia and rebinds the proposed call to the original ResulTus extension class
+and types before offering a fix.
+
+Conversions, competing Map overloads, unresolved calls, named arguments, directives,
+unsupported result tiers, explicit lambda return types, calls nested in arguments or
+quoted expression trees, and significant trivia/line breaks that would be removed remain
+diagnostic-only. The fixer does not change diagnostic coverage or
+severity, and never introduces a discard or swallows an error.
+
+The same NuGet package includes a separate IDE code-fix assembly beside its compiler
+analyzer asset. Workspaces and MEF are private build/test dependencies supplied by the
+IDE host at use time, not runtime dependencies of a consumer. CI tests real Roslyn
+workspace composition and fixes; the stock compiler matrix verifies asset selection and
+no compiler load warnings. No particular Visual Studio installation is claimed verified.
+
 ## Configuring a rule
 
 Severity is read from an analyzer config file, never from an MSBuild property. Override a rule per

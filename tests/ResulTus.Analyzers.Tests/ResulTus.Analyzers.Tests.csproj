@@ -18,12 +18,14 @@
     <ProjectReference Include="..\..\src\ResulTus\ResulTus.csproj" />
     <ProjectReference Include="..\..\src\ResulTus.Extensions\ResulTus.Extensions.csproj" />
     <ProjectReference Include="..\..\src\ResulTus.Analyzers\ResulTus.Analyzers.csproj" />
+    <ProjectReference Include="..\..\src\ResulTus.Analyzers\ResulTus.Analyzers.CodeFixes\ResulTus.Analyzers.CodeFixes.csproj" />
     <ProjectReference Include="..\..\src\ResulTus.Testing\ResulTus.Testing.csproj" />
   </ItemGroup>
 
   <ItemGroup>
     <!-- Not PrivateAssets here: the tests build CSharpCompilation themselves. -->
     <PackageReference Include="Microsoft.CodeAnalysis.CSharp" />
+    <PackageReference Include="Microsoft.CodeAnalysis.CSharp.Workspaces" />
     <PackageReference Include="coverlet.msbuild">
       <IncludeAssets>runtime; build; native; contentfiles; analyzers; buildtransitive</IncludeAssets>
       <PrivateAssets>all</PrivateAssets>

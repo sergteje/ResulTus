@@ -11,6 +11,7 @@
     <Project Path="src/ResulTus.Diagnostics/ResulTus.Diagnostics.csproj" />
     <Project Path="src/ResulTus.Testing/ResulTus.Testing.csproj" />
     <Project Path="src/ResulTus.Analyzers/ResulTus.Analyzers.csproj" />
+    <Project Path="src/ResulTus.Analyzers/ResulTus.Analyzers.CodeFixes/ResulTus.Analyzers.CodeFixes.csproj" />
     <Project Path="src/ResulTus.SourceGenerators/ResulTus.SourceGenerators.csproj" />
     <Project Path="src/ResulTus.HttpClient/ResulTus.HttpClient.csproj" />
     <Project Path="src/ResulTus.Mediator/ResulTus.Mediator.csproj" />

@@ -19,7 +19,7 @@ Use this skill when a build reports a `RESULT001`-`RESULT010` diagnostic, when c
 - `RESULT001` (warning): a result expression statement is dropped without reading the outcome. Assigning, `_ =` discard, returning or passing it explicitly is deliberate.
 - `RESULT002` (warning): `GetValueOrDefault()` with no argument is read while the receiver is never checked by `IsSuccess`, `IsFailure`, `TryGetValue`, `Match`, `GetValueOr` or `Deconstruct` in the enclosing member.
 - `RESULT003` (warning): result deconstruction discards the last element (the error) with `_`.
-- `RESULT004` (info): `Bind` lambda only wraps the value back with `Success`; use `Map`.
+- `RESULT004` (info): `Bind` lambda only wraps the value back with `Success`; use `Map` when semantically equivalent. A compatible IDE offers a conservative fix only for proven shared-error value-to-value calls; no action means manual review, not automatic rewriting.
 - `RESULT005` (warning): `ToResult()` called on a receiver that is already a result, nesting results.
 - `RESULT006` (warning): `Ensure` predicate is a constant-returning lambda.
 - `RESULT007` (warning): an unawaited `Task<Result<...>>`/`ValueTask<Result<...>>` expression statement is dropped.
@@ -34,7 +34,7 @@ Use this skill when a build reports a `RESULT001`-`RESULT010` diagnostic, when c
 | `RESULT001` / `RESULT007` | Assign, return, pass or explicitly discard the result/task |
 | `RESULT002` | Check the outcome before reading a default |
 | `RESULT003` | Destructure the error or use `Match`/`TryGetValue` |
-| `RESULT004` | Replace `Bind` with `Map` |
+| `RESULT004` | Use the safe IDE fix when offered, otherwise verify type inference and equivalent semantics before replacing `Bind` with `Map` |
 | `RESULT005` | Remove redundant `ToResult` on a result |
 | `RESULT006` | Make `Ensure` depend on the value or remove constant guard |
 | `RESULT008` | Capture/return/check awaited result or `_ = await` deliberately |
