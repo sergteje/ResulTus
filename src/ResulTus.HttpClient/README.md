@@ -292,6 +292,13 @@ limit, with overflow preserving the actual status. Raw sends
 retain normal HttpClient buffering, and a caller-supplied response may already have been buffered;
 the adapter cannot recover that resource cost.
 
+For typed success JSON, configure the caller-owned client's buffer cap before the first send.
+There is no per-call typed success-body budget: the per-call ProblemDetails budget applies only
+to error JSON. The standalone typed `ToResultAsync` route streams caller-owned content without
+an additional success-body cap. For an explicitly bounded byte transfer, use `DownloadResultAsync`;
+that operation does not deserialize JSON. Choose limits according to the actual integration rather
+than setting the shared client's cap dynamically during concurrent requests.
+
 ## Ownership and disposal
 
 The adapter creates nothing and owns nothing:
