@@ -1,0 +1,56 @@
+name: Baseline negative package validation (disposable)
+on:
+  push:
+    branches: [test/baseline-negative-testing-310]
+permissions:
+  contents: read
+jobs:
+  negative-pack:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      DOTNET_CLI_TELEMETRY_OPTOUT: '1'
+      DOTNET_NOLOGO: 'true'
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73
+        with:
+          dotnet-version: 11.0.101
+          cache: false
+      - name: Prove public baseline rejects removed public API
+        shell: bash
+        run: |
+          set -euo pipefail
+          export NUGET_PACKAGES="$RUNNER_TEMP/negative-nuget-packages"
+          test "$(dotnet --version)" = "11.0.101"
+          test ! -e "$NUGET_PACKAGES"
+          mkdir -p "$NUGET_PACKAGES"
+          config="$RUNNER_TEMP/negative-nuget.config"
+          cat > "$config" <<'XML'
+          <?xml version="1.0" encoding="utf-8"?>
+          <configuration>
+            <packageSources>
+              <clear />
+              <add key="nuget.org" value="https://api.nuget.org/v3/index.json" />
+            </packageSources>
+          </configuration>
+          XML
+          project=src/ResulTus.Testing/ResulTus.Testing.csproj
+          api=src/ResulTus.Testing/ReportAssertions.cs
+          grep -F '<PackageValidationBaselineVersion>1.11.0</PackageValidationBaselineVersion>' "$project"
+          dotnet restore "$project" --configfile "$config" --packages "$NUGET_PACKAGES" --no-http-cache
+          test -f "$api"
+          trap 'git restore --source=HEAD -- "$api"' EXIT
+          rm -- "$api"
+          set +e
+          dotnet pack "$project" --configuration Release --no-restore -p:EnablePackageValidation=true -o "$RUNNER_TEMP/negative-pack" 2>&1 | tee "$RUNNER_TEMP/negative-pack.log"
+          result=${PIPESTATUS[0]}
+          set -e
+          test "$result" -ne 0
+          grep -Ei '(CP0001|CP0002).*ReportAssertions|ReportAssertions.*(CP0001|CP0002)' "$RUNNER_TEMP/negative-pack.log"
+          echo "Expected API incompatibility verified against public ResulTus.Testing 1.11.0."
+          git restore --source=HEAD -- "$api"
+          trap - EXIT
+          git diff --exit-code -- "$api"
