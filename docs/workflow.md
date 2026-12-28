@@ -285,3 +285,40 @@ var reservationOutcome = await reservationWorkflow.ExecuteAsync("order-1");
   list for its recorded compensations.
 
 MIT licensed. Source: [`sergteje/ResulTus`](https://github.com/sergteje/ResulTus).
+
+## Optional execution observation
+
+Call `ExecuteObservedAsync(initialState, observer, cancellationToken)` to receive
+`WorkflowObservation` values before and after each started operation. The callback receives only
+the structural `Path`, `Operation` (workflow, step, branch, compensation or recovery) and `Kind`
+(started, succeeded, failed, cancelled or faulted). State, error values and exception details
+are not exposed.
+
+Paths are stable for the same built structure: top-level zero-based indexes, with
+`/true/` or `/false/` and child indexes for branches. Composed sequences are flattened;
+repeated uses have distinct positions. Compensations reuse their forward paths and execute
+in reverse order; recovery and the enclosing workflow have the paths `recovery` and `workflow`.
+A skipped node or unattempted compensation does not emit events. A returned failure emits
+`Failed`; a thrown cancellation emits `Cancelled`; other exceptions emit `Faulted`.
+The enclosing operation reports the final outcome after cleanup/recovery, including pre-cancellation.
+
+The observer executes inline; it should be fast and safe to share across concurrent executions.
+Callbacks run in operation order within one execution. Observer exceptions, including cancellation
+exceptions thrown solely by the callback, are ignored and never become workflow errors.
+The unchanged `ExecuteAsync` route does not create an observation context or path strings.
+
+### Ambient activity correlation (opt-in)
+
+When a caller already has an activity, call `ExecuteWithActivityAsync(initialState, cancellationToken)`
+to attach workflow observations as events on the activity captured at invocation. No new
+activity, ActivitySource, listener, exporter or package is required. If no ambient activity exists,
+or it does not request all data (`IsAllDataRequested` is false), the ordinary non-observed
+execution route is used.
+
+Each event is named `resultus.workflow.operation` and contains exactly the three event attributes
+`resultus.workflow.operation`, `resultus.workflow.kind` and `resultus.workflow.path`.
+Operation and kind have fixed enum vocabularies, and the structural path is at most 128 characters
+(`overflow` replaces longer paths). These events are not span tags or metrics dimensions.
+No state, error, exception, actor/request identifier, or SQL data is included. The caller retains
+ownership of the activity and the tracing configuration. Use this route for bounded workflows,
+because activities retain their events until completion.

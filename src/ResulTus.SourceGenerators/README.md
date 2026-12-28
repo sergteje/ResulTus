@@ -111,7 +111,7 @@ method name (for example `UserErrors.NotFoundCode`), usable without repeating st
 - [`ResulTus`](https://github.com/sergteje/ResulTus/blob/main/src/ResulTus/README.md) — required
   dependency: the result types, `Error` and both attributes.
 - [`ResulTus.Analyzers`](https://github.com/sergteje/ResulTus/blob/main/src/ResulTus.Analyzers/README.md)
-  — the `RESULT001`–`RESULT009` build-time rules.
+  — the `RESULT001`–`RESULT010` build-time rules.
 - [All ResulTus packages](https://github.com/sergteje/ResulTus#packages) — the full package table.
 
 ## Learn more

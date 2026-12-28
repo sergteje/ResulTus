@@ -232,7 +232,7 @@ public class NestedUnionGeneratorTests
     public void GivenNestedUnion_WhenMatchOmitsBranch_ThenCompilationFails()
     {
         var run = UnionGeneratorHarness.Run(NestedSource + """
-            
+
             public static class InvalidProbe
             {
                 public static int Run(Envelope<int>.@event<string>.@class<byte> value) => value.Match<int>(a => a.Number);

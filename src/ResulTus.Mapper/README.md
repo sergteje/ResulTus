@@ -66,6 +66,10 @@ as `[MapProperty("Customer.Address.City", "City")]`.
 
 Strict source coverage checks object creation, update and projection. Constructor, assignment and condition reads consume the root of their source path; nested descendants are not checked individually. An ignored target does not by itself account for an unused source. Use `[MapIgnoreSource]` to exclude it, or `[MapStrictSource(false)]` to disable the mapper's opt-in for one method. `RESULTMAP009` is emitted only under this opt-in.
 
+## Fallible creation mappings
+
+The `[MapFallible]` method attribute opts into mapping a non-nullable object source to `Result<TTarget>` or `Result<TTarget, TError>`. A compatible `[MapConverter]` returns the same Result tier and error type. Constructor parameters are evaluated in declaration order, then writable members in ordinal member order; each conversion executes once, and the first failure returns before the destination is constructed. Converter exceptions and cancellation propagate. The mapper supports an accessible parameterless or by-value mappable constructor, direct members, non-nullable flattened paths, explicit `[MapProperty]`, source/target exclusions and strict root source coverage. Nullable leaves can be consumed by matching nullable converters; a null sent to a non-nullable fallible converter or returned for a non-nullable target is a programming exception. Nullable intermediate paths, conditional assignments, updates and implicit nested-object/collection conversions are not supported in this opt-in and receive generator diagnostics. Existing creation and update methods retain their original semantics.
+
 ## Updating an existing destination
 
 Declare `public partial void Update(Source input, Target target);` in a mapper.

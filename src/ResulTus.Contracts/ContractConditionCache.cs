@@ -21,6 +21,8 @@ internal sealed class ContractConditionCache
 
     internal CultureInfo Culture { get; }
 
+    internal object? Context => _context;
+
     internal ContractValidationContext<TData> GetContext<TData>()
         => _context as ContractValidationContext<TData>
             ?? throw new InvalidOperationException("The selected rule requires the matching typed validation context.");

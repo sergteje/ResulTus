@@ -6,7 +6,7 @@ using Microsoft.CodeAnalysis;
 namespace ResulTus.Analyzers;
 
 /// <summary>
-/// The nine diagnostics this package ships. A consumer suppresses or escalates a rule by id, so the
+/// The ten diagnostics this package ships. A consumer suppresses or escalates a rule by id, so the
 /// ids are part of the public contract and a test pins them.
 /// </summary>
 public static class DiagnosticDescriptors
@@ -114,6 +114,15 @@ public static class DiagnosticDescriptors
         defaultSeverity: DiagnosticSeverity.Warning,
         isEnabledByDefault: true);
 
+    /// <summary>Gets the descriptor for a provably unread or immediately overwritten local result.</summary>
+    public static DiagnosticDescriptor UnconsumedResultLocal { get; } = new(
+        id: "RESULT010",
+        title: "Local result is not consumed",
+        messageFormat: "The result assigned to '{0}' is never read before it is lost",
+        category: ReliabilityCategory,
+        defaultSeverity: DiagnosticSeverity.Info,
+        isEnabledByDefault: true);
+
     /// <summary>
     /// Gets every descriptor, in id order.
     /// </summary>
@@ -126,5 +135,6 @@ public static class DiagnosticDescriptors
         ConstantEnsure,
         UnawaitedResult,
         DiscardedAwait,
-        InlineErrorFactory);
+        InlineErrorFactory,
+        UnconsumedResultLocal);
 }

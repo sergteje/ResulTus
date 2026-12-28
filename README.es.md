@@ -150,7 +150,7 @@ Los 25 paquetes siguientes tienen versiones publicadas en [NuGet.org](https://ww
 | --- | --- | --- |
 | [`ResulTus.Logging`](src/ResulTus.Logging/README.md) | [NuGet](https://www.nuget.org/packages/ResulTus.Logging) | Campos estructurados de resultado en ILogger y supresión opcional de mensajes. |
 | [`ResulTus.Diagnostics`](src/ResulTus.Diagnostics/README.md) | [NuGet](https://www.nuget.org/packages/ResulTus.Diagnostics) | Instrumentación y mediciones opcionales mediante Activity/DiagnosticListener. |
-| [`ResulTus.Analyzers`](src/ResulTus.Analyzers/README.md) | [NuGet](https://www.nuget.org/packages/ResulTus.Analyzers) | Nueve diagnósticos Roslyn para usos incorrectos de Result y errores de composición. |
+| [`ResulTus.Analyzers`](src/ResulTus.Analyzers/README.md) | [NuGet](https://www.nuget.org/packages/ResulTus.Analyzers) | Diez diagnósticos Roslyn para usos incorrectos de Result y errores de composición. |
 | [`ResulTus.SourceGenerators`](src/ResulTus.SourceGenerators/README.md) | [NuGet](https://www.nuget.org/packages/ResulTus.SourceGenerators) | Fábricas de errores y constantes de código generadas en compilación, con diagnósticos. |
 | [`ResulTus.Testing`](src/ResulTus.Testing/README.md) | [NuGet](https://www.nuget.org/packages/ResulTus.Testing) | Aserciones de resultados y validación de contratos independientes del framework de tests. |
 
