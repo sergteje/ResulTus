@@ -4,6 +4,12 @@ All notable changes to `ResulTus.Contracts.SourceGenerators` are documented in t
 
 ## [Unreleased]
 
+## [1.3.1] - 2026-12-28
+
+### Fixed
+
+- Verify generated validators against the corrected Contracts 1.3.1 runtime companion; the compiler asset and diagnostics retain their public behavior.
+
 ## [1.3.0] - 2026-12-28
 
 ### Added

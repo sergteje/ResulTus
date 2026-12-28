@@ -127,6 +127,36 @@ internal static class ReleaseBatch
                 $"{identity.Id}\t{identities[byId[dependency]].Id}\t{identities[byId[dependency]].Version}")));
     }
 
+    // Check the graph that will actually exist after publishing: selected immutable
+    // candidates, and the public registry for every other package. No publish credentials.
+    internal static async Task CheckConsumersAsync(string root, PackageIdentity[] identities, string staging,
+        CancellationToken cancellationToken)
+    {
+        var feed = Directory.CreateTempSubdirectory("resultus-release-overlay-");
+        try
+        {
+            foreach (var identity in identities)
+            {
+                var name = $"{identity.Id}.{identity.Version}.nupkg";
+                File.Copy(Path.Combine(staging, identity.Id, name), Path.Combine(feed.FullName, name));
+            }
+
+            foreach (var identity in identities)
+            {
+                var path = Path.Combine(feed.FullName, $"{identity.Id}.{identity.Version}.nupkg");
+                var candidate = PackageProof.Read(File.ReadAllBytes(path), identity);
+                using var deadline = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+                deadline.CancelAfter(TimeSpan.FromMinutes(10));
+                await Consumer.RunAsync(root, identity, candidate, deadline.Token, feed.FullName);
+                Console.WriteLine($"Mixed candidate/public consumer passed: {identity.Id} {identity.Version}.");
+            }
+        }
+        finally
+        {
+            feed.Delete(recursive: true);
+        }
+    }
+
     private static IEnumerable<string> InternalDependencies(string package)
     {
         using var archive = ZipFile.OpenRead(package);

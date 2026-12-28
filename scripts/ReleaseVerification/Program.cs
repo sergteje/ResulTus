@@ -21,9 +21,17 @@ if (args is ["batch-prepare", var batchManifest, var sha, var feed, var output])
     return 0;
 }
 
+if (args is ["batch-check-consumers", var consumerManifest, var consumerCommit, var staging])
+{
+    var root = Directory.GetCurrentDirectory();
+    await ReleaseBatch.CheckConsumersAsync(root, ReleaseBatch.Parse(root, consumerManifest, consumerCommit),
+        staging, CancellationToken.None);
+    return 0;
+}
+
 if (args is not ["verify", var candidatePath, var id, var version, var commit, var receipt, var pushOutcome, var mirrorOutcome])
 {
-    Console.Error.WriteLine("Usage: verify <candidate.nupkg> <package-id> <version> <commit> <receipt> <push-outcome> <mirror-outcome> | batch-validate <manifest> <commit> | batch-prepare <manifest> <commit> <feed> <output> | self-test");
+    Console.Error.WriteLine("Usage: verify <candidate.nupkg> <package-id> <version> <commit> <receipt> <push-outcome> <mirror-outcome> | batch-validate <manifest> <commit> | batch-prepare <manifest> <commit> <feed> <output> | batch-check-consumers <manifest> <commit> <staging> | self-test");
     return 2;
 }
 

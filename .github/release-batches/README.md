@@ -24,8 +24,10 @@ version. No manifest may reuse a package ID, existing package tag, or public ver
 The push of the newly introduced manifest to main authorizes the exact event SHA.
 Release first runs the full CI gate once, then selects the exact immutable,
 consumer-verified feed from that run, checks every candidate's identity, skills, notes,
-dependency order and prerequisites, and stores the candidate and plan digests. Nothing
-from a different run, branch or latest package versions is substituted.
+dependency order and prerequisites, and stores the candidate and plan digests. Before upload, an isolated mixed candidate/public restore and execution also checks each
+selected package with only this batch's immutable archives available locally and all other
+dependencies from NuGet.org. It does not pin transitive packages to the repository's latest
+versions. Nothing from a different run, branch or latest package versions is substituted.
 
 The existing NuGet Trusted Publishing identity remains the same workflow file,
 `release.yml`. A separate credentialed job (no checkout, restore/build or consumer

@@ -18,6 +18,9 @@ dotnet add package ResulTus.Contracts
 dotnet add package ResulTus.Contracts.SourceGenerators
 ```
 
+For this release, use `ResulTus.Contracts` 1.3.1 or later as the runtime companion.
+The generator remains a compiler-only package and does not inject runtime references.
+
 ## Compiler compatibility
 
 Compiler compatibility is separate from application runtime compatibility. This package is built

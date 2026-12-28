@@ -213,6 +213,14 @@ internal static class SelfTest
                 "exact version range");
             Check((string?)XDocument.Load(config).Descendants("add").Single().Attribute("value") == Consumer.Source,
                 "public registry only");
+            var candidateFeed = Path.Combine(work, "selected-candidates");
+            var (mixedProject, mixedConfig) = Consumer.Prepare(Path.Combine(work, "mixed"), work, Identity, candidateFeed);
+            var sources = XDocument.Load(mixedConfig).Descendants("add").ToDictionary(
+                source => (string)source.Attribute("key")!, source => (string)source.Attribute("value")!);
+            Check(sources.Count == 2 && sources["nuget.org"] == Consumer.Source && sources["candidate"] == candidateFeed,
+                "preflight adds only the selected candidate feed to the public registry");
+            Check(XDocument.Load(mixedProject).Descendants("PackageReference").Count() == 1,
+                "mixed preflight does not pin otherwise transitive dependencies");
             var cache = Path.Combine(work, "packages");
             Directory.CreateDirectory(Path.Combine(cache, "resultus", "1.2.3"));
             File.WriteAllBytes(Path.Combine(cache, "resultus", "1.2.3", "resultus.1.2.3.nupkg"), signed);

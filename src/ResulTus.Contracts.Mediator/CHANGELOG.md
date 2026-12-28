@@ -4,6 +4,12 @@ All notable changes to `ResulTus.Contracts.Mediator` are documented in this file
 
 ## [Unreleased]
 
+## [1.2.1] - 2026-12-28
+
+### Fixed
+
+- Require the corrected Contracts 1.3.1 runtime dependency for ordered composite validation; no public API changes.
+
 ## [1.2.0] - 2026-12-28
 
 ### Added
