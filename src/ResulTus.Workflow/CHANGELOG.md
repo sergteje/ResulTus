@@ -4,6 +4,10 @@ All notable changes to `ResulTus.Workflow` are documented in this file.
 
 ## [Unreleased]
 
+### Added
+
+- Opt-in metadata-only observation with execution-local callbacks and stable structural step/branch paths, including compensation and recovery events.
+
 ## [0.4.0] - 2026-12-26
 
 ### Added

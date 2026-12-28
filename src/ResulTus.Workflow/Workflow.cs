@@ -50,9 +50,51 @@ public sealed class Workflow<TState>
     /// compensation, completed steps are compensated before rethrowing the original exception.
     /// </remarks>
     /// <exception cref="OperationCanceledException"><paramref name="cancellationToken"/> is canceled.</exception>
-    public async ValueTask<Result<TState, WorkflowError>> ExecuteAsync(
+    public ValueTask<Result<TState, WorkflowError>> ExecuteAsync(
         TState initialState,
         CancellationToken cancellationToken = default)
+        => ExecuteCoreAsync(initialState, cancellationToken, observation: null);
+
+    /// <summary>Executes the workflow while observing operation boundaries without exposing application state.</summary>
+    /// <param name="initialState">The state passed to the first step.</param>
+    /// <param name="observer">A synchronous, best-effort callback invoked in execution order.</param>
+    /// <param name="cancellationToken">The caller's cancellation token.</param>
+    /// <returns>The same result or exception as <see cref="ExecuteAsync"/>.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="observer"/> is null.</exception>
+    /// <remarks>
+    /// Observer exceptions are ignored, including observer-only cancellation. Callbacks should
+    /// return promptly and must be safe to share if used concurrently across executions.
+    /// No state, error or exception payload is delivered to the observer.
+    /// </remarks>
+    public ValueTask<Result<TState, WorkflowError>> ExecuteObservedAsync(
+        TState initialState,
+        Action<WorkflowObservation> observer,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(observer);
+        return ExecuteObservedCoreAsync(initialState, cancellationToken, new WorkflowObservationContext(observer));
+    }
+
+    private async ValueTask<Result<TState, WorkflowError>> ExecuteObservedCoreAsync(
+        TState initialState, CancellationToken cancellationToken, WorkflowObservationContext observation)
+    {
+        const string path = "workflow";
+        observation.Emit(path, WorkflowObservationOperation.Workflow, WorkflowObservationKind.Started);
+        try
+        {
+            var result = await ExecuteCoreAsync(initialState, cancellationToken, observation).ConfigureAwait(false);
+            observation.Emit(path, WorkflowObservationOperation.Workflow, WorkflowObservationContext.Outcome(result.IsSuccess));
+            return result;
+        }
+        catch (Exception exception)
+        {
+            observation.Emit(path, WorkflowObservationOperation.Workflow, WorkflowObservationContext.Outcome(exception));
+            throw;
+        }
+    }
+
+    private async ValueTask<Result<TState, WorkflowError>> ExecuteCoreAsync(
+        TState initialState, CancellationToken cancellationToken, WorkflowObservationContext? observation)
     {
         cancellationToken.ThrowIfCancellationRequested();
 
@@ -62,7 +104,7 @@ public sealed class Workflow<TState>
         try
         {
             outcome = await WorkflowExecution<TState>
-                .RunNodesAsync(_nodes, initialState, cancellationToken, compensations, progress)
+                .RunNodesAsync(_nodes, initialState, cancellationToken, compensations, progress, observation)
                 .ConfigureAwait(false);
 
             if (progress is not null && outcome.IsSuccess)
@@ -73,7 +115,7 @@ public sealed class Workflow<TState>
         catch (Exception original) when (progress is not null)
         {
             await _exceptionalCompensation!
-                .CompensateAsync(progress!.State, compensations, original)
+                .CompensateAsync(progress!.State, compensations, original, observation)
                 .ConfigureAwait(false);
             throw;
         }
@@ -86,8 +128,9 @@ public sealed class Workflow<TState>
         List<Error>? compensationErrors = null;
         for (var index = compensations.Count - 1; index >= 0; index--)
         {
-            var compensationResult = await compensations[index]
-                .InvokeAsync(outcome.State, cancellationToken)
+            var compensationResult = await (observation is null
+                ? compensations[index].InvokeAsync(outcome.State, cancellationToken)
+                : observation.InvokeCompensationAsync(compensations[index], index, outcome.State, cancellationToken))
                 .ConfigureAwait(false);
             if (compensationResult.TryGetError(out var compensationError))
             {
@@ -102,8 +145,9 @@ public sealed class Workflow<TState>
 
         if (_recovery is not null)
         {
-            var recoveryResult = await _recovery
-                .InvokeAsync(outcome.State, outcome.Error, cancellationToken)
+            var recoveryResult = await (observation is null
+                ? _recovery.InvokeAsync(outcome.State, outcome.Error, cancellationToken)
+                : observation.InvokeRecoveryAsync(_recovery, outcome.State, outcome.Error, cancellationToken))
                 .ConfigureAwait(false);
             if (recoveryResult.TryGetValue(out var recoveredState, out var recoveryError))
             {

@@ -21,6 +21,7 @@ Use this skill when composing sequential in-process steps over a typed state tha
 - Exceptions, including `OperationCanceledException`, propagate unchanged and do not run compensations by default. Opt into `CompensateOnExceptionalTermination(cleanupTimeout, reportFailure)` for best-effort reverse cleanup of completed steps on a forward exception or cancellation. The independent deadline is cooperative; the original exception is rethrown, recovery does not run, and the optional observer receives cleanup errors/exceptions. Compensations must be idempotent; no atomicity is guaranteed.
 - `ThenWorkflow(workflow)` appends immutable same-state nodes to the shared compensation stack. A composed workflow must not have its own recovery or exceptional compensation policy; configure these only on the enclosing workflow.
 - `When(condition, branch)` runs a branch only when the predicate accepts current state; `Branch(condition, onTrue, onFalse)` runs one of two branches.
+- Use `ExecuteObservedAsync(initialState, observer, cancellationToken)` for metadata-only operation observation. The observer sees stable structural paths, operation and phase; no state, error or exception payload. Callbacks run inline and their exceptions are ignored. `ExecuteAsync` remains the non-observed route.
 - Workflow is not distributed: no persistence, scheduling or parallel fan-out. Retry/timeout/circuit breaker stay in `ResulTus.Resilience`.
 
 ## Decision Gates

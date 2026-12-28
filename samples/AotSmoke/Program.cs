@@ -395,7 +395,12 @@ var workflow = WorkflowBuilder<int>.Create()
     .Recover((state, error) => Result<int>.Success(state + error.Code.Length))
     .Build();
 
-var workflowOutcome = await workflow.ExecuteAsync(1);
+var workflowObservations = new List<WorkflowObservation>();
+var workflowOutcome = await workflow.ExecuteObservedAsync(1, workflowObservations.Add);
+if (!workflowObservations.Any(e => e.Operation == WorkflowObservationOperation.Compensation
+    && e.Kind == WorkflowObservationKind.Succeeded)
+    || workflowObservations[^1].Kind != WorkflowObservationKind.Succeeded)
+    Fail("workflow observation path");
 if (!workflowOutcome.TryGetValue(out var workflowState)
     || workflowState != 22
     || workflowCompensatedState != 20)

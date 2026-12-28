@@ -33,5 +33,9 @@ internal abstract class WorkflowNode<TState>
         TState state,
         CancellationToken cancellationToken,
         List<CompensationEntry<TState>> compensations,
-        WorkflowExecutionProgress<TState>? progress);
+        WorkflowExecutionProgress<TState>? progress,
+        WorkflowObservationContext? observation,
+        string? path);
+
+    internal virtual WorkflowObservationOperation ObservationOperation => WorkflowObservationOperation.Step;
 }

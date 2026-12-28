@@ -15,7 +15,8 @@ internal sealed class ExceptionalCompensationPolicy(
     private static readonly object _reportingFinished = new();
 
     internal async ValueTask CompensateAsync<TState>(
-        TState state, List<CompensationEntry<TState>> compensations, Exception original)
+        TState state, List<CompensationEntry<TState>> compensations, Exception original,
+        WorkflowObservationContext? observation)
     {
         if (compensations.Count == 0)
         {
@@ -74,7 +75,10 @@ internal sealed class ExceptionalCompensationPolicy(
 
                     try
                     {
-                        var result = await compensations[index].InvokeAsync(state, cleanup.Token).ConfigureAwait(false);
+                        var result = await (observation is null
+                            ? compensations[index].InvokeAsync(state, cleanup.Token)
+                            : observation.InvokeCompensationAsync(compensations[index], index, state, cleanup.Token))
+                            .ConfigureAwait(false);
                         if (result.TryGetError(out var error))
                         {
                             Report(original, error, null);

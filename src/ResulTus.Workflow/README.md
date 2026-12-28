@@ -110,6 +110,27 @@ A step that changes external state before throwing is not recorded automatically
 cannot guarantee atomicity or provide persistence, and it is not replayed for an exception
 already thrown during ordinary rollback or recovery.
 
+## Optional execution observation
+
+Call `ExecuteObservedAsync(initialState, observer, cancellationToken)` to receive
+`WorkflowObservation` values before and after each started operation. The callback receives only
+the structural `Path`, `Operation` (workflow, step, branch, compensation or recovery) and `Kind`
+(started, succeeded, failed, cancelled or faulted). State, error values and exception details
+are not exposed.
+
+Paths are stable for the same built structure: top-level zero-based indexes, with
+`/true/` or `/false/` and child indexes for branches. Composed sequences are flattened;
+repeated uses have distinct positions. Compensations reuse their forward paths and execute
+in reverse order; recovery and the enclosing workflow have the paths `recovery` and `workflow`.
+A skipped node or unattempted compensation does not emit events. A returned failure emits
+`Failed`; a thrown cancellation emits `Cancelled`; other exceptions emit `Faulted`.
+The enclosing operation reports the final outcome after cleanup/recovery, including pre-cancellation.
+
+The observer executes inline; it should be fast and safe to share across concurrent executions.
+Callbacks run in operation order within one execution. Observer exceptions, including cancellation
+exceptions thrown solely by the callback, are ignored and never become workflow errors.
+The unchanged `ExecuteAsync` route does not create an observation context or path strings.
+
 ## Limitations
 
 - Covers sequential pipelines over one state type, compensations, recovery, conditions, branching,
