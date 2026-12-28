@@ -307,6 +307,17 @@ if (invalidForm.IsSuccess
     Fail("contract failure path");
 }
 
+// A nested generic contract retains its enclosing constraints in the generated sibling.
+var nestedValid = SmokeNestedContracts<string>.FormValidator<int>.Instance.Validate(
+    new SmokeNestedContracts<string>.Form<int> { Name = "ok" });
+var nestedInvalid = SmokeNestedContracts<string>.FormValidator<int>.Instance.Validate(
+    new SmokeNestedContracts<string>.Form<int>());
+if (!nestedValid.IsSuccess || !nestedInvalid.TryGetError(out var nestedErrors)
+    || nestedErrors is null || nestedErrors.Issues.Count != 1 || nestedErrors.Issues[0].Field != "Name")
+{
+    Fail("nested generated contract path");
+}
+
 // Fluent contracts: the constructor-built rule chain runs after trimming and Native AOT without
 // expression trees, reflection or dynamic code generation.
 var fluentSuccess = new SmokeFluentValidator().Validate(new SmokeFluentForm { Name = "ok" });
@@ -631,6 +642,17 @@ internal sealed class SmokeForm
 
     [ContractRange(18, 120)]
     public int Age { get; set; }
+}
+
+/// <summary>Generic container for a nested generated contract exercised under Native AOT.</summary>
+internal static partial class SmokeNestedContracts<T> where T : class
+{
+    [Contract]
+    internal sealed class Form<TTag> where TTag : struct
+    {
+        [ContractRequired]
+        public T? Name { get; set; }
+    }
 }
 
 /// <summary>A fluent contract form exercised under trimming and Native AOT.</summary>

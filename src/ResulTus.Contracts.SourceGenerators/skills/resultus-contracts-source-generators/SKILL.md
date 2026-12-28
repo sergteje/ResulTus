@@ -15,10 +15,10 @@ Use this skill when `[Contract]` validation is not generating the expected valid
 
 - Use the stock .NET 11 SDK (`11.0.x`, Roslyn 5.12 or later), even when the application targets .NET 8–10; older stock compilers skip the versioned analyzer asset. Check `dotnet --version` before diagnosing missing generation or diagnostics.
 - Reference both `ResulTus.Contracts` and `ResulTus.Contracts.SourceGenerators`; the generator reads attributes and interfaces from the runtime package.
-- For each `[Contract]` type the generator emits a same-namespace `<Type>Validator` with `public static readonly <Type>Validator Instance` unless injected rules force constructor injection.
+- For each `[Contract]` type the generator emits a same-scope sibling `<Type>Validator` with `public static readonly <Type>Validator Instance` unless injected rules force constructor injection.
 - A contract with any `IAsyncContractRule<T>` generates `IContractAsyncValidator<Type>` and `ValidateAsync(instance, cancellationToken)`; callers must await it.
-- `[ContractRule(typeof(Rule), Inject = true)]` requires a class rule resolved from DI through the generated validator constructor; no static `Instance` is emitted. Injected rules are not supported in nested contracts (`RESULTCONTRACT008`).
-- Generated validation runs without reflection: never propose making the contract partial or adding runtime rule discovery.
+- `[ContractRule(typeof(Rule), Inject = true)]` requires a class rule resolved from DI through the generated validator constructor; no static `Instance` is emitted. Injected rules are not supported in automatic child composition (`RESULTCONTRACT008`).
+- Generated validation runs without reflection: the contract itself need not be partial; containing declarations must be partial for nested contracts. Never add runtime rule discovery.
 - Properties, including readable inherited ones, are validated in ordinal name order. Overrides
   use the nearest declaration of each validation attribute kind and preserve undeclared base rules;
   hiding a distinct validated base property is diagnosed. Nested contracts and collections produce
@@ -28,14 +28,14 @@ Use this skill when `[Contract]` validation is not generating the expected valid
 Use `<Contract>Validator<T,...>` for top-level generic contracts. Constraints are emitted from
 the declaration; instantiate the closed validator explicitly. Bare generic parameters support
 null/required and equality checks; ordering requires a comparable constraint, and range/length
-require statically supported concrete property types. Do not rely on runtime discovery of
+require statically supported concrete property types. For a nested contract, use the sibling validator inside each accessible partial class, struct or record container, e.g. `Host<T>.InputValidator<U>`; containing constraints and arities are preserved. Do not rely on runtime discovery of
 generic child contracts; automatic generic child composition remains unsupported.
 
 ## Decision Gates
 
 | Symptom | Fix |
 | --- | --- |
-| `RESULTCONTRACT001` | Make the type top-level, non-static, non-ref-like and not file-local; generic top-level declarations are supported, generic child composition and ref-like constraints are not. Rename reserved type parameter names or hiding properties, or use an override to preserve base rules |
+| `RESULTCONTRACT001` | Make the type non-static, non-ref-like and not file-local; make enclosing class/struct/record declarations partial and accessible for a nested contract. Generic declarations are supported, generic child composition and ref-like constraints are not. Rename reserved type parameter names or hiding properties, or use an override to preserve base rules |
 | `RESULTCONTRACT002` | Use non-negative length bounds on a string/array/countable collection with MinLength <= MaxLength |
 | `RESULTCONTRACT003` | Use numeric range bounds fitting the property type with min <= max |
 | `RESULTCONTRACT004` | Compare against an existing accessible same-type property; ordering requires `IComparable` |
@@ -48,7 +48,7 @@ generic child contracts; automatic generic child composition remains unsupported
 
 1. Mark the type `[Contract]` and add only the attributes/rules it needs.
 2. Implement custom rules as `IContractRule<TProperty>` or `IAsyncContractRule<TProperty>`.
-3. Keep nested contracts free of injected rules; compose them for value contracts without DI.
+3. Keep automatically composed child contracts free of injected rules; use directly constructed validators for injected or generic child shapes.
 4. Build and resolve every diagnostic by id.
 5. Use `TypeValidator.Instance.Validate(instance)` for sync contracts, `await TypeValidator.Instance.ValidateAsync(instance, token)` for async contracts without injected rules, and a DI-constructed validator instance for `Inject = true` rules.
 
