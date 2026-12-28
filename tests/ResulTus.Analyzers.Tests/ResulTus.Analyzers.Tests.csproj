@@ -18,7 +18,7 @@
     <ProjectReference Include="..\..\src\ResulTus\ResulTus.csproj" />
     <ProjectReference Include="..\..\src\ResulTus.Extensions\ResulTus.Extensions.csproj" />
     <ProjectReference Include="..\..\src\ResulTus.Analyzers\ResulTus.Analyzers.csproj" />
-    <ProjectReference Include="..\..\src\ResulTus.Analyzers\CodeFixes\ResulTus.Analyzers.CodeFixes.csproj" />
+    <ProjectReference Include="..\..\src\ResulTus.Analyzers\ResulTus.Analyzers.CodeFixes\ResulTus.Analyzers.CodeFixes.csproj" />
     <ProjectReference Include="..\..\src\ResulTus.Testing\ResulTus.Testing.csproj" />
   </ItemGroup>
 

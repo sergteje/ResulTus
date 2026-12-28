@@ -10,6 +10,7 @@
           ],
           "exclude": [
             "**/ResulTus.Analyzers/**",
+            "**/ResulTus.Analyzers.CodeFixes/**",
             "**/ResulTus.SourceGenerators/**",
             "**/ResulTus.Mediator.SourceGenerators/**",
             "**/ResulTus.Union.SourceGenerators/**",
