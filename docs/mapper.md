@@ -99,6 +99,10 @@ var dto = new OrderMapper().ToDto(order);
 string summary = $"{dto.Number}|{dto.ShippingAddress?.City}|{dto.Lines[0].Sku}";
 ```
 
+## Fallible creation mappings
+
+The `[MapFallible]` method attribute opts into mapping a non-nullable object source to `Result<TTarget>` or `Result<TTarget, TError>`. A compatible `[MapConverter]` returns the same Result tier and error type. Constructor parameters are evaluated in declaration order, then writable members in ordinal member order; each conversion executes once, and the first failure returns before the destination is constructed. Converter exceptions and cancellation propagate. The mapper supports an accessible parameterless or by-value mappable constructor, direct members, non-nullable flattened paths, explicit `[MapProperty]`, source/target exclusions and strict root source coverage. Nullable leaves can be consumed by matching nullable converters; a null sent to a non-nullable fallible converter or returned for a non-nullable target is a programming exception. Nullable intermediate paths, conditional assignments, updates and implicit nested-object/collection conversions are not supported in this opt-in and receive generator diagnostics. Existing creation and update methods retain their original semantics.
+
 ## Updating an existing object
 
 Declare a second partial method of the shape `void Update(Source input, Target target)`.
@@ -126,6 +130,16 @@ operate on eligible members; an explicitly mapped immutable target diagnoses `RE
 A null source member is assigned to a nullable target or rejected for a non-nullable target.
 `[MapSkipNull]` is an update-only, method-wide opt-in to omit null source values before conversion.
 A null conversion result cannot be assigned to a non-nullable reference target.
+
+For explicit partial updates, the application can expose a Boolean presence marker for each
+optional input member (for example `HasNotes` alongside `Notes`) and use
+`[MapCondition("Notes", "HasNotes")]` on its update method. A false marker leaves the existing
+member untouched without reading the corresponding input value. A true marker assigns the
+provided value, clears a nullable target when the value is null, or rejects null for a
+non-nullable target. Do not combine this contract with `[MapSkipNull]` when explicit null must
+clear the target; that policy intentionally skips null even for a present member. The marker must
+be derived by the application from its request/transport semantics; a plain nullable DTO member
+alone cannot distinguish an omitted input from explicit null. No Union dependency is required.
 
 Updates replace nested values using the existing creation/conversion plan (including collection
 replacement or existing implicit conversions); they do not merge collections, detect patch
