@@ -307,7 +307,6 @@ Callbacks run in operation order within one execution. Observer exceptions, incl
 exceptions thrown solely by the callback, are ignored and never become workflow errors.
 The unchanged `ExecuteAsync` route does not create an observation context or path strings.
 
-
 ### Ambient activity correlation (opt-in)
 
 When a caller already has an activity, call `ExecuteWithActivityAsync(initialState, cancellationToken)`
@@ -323,4 +322,3 @@ Operation and kind have fixed enum vocabularies, and the structural path is at m
 No state, error, exception, actor/request identifier, or SQL data is included. The caller retains
 ownership of the activity and the tracing configuration. Use this route for bounded workflows,
 because activities retain their events until completion.
-

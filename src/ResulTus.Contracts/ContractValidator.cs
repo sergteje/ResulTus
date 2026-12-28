@@ -232,6 +232,13 @@ public abstract class ContractValidator<T> : IContractValidator<T>, IContractAsy
         return ValidateAsyncCore(instance, ruleSets, cancellationToken, context, context.Culture);
     }
 
+    // Each child keeps its own condition cache and default rule-set selection.
+    internal Result<T, ValidationErrors> ValidateNested(T instance, ContractConditionCache parent, CancellationToken token)
+        => ValidateCore(instance, [], token, parent.Context, parent.Culture);
+
+    internal ValueTask<Result<T, ValidationErrors>> ValidateNestedAsync(T instance, ContractConditionCache parent, CancellationToken token)
+        => ValidateAsyncCore(instance, [], token, parent.Context, parent.Culture);
+
     private static void ValidateRuleSets(string[] ruleSets)
     {
         ArgumentNullException.ThrowIfNull(ruleSets);

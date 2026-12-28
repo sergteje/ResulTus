@@ -74,15 +74,28 @@ A required attribute directly on an unconstrained type parameter checks null (no
 whitespace). Equality works across matching parameter types; ordering requires a declared
 comparable constraint. Numeric range and length rules need statically supported property types:
 a concrete `List<T>` is supported, a bare type parameter for range or length is diagnosed.
-Generic child contracts in automatic composition, nested declarations, ref-like shapes or
+Generic child contracts in automatic composition, ref-like shapes or
 `allows ref struct` remain unsupported. A parameter name that conflicts with generated members
 or locals receives `RESULTCONTRACT001` rather than invalid source.
+
+## Nested contract declarations
+
+A nested annotated type generates a validator next to itself inside the same containing
+type, e.g. `Requests.FormValidator.Instance` for `Requests.Form`, or
+`Requests<T>.FormValidator<U>.Instance` for `Requests<T>.Form<U>`. All containing
+class, struct or record declarations must be partial and accessible (public, internal or
+protected internal); the contract itself does not need to be partial. Containing
+type parameters and constraints are retained, and validator names and hints distinguish
+each enclosing scope and arity. Non-generic nested declarations can participate in
+automatic property/collection composition with the existing prefix and cancellation rules.
+A contract with its own or its containing type's generic parameters is validated directly,
+not automatically composed. Injected rules are still unsupported in automatic composition.
 
 ## Diagnostics
 
 | Id | Severity | Meaning |
 | --- | --- | --- |
-| `RESULTCONTRACT001` | Error | Unsupported contract shape, including a hidden validated base property. The contract must be a top-level, non-static, non-ref-like, non-file-local class, record, struct or record struct; generic child composition, ref-like type parameter allowances and reserved generated type parameter names are not supported. |
+| `RESULTCONTRACT001` | Error | Unsupported contract shape, including a hidden validated base property. The contract must be a non-static, non-ref-like, non-file-local class, record, struct or record struct; nested declarations require accessible partial class/struct/record containers. Generic child composition, ref-like type parameter allowances and reserved generated type parameter names are not supported. |
 | `RESULTCONTRACT002` | Error | Length rule requires a non-negative value on a string, array or countable collection; MinLength <= MaxLength. |
 | `RESULTCONTRACT003` | Error | Range rule requires a numeric property, minimum <= maximum and bounds that fit the type. |
 | `RESULTCONTRACT004` | Error | Compare rule requires an existing accessible other property of the same type and `IComparable` for ordering. |

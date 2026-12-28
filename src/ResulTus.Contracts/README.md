@@ -36,7 +36,7 @@ generated validators use. The package does not reference FluentValidation or Res
 | `IAsyncContractRule<T>` + `ContractRuleOutcome` | Custom asynchronous rule receiving a `CancellationToken` and returning `Valid`/`Invalid(message)`. |
 | `ContractValidator<T>` | Fluent constructor-based validator implementing both validator interfaces; rules, conditions, cascades, message modifiers, custom rules, nested `SetValidator`/`ChildRules`, collections via `RuleForEach`, rule sets and message provider hook. |
 | `ContractRuleBuilder<T,TProperty>` / `ContractCollectionRuleBuilder<T,TElement>` / `ContractChildRuleBuilder<T>` | Fluent rule builders with the documented rule catalog and default `Contract.<RuleName>` codes. |
-| `ContractValidationContext<TData>` | Caller-provided data and read-only culture snapshot for one direct fluent execution with `ValidateWithContext` / `ValidateAsyncWithContext` and `MustWithContext` / `MustAsyncWithContext`. |
+| `ContractValidationContext<TData>` | Caller-provided data and read-only culture snapshot for one fluent execution with `ValidateWithContext` / `ValidateAsyncWithContext` and `MustWithContext` / `MustAsyncWithContext`. |
 | `ContractRuleContext<T,TProperty>` | Custom rule failure context for `Custom`/`CustomAsync`. |
 | `IContractValidator<T>` | `Result<T, ValidationErrors> Validate(T instance)` for contracts without async rules. |
 | `IContractAsyncValidator<T>` | `ValueTask<Result<T, ValidationErrors>> ValidateAsync(T instance, CancellationToken cancellationToken)` generated when a contract declares async rules. |
@@ -111,8 +111,9 @@ that need caller data, and `ValidateWithContext` / `ValidateAsyncWithContext` wi
 `ContractValidationContext<TData>`. The context holds immutable or concurrency-safe data supplied
 by the caller and an explicit, read-only culture snapshot for message template replacements.
 No context is stored on the validator; the default rule-set and invariant-culture behavior remain
-unchanged. An evaluated contextual rule requires a matching typed context. Nested validators and
-generated validators do not receive the parent context in this initial API. See the [Contracts guide](https://github.com/sergteje/ResulTus/blob/main/docs/contracts.md#caller-data-and-explicit-culture).
+unchanged. An evaluated contextual rule requires a matching typed context. Fluent `ChildRules`, collection child rules and concrete fluent `SetValidator` instance/factory
+chains inherit caller data and culture. Children retain their default rule-set selection and independent
+condition caches. Generated or arbitrary interface validators do not receive the parent context. See the [Contracts guide](https://github.com/sergteje/ResulTus/blob/main/docs/contracts.md#caller-data-and-explicit-culture).
 
 ## Composition
 
