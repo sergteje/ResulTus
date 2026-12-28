@@ -128,6 +128,39 @@ internal static class ContractGeneratorHarness
             output);
     }
 
+    public static (GeneratorRun First, GeneratorRun Second, ImmutableArray<IncrementalStepRunReason> Reasons)
+        RunAfterUnrelatedEdit(string source)
+    {
+        var unit = CSharpSyntaxTree.ParseText(source + ProbeSuffix, ParseOptions);
+        var unrelated = CSharpSyntaxTree.ParseText("internal class Unrelated { }", ParseOptions);
+        var compilation = CSharpCompilation.Create("ContractIncrementalTest", [unit, unrelated], References, CompilationOptions);
+        GeneratorDriver driver = CSharpGeneratorDriver.Create(
+            new[] { new ResulTus.Contracts.SourceGenerators.ContractGenerator().AsSourceGenerator() },
+            parseOptions: ParseOptions,
+            driverOptions: new GeneratorDriverOptions(default, trackIncrementalGeneratorSteps: true));
+
+        var token = TestContext.Current.CancellationToken;
+        driver = driver.RunGeneratorsAndUpdateCompilation(compilation, out var firstOutput, out _, token);
+        var first = ReadRun(driver.GetRunResult(), firstOutput);
+        var changed = compilation.ReplaceSyntaxTree(unrelated,
+            CSharpSyntaxTree.ParseText("internal class Unrelated { public int Number { get; set; } }", ParseOptions));
+        driver = driver.RunGeneratorsAndUpdateCompilation(changed, out var secondOutput, out _, token);
+        var secondResult = driver.GetRunResult();
+        var reasons = secondResult.Results.SelectMany(result => result.TrackedOutputSteps.Values)
+            .SelectMany(steps => steps)
+            .SelectMany(step => step.Outputs)
+            .Select(output => output.Reason).ToImmutableArray();
+        return (first, ReadRun(secondResult, secondOutput), reasons);
+    }
+
+    private static GeneratorRun ReadRun(GeneratorDriverRunResult result, Compilation output)
+        => new(
+            result.Results.SelectMany(run => run.GeneratedSources)
+                .Select(generated => new GeneratedSource(generated.HintName, generated.SourceText.ToString()))
+                .ToImmutableArray(),
+            result.Diagnostics,
+            output);
+
     public static object? Invoke(Assembly assembly, string typeName, string methodName, params object?[] arguments)
         => assembly.GetType(typeName, throwOnError: true)!
             .GetMethod(methodName, BindingFlags.Public | BindingFlags.Static)!

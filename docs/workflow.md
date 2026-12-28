@@ -306,4 +306,3 @@ The observer executes inline; it should be fast and safe to share across concurr
 Callbacks run in operation order within one execution. Observer exceptions, including cancellation
 exceptions thrown solely by the callback, are ignored and never become workflow errors.
 The unchanged `ExecuteAsync` route does not create an observation context or path strings.
-

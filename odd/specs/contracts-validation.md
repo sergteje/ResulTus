@@ -192,4 +192,12 @@ follow-up documented in `docs/contracts-migration.md`.
 | CV-84 | A top-level generic contract declaration generates a validator with the same generic parameters and compatible constraints. The consumer closes the type; no runtime discovery is used. |
 | CV-85 | Generic arity is included in collision checks and deterministic source hint identity. Nongeneric validator names/hints remain unchanged. |
 | CV-86 | Generic property rules are based on statically declared types and valid constraints. Unsupported rules and ref-like shapes/constraints produce explicit diagnostics rather than invalid source. |
-| CV-87 | Generic child composition, nested declarations and composed injected dependencies remain separate work. |
+| CV-87 | Generic child composition and composed injected dependencies remain separate work. |
+
+## Nested contract generation (EVO-303b)
+
+| ID | Requirement |
+|----|-------------|
+| CV-88 | A contract nested in accessible partial class/struct/record containing declarations generates a validator sibling in the same scope. The contract itself need not be partial. |
+| CV-89 | Every containing type retains its kind, accessibility, generic parameters and constraints. The nested contract retains its own arity and constraints. Collision diagnostics and source hints include all containing scopes and arities; top-level identities are unchanged. |
+| CV-90 | Non-generic nested contracts support existing automatic object/collection composition. Generic child composition, including a type in a generic containing scope, remains explicit and diagnostic; automatic injected child composition remains unsupported. Inaccessible nested declarations, non-partial containers, file-local and ref-like shapes produce RESULTCONTRACT001. |
