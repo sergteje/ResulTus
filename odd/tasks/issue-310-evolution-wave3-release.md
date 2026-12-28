@@ -14,9 +14,9 @@ Objective: publish the nine additive package updates from reviewed main `b43d087
 | Task | Spec | Route | Status | Commit |
 |---|---|---|---|---|
 | T1: Verify 25 current official stable versions and tags; nine candidate versions/tags absent | S1,S2 | read-only metadata | Done | b43d0875 |
-| T2: Stage nine versions and changelogs; introduce only first unique manifest | S1,S2,S4 | PR | Implemented; candidate CI pending | PR |
-| T3: Verify five prerequisite releases, exact receipts, tag, public index/archive/restore, mirror and release | S2,S4 | Release CI | Pending | — |
-| T4: Introduce second unique dependent manifest only after T3 proof; verify four publications | S2,S4 | PR/Release CI | Pending | — |
+| T2: Stage nine versions and changelogs; introduce only first unique manifest | S1,S2,S4 | PR | Done | 5b7823fc |
+| T3: Verify five prerequisite releases, exact receipts, tag, public index/archive/restore, mirror and release | S2,S4 | Release CI | Done | 5b7823fc |
+| T4: Introduce second unique dependent manifest only after T3 proof; verify four publications | S2,S4 | PR/Release CI | Manifest prepared; candidate CI/publication pending | PR |
 | T5: Advance applicable baselines after public verification in separate PR | S4 | PR/Release CI | Pending | — |
 | T6: Verify applicable real Arquitectura consumption (including #283/#288) and close issue with evidence | S1,S3 | consumer PR/CI | Pending | — |
 
@@ -45,3 +45,19 @@ The first five have no dependency or real consumer companion among themselves. C
 - All existing PackageValidationBaselineVersion properties remain unchanged during this PR. After public-only exact restores, advance the six applicable existing baselines (Analyzers, Contracts, Mapper, Workflow, Contracts.Mediator, Testing). The three generator projects do not introduce a baseline.
 - If a Created receipt is followed by indexing delay, do not repeat package submission. Confirm exact official index and archive and retry only eligible read-only verification against the immutable receipt/candidate. No new manifest for an already uploaded target. Preserve tag/commit provenance, public restore, mirror and release evidence.
 - #283/#288 are code-merged, not yet accepted by the consumer. Verify real multiple-validator scope, ordered report assertions, and applicable fallible mapper/nested contract/union/Workflow/analyzer scenarios in Arquitectura after all nine are publicly restorable. Do not fabricate adoption or measurements. #308 is a separate benchmark-only dependency update, not part of this release.
+
+## Tanda 1 — actual public verification (completed)
+
+- Version/changelog + first manifest PR #311 exact merged main `5b7823fcd845692aa93af3adbdd5d0b9b5675efa`, tree `74a75e23cb24431421aa3bb1c5fabfa6069a7970`. Ordinary push [CI 52339436302](https://github.com/sergteje/ResulTus/actions/runs/52339436302) 12/12 passed, Pages [52339436331](https://github.com/sergteje/ResulTus/actions/runs/52339436331) success. Release [52339436291](https://github.com/sergteje/ResulTus/actions/runs/52339436291) reverified exact main, batch-pack and batch-publish successful on attempt 1. Receipt artifact 18068853028 SHA256 `09d60b9187b23f084bc38ac2d11ffb11aac0cb42ab01abadb1e54f7eeab490ef` CRC pass: exactly five Created/success receipts. Candidate artifact 18067849054 SHA256 `70fbf4a57448e5a69acd94de791f0edb9cd2ca4a517dfcc487fd1dc878f064e7` CRC pass: five .nupkg and three .snupkg. All five upload receipts occurred 16:52:16–21 UTC, three symbol receipts Created as well.
+- Attempt 1 public verifiers each reached IndexingTimeout after 12 HTTP 404 responses. Waited for official NuGet index and direct archive HTTP 200, independently verified archive CRC, manifest ID/version/repository commit and every uncompressed entry SHA256 against immutable candidate (excluding NuGet's repository signature only). Once the exact version was public, retried **only its read-only public verifier**, serially, never publish or all-failed jobs. All five final public restore/consumer, mirror and finalizers passed; attempt 6 overall success, 30 applicable jobs green and six expected single-tag skips. Original receipt/candidate artifacts only; no duplicate upload. Latest main checks 47 success + six expected skips, zero failure.
+- All five Git tags resolve exactly to `5b7823fcd845692aa93af3adbdd5d0b9b5675efa` and GitHub Releases are non-draft/non-prerelease. Public and mirror proof artifacts below were downloaded and independently verified CRC, matching TSV identity/version/commit/candidate SHA256.
+
+| Package | Successful public verifier (attempt) | Public proof / mirror proof artifact | Exact immutable candidate SHA256 |
+| --- | --- | --- | --- |
+| Mapper 1.4.0 | 161906439992 (2) | 18071257567 / 18072666181 | f6976b89353fff2d9ea595558c620bc28e2112a6df3bf75e9e9813a776b1596d |
+| Contracts 1.3.0 | 161909234740 (3) | 18070374495 / 18070663976 | 30d5d3492b1cfefad9995f15c8f440af9ee3995d8185d4ad43490f8b3d92d4b2 |
+| Union.SourceGenerators 0.4.0 | 161910733204 (4) | 18072811170 / 18073565089 | 840e9959b2fc51f6f9819c81e25dd2725cd832b9fb74cc06e6a2470b00495914 |
+| Workflow 0.5.0 | 161911680816 (5) | 18071713965 / 18073245836 | 610b3575a68655bc9ed4a276d1e34e976059f0494c543a2bf420ecb453e84d37 |
+| Analyzers 1.10.0 | 161912471056 (6) | 18072531893 / 18072831486 | 05386399793399cf57df78b3a0a2250f1a60fa4f0a3f73addeb2f3aa935c5b25 |
+
+The four remaining versions have not been uploaded or tagged. Add only a second new unique manifest for Contracts.SourceGenerators 1.3.0, Mapper.SourceGenerators 1.4.0, Contracts.Mediator 1.2.0 and Testing 1.11.0. Their declared prerequisites and exact compiler companions (Contracts 1.3.0 and Mapper 1.4.0 above, plus existing Mediator 1.11.0 and Core 1.9.0) are public. No version, changelog, baseline, first manifest, workflow or product changes in this second PR. Candidate CI required before authorized merge.
