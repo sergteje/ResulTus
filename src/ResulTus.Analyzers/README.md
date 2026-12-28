@@ -48,8 +48,9 @@ is outside the verified SDK matrix. See the [compiler compatibility guide](https
 | `RESULT009` | Error created inline | Warning | A direct consumer call to a code-carrying `ResulTus.Error` factory (`Failure`, `Validation`, `NotFound`, `Conflict`, `Unauthorized`, `Forbidden`, `Timeout`, `Cancelled`, `Unexpected`). Use a generated `[ResultErrors]` factory instead; `Error.FromException` and `Error.None` do not report. |
 | `RESULT010` | Local result is not consumed | Info | A result-producing invocation or await initializes a local that is provably never read, or is overwritten by the immediately following assignment without reading the old value. Captured locals, explicit discards, guards, returns, argument reads and uncertain flow are excluded. |
 
-`RESULT004` is `Info` because a redundant `Bind` is noise, not a lost outcome. Every other rule is
-a `Warning`.
+`RESULT004` is `Info` because a redundant `Bind` is noise, not a lost outcome. `RESULT010` is
+`Info` for conservative local-flow findings; consumers can explicitly escalate it. All other
+rules are `Warning`.
 
 ```csharp
 using ResulTus;

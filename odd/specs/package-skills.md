@@ -47,7 +47,7 @@ This is a durable specification. It was implemented after the Contracts 1.0.0 re
 | `ResulTus.Mapper` | `resultus-mapper` | Attribute mapping, flattening/paths, dictionaries/sets, source paths and limits |
 | `ResulTus.Mapper.SourceGenerators` | `resultus-mapper-source-generators` | Generated mappers, zero-reflection rules, diagnostics `RESULTMAP001`-`007` |
 | `ResulTus.SourceGenerators` | `resultus-source-generators` | `[ErrorFactory]`/`[ResultErrors]`, code constants, diagnostics `RESULTGEN001`-`004` |
-| `ResulTus.Analyzers` | `resultus-analyzers` | `RESULT001`-`RESULT009` rule catalog and suppression/strictness guidance |
+| `ResulTus.Analyzers` | `resultus-analyzers` | `RESULT001`-`RESULT010` rule catalog and suppression/strictness guidance |
 | `ResulTus.Workflow` | `resultus-workflow` | Workflow states and `WorkflowError` results |
 | `ResulTus.Union` | `resultus-union` | Union/Either/Option usage and serialization |
 | `ResulTus.Union.SourceGenerators` | `resultus-union-source-generators` | Generated union cases and diagnostics |

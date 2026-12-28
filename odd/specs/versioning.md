@@ -30,7 +30,7 @@ patch, add features or ship a major release without forcing the same version on 
 - The public surface is recorded by the API-compatibility snapshots under
   `tests/ResulTus.ApiCompat.Tests/PublicApi` — one text file per shipped assembly. A change to any
   of these files **must be deliberate** and appear in the same commit as the change itself.
-- The analyzers' diagnostic ids (`RESULT001`–`RESULT009`), the error-factory generator's
+- The analyzers' diagnostic ids (`RESULT001`–`RESULT010`), the error-factory generator's
   (`RESULTGEN001`–`RESULTGEN004`), the mediator generator's (`RESULTMED001`–`RESULTMED004`), the
   contract generator's (`RESULTCONTRACT001`–`RESULTCONTRACT008`), the mapper generator's
   (`RESULTMAP001`–`RESULTMAP007`) and the union generator's
