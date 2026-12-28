@@ -4,6 +4,10 @@ All notable changes to `ResulTus.Union.SourceGenerators` are documented in this 
 
 ## [Unreleased]
 
+### Added
+
+- Generate nested unions inside partial class, record and non-ref-like struct containers with preserved generic constraints, accessibility, escaped identifiers and collision-safe source paths.
+
 ## [0.3.0] - 2026-12-26
 
 ### Added

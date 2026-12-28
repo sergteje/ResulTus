@@ -288,6 +288,15 @@ if (genericPass.Match(pass => pass.Value, _ => -1) != 42
     Fail("generated generic union");
 }
 
+var nestedPass = SmokeNestedContainer<int>.Outcome<string>.FromPass(new(42, "ok"));
+if (!nestedPass.TryGetPass(out var nestedValue)
+    || nestedValue.Value != 42
+    || nestedPass.Match(pass => pass.Label, fail => fail.Reason) != "ok"
+    || nestedPass != SmokeNestedContainer<int>.Outcome<string>.FromPass(new(42, "ok")))
+{
+    Fail("generated nested generic union");
+}
+
 // Contracts: the compile-time generated validator runs after trimming and Native AOT without
 // reflection, covering both the success and the failure paths.
 var validForm = SmokeFormValidator.Instance.Validate(new SmokeForm { Name = "ok", Age = 30 });
@@ -644,6 +653,17 @@ public partial record SmokeGenericOutcome<T>
     /// <summary>The failed alternative.</summary>
     /// <param name="Reason">The reason.</param>
     public sealed record Fail(string Reason);
+}
+
+/// <summary>A containing declaration for a generated nested generic union exercised under Native AOT.</summary>
+internal static partial class SmokeNestedContainer<T> where T : struct
+{
+    [Union]
+    public sealed partial record Outcome<U> where U : class
+    {
+        public sealed record Pass(T Value, U Label);
+        public sealed record Fail(string Reason);
+    }
 }
 
 /// <summary>A generated contract validator exercised under trimming and Native AOT.</summary>

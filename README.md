@@ -112,7 +112,7 @@ All 25 packages below have published versions on [NuGet.org](https://www.nuget.o
 | [`ResulTus.Extensions`](src/ResulTus.Extensions/README.md) | [NuGet](https://www.nuget.org/packages/ResulTus.Extensions) | Railway composition, synchronous/asynchronous operators, LINQ, nullable narrowing and recovery. |
 | [`ResulTus.Collections`](src/ResulTus.Collections/README.md) | [NuGet](https://www.nuget.org/packages/ResulTus.Collections) | Result traversal and aggregation, bounded parallel processing and incremental batch reports. |
 | [`ResulTus.Union`](src/ResulTus.Union/README.md) | [NuGet](https://www.nuget.org/packages/ResulTus.Union) | Option, Either, Union, functional operators, Result interop and opt-in strict JSON. |
-| [`ResulTus.Union.SourceGenerators`](src/ResulTus.Union.SourceGenerators/README.md) | [NuGet](https://www.nuget.org/packages/ResulTus.Union.SourceGenerators) | Compile-time discriminated unions, including supported top-level generic shapes. |
+| [`ResulTus.Union.SourceGenerators`](src/ResulTus.Union.SourceGenerators/README.md) | [NuGet](https://www.nuget.org/packages/ResulTus.Union.SourceGenerators) | Compile-time discriminated unions, including supported generic and nested shapes. |
 | [`ResulTus.Serialization`](src/ResulTus.Serialization/README.md) | [NuGet](https://www.nuget.org/packages/ResulTus.Serialization) | System.Text.Json converters, stable result wire shape and explicit strict Error reading. |
 
 ### Application composition

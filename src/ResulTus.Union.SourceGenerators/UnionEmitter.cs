@@ -28,6 +28,7 @@ internal static class UnionEmitter
         }
 
         builder.Append('\n');
+        int declarationStart = builder.Length;
         builder.Append(model.Accessibility);
         if (model.IsSealed)
         {
@@ -185,6 +186,50 @@ internal static class UnionEmitter
         }
 
         builder.Append("}\n");
+
+        if (model.Containers.Length > 0)
+        {
+            // Preserve the established top-level output and add indented wrappers only for nested unions.
+            string declaration = builder.ToString(declarationStart, builder.Length - declarationStart);
+            builder.Length = declarationStart;
+            for (var index = 0; index < model.Containers.Length; index++)
+            {
+                var container = model.Containers[index];
+                int indentation = index * 4;
+                builder.Append(' ', indentation).Append(container.Declaration).Append('\n');
+                AppendIndented(builder, container.Constraints, indentation);
+                builder.Append(' ', indentation).Append("{\n");
+            }
+
+            AppendIndented(builder, declaration, model.Containers.Length * 4);
+            for (var index = model.Containers.Length - 1; index >= 0; index--)
+            {
+                builder.Append(' ', index * 4).Append("}\n");
+            }
+        }
+
         return builder.ToString();
+    }
+
+    private static void AppendIndented(StringBuilder builder, string text, int indentation)
+    {
+        // The generator always emits LF-terminated complete lines.
+        int start = 0;
+        while (start < text.Length)
+        {
+            int end = text.IndexOf('\n', start);
+            if (end < 0)
+            {
+                end = text.Length;
+            }
+
+            if (end > start)
+            {
+                builder.Append(' ', indentation).Append(text, start, end - start);
+            }
+
+            builder.Append('\n');
+            start = end + 1;
+        }
     }
 }
