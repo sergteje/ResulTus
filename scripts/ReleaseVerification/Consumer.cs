@@ -19,7 +19,7 @@ internal static class Consumer
         _ => [],
     };
 
-    internal static (string Project, string Config) Prepare(string work, string repository, PackageIdentity identity)
+    internal static (string Project, string Config) Prepare(string work, string repository, PackageIdentity identity, string? candidateFeed = null)
     {
         // The temporary project lives outside the repository and does not inherit its MSBuild imports.
         Directory.CreateDirectory(work);
@@ -41,9 +41,13 @@ internal static class Consumer
         File.WriteAllText(Path.Combine(work, "Program.cs"), Smoke(identity.Id));
 
         string config = Path.Combine(work, "NuGet.Config");
-        new XDocument(new XElement("configuration",
-            new XElement("packageSources", new XElement("clear"), new XElement("add",
-                new XAttribute("key", "nuget.org"), new XAttribute("value", Source))),
+        var sources = new XElement("packageSources", new XElement("clear"),
+            new XElement("add", new XAttribute("key", "nuget.org"), new XAttribute("value", Source)));
+        // Preflight sees only the selected unpublished archives plus the real public graph.
+        // Do not map all ResulTus IDs to a locally rebuilt feed: that hides older dependencies.
+        if (candidateFeed is not null)
+            sources.Add(new XElement("add", new XAttribute("key", "candidate"), new XAttribute("value", candidateFeed)));
+        new XDocument(new XElement("configuration", sources,
             new XElement("fallbackPackageFolders", new XElement("clear")))).Save(config);
         return (project, config);
     }
@@ -69,18 +73,21 @@ internal static class Consumer
     }
 
     internal static async Task RunAsync(string repository, PackageIdentity identity, PackageProof candidate,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken, string? candidateFeed = null)
     {
         var temp = Directory.CreateTempSubdirectory("resultus-public-");
         try
         {
             var work = temp.FullName;
-            var (project, config) = Prepare(work, repository, identity);
+            var (project, config) = Prepare(work, repository, identity, candidateFeed);
+            string[] arguments = ["restore", project, "--configfile", config,
+                "--packages", Path.Combine(work, "packages"), "--no-http-cache", "--force-evaluate"];
+            if (candidateFeed is null)
+                arguments = [.. arguments, "--source", Source];
             var restore = await RestoreWithIndexRetryAsync(work, identity,
-                token => Execute(work, ["restore", project, "--configfile", config,
-                    "--packages", Path.Combine(work, "packages"), "--source", Source, "--no-http-cache", "--force-evaluate"], token),
-                (delay, token) => Task.Delay(delay, token), cancellationToken);
-            RequireSuccess(restore, "public-only exact restore");
+                token => Execute(work, arguments, token),
+                (delay, token) => Task.Delay(delay, token), cancellationToken, attempts: candidateFeed is null ? 8 : 1);
+            RequireSuccess(restore, candidateFeed is null ? "public-only exact restore" : "mixed candidate/public exact restore");
             VerifyRestore(work, identity, candidate);
 
             var build = await Execute(work, ["build", project, "-c", "Release", "--no-restore"], cancellationToken);
@@ -205,6 +212,17 @@ internal static class Consumer
             {
                 public sealed record Number(int Value);
                 public sealed record Text(string Value);
+            }
+            """,
+        "ResulTus.Contracts" => """
+            using ResulTus.Contracts;
+            var validator = new FormValidator();
+            if (!validator.Validate(new Form { Name = "valid" }).IsSuccess || !validator.Validate(new Form()).IsFailure)
+                throw new Exception("Fluent contract validation");
+            public sealed class Form { public string Name { get; set; } = ""; }
+            public sealed class FormValidator : ContractValidator<Form>
+            {
+                public FormValidator() => RuleFor(form => form.Name).NotEmpty();
             }
             """,
         "ResulTus.Contracts.SourceGenerators" => """

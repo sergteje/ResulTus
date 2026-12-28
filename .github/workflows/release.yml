@@ -500,6 +500,11 @@ jobs:
               "https://api.nuget.org/v3-flatcontainer/${package,,}/index.json" |
               jq -e --arg version "${version,,}" '.versions | index($version) != null' >/dev/null
           done < "$ARTIFACTS/prerequisites.tsv"
+          # The full-repository CI feed can conceal a newer compile-time dependency
+          # behind an older already-published transitive package. Test only this batch
+          # overlay plus the public graph before requesting publishing credentials.
+          dotnet run --project scripts/ReleaseVerification -c Release -- batch-check-consumers \
+            "$MANIFEST" "$GITHUB_SHA" "$ARTIFACTS"
           matrix="$(jq -Rsc 'split("\n") | map(select(length > 0) | split("\t") | {package:.[0],version:.[1]}) | {include:.}' "$ARTIFACTS/plan.tsv")"
           echo "matrix=$matrix" >> "$GITHUB_OUTPUT"
       - name: Record candidate and plan digests

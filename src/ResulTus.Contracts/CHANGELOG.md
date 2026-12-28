@@ -4,6 +4,12 @@ All notable changes to `ResulTus.Contracts` are documented in this file.
 
 ## [Unreleased]
 
+## [1.3.1] - 2026-12-28
+
+### Fixed
+
+- Declare the directly used ResulTus core package at its compiled version so a consumer cannot resolve an older core through the published Validation dependency.
+
 ## [1.3.0] - 2026-12-28
 
 ### Added
