@@ -4,6 +4,8 @@ P: System.String ResulTus.Mapper.MapConditionAttribute.Target { get; }
 P: System.String ResulTus.Mapper.MapConditionAttribute.Condition { get; }
 T: sealed class ResulTus.Mapper.MapConverterAttribute : System.Attribute
 M: ResulTus.Mapper.MapConverterAttribute.ctor()
+T: sealed class ResulTus.Mapper.MapFallibleAttribute : System.Attribute
+M: ResulTus.Mapper.MapFallibleAttribute.ctor()
 T: sealed class ResulTus.Mapper.MapIgnoreSourceAttribute : System.Attribute
 M: ResulTus.Mapper.MapIgnoreSourceAttribute.ctor(System.String member)
 P: System.String ResulTus.Mapper.MapIgnoreSourceAttribute.Member { get; }

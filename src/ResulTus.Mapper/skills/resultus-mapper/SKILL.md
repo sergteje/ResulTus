@@ -29,6 +29,8 @@ Use this skill when declaring or consuming compile-time mapping between source a
   generated expression to `IQueryable.Select`. Only structural scalar paths, flattening,
   ignores, conditions and target construction are supported; provider translation is not guaranteed.
 
+- For creation that can fail, opt in with `[MapFallible]` and a matching `Result<TTarget>` or `Result<TTarget,TError>` signature; fallible `[MapConverter]` methods must return the same error tier. Conversions complete before construction; nullable intermediates and conditional/update mapping are not supported by this plan.
+
 ## Decision Gates
 
 | Situation | Attribute/action |
