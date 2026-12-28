@@ -1,5 +1,7 @@
 // Copyright (c) ResulTus. All rights reserved.
 
+using System.Diagnostics;
+
 namespace ResulTus.Workflow;
 
 /// <summary>
@@ -74,6 +76,35 @@ public sealed class Workflow<TState>
         ArgumentNullException.ThrowIfNull(observer);
         return ExecuteObservedCoreAsync(initialState, cancellationToken, new WorkflowObservationContext(observer));
     }
+
+    /// <summary>
+    /// Executes the workflow and adds metadata-only operation events to the existing ambient
+    /// activity when it requests all data.
+    /// </summary>
+    /// <param name="initialState">The state passed to the first step.</param>
+    /// <param name="cancellationToken">The caller's cancellation token.</param>
+    /// <returns>The same result or exception as <see cref="ExecuteAsync"/>.</returns>
+    /// <remarks>
+    /// The activity is captured at invocation. No activity is created or stopped, no exporter is
+    /// required, and no application values are recorded. With no ambient activity or with an
+    /// activity that does not request all data, execution uses the ordinary non-observed route.
+    /// Use for bounded workflows because events are retained until the activity ends.
+    /// </remarks>
+    public ValueTask<Result<TState, WorkflowError>> ExecuteWithActivityAsync(
+        TState initialState, CancellationToken cancellationToken = default)
+    {
+        var activity = Activity.Current;
+        return activity is { IsAllDataRequested: true }
+            ? ExecuteRecordedActivityAsync(initialState, activity, cancellationToken)
+            : ExecuteAsync(initialState, cancellationToken);
+    }
+
+    // Keep the capturing delegate out of the disabled path; the compiler otherwise allocates
+    // its closure even when no activity requests data.
+    private ValueTask<Result<TState, WorkflowError>> ExecuteRecordedActivityAsync(
+        TState initialState, Activity activity, CancellationToken cancellationToken)
+        => ExecuteObservedAsync(initialState, observation => WorkflowActivityObservation.Record(activity, observation),
+            cancellationToken);
 
     private async ValueTask<Result<TState, WorkflowError>> ExecuteObservedCoreAsync(
         TState initialState, CancellationToken cancellationToken, WorkflowObservationContext observation)

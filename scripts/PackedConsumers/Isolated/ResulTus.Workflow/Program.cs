@@ -1,5 +1,6 @@
 // Copyright (c) ResulTus. All rights reserved.
 
+using System.Diagnostics;
 using ResulTus;
 using ResulTus.Workflow;
 
@@ -15,3 +16,10 @@ if (events.Count != 4
     throw new InvalidOperationException("Workflow observation failed.");
 if (!result.TryGetValue(out var value) || value != 42)
     throw new InvalidOperationException("Workflow execution failed.");
+
+using var activity = new Activity("packed workflow").Start();
+activity.IsAllDataRequested = true;
+var correlated = await workflow.ExecuteWithActivityAsync(41);
+if (!correlated.IsSuccess || activity.Events.Count() != 4
+    || activity.Events.Any(e => e.Name != "resultus.workflow.operation"))
+    throw new InvalidOperationException("Workflow activity correlation failed.");

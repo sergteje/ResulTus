@@ -408,6 +408,14 @@ if (!workflowOutcome.TryGetValue(out var workflowState)
     Fail("workflow branching, compensation and recovery path");
 }
 
+using (var workflowActivity = new System.Diagnostics.Activity("workflow-aot").Start())
+{
+    workflowActivity.IsAllDataRequested = true;
+    var correlated = await workflow.ExecuteWithActivityAsync(1);
+    if (!correlated.IsSuccess || !workflowActivity.Events.Any(e => e.Name == "resultus.workflow.operation"))
+        Fail("workflow activity correlation path");
+}
+
 var workflowWithoutRecovery = WorkflowBuilder<string>.Create()
     .Then(_ => Result<string>.Failure(Error.Failure("XX")))
     .Build();
