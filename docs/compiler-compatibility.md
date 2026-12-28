@@ -9,7 +9,7 @@ assets, not application references:
 
 | Package | Asset relative to the NuGet package | Representative consumer check |
 | --- | --- | --- |
-| `ResulTus.Analyzers` | `analyzers/dotnet/roslyn5.12/cs/ResulTus.Analyzers.dll` | `RESULT001` is reported. |
+| `ResulTus.Analyzers` | `analyzers/dotnet/roslyn5.12/cs/ResulTus.Analyzers.dll` and `analyzers/dotnet/roslyn5.12/cs/ResulTus.Analyzers.CodeFixes.dll` | `RESULT001` and `RESULT010` are reported; compiler and IDE assets remain isolated. |
 | `ResulTus.SourceGenerators` | `analyzers/dotnet/roslyn5.12/cs/ResulTus.SourceGenerators.dll` | Generated error factory and error code. |
 | `ResulTus.Mediator.SourceGenerators` | `analyzers/dotnet/roslyn5.12/cs/ResulTus.Mediator.SourceGenerators.dll` | Generated mediator registration and request dispatch. |
 | `ResulTus.Mapper.SourceGenerators` | `analyzers/dotnet/roslyn5.12/cs/ResulTus.Mapper.SourceGenerators.dll` | Generated object mapping. |
@@ -52,11 +52,19 @@ The net8.0 orchestration executable is independent of the selected stock SDK: ea
 pins its own compiler in its isolated working directory. The fixture lives outside the repository build hierarchy and
 references the packages only by their identities and exact candidate versions. Restore verifies
 the isolated package graph; the build captures the actual `@(Analyzer)` items passed toward the
-compiler and requires the six versioned assemblies from that isolated package cache. A successful
+compiler and requires the seven versioned assemblies from six packages from that isolated package cache. A successful
 supported build additionally reports `RESULT001`, compiles the five generated APIs and executes
 assertions over the resulting program.
 
-The negative SDK checks use the same source fixture, require all six assets to be absent,
+The negative SDK checks use the same source fixture, require all seven assets to be absent,
 and expect the specifically missing error-factory partial implementation. They report the
 unsupported compiler explicitly, rather than treating an arbitrary failing build as success.
 The tests do not publish packages or rely on already published ResulTus binaries.
+
+The optional RESULT004 code fix lives in a separate non-packable IDE assembly in the
+analyzer package. Its private C# Workspaces 5.12.0 dependency and MEF components are
+host services, not application or compiler dependencies. The package gate checks the
+exact two analyzer-package DLLs, empty dependency graph and absence of runtime assets.
+The compiler fixture verifies no Workspace/MEF packages in the restored application
+graph and no analyzer load warnings. Real Roslyn AdhocWorkspace and MEF tests exercise
+the provider and Fix All; individual IDE installations remain outside the verified matrix.

@@ -18,7 +18,9 @@ internal sealed class SyncStepNode<TState> : WorkflowNode<TState>
         TState state,
         CancellationToken cancellationToken,
         List<CompensationEntry<TState>> compensations,
-        WorkflowExecutionProgress<TState>? progress)
+        WorkflowExecutionProgress<TState>? progress,
+        WorkflowObservationContext? observation,
+        string? path)
     {
         var result = _step(state);
         if (!result.TryGetValue(out var nextState, out var error))
@@ -53,7 +55,9 @@ internal sealed class AsyncStepNode<TState> : WorkflowNode<TState>
         TState state,
         CancellationToken cancellationToken,
         List<CompensationEntry<TState>> compensations,
-        WorkflowExecutionProgress<TState>? progress)
+        WorkflowExecutionProgress<TState>? progress,
+        WorkflowObservationContext? observation,
+        string? path)
     {
         var result = await _step(state, cancellationToken).ConfigureAwait(false);
         if (!result.TryGetValue(out var nextState, out var error))
@@ -82,13 +86,18 @@ internal sealed class ConditionalNode<TState> : WorkflowNode<TState>
         _branch = branch;
     }
 
+    internal override WorkflowObservationOperation ObservationOperation => WorkflowObservationOperation.Branch;
+
     internal override ValueTask<NodeOutcome<TState>> ExecuteAsync(
         TState state,
         CancellationToken cancellationToken,
         List<CompensationEntry<TState>> compensations,
-        WorkflowExecutionProgress<TState>? progress)
+        WorkflowExecutionProgress<TState>? progress,
+        WorkflowObservationContext? observation,
+        string? path)
         => _condition(state)
-            ? WorkflowExecution<TState>.RunNodesAsync(_branch, state, cancellationToken, compensations, progress)
+            ? WorkflowExecution<TState>.RunNodesAsync(_branch, state, cancellationToken, compensations, progress,
+                observation, path is null ? null : path + "/true/")
             : new ValueTask<NodeOutcome<TState>>(NodeOutcome<TState>.Success(state));
 }
 
@@ -109,13 +118,19 @@ internal sealed class BranchNode<TState> : WorkflowNode<TState>
         _onFalse = onFalse;
     }
 
+    internal override WorkflowObservationOperation ObservationOperation => WorkflowObservationOperation.Branch;
+
     internal override ValueTask<NodeOutcome<TState>> ExecuteAsync(
         TState state,
         CancellationToken cancellationToken,
         List<CompensationEntry<TState>> compensations,
-        WorkflowExecutionProgress<TState>? progress)
+        WorkflowExecutionProgress<TState>? progress,
+        WorkflowObservationContext? observation,
+        string? path)
     {
-        var selected = _condition(state) ? _onTrue : _onFalse;
-        return WorkflowExecution<TState>.RunNodesAsync(selected, state, cancellationToken, compensations, progress);
+        var condition = _condition(state);
+        var selected = condition ? _onTrue : _onFalse;
+        return WorkflowExecution<TState>.RunNodesAsync(selected, state, cancellationToken, compensations, progress,
+            observation, path is null ? null : path + (condition ? "/true/" : "/false/"));
     }
 }

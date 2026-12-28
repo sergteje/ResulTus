@@ -11,10 +11,10 @@ public class DescriptorTests
     /// <summary>
     /// GIVEN the descriptor set
     /// WHEN the ids are read in order
-    /// THEN they MUST be exactly the nine documented rules.
+    /// THEN they MUST be exactly the ten documented rules.
     /// </summary>
     [Fact]
-    public void All_ShouldBeTheNineDocumentedRules()
+    public void All_ShouldBeTheTenDocumentedRules()
     {
         DiagnosticDescriptors.All
             .Select(descriptor => descriptor.Id)
@@ -28,7 +28,8 @@ public class DescriptorTests
                 "RESULT006",
                 "RESULT007",
                 "RESULT008",
-                "RESULT009");
+                "RESULT009",
+                "RESULT010");
     }
 
     /// <summary>
@@ -49,6 +50,7 @@ public class DescriptorTests
         DiagnosticDescriptors.UnawaitedResult.DefaultSeverity.Should().Be(DiagnosticSeverity.Warning);
         DiagnosticDescriptors.DiscardedAwait.DefaultSeverity.Should().Be(DiagnosticSeverity.Warning);
         DiagnosticDescriptors.InlineErrorFactory.DefaultSeverity.Should().Be(DiagnosticSeverity.Warning);
+        DiagnosticDescriptors.UnconsumedResultLocal.DefaultSeverity.Should().Be(DiagnosticSeverity.Info);
     }
 
     /// <summary>

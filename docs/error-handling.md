@@ -300,7 +300,7 @@ Result<Customer, ValidationErrors> combinedValueTask =
 
 ## Build-time analyzers
 
-`ResulTus.Analyzers` ships nine diagnostics whose ids are part of the public contract, so a
+`ResulTus.Analyzers` ships ten diagnostics whose ids are part of the public contract, so a
 consumer can suppress or escalate a rule by id. Together with `RESULTGEN001`-`RESULTGEN004` from the
 source generators, they turn result misuse into a build-time finding instead of a runtime surprise.
 
@@ -315,9 +315,22 @@ source generators, they turn result misuse into a build-time finding instead of 
 | `RESULT007` | Async result is not awaited | Warning | A `Task<Result<...>>` or `ValueTask<Result<...>>` produced as an expression statement and then dropped, so nothing observes the outcome and an exception inside it becomes an unobserved task exception. Assigning the task, discarding it with `_ =`, awaiting it, returning it or passing it to another call do not report. |
 | `RESULT008` | Awaited result is discarded | Warning | An `await` used as a whole expression statement whose awaited value is a `Result`, so the failure is lost after the work ran. Assigning the awaited value, returning it, passing it as an argument, using it in a condition or discarding it with `_ = await` do not report. |
 | `RESULT009` | Error created inline | Warning | A direct call to a code-carrying `ResulTus.Error` factory (`Failure`, `Validation`, `NotFound`, `Conflict`, `Unauthorized`, `Forbidden`, `Timeout`, `Cancelled`, `Unexpected`). Use a generated `[ResultErrors]` factory; `Error.FromException` and `Error.None` do not report. |
+| `RESULT010` | Local result is not consumed | Info | A result-producing invocation or await initializes a local that is provably never read, or is overwritten by the immediately following assignment without reading the old value. Captured locals, explicit discards, guards, returns, argument reads and uncertain flow are excluded. |
 
 The severity levels are the shipped defaults; `RESULT004` is `Info` because a redundant
-`Bind` is noise, not a lost outcome. The source generators add `RESULTGEN001` (Error) when a
+`Bind` is noise, not a lost outcome. `RESULT010` is `Info` for conservative local-flow findings;
+consumers can explicitly escalate it. All other analyzer rules are `Warning`. The source generators add `RESULTGEN001` (Error) when a
 `[ErrorFactory]` declaration cannot be generated, `RESULTGEN002`-`RESULTGEN004` for template and
 duplicate/conflicting code problems, and `RESULTCONTRACT001`-`RESULTCONTRACT008` for contract
 declarations.
+
+### Safe RESULT004 code fix
+
+A compatible Roslyn C# Workspace host may suggest replacing a canonical
+shared-error Result Bind/Success lambda with Map, including Fix All for eligible calls.
+The fixer requires identity typing and the same resolved ResulTus overload, type arguments
+and return type; unsupported tiers, conversions, uncertain binding, named or enclosing
+arguments, expression trees and significant trivia/line breaks in removed syntax receive
+no automated edit. It does not change diagnostic
+coverage or severity. The separate IDE assembly introduces no consumer dependency.
+See the [analyzer package](../src/ResulTus.Analyzers/README.md) for precise limitations.

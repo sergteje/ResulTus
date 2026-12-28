@@ -52,12 +52,32 @@ internal static class Feed
             packages.Add(name, new CandidatePackage(version, Path.GetFullPath(path)));
             ValidateDependencies(expected.Project, path, source, centralVersions,
                 validateExternal ? ReadPruning(expected.Project) : null);
+            if (IdComparer.Equals(name, "ResulTus.Analyzers"))
+                VerifyAnalyzerAssets(path);
         }
 
         var missing = source.Keys.Except(packages.Keys, IdComparer).ToArray();
         if (missing.Length != 0)
             throw new InvalidDataException($"Candidate feed missing packages: {string.Join(", ", missing)}");
         return packages;
+    }
+
+    internal static void VerifyAnalyzerAssets(string package)
+    {
+        using var archive = ZipFile.OpenRead(package);
+        var assemblies = archive.Entries.Where(entry => entry.FullName.EndsWith(".dll", StringComparison.OrdinalIgnoreCase))
+            .Select(entry => entry.FullName).Order(StringComparer.Ordinal).ToArray();
+        string[] expected =
+        [
+            "analyzers/dotnet/roslyn5.12/cs/ResulTus.Analyzers.CodeFixes.dll",
+            "analyzers/dotnet/roslyn5.12/cs/ResulTus.Analyzers.dll",
+        ];
+        if (!assemblies.SequenceEqual(expected, StringComparer.Ordinal)
+            || archive.Entries.Any(entry => entry.FullName.StartsWith("lib/", StringComparison.OrdinalIgnoreCase)
+                || entry.FullName.StartsWith("runtimes/", StringComparison.OrdinalIgnoreCase))
+            || Manifest(package).Descendants().Any(element => element.Name.LocalName == "dependency"))
+            throw new InvalidDataException("Analyzer package must contain only its isolated compiler and IDE assemblies and no dependency/runtime assets.");
+        Console.WriteLine("Verified analyzer package: separate compiler and IDE DLLs, no dependency or runtime assets.");
     }
 
     public static void Pack(string root, string feed)

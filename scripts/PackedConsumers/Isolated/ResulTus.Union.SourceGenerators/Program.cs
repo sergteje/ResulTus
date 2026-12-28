@@ -14,6 +14,21 @@ if (accepted.Match(x => x.Value, _ => -1) != 42
     || accepted != Decision<int>.FromAccepted(new(42)))
     throw new InvalidOperationException("Generated generic union failed.");
 
+var nested = Container<int>.Nested<string>.FromAccepted(new(42, "ok"));
+if (nested.Match(x => x.Number + x.Text.Length, _ => 0) != 44
+    || nested != Container<int>.Nested<string>.FromAccepted(new(42, "ok")))
+    throw new InvalidOperationException("Generated nested union failed.");
+
+public static partial class Container<T> where T : struct
+{
+    [Union]
+    public sealed partial record Nested<U> where U : class
+    {
+        public sealed record Accepted(T Number, U Text);
+        public sealed record Rejected(string Reason);
+    }
+}
+
 [Union]
 public partial record Decision<T>
 {

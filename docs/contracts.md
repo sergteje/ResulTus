@@ -116,11 +116,12 @@ culture without mutating ambient thread culture. Codes are unchanged by culture.
 message provider and final delegate/custom messages are unchanged; this does not automatically
 translate messages. Context-free validation still formats using invariant culture.
 
-The initial contextual API applies to direct property rules, including a direct member-path getter
-such as `x => x.Request.Amount`, but does not propagate context through nested validators,
-`ChildRules`, generated validators or Mediator. Contextual rules inside such children require
-calling them independently with their own context. Property-path filtering and dependent-rule
-selection are separate future work.
+The contextual API also forwards caller data and culture to fluent object `ChildRules`,
+collection element `ChildRules`, and concrete fluent `SetValidator` instances/factories.
+Every child execution has its own condition cache and runs its default chains: parent rule-set
+selection controls only the parent chains, as before. Arbitrary interface validators, generated
+validators and Mediator retain their context-free contracts. Property-path filtering and
+dependent-rule selection are separate future work.
 
 ### Message templates and localization
 
@@ -402,15 +403,31 @@ type parameter rejects null; only a statically string-valued property receives w
 validation. Equality is supported for matching type parameters, and ordering requires a
 matching comparable constraint. Numeric ranges and length rules on bare type parameters are
 not supported; use concrete supported types (for example `List<T>` for length). Generic child
-contracts in automatic nested/collection composition, nested declarations and ref-like types or
+contracts in automatic nested/collection composition and ref-like types or
 constraints remain separate work and receive diagnostics where unsupported. Generic validators
 with the same base name at different arities produce separate deterministic source files.
+
+## Nested generated contract declarations
+
+A contract declared inside an accessible partial class, struct or record has a generated
+sibling validator: `Requests.InputValidator.Instance` validates `Requests.Input`.
+If the containing type is generic, use the matching closed type (for example
+`Requests<string>.InputValidator.Instance`). The contract itself may be non-partial or
+generic; all outer containers must be partial, and their type parameters and constraints
+are retained. The nested contract and each container must be accessible (public, internal
+or protected internal), non-file-local and non-ref-like. Existing top-level validator names
+are unchanged; each nested validator's identity includes every containing scope and arity.
+
+Non-generic nested declarations can be composed automatically through object or collection
+properties. The existing generic-child composition restriction applies to nested declarations
+in a generic scope, too; use their closed validator directly. Composed injected dependencies
+remain unsupported. Error paths, ordering and cancellation follow the existing contract rules.
 
 ## Diagnostics
 
 | Id | Meaning |
 | --- | --- |
-| `RESULTCONTRACT001` | Unsupported contract shape, including a distinct hidden validated base property. The type must be top-level, non-static, non-ref-like and not file-local; generic child composition and reserved generated names receive this diagnostic. |
+| `RESULTCONTRACT001` | Unsupported contract shape, including a distinct hidden validated base property. The type must be non-static, non-ref-like and not file-local; nested types need accessible partial class/struct/record containers. Generic child composition and reserved generated names receive this diagnostic. |
 | `RESULTCONTRACT002` | Length rule needs a non-negative value on a string, array or countable collection; MinLength <= MaxLength. |
 | `RESULTCONTRACT003` | Range rule needs a numeric property, minimum <= maximum and bounds that fit the type. |
 | `RESULTCONTRACT004` | Compare rule needs an existing accessible same-type property; ordering needs `IComparable`. |
@@ -421,7 +438,7 @@ with the same base name at different arities produce separate deterministic sour
 
 ## Limitations and AOT
 
-- Contracts are top-level, non-static, non-ref-like types, optionally generic; validated properties are public or
+- Contracts are non-static, non-ref-like types, optionally generic and optionally nested within accessible partial containers; validated properties are public or
   internal, non-static and readable from the validator; inherited rules follow the override/hiding
   semantics documented above.
 - `[ContractRange]` takes `int` bounds; fractional ranges are not supported.
@@ -430,7 +447,7 @@ with the same base name at different arities produce separate deterministic sour
 - The generated validators, rule instantiations, fluent rule chains and nested calls are direct
   code, so they run under trimming and Native AOT without reflection or dynamic code generation.
   DI-injected attribute rules rely on the consumer's container to construct them and are not
-  supported on nested contracts. Fluent validators registered through the Mediator DI overloads
+  supported in automatic child composition. Fluent validators registered through the Mediator DI overloads
   are constructed by the container and may receive dependencies in their constructor; nested
   fluent validators can use `SetValidator(() => child)` or `ChildRules`.
 - The fluent API covers the documented rule matrix above, not every FluentValidation feature or

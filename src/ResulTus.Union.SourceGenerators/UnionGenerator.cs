@@ -25,7 +25,7 @@ public sealed class UnionGenerator : IIncrementalGenerator
     private static readonly DiagnosticDescriptor InvalidShape = new(
         id: "RESULTUNION002",
         title: "Unsupported union type shape",
-        messageFormat: "The '[Union]' type '{0}' must be a top-level, non-file-local, non-static, non-abstract class or record class without a primary constructor, ref-like type parameter or generated name collision",
+        messageFormat: "The '[Union]' type '{0}' must be a non-file-local, non-static, non-abstract class or record class without a primary constructor, ref-like or shadowing type parameter or generated name collision; nested declarations require supported partial containers",
         category: "ResulTus.Union",
         defaultSeverity: DiagnosticSeverity.Error,
         isEnabledByDefault: true);

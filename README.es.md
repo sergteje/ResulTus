@@ -112,7 +112,7 @@ Los 25 paquetes siguientes tienen versiones publicadas en [NuGet.org](https://ww
 | [`ResulTus.Extensions`](src/ResulTus.Extensions/README.md) | [NuGet](https://www.nuget.org/packages/ResulTus.Extensions) | Composición ROP, operadores síncronos/asíncronos, LINQ, estrechamiento de nulabilidad y recuperación. |
 | [`ResulTus.Collections`](src/ResulTus.Collections/README.md) | [NuGet](https://www.nuget.org/packages/ResulTus.Collections) | Recorrido y agregación de resultados, procesamiento paralelo acotado e informes por lotes incrementales. |
 | [`ResulTus.Union`](src/ResulTus.Union/README.md) | [NuGet](https://www.nuget.org/packages/ResulTus.Union) | Option, Either, Union, operadores funcionales, interoperabilidad con Result y JSON estricto opcional. |
-| [`ResulTus.Union.SourceGenerators`](src/ResulTus.Union.SourceGenerators/README.md) | [NuGet](https://www.nuget.org/packages/ResulTus.Union.SourceGenerators) | Uniones discriminadas en compilación, incluidas las formas genéricas de nivel superior compatibles. |
+| [`ResulTus.Union.SourceGenerators`](src/ResulTus.Union.SourceGenerators/README.md) | [NuGet](https://www.nuget.org/packages/ResulTus.Union.SourceGenerators) | Uniones discriminadas en compilación, incluidas las formas genéricas y anidadas compatibles. |
 | [`ResulTus.Serialization`](src/ResulTus.Serialization/README.md) | [NuGet](https://www.nuget.org/packages/ResulTus.Serialization) | Convertidores System.Text.Json, formato estable de resultado y lectura estricta explícita de Error. |
 
 ### Composición de aplicaciones
@@ -150,7 +150,7 @@ Los 25 paquetes siguientes tienen versiones publicadas en [NuGet.org](https://ww
 | --- | --- | --- |
 | [`ResulTus.Logging`](src/ResulTus.Logging/README.md) | [NuGet](https://www.nuget.org/packages/ResulTus.Logging) | Campos estructurados de resultado en ILogger y supresión opcional de mensajes. |
 | [`ResulTus.Diagnostics`](src/ResulTus.Diagnostics/README.md) | [NuGet](https://www.nuget.org/packages/ResulTus.Diagnostics) | Instrumentación y mediciones opcionales mediante Activity/DiagnosticListener. |
-| [`ResulTus.Analyzers`](src/ResulTus.Analyzers/README.md) | [NuGet](https://www.nuget.org/packages/ResulTus.Analyzers) | Nueve diagnósticos Roslyn para usos incorrectos de Result y errores de composición. |
+| [`ResulTus.Analyzers`](src/ResulTus.Analyzers/README.md) | [NuGet](https://www.nuget.org/packages/ResulTus.Analyzers) | Diez diagnósticos Roslyn para usos incorrectos de Result y errores de composición. |
 | [`ResulTus.SourceGenerators`](src/ResulTus.SourceGenerators/README.md) | [NuGet](https://www.nuget.org/packages/ResulTus.SourceGenerators) | Fábricas de errores y constantes de código generadas en compilación, con diagnósticos. |
 | [`ResulTus.Testing`](src/ResulTus.Testing/README.md) | [NuGet](https://www.nuget.org/packages/ResulTus.Testing) | Aserciones de resultados y validación de contratos independientes del framework de tests. |
 

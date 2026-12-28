@@ -1,5 +1,7 @@
 // Copyright (c) ResulTus. All rights reserved.
 
+using System.Text.Json;
+
 namespace PackedConsumers;
 
 /// <summary>Verifies the stock SDK compiler's actual selection and execution of packed analyzers.</summary>
@@ -54,6 +56,9 @@ internal static class CompilerCheck
         // It adds no analyzer reference of its own.
         File.WriteAllText(Path.Combine(projectDirectory, "Directory.Build.targets"), """
             <Project>
+              <PropertyGroup>
+                <WarningsNotAsErrors>$(WarningsNotAsErrors);RESULT001;RESULT010</WarningsNotAsErrors>
+              </PropertyGroup>
               <Target Name="CaptureCompilerConsumerAnalyzerSelection" BeforeTargets="CoreCompile">
                 <WriteLinesToFile File="$(MSBuildProjectDirectory)/selected-analyzers.txt"
                                   Lines="@(Analyzer->'%(FullPath)')" Overwrite="true" />
@@ -61,22 +66,30 @@ internal static class CompilerCheck
             </Project>
             """);
         File.WriteAllText(Path.Combine(projectDirectory, ".editorconfig"),
-            "root = true\n\n[*.cs]\ndotnet_diagnostic.RESULT001.severity = warning\n");
+            "root = true\n\n[*.cs]\ndotnet_diagnostic.RESULT001.severity = warning\ndotnet_diagnostic.RESULT010.severity = warning\n");
 
         RunLogged(work, logs, "restore",
             ["restore", project, "--configfile", Path.Combine(work, "NuGet.Config"), "--packages", cache]);
         ConsumerProject.Check(root, feed, work, project);
+        VerifyNoWorkspaceGraph(projectDirectory);
 
         var buildLog = RunLogged(work, logs, "build",
-            ["build", project, "-c", "Release", "--no-restore", "-p:WarningsNotAsErrors=RESULT001", "-v:minimal"],
+            ["build", project, "-c", "Release", "--no-restore", "-v:minimal"],
             expectedFailure: !supported);
         VerifyAnalyzers(manifest, cache, supported);
+        if (new[] { "CS8032", "CS8034", "CS9057", "AD0001" }.Any(code => buildLog.Contains(code + ":", StringComparison.Ordinal)))
+            throw new InvalidOperationException("Compiler reported an analyzer load/execution warning.");
 
         if (supported)
         {
             if (!buildLog.Contains("warning RESULT001:", StringComparison.Ordinal))
             {
                 throw new InvalidOperationException("Packed analyzer did not emit the required RESULT001 diagnostic.");
+            }
+
+            if (!buildLog.Contains("warning RESULT010:", StringComparison.Ordinal))
+            {
+                throw new InvalidOperationException("Packed analyzer did not emit the required RESULT010 diagnostic.");
             }
 
             var output = RunLogged(work, logs, "run",
@@ -162,39 +175,52 @@ internal static class CompilerCheck
 
         foreach (var package in _compilerPackages)
         {
-            var matches = paths.Where(path => string.Equals(
-                Path.GetFileName(path), package + ".dll", StringComparison.OrdinalIgnoreCase)).ToArray();
-            if (supported)
-            {
-                if (matches.Length != 1)
-                {
-                    throw new InvalidOperationException(
-                        $"{package}: expected exactly one selected analyzer, found {string.Join(", ", matches)}.");
-                }
-
-                var path = matches[0];
-                var relative = Path.GetRelativePath(cache, path);
-                var segments = relative.Split(Path.DirectorySeparatorChar);
-                string[] expected = ["analyzers", "dotnet", "roslyn5.12", "cs", package + ".dll"];
-                if (!File.Exists(path) || segments.Length != 7
-                    || !segments[0].Equals(package, StringComparison.OrdinalIgnoreCase)
-                    || !segments.Skip(2).SequenceEqual(expected, StringComparer.Ordinal))
-                {
-                    throw new InvalidOperationException($"{package}: selected unexpected asset {path}.");
-                }
-
-                Console.WriteLine($"Selected {package}: {relative}");
-            }
-            else if (matches.Length != 0)
-            {
-                throw new InvalidOperationException(
-                    $"{package}: unsupported compiler selected an unexpected asset {string.Join(", ", matches)}.");
-            }
-            else
-            {
-                Console.WriteLine($"Not selected by unsupported compiler: {package}");
-            }
+            VerifySelectedAssembly(paths, cache, supported, package, package);
+            if (package == "ResulTus.Analyzers")
+                VerifySelectedAssembly(paths, cache, supported, package, package + ".CodeFixes");
         }
+    }
+
+    private static void VerifySelectedAssembly(string[] paths, string cache, bool supported, string package, string assembly)
+    {
+        var matches = paths.Where(path => string.Equals(
+            Path.GetFileName(path), assembly + ".dll", StringComparison.OrdinalIgnoreCase)).ToArray();
+        if (supported)
+        {
+            if (matches.Length != 1)
+                throw new InvalidOperationException(
+                    $"{assembly}: expected exactly one selected asset, found {string.Join(", ", matches)}.");
+
+            var path = matches[0];
+            var relative = Path.GetRelativePath(cache, path);
+            var segments = relative.Split(Path.DirectorySeparatorChar);
+            string[] expected = ["analyzers", "dotnet", "roslyn5.12", "cs", assembly + ".dll"];
+            if (!File.Exists(path) || segments.Length != 7
+                || !segments[0].Equals(package, StringComparison.OrdinalIgnoreCase)
+                || !segments.Skip(2).SequenceEqual(expected, StringComparer.Ordinal))
+                throw new InvalidOperationException($"{assembly}: selected unexpected asset {path}.");
+
+            Console.WriteLine($"Selected {assembly}: {relative}");
+        }
+        else if (matches.Length != 0)
+            throw new InvalidOperationException($"{assembly}: unsupported compiler selected an unexpected asset {string.Join(", ", matches)}.");
+        else
+            Console.WriteLine($"Not selected by unsupported compiler: {assembly}");
+    }
+
+    private static void VerifyNoWorkspaceGraph(string projectDirectory)
+    {
+        using var assets = JsonDocument.Parse(File.ReadAllText(Path.Combine(projectDirectory, "obj/project.assets.json")));
+        var unexpected = assets.RootElement.GetProperty("libraries").EnumerateObject()
+            .Select(library => library.Name[..library.Name.LastIndexOf('/')])
+            .Where(name => name.StartsWith("Microsoft.CodeAnalysis", StringComparison.OrdinalIgnoreCase)
+                || name.StartsWith("System.Composition", StringComparison.OrdinalIgnoreCase)
+                || name.Equals("Humanizer.Core", StringComparison.OrdinalIgnoreCase)
+                || name.Equals("ResulTus.Analyzers.CodeFixes", StringComparison.OrdinalIgnoreCase))
+            .ToArray();
+        if (unexpected.Length > 0)
+            throw new InvalidOperationException($"IDE/compiler dependencies leaked into the consumer graph: {string.Join(", ", unexpected)}.");
+        Console.WriteLine("Verified consumer graph contains no Workspace, MEF or code-fix package dependencies.");
     }
 
     private static string RunLogged(

@@ -5,7 +5,7 @@
 
 The incremental generator behind `[Union]` in
 [`ResulTus.Union`](https://github.com/sergteje/ResulTus/blob/main/src/ResulTus.Union/README.md). It
-turns a partial class or record (including top-level generic declarations) whose nested types are the alternatives into a closed discriminated
+turns a partial class or record (including generic and supported nested declarations) whose nested types are the alternatives into a closed discriminated
 union: factories, implicit conversions, `IsX`, `TryGetX`, exhaustive `Match`, equality/hashing and,
 for classes, `==`/`!=`. No reflection runs at runtime.
 
@@ -43,7 +43,7 @@ UnionGeneratedShape shape = UnionGeneratedShape.FromSquare(new UnionGeneratedSha
 string label = shape.Match(circle => "circle", square => "square");
 ```
 
-Top-level generic unions retain the type parameters and constraints of their declaration, with
+Generic unions retain the type parameters and constraints of their declaration, with
 non-generic nested variants referring to the outer parameters directly. Each closed instantiation
 has its own typed alternatives, exhaustive `Match`, and equality.
 
@@ -59,15 +59,20 @@ public sealed partial record UnionGeneratedDecision<T> where T : notnull
 }
 ```
 
-Nested union declarations, independently generic or ref-like variants, ref-like type parameters,
-and type parameters colliding with generated member names are not supported.
+Nested unions are supported inside partial, non-file-local classes, records and non-ref-like structs,
+including generic containers, static classes and readonly structs. All containing declarations must be
+partial. The generator preserves containing type names, modifiers, accessibility and constraints, and
+fully qualifies factories and alternative types. A union may use its enclosing type parameters; do not
+shadow them or use names that collide with generated members. Internal variants are permitted only
+when the effective union accessibility is limited to the assembly. Interfaces, ref-like or file-local
+containers, independently generic or ref-like variants, and ref-like type parameters are unsupported.
 
 ## Diagnostics
 
 | Id | Severity | Meaning |
 | --- | --- | --- |
 | `RESULTUNION001` | Error | The `[Union]` type must be declared `partial`. |
-| `RESULTUNION002` | Error | The `[Union]` type must be a top-level, non-file-local, non-static, non-abstract class or record class without a primary constructor, ref-like type parameter or generated name collision. |
+| `RESULTUNION002` | Error | The `[Union]` type must be a non-file-local, non-static, non-abstract class or record class without a primary constructor, ref-like or shadowing type parameter or generated name collision. Nested declarations require supported partial containers. |
 | `RESULTUNION003` | Error | The `[Union]` type must declare at least two nested variant types. |
 | `RESULTUNION004` | Error | A nested variant must be a non-static, non-generic, non-ref-like class, struct, enum or delegate at least as accessible as its union that does not derive directly from its union. |
 

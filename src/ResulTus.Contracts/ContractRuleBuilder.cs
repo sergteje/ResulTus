@@ -269,11 +269,7 @@ public sealed partial class ContractRuleBuilder<T, TProperty> : IContractRuleCha
     {
         ArgumentNullException.ThrowIfNull(validator);
         EnsureChildType<TChild>();
-        return validator.HasAsyncRules
-            ? AddIssueRule("SetValidator",
-                (_, value, _, path, _, _, token) => ValidateAsync(validator, value, path, token), asyncRule: true)
-            : AddIssueRule("SetValidator", (_, value, _, path, _, _, _) =>
-                new(value is null ? null : PrefixIssues(validator.Validate((TChild)(object)value), path)), asyncRule: false);
+        return AddFluentValidator(validator);
     }
 
     /// <summary>Resolves a child validator from a factory when validating a non-null property.</summary>
@@ -325,10 +321,10 @@ public sealed partial class ContractRuleBuilder<T, TProperty> : IContractRuleCha
                         "The nested validator has asynchronous rules. Use ValidateAsync instead.");
                 }
 
-                return ValidateAsync(child, childValue, path, token);
+                return ValidateFluentAsync(child, childValue, path, conditions, token);
             }
 
-            return new(PrefixIssues(child.Validate(childValue), path));
+            return new(PrefixIssues(child.ValidateNested(childValue, conditions, token), path));
         }, asyncRule: false);
     }
 
@@ -341,7 +337,7 @@ public sealed partial class ContractRuleBuilder<T, TProperty> : IContractRuleCha
         var child = new ContractChildRuleBuilder<TProperty>();
         child.UseMessageProvider(_messageProvider);
         rules(child);
-        return AddValidator(child);
+        return AddFluentValidator(child);
     }
 
     /// <summary>Adds a custom synchronous rule that can report one or more failures.</summary>
@@ -466,8 +462,8 @@ public sealed partial class ContractRuleBuilder<T, TProperty> : IContractRuleCha
     }
 
     internal void AddElementRule(string name, bool asyncRule,
-        Func<TProperty, string, CancellationToken, ValueTask<List<ValidationIssue>?>> evaluate)
-        => AddIssueRule(name, (_, value, _, path, _, _, token) => evaluate(value, path, token), asyncRule);
+        Func<TProperty, string, ContractConditionCache, CancellationToken, ValueTask<List<ValidationIssue>?>> evaluate)
+        => AddIssueRule(name, (_, value, _, path, _, conditions, token) => evaluate(value, path, conditions, token), asyncRule);
 
     private ContractRuleBuilder<T, TProperty> Add(string name, string message, Func<T, TProperty, bool> check)
     {
@@ -499,12 +495,23 @@ public sealed partial class ContractRuleBuilder<T, TProperty> : IContractRuleCha
         return this;
     }
 
-    private ContractRuleBuilder<T, TProperty> AddValidator(ContractValidator<TProperty> validator)
+    private ContractRuleBuilder<T, TProperty> AddFluentValidator<TChild>(ContractValidator<TChild> validator)
         => validator.HasAsyncRules
             ? AddIssueRule("SetValidator",
-                (_, value, _, path, _, _, token) => ValidateAsync(validator, value, path, token), asyncRule: true)
-            : AddIssueRule("SetValidator", (_, value, _, path, _, _, _) =>
-                new(value is null ? null : PrefixIssues(validator.Validate(value), path)), asyncRule: false);
+                (_, value, _, path, _, conditions, token) => ValidateFluentAsync(validator, value, path, conditions, token), asyncRule: true)
+            : AddIssueRule("SetValidator", (_, value, _, path, _, conditions, token) =>
+                new(value is null ? null : PrefixIssues(validator.ValidateNested((TChild)(object)value, conditions, token), path)), asyncRule: false);
+
+    private static async ValueTask<List<ValidationIssue>?> ValidateFluentAsync<TChild>(
+        ContractValidator<TChild> validator, object? value, string path, ContractConditionCache conditions, CancellationToken token)
+    {
+        if (value is null)
+        {
+            return null;
+        }
+
+        return PrefixIssues(await validator.ValidateNestedAsync((TChild)value, conditions, token).ConfigureAwait(false), path);
+    }
 
     private static async ValueTask<List<ValidationIssue>?> ValidateAsync<TChild>(
         IContractAsyncValidator<TChild> validator, object? value, string path, CancellationToken token)

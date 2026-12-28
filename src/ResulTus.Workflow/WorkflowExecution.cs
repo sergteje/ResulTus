@@ -1,5 +1,7 @@
 // Copyright (c) ResulTus. All rights reserved.
 
+using System.Globalization;
+
 namespace ResulTus.Workflow;
 
 /// <summary>Executes a sequential list of nodes and propagates the last successful state.</summary>
@@ -10,13 +12,19 @@ internal static class WorkflowExecution<TState>
         TState state,
         CancellationToken cancellationToken,
         List<CompensationEntry<TState>> compensations,
-        WorkflowExecutionProgress<TState>? progress)
+        WorkflowExecutionProgress<TState>? progress,
+        WorkflowObservationContext? observation,
+        string? prefix = null)
     {
         var current = state;
-        foreach (var node in nodes)
+        for (var index = 0; index < nodes.Length; index++)
         {
             cancellationToken.ThrowIfCancellationRequested();
-            var outcome = await node.ExecuteAsync(current, cancellationToken, compensations, progress).ConfigureAwait(false);
+            var node = nodes[index];
+            var outcome = await (observation is null
+                ? node.ExecuteAsync(current, cancellationToken, compensations, progress, null, null)
+                : ObserveNodeAsync(node, current, cancellationToken, compensations, progress, observation,
+                    prefix + index.ToString(CultureInfo.InvariantCulture))).ConfigureAwait(false);
             if (!outcome.IsSuccess)
             {
                 return outcome;
@@ -30,6 +38,35 @@ internal static class WorkflowExecution<TState>
         }
 
         return NodeOutcome<TState>.Success(current);
+    }
+
+    private static async ValueTask<NodeOutcome<TState>> ObserveNodeAsync(
+        WorkflowNode<TState> node, TState state, CancellationToken cancellationToken,
+        List<CompensationEntry<TState>> compensations, WorkflowExecutionProgress<TState>? progress,
+        WorkflowObservationContext observation, string path)
+    {
+        var operation = node.ObservationOperation;
+        var before = compensations.Count;
+        observation.Emit(path, operation, WorkflowObservationKind.Started);
+        try
+        {
+            var outcome = await node.ExecuteAsync(state, cancellationToken, compensations, progress, observation, path)
+                .ConfigureAwait(false);
+            // Branch children record their own paths; only a successfully completed step with a
+            // compensation adds a path here. Keep this list solely in the opt-in execution.
+            if (operation == WorkflowObservationOperation.Step && compensations.Count > before)
+            {
+                observation.RecordCompensation(path);
+            }
+
+            observation.Emit(path, operation, WorkflowObservationContext.Outcome(outcome.IsSuccess));
+            return outcome;
+        }
+        catch (Exception exception)
+        {
+            observation.Emit(path, operation, WorkflowObservationContext.Outcome(exception));
+            throw;
+        }
     }
 }
 
