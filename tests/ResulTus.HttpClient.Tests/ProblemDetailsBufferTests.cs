@@ -394,6 +394,38 @@ public class ProblemDetailsBufferTests
     }
 
     /// <summary>
+    /// GIVEN a successful JSON body exactly matching the client's cap
+    /// WHEN either typed send route reads it with known or unknown Content-Length
+    /// THEN the value is deserialized and the response is disposed.
+    /// </summary>
+    [Theory]
+    [InlineData(true, true)]
+    [InlineData(true, false)]
+    [InlineData(false, true)]
+    [InlineData(false, false)]
+    public async Task TypedSend_ShouldAcceptSuccessBodyAtExactClientLimit(bool useMetadata, bool knownLength)
+    {
+        var body = Encoding.UTF8.GetBytes("""{"Name":"widget","Count":42}""");
+        using var content = new CountingContent(body, knownLength ? body.Length : -1)
+        {
+            Headers = { ContentType = new MediaTypeHeaderValue("application/json") },
+        };
+        using var response = new TrackingResponse(content, HttpStatusCode.OK);
+        using var client = new HttpCli(new StubHandler(() => response)) { MaxResponseContentBufferSize = body.Length };
+        using var request = new HttpRequestMessage(HttpMethod.Get, "https://example.test/");
+
+        var result = useMetadata
+            ? await client.SendResultAsync(request, TestJsonContext.Default.TestPayload, TestContext.Current.CancellationToken)
+            : await client.SendResultAsync<TestPayload>(request, new JsonSerializerOptions(), TestContext.Current.CancellationToken);
+
+        result.TryGetValue(out var value).Should().BeTrue();
+        value!.Name.Should().Be("widget");
+        value.Count.Should().Be(42);
+        content.BytesRead.Should().Be(body.Length);
+        response.DisposeCount.Should().Be(1);
+    }
+
+    /// <summary>
     /// GIVEN a typed send with an explicit larger problem budget and a smaller client buffer cap
     /// WHEN a problem exceeds the stricter cap
     /// THEN the existing client safety bound is honored and the actual status is retained.

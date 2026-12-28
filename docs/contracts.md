@@ -116,11 +116,12 @@ culture without mutating ambient thread culture. Codes are unchanged by culture.
 message provider and final delegate/custom messages are unchanged; this does not automatically
 translate messages. Context-free validation still formats using invariant culture.
 
-The initial contextual API applies to direct property rules, including a direct member-path getter
-such as `x => x.Request.Amount`, but does not propagate context through nested validators,
-`ChildRules`, generated validators or Mediator. Contextual rules inside such children require
-calling them independently with their own context. Property-path filtering and dependent-rule
-selection are separate future work.
+The contextual API also forwards caller data and culture to fluent object `ChildRules`,
+collection element `ChildRules`, and concrete fluent `SetValidator` instances/factories.
+Every child execution has its own condition cache and runs its default chains: parent rule-set
+selection controls only the parent chains, as before. Arbitrary interface validators, generated
+validators and Mediator retain their context-free contracts. Property-path filtering and
+dependent-rule selection are separate future work.
 
 ### Message templates and localization
 

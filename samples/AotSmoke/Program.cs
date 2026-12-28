@@ -416,6 +416,15 @@ if (workflowFailure.IsSuccess
 
 // Mapper: a generated mapper with nested object, collection, Option and conditional mapping runs
 // under trimming and Native AOT.
+var fallibleMapper = new SmokeFallibleMapper();
+var fallibleSuccess = fallibleMapper.Map(new SmokeFallibleInput { Value = "42" });
+var fallibleFailure = fallibleMapper.Map(new SmokeFallibleInput { Value = "invalid" });
+if (!fallibleSuccess.TryGetValue(out var mappedValue, out _) || mappedValue?.Value != 42
+    || fallibleFailure.TryGetValue(out _, out var mappingError) || mappingError.Code != "INVALID_NUMBER")
+{
+    Fail("generated fallible mapping");
+}
+
 var smokeMapper = new SmokeOrderMapper();
 var mappedOrder = smokeMapper.ToDto(new SmokeOrder
 {
@@ -933,4 +942,34 @@ public enum SmokeStatus
 
     /// <summary>Order is closed.</summary>
     Closed,
+}
+
+/// <summary>Input for the generated fallible mapping smoke test.</summary>
+public sealed class SmokeFallibleInput
+{
+    /// <summary>Gets or sets the source value.</summary>
+    public string Value { get; set; } = "";
+}
+
+/// <summary>Output for the generated fallible mapping smoke test.</summary>
+public sealed class SmokeFallibleOutput
+{
+    /// <summary>Gets or sets the converted value.</summary>
+    public int Value { get; set; }
+}
+
+/// <summary>A mapper exercising success and failure under Native AOT.</summary>
+[Mapper]
+public partial class SmokeFallibleMapper
+{
+    /// <summary>Maps the input using a Result-returning converter.</summary>
+    /// <param name="input">The source instance.</param>
+    /// <returns>The converted instance or a validation error.</returns>
+    [MapFallible]
+    public partial Result<SmokeFallibleOutput> Map(SmokeFallibleInput input);
+
+    [MapConverter]
+    private static Result<int> Parse(string input) => int.TryParse(input, out var value)
+        ? Result<int>.Success(value)
+        : Result<int>.Failure(Error.Validation("INVALID_NUMBER"));
 }
