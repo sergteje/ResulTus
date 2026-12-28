@@ -4,6 +4,8 @@ All notable changes to `ResulTus.Mapper.SourceGenerators` are documented in this
 
 ## [Unreleased]
 
+## [1.4.0] - 2026-12-28
+
 ### Added
 
 - Generate opt-in fallible constructor/member creation mappings with explicit and non-nullable flattened paths, preserving the first compatible Result error before destination construction.

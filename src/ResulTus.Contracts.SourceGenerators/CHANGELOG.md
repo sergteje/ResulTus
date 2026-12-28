@@ -4,6 +4,8 @@ All notable changes to `ResulTus.Contracts.SourceGenerators` are documented in t
 
 ## [Unreleased]
 
+## [1.3.0] - 2026-12-28
+
 ### Added
 
 - Generate sibling validators for accessible nested contracts in partial class, struct and record containers, retaining enclosing generic constraints, arity-aware identity and existing top-level naming. Non-generic nested declarations can participate in automatic child composition.

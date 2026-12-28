@@ -4,6 +4,8 @@ All notable changes to `ResulTus.Analyzers` are documented in this file.
 
 ## [Unreleased]
 
+## [1.10.0] - 2026-12-28
+
 ### Added
 
 - Optional IDE code fix for RESULT004 on provably equivalent shared-error Result<T> Bind/Success calls. Separate Workspace-based IDE assembly; compiler diagnostics and runtime dependency graph unchanged. Safe Fix All only rewrites eligible calls.
