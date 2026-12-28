@@ -307,6 +307,17 @@ if (invalidForm.IsSuccess
     Fail("contract failure path");
 }
 
+// A nested generic contract retains its enclosing constraints in the generated sibling.
+var nestedValid = SmokeNestedContracts<string>.FormValidator<int>.Instance.Validate(
+    new SmokeNestedContracts<string>.Form<int> { Name = "ok" });
+var nestedInvalid = SmokeNestedContracts<string>.FormValidator<int>.Instance.Validate(
+    new SmokeNestedContracts<string>.Form<int>());
+if (!nestedValid.IsSuccess || !nestedInvalid.TryGetError(out var nestedErrors)
+    || nestedErrors is null || nestedErrors.Issues.Count != 1 || nestedErrors.Issues[0].Field != "Name")
+{
+    Fail("nested generated contract path");
+}
+
 // Fluent contracts: the constructor-built rule chain runs after trimming and Native AOT without
 // expression trees, reflection or dynamic code generation.
 var fluentSuccess = new SmokeFluentValidator().Validate(new SmokeFluentForm { Name = "ok" });
@@ -384,12 +395,25 @@ var workflow = WorkflowBuilder<int>.Create()
     .Recover((state, error) => Result<int>.Success(state + error.Code.Length))
     .Build();
 
-var workflowOutcome = await workflow.ExecuteAsync(1);
+var workflowObservations = new List<WorkflowObservation>();
+var workflowOutcome = await workflow.ExecuteObservedAsync(1, workflowObservations.Add);
+if (!workflowObservations.Any(e => e.Operation == WorkflowObservationOperation.Compensation
+    && e.Kind == WorkflowObservationKind.Succeeded)
+    || workflowObservations[^1].Kind != WorkflowObservationKind.Succeeded)
+    Fail("workflow observation path");
 if (!workflowOutcome.TryGetValue(out var workflowState)
     || workflowState != 22
     || workflowCompensatedState != 20)
 {
     Fail("workflow branching, compensation and recovery path");
+}
+
+using (var workflowActivity = new System.Diagnostics.Activity("workflow-aot").Start())
+{
+    workflowActivity.IsAllDataRequested = true;
+    var correlated = await workflow.ExecuteWithActivityAsync(1);
+    if (!correlated.IsSuccess || !workflowActivity.Events.Any(e => e.Name == "resultus.workflow.operation"))
+        Fail("workflow activity correlation path");
 }
 
 var workflowWithoutRecovery = WorkflowBuilder<string>.Create()
@@ -405,6 +429,15 @@ if (workflowFailure.IsSuccess
 
 // Mapper: a generated mapper with nested object, collection, Option and conditional mapping runs
 // under trimming and Native AOT.
+var fallibleMapper = new SmokeFallibleMapper();
+var fallibleSuccess = fallibleMapper.Map(new SmokeFallibleInput { Value = "42" });
+var fallibleFailure = fallibleMapper.Map(new SmokeFallibleInput { Value = "invalid" });
+if (!fallibleSuccess.TryGetValue(out var mappedValue, out _) || mappedValue?.Value != 42
+    || fallibleFailure.TryGetValue(out _, out var mappingError) || mappingError.Code != "INVALID_NUMBER")
+{
+    Fail("generated fallible mapping");
+}
+
 var smokeMapper = new SmokeOrderMapper();
 var mappedOrder = smokeMapper.ToDto(new SmokeOrder
 {
@@ -622,6 +655,17 @@ internal sealed class SmokeForm
 
     [ContractRange(18, 120)]
     public int Age { get; set; }
+}
+
+/// <summary>Generic container for a nested generated contract exercised under Native AOT.</summary>
+internal static partial class SmokeNestedContracts<T> where T : class
+{
+    [Contract]
+    internal sealed class Form<TTag> where TTag : struct
+    {
+        [ContractRequired]
+        public T? Name { get; set; }
+    }
 }
 
 /// <summary>A fluent contract form exercised under trimming and Native AOT.</summary>
@@ -911,4 +955,34 @@ public enum SmokeStatus
 
     /// <summary>Order is closed.</summary>
     Closed,
+}
+
+/// <summary>Input for the generated fallible mapping smoke test.</summary>
+public sealed class SmokeFallibleInput
+{
+    /// <summary>Gets or sets the source value.</summary>
+    public string Value { get; set; } = "";
+}
+
+/// <summary>Output for the generated fallible mapping smoke test.</summary>
+public sealed class SmokeFallibleOutput
+{
+    /// <summary>Gets or sets the converted value.</summary>
+    public int Value { get; set; }
+}
+
+/// <summary>A mapper exercising success and failure under Native AOT.</summary>
+[Mapper]
+public partial class SmokeFallibleMapper
+{
+    /// <summary>Maps the input using a Result-returning converter.</summary>
+    /// <param name="input">The source instance.</param>
+    /// <returns>The converted instance or a validation error.</returns>
+    [MapFallible]
+    public partial Result<SmokeFallibleOutput> Map(SmokeFallibleInput input);
+
+    [MapConverter]
+    private static Result<int> Parse(string input) => int.TryParse(input, out var value)
+        ? Result<int>.Success(value)
+        : Result<int>.Failure(Error.Validation("INVALID_NUMBER"));
 }

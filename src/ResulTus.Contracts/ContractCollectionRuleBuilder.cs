@@ -178,8 +178,8 @@ public sealed class ContractCollectionRuleBuilder<T, TElement> : IContractRuleCh
         bool asyncRule = child.HasAsyncRules;
         _rules.AddElementRule("ChildRules", asyncRule,
             asyncRule
-                ? (collection, path, token) => ValidateElementsAsync(child, collection, path, token)
-                : (collection, path, _) => new(ValidateElements(child, collection, path)));
+                ? (collection, path, conditions, token) => ValidateElementsAsync(child, collection, path, conditions, token)
+                : (collection, path, conditions, token) => new(ValidateElements(child, collection, path, conditions, token)));
         return this;
     }
 
@@ -190,31 +190,8 @@ public sealed class ContractCollectionRuleBuilder<T, TElement> : IContractRuleCh
             instance, prefix, ruleSets, defaultCascade, issues, conditions, token);
 
     private static List<ValidationIssue>? ValidateElements(
-        ContractChildRuleBuilder<TElement> child, IEnumerable<TElement>? collection, string path)
-    {
-        if (collection is null)
-        {
-            return null;
-        }
-
-        List<ValidationIssue>? issues = null;
-        int index = 0;
-        foreach (TElement element in collection)
-        {
-            if (element is not null)
-            {
-                var result = child.Validate(element);
-                AppendIssues(ref issues, result, ElementPath(path, index));
-            }
-
-            index++;
-        }
-
-        return issues;
-    }
-
-    private static async ValueTask<List<ValidationIssue>?> ValidateElementsAsync(
-        ContractChildRuleBuilder<TElement> child, IEnumerable<TElement>? collection, string path, CancellationToken token)
+        ContractChildRuleBuilder<TElement> child, IEnumerable<TElement>? collection, string path,
+        ContractConditionCache conditions, CancellationToken token)
     {
         if (collection is null)
         {
@@ -228,7 +205,33 @@ public sealed class ContractCollectionRuleBuilder<T, TElement> : IContractRuleCh
             token.ThrowIfCancellationRequested();
             if (element is not null)
             {
-                var result = await child.ValidateAsync(element, token).ConfigureAwait(false);
+                var result = child.ValidateNested(element, conditions, token);
+                AppendIssues(ref issues, result, ElementPath(path, index));
+            }
+
+            index++;
+        }
+
+        return issues;
+    }
+
+    private static async ValueTask<List<ValidationIssue>?> ValidateElementsAsync(
+        ContractChildRuleBuilder<TElement> child, IEnumerable<TElement>? collection, string path,
+        ContractConditionCache conditions, CancellationToken token)
+    {
+        if (collection is null)
+        {
+            return null;
+        }
+
+        List<ValidationIssue>? issues = null;
+        int index = 0;
+        foreach (TElement element in collection)
+        {
+            token.ThrowIfCancellationRequested();
+            if (element is not null)
+            {
+                var result = await child.ValidateNestedAsync(element, conditions, token).ConfigureAwait(false);
                 AppendIssues(ref issues, result, ElementPath(path, index));
             }
 

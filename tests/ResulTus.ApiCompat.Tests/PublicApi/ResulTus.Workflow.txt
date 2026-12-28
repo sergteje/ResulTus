@@ -1,5 +1,7 @@
 ﻿T: sealed class ResulTus.Workflow.Workflow<TState> : System.Object
 M: ResulTus.Workflow.Workflow<TState>.ExecuteAsync(TState initialState, System.Threading.CancellationToken cancellationToken = default) -> System.Threading.Tasks.ValueTask<ResulTus.Result<TState, ResulTus.Workflow.WorkflowError>>
+M: ResulTus.Workflow.Workflow<TState>.ExecuteObservedAsync(TState initialState, System.Action<ResulTus.Workflow.WorkflowObservation> observer, System.Threading.CancellationToken cancellationToken = default) -> System.Threading.Tasks.ValueTask<ResulTus.Result<TState, ResulTus.Workflow.WorkflowError>>
+M: ResulTus.Workflow.Workflow<TState>.ExecuteWithActivityAsync(TState initialState, System.Threading.CancellationToken cancellationToken = default) -> System.Threading.Tasks.ValueTask<ResulTus.Result<TState, ResulTus.Workflow.WorkflowError>>
 T: sealed class ResulTus.Workflow.WorkflowBranchBuilder<TState> : System.Object
 M: ResulTus.Workflow.WorkflowBranchBuilder<TState>.Then(System.Func<TState, ResulTus.Result<TState>> step) -> ResulTus.Workflow.WorkflowBranchBuilder<TState>
 M: ResulTus.Workflow.WorkflowBranchBuilder<TState>.Then(System.Func<TState, System.Threading.CancellationToken, System.Threading.Tasks.Task<ResulTus.Result<TState>>> step) -> ResulTus.Workflow.WorkflowBranchBuilder<TState>
@@ -26,3 +28,21 @@ M: ResulTus.Workflow.WorkflowError.ctor(ResulTus.Error error, System.Collections
 P: ResulTus.Error ResulTus.Workflow.WorkflowError.Error { get; }
 P: System.Collections.Generic.IReadOnlyList<ResulTus.Error> ResulTus.Workflow.WorkflowError.CompensationErrors { get; }
 P: System.Boolean ResulTus.Workflow.WorkflowError.HasCompensationErrors { get; }
+T: struct ResulTus.Workflow.WorkflowObservation : System.ValueType
+P: System.String ResulTus.Workflow.WorkflowObservation.Path { get; }
+P: ResulTus.Workflow.WorkflowObservationOperation ResulTus.Workflow.WorkflowObservation.Operation { get; }
+P: ResulTus.Workflow.WorkflowObservationKind ResulTus.Workflow.WorkflowObservation.Kind { get; }
+T: enum ResulTus.Workflow.WorkflowObservationKind : System.Int32
+F: System.Int32 ResulTus.Workflow.WorkflowObservationKind.value__
+F: static ResulTus.Workflow.WorkflowObservationKind ResulTus.Workflow.WorkflowObservationKind.Started = 0
+F: static ResulTus.Workflow.WorkflowObservationKind ResulTus.Workflow.WorkflowObservationKind.Succeeded = 1
+F: static ResulTus.Workflow.WorkflowObservationKind ResulTus.Workflow.WorkflowObservationKind.Failed = 2
+F: static ResulTus.Workflow.WorkflowObservationKind ResulTus.Workflow.WorkflowObservationKind.Cancelled = 3
+F: static ResulTus.Workflow.WorkflowObservationKind ResulTus.Workflow.WorkflowObservationKind.Faulted = 4
+T: enum ResulTus.Workflow.WorkflowObservationOperation : System.Int32
+F: System.Int32 ResulTus.Workflow.WorkflowObservationOperation.value__
+F: static ResulTus.Workflow.WorkflowObservationOperation ResulTus.Workflow.WorkflowObservationOperation.Workflow = 0
+F: static ResulTus.Workflow.WorkflowObservationOperation ResulTus.Workflow.WorkflowObservationOperation.Step = 1
+F: static ResulTus.Workflow.WorkflowObservationOperation ResulTus.Workflow.WorkflowObservationOperation.Branch = 2
+F: static ResulTus.Workflow.WorkflowObservationOperation ResulTus.Workflow.WorkflowObservationOperation.Compensation = 3
+F: static ResulTus.Workflow.WorkflowObservationOperation ResulTus.Workflow.WorkflowObservationOperation.Recovery = 4

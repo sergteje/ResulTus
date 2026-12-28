@@ -4,6 +4,11 @@ All notable changes to `ResulTus.Workflow` are documented in this file.
 
 ## [Unreleased]
 
+### Added
+
+- Opt-in metadata-only observation with execution-local callbacks and stable structural step/branch paths, including compensation and recovery events.
+- Opt-in correlation of metadata-only operation events with an existing recorded ambient Activity; bounded event tags and no new dependency or exporter.
+
 ## [0.4.0] - 2026-12-26
 
 ### Added

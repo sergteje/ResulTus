@@ -30,6 +30,8 @@ Use this skill when a `[Mapper]` partial method is not generated, when resolving
   provider-specific translation or use custom converters, nested object/collection target mapping
   or cycles in projections.
 
+- For creation that can fail, opt in with `[MapFallible]` and a matching `Result<TTarget>` or `Result<TTarget,TError>` signature; fallible `[MapConverter]` methods must return the same error tier. Conversions complete before construction; nullable intermediates and conditional/update mapping are not supported by this plan.
+
 ## Decision Gates
 
 | Diagnostic | Action |
