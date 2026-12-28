@@ -54,6 +54,9 @@ internal static class CompilerCheck
         // It adds no analyzer reference of its own.
         File.WriteAllText(Path.Combine(projectDirectory, "Directory.Build.targets"), """
             <Project>
+              <PropertyGroup>
+                <WarningsNotAsErrors>$(WarningsNotAsErrors);RESULT001;RESULT010</WarningsNotAsErrors>
+              </PropertyGroup>
               <Target Name="CaptureCompilerConsumerAnalyzerSelection" BeforeTargets="CoreCompile">
                 <WriteLinesToFile File="$(MSBuildProjectDirectory)/selected-analyzers.txt"
                                   Lines="@(Analyzer->'%(FullPath)')" Overwrite="true" />
@@ -61,14 +64,14 @@ internal static class CompilerCheck
             </Project>
             """);
         File.WriteAllText(Path.Combine(projectDirectory, ".editorconfig"),
-            "root = true\n\n[*.cs]\ndotnet_diagnostic.RESULT001.severity = warning\n");
+            "root = true\n\n[*.cs]\ndotnet_diagnostic.RESULT001.severity = warning\ndotnet_diagnostic.RESULT010.severity = warning\n");
 
         RunLogged(work, logs, "restore",
             ["restore", project, "--configfile", Path.Combine(work, "NuGet.Config"), "--packages", cache]);
         ConsumerProject.Check(root, feed, work, project);
 
         var buildLog = RunLogged(work, logs, "build",
-            ["build", project, "-c", "Release", "--no-restore", "-p:WarningsNotAsErrors=RESULT001", "-v:minimal"],
+            ["build", project, "-c", "Release", "--no-restore", "-v:minimal"],
             expectedFailure: !supported);
         VerifyAnalyzers(manifest, cache, supported);
 
@@ -77,6 +80,11 @@ internal static class CompilerCheck
             if (!buildLog.Contains("warning RESULT001:", StringComparison.Ordinal))
             {
                 throw new InvalidOperationException("Packed analyzer did not emit the required RESULT001 diagnostic.");
+            }
+
+            if (!buildLog.Contains("warning RESULT010:", StringComparison.Ordinal))
+            {
+                throw new InvalidOperationException("Packed analyzer did not emit the required RESULT010 diagnostic.");
             }
 
             var output = RunLogged(work, logs, "run",

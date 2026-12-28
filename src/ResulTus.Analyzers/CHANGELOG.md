@@ -4,6 +4,10 @@ All notable changes to `ResulTus.Analyzers` are documented in this file.
 
 ## [Unreleased]
 
+### Added
+
+- RESULT010 identifies provably unread or immediately overwritten Result locals using conservative Roslyn data-flow analysis. Informational by default; existing diagnostic behavior and severities are unchanged.
+
 ## [1.9.1] - 2026-12-26
 
 ### Fixed

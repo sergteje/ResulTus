@@ -13,7 +13,7 @@ The GitHub Actions `packed-consumers` job runs the same commands:
 Use fresh directories outside the source tree. Runtime consumers are built and executed on
 net8.0, net9.0, net10.0 and net11.0 using the repository's SDK 11. The compiler SDK compatibility
 matrix uses the same feed and prebuilt tool: SDK 11 on net8–11 must select all six compiler
-packages, run the five generated APIs and report RESULT001; stock SDKs 8–10 must show that their
+packages, run the five generated APIs and report RESULT001 and RESULT010; stock SDKs 8–10 must show that their
 compilers do not select the versioned assets and fail for the specifically missing generated code.
 See [compiler compatibility](../../docs/compiler-compatibility.md). The runtime fixture calls APIs in every runtime/integration
 package and the five generated APIs; the analyzer fixture fails deliberately and must report
