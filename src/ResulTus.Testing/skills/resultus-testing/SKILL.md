@@ -21,6 +21,8 @@ Use this skill when writing tests for `Result`, `Result<T>`, `Result<TSuccess, T
 - For contracts, call `validator.TestValidate(instance)` / `TestValidateAsync(instance, token)`; use `ShouldHaveValidationErrorFor(x => x.Property)` (or explicitly named path) and `WithMessage` / `WithErrorCode` for field assertions.
 - `ShouldNotHaveValidationErrorFor`, `ShouldHaveAnyValidationError` and `ShouldNotHaveAnyValidationError` cover absence; do not assert by stringifying issues.
 
+- For indexed typed-result lists use `ShouldFailAt(index)` or its task counterpart. For validation reports use `ShouldHaveIncident(field, code)`; both keep typed payloads, and report matches preserve duplicates and order.
+
 ## Decision Gates
 
 | Subject | Helper |

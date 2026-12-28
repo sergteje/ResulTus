@@ -4,6 +4,10 @@ All notable changes to `ResulTus.Contracts.Mediator` are documented in this file
 
 ## [Unreleased]
 
+### Added
+
+- Opt-in ordered composite validator with sequential stop-first or collect-all execution.
+
 ## [1.1.1] - 2026-12-25
 
 ### Fixed

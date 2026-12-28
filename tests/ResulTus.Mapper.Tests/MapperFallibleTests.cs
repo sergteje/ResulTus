@@ -519,4 +519,73 @@ public class MapperFallibleTests
         MapperGeneratorHarness.InvokeStatic(run.Emit(), "Sample.Exercise", "Run").Should().Be("rejected");
     }
 
+    /// <summary>GIVEN mixed Result, ordinary and identity conversions WHEN mapping THEN every source is read once before construction.</summary>
+    [Fact]
+    public void FallibleMapping_MixedConversions_ShouldEvaluateOnceAndPreserveValues()
+    {
+        var run = MapperGeneratorHarness.Run("""
+            using ResulTus;
+            using ResulTus.Mapper;
+            namespace Sample;
+            public static class Counters
+            {
+                public static int Reads;
+                public static int Conversions;
+                public static string AtConstruction = "";
+            }
+            public sealed class Input
+            {
+                public int Count { get { Counters.Reads++; return 3; } }
+                public string Quantity { get { Counters.Reads++; return "7"; } }
+                public string Price { get { Counters.Reads++; return "42"; } }
+                public string Caption { get { Counters.Reads++; return "ready"; } }
+            }
+            public sealed class Output
+            {
+                public Output() => Counters.AtConstruction = Counters.Reads + ":" + Counters.Conversions;
+                public int Count { get; set; }
+                public int Quantity { get; set; }
+                public long Price { get; set; }
+                public string Caption { get; set; } = "";
+            }
+            [Mapper]
+            public partial class Example
+            {
+                [MapFallible]
+                public partial Result<Output> Map(Input input);
+                [MapConverter]
+                private Result<int> ParseQuantity(string input)
+                {
+                    Counters.Conversions++;
+                    return Result<int>.Success(int.Parse(input));
+                }
+                [MapConverter]
+                private long ParsePrice(string input)
+                {
+                    Counters.Conversions++;
+                    return long.Parse(input);
+                }
+                [MapConverter]
+                private string? NormalizeCaption(string input)
+                {
+                    Counters.Conversions++;
+                    return input;
+                }
+            }
+            public static class Exercise
+            {
+                public static string Run()
+                {
+                    var result = new Example().Map(new Input());
+                    return result.Match(value => value.Count + ":" + value.Quantity + ":" + value.Price + ":" + value.Caption,
+                        error => error.Code) + ":" + Counters.Reads + ":" + Counters.Conversions + ":" + Counters.AtConstruction;
+                }
+            }
+            """);
+
+        run.Diagnostics.Should().BeEmpty();
+        MapperGeneratorHarness.InvokeStatic(run.Emit(), "Sample.Exercise", "Run")
+            .Should().Be("3:7:42:ready:4:3:4:3");
+    }
+
 }

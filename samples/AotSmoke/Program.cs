@@ -25,8 +25,18 @@ using ResulTus.Serialization;
 using ResulTus.Union;
 using ResulTus.Union.Serialization;
 using ResulTus.Workflow;
+using ResulTus.Validation;
 
 [assembly: MediatorModuleSelection(typeof(SmokeExcludedMediatorModule), false)]
+
+var compositeValidator = new CompositeContractValidator<int>(
+[
+    (value, token) => ValueTask.FromResult(Result<int, ValidationErrors>.Success(value)),
+]);
+if (!(await compositeValidator.ValidateAsync(41, CancellationToken.None)).IsSuccess)
+{
+    Fail("composite validation");
+}
 
 var successResult = Result<int>.Success(41);
 var failureResult = Result<int>.Failure(Error.Failure("E1", "boom"));

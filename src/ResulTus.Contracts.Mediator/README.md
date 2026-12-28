@@ -94,6 +94,10 @@ The generic `errorFactory` overloads are the bridge for application-owned errors
 `RequestError` and any `CommonErrors` factory in the application and pass a factory such as
 `errors => new RequestError(CommonErrors.ValidationError(), errors)`.
 
+## Ordered validator composition
+
+`CompositeContractValidator<T>` takes an ordered snapshot of validation delegates and implements the asynchronous validator interface. Each delegate can call a synchronous or asynchronous validator. All delegates receive the original request, and the composite returns that original request on success; a validator's replacement success value is not passed to later validators. Enable `collectAll` to aggregate issues in order, or leave it disabled to stop at the first failure. Construct and register the composite inside the request scope when validators use scoped dependencies. Register the existing request/response failure mapper separately so applications can retain their own error types and logging policy.
+
 ## Behaviour
 
 - Requests without a registered validator pass through to the next behavior or handler unchanged.

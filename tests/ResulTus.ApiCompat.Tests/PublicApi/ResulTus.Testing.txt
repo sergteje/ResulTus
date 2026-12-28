@@ -15,6 +15,13 @@ M: ResulTus.Testing.ContractValidationAssertionException.ctor(System.String mess
 T: static class ResulTus.Testing.ContractValidationTestingExtensions : System.Object
 M: static ResulTus.Testing.ContractValidationTestingExtensions.TestValidate<T>(ResulTus.Contracts.IContractValidator<T> validator, T instance) -> ResulTus.Testing.ContractTestResult<T>
 M: static ResulTus.Testing.ContractValidationTestingExtensions.TestValidateAsync<T>(ResulTus.Contracts.IContractAsyncValidator<T> validator, T instance, System.Threading.CancellationToken cancellationToken = default) -> System.Threading.Tasks.Task<ResulTus.Testing.ContractTestResult<T>>
+T: static class ResulTus.Testing.ReportAssertions : System.Object
+M: static ResulTus.Testing.ReportAssertions.ShouldFailAt<T>(System.Collections.Generic.IReadOnlyList<ResulTus.Result<T>> results, System.Int32 index) -> ResulTus.Error
+M: static ResulTus.Testing.ReportAssertions.ShouldFailAtAsync<T>(System.Threading.Tasks.Task<System.Collections.Generic.IReadOnlyList<ResulTus.Result<T>>> resultsTask, System.Int32 index) -> System.Threading.Tasks.Task<ResulTus.Error>
+M: static ResulTus.Testing.ReportAssertions.ShouldFailAt<TSuccess, TError>(System.Collections.Generic.IReadOnlyList<ResulTus.Result<TSuccess, TError>> results, System.Int32 index) -> TError
+M: static ResulTus.Testing.ReportAssertions.ShouldFailAtAsync<TSuccess, TError>(System.Threading.Tasks.Task<System.Collections.Generic.IReadOnlyList<ResulTus.Result<TSuccess, TError>>> resultsTask, System.Int32 index) -> System.Threading.Tasks.Task<TError>
+M: static ResulTus.Testing.ReportAssertions.ShouldHaveIncident(ResulTus.Validation.ValidationReport report, System.String field, System.String code) -> System.Collections.Generic.IReadOnlyList<ResulTus.Validation.ValidationIncident>
+M: static ResulTus.Testing.ReportAssertions.ShouldHaveIncidentAsync(System.Threading.Tasks.Task<ResulTus.Validation.ValidationReport> reportTask, System.String field, System.String code) -> System.Threading.Tasks.Task<System.Collections.Generic.IReadOnlyList<ResulTus.Validation.ValidationIncident>>
 T: sealed class ResulTus.Testing.ResultAssertionException : System.Exception
 M: ResulTus.Testing.ResultAssertionException.ctor()
 M: ResulTus.Testing.ResultAssertionException.ctor(System.String message)

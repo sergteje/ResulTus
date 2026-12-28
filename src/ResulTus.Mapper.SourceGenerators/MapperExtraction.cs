@@ -986,7 +986,7 @@ internal static class MapperExtraction
                     var errorName = NextVariable("fallibleError");
                     var argument = NextVariable("fallibleArgument");
                     prefix.Append("        ").Append(TypeName(fallible.ParameterType)).Append(' ').Append(argument)
-                        .Append(" = (").Append(sourceExpression).Append(")!;\n");
+                        .Append(" = (").Append(sourceExpression).Append("!);\n");
                     if (fallible.ParameterType.IsReferenceType && !IsNullableReference(fallible.ParameterType))
                     {
                         prefix.Append("        if (").Append(argument).Append(" is null)\n")
@@ -1009,7 +1009,7 @@ internal static class MapperExtraction
                     }
 
                     var expression = direct is null
-                        ? sourceExpression
+                        ? "(" + sourceExpression + "!)"
                         : InvokeConverter(direct, sourceMember.Type, target.Type, sourceExpression);
                     if (expression is null)
                     {
@@ -1017,7 +1017,7 @@ internal static class MapperExtraction
                     }
 
                     prefix.Append("        ").Append(TypeName(target.Type)).Append(' ').Append(valueName)
-                        .Append(" = (").Append(expression).Append(")!;\n");
+                        .Append(" = ").Append(expression).Append(";\n");
                 }
 
                 if (target.Type.IsReferenceType && !IsNullableReference(target.Type))
