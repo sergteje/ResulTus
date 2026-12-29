@@ -4,6 +4,10 @@ All notable changes to `ResulTus.Contracts` are documented in this file.
 
 ## [Unreleased]
 
+### Added
+
+- Opt-in fluent validation of selected nested property paths and collection indexes or wildcards, preserving rule sets and per-execution context.
+
 ## [1.3.2] - 2026-12-29
 
 ### Fixed

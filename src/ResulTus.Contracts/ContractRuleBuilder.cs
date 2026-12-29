@@ -315,8 +315,8 @@ public sealed partial class ContractRuleBuilder<T, TProperty> : IContractRuleCha
                 return ValidateFluentAsync(child, childValue, path, conditions, token);
             }
 
-            return new(PrefixIssues(child.ValidateNested(childValue, conditions, token), path));
-        }, asyncRule: false);
+            return new(PrefixIssues(child.ValidateNested(childValue, conditions, token, path), path));
+        }, asyncRule: false, traversesChildren: true);
     }
 
     /// <summary>Declares inline rules for a nested object when the property value is not null.</summary>
@@ -385,18 +385,39 @@ public sealed partial class ContractRuleBuilder<T, TProperty> : IContractRuleCha
             return issues;
         }
 
+        var propertyPath = ContractPropertyPath.Combine(prefix, _propertyName);
+        var match = ContractSelectionMatch.Full;
+        if (conditions.Selection is { } selection)
+        {
+            if (_rules.Count == 0)
+            {
+                return issues;
+            }
+
+            match = selection.Match(conditions.SelectionPath(propertyPath), resolve: true);
+            if (match == ContractSelectionMatch.None
+                || (match == ContractSelectionMatch.Descendant && !_rules.Exists(static rule => rule.TraversesChildren)))
+            {
+                return issues;
+            }
+        }
+
         if (!EvaluateModelConditions(_validatorConditions, instance, conditions, token))
         {
             return issues;
         }
 
-        var propertyPath = ContractPropertyPath.Combine(prefix, _propertyName);
         var hasValue = false;
         TProperty value = default!;
         Dictionary<Delegate, bool>? valueConditions = null;
         foreach (var rule in _rules)
         {
             token.ThrowIfCancellationRequested();
+            if (match == ContractSelectionMatch.Descendant && !rule.TraversesChildren)
+            {
+                continue;
+            }
+
             if (rule.ModelConditions is { } modelConditions
                 && !EvaluateModelConditions(modelConditions, instance, conditions, token))
             {
@@ -490,7 +511,8 @@ public sealed partial class ContractRuleBuilder<T, TProperty> : IContractRuleCha
 
     internal void AddElementRule(string name, bool asyncRule,
         Func<TProperty, string, ContractConditionCache, CancellationToken, ValueTask<List<ValidationIssue>?>> evaluate)
-        => AddIssueRule(name, (_, value, _, path, _, conditions, token) => evaluate(value, path, conditions, token), asyncRule);
+        => AddIssueRule(name, (_, value, _, path, _, conditions, token) => evaluate(value, path, conditions, token),
+            asyncRule, traversesChildren: true);
 
     private ContractRuleBuilder<T, TProperty> Add(string name, string message, Func<T, TProperty, bool> check)
     {
@@ -512,11 +534,12 @@ public sealed partial class ContractRuleBuilder<T, TProperty> : IContractRuleCha
     }
 
     private ContractRuleBuilder<T, TProperty> AddIssueRule(
-        string name, ContractIssueRule<T, TProperty> issueRule, bool asyncRule)
+        string name, ContractIssueRule<T, TProperty> issueRule, bool asyncRule, bool traversesChildren = false)
     {
         var rule = new Rule(name, string.Empty, static (_, _, _) => new(true), Async: asyncRule)
         {
             IssueRule = issueRule,
+            TraversesChildren = traversesChildren,
         };
         _configuration.Change(() => _rules.Add(rule));
         return this;
@@ -525,9 +548,11 @@ public sealed partial class ContractRuleBuilder<T, TProperty> : IContractRuleCha
     private ContractRuleBuilder<T, TProperty> AddFluentValidator<TChild>(ContractValidator<TChild> validator)
         => validator.HasAsyncRules
             ? AddIssueRule("SetValidator",
-                (_, value, _, path, _, conditions, token) => ValidateFluentAsync(validator, value, path, conditions, token), asyncRule: true)
+                (_, value, _, path, _, conditions, token) => ValidateFluentAsync(validator, value, path, conditions, token),
+                asyncRule: true, traversesChildren: true)
             : AddIssueRule("SetValidator", (_, value, _, path, _, conditions, token) =>
-                new(value is null ? null : PrefixIssues(validator.ValidateNested((TChild)(object)value, conditions, token), path)), asyncRule: false);
+                new(value is null ? null : PrefixIssues(validator.ValidateNested((TChild)(object)value, conditions, token, path), path)),
+                asyncRule: false, traversesChildren: true);
 
     private static async ValueTask<List<ValidationIssue>?> ValidateFluentAsync<TChild>(
         ContractValidator<TChild> validator, object? value, string path, ContractConditionCache conditions, CancellationToken token)
@@ -537,7 +562,7 @@ public sealed partial class ContractRuleBuilder<T, TProperty> : IContractRuleCha
             return null;
         }
 
-        return PrefixIssues(await validator.ValidateNestedAsync((TChild)value, conditions, token).ConfigureAwait(false), path);
+        return PrefixIssues(await validator.ValidateNestedAsync((TChild)value, conditions, token, path).ConfigureAwait(false), path);
     }
 
     private static async ValueTask<List<ValidationIssue>?> ValidateAsync<TChild>(
@@ -737,6 +762,7 @@ public sealed partial class ContractRuleBuilder<T, TProperty> : IContractRuleCha
         internal List<Func<T, TProperty, bool>>? ValueConditions { get; set; }
         internal Func<T, TProperty, ContractMessageValues>? Describe { get; set; }
         internal ContractIssueRule<T, TProperty>? IssueRule { get; set; }
+        internal bool TraversesChildren { get; init; }
         internal string? CustomMessage { get; set; }
         internal Func<T, string>? ModelMessage { get; set; }
         internal Func<T, TProperty, string>? ValueMessage { get; set; }

@@ -37,6 +37,44 @@ stops the current chain on its first failure; class-level cascade controls the n
 Use `ValidateAsync` for validators containing `MustAsync`, even when a condition would skip that
 rule. `Validate` rejects such a validator rather than silently ignoring async rules.
 
+## Selecting fluent property paths
+
+Use the additive `ValidateSelected` or `ValidateSelectedAsync` method for PATCH-like forms.
+The names refer to configured field paths (including any explicit property names or overrides),
+not runtime reflection. For example, pass `["Address.PostCode", "Lines[0].Sku"]`; select
+`Address` for its entire subtree, or `Lines[*].Sku` for that leaf across non-null elements.
+An ordinal canonical path is a dot-separated sequence of identifier names, with optional
+zero-based integer indexes or `[*]` after a name. Leading zero indexes are not canonical.
+Duplicates are evaluated once and result order is the existing rule and collection order,
+not the order of the selection list.
+
+A selected leaf does not execute sibling chains or ancestor property-level rules (for example,
+a collection length check), although the ancestor's getter and child traversal conditions can
+still be needed to reach it. A selected whole parent runs the same rules as full validation
+for that subtree, including its configured null and cascade behavior. Arbitrary interface or
+generated child validators are whole-only; use concrete fluent `SetValidator` or `ChildRules`
+for descendant selection. A selected custom rule retains its own reported issue fields.
+A collection wildcard checks the selected field across reached non-null elements; enumerating
+an enumerable to reach its indexes is still necessary.
+
+An empty list or malformed path fails before validation with `Contract.SelectionInvalid`.
+An otherwise successful selection fails with `Contract.SelectionNotFound` if a path reaches
+no selected fluent rule (unknown property, invalid index, null ancestor, empty collection
+or a descendant of an opaque validator). A path blocked by a parent rule-set/condition can
+also be unresolved. An exact leaf whose own condition skips it is a reached rule. Existing
+rule failures and cascade behavior take precedence over unresolved-path reporting; no
+unresolved selection is converted into a successful result. These are validation failures,
+not exceptions. This API is not an implicit authorization or completeness check for an entire
+contract: callers still choose which paths they intend to validate.
+
+Use the contextual variants `ValidateSelectedWithContext` and
+`ValidateSelectedAsyncWithContext` when rules need caller data or culture. Optional rule-set
+names retain the usual root selection; fluent children retain their default rule sets.
+As with full validation, a synchronous call requires a validator without asynchronous rules.
+Cancellation propagates instead of becoming a validation error. Every selection is copied and
+owned by the execution, not stored in a configured validator. Existing full validation and
+validator interfaces have not changed.
+
 ### Fluent rule catalog
 
 | Rule | Applies to | Default code | Default message |

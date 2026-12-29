@@ -104,6 +104,19 @@ rule and propagates cancellation. A rule marked `Inject = true` is resolved from
 injection through the generated validator constructor; nested contracts that require injected rules
 report `RESULTCONTRACT008`.
 
+## Selective fluent validation
+
+For a PATCH-like form, use `ValidateSelected(instance, ["Address.PostCode", "Lines[0].Sku"])`
+instead of full validation. Selecting a parent runs its whole subtree; a leaf runs only that
+fluent path. `Lines[*].Sku` selects that field across non-null elements. Paths are ordinal,
+canonical member names with zero-based indexes, and duplicate selections are evaluated once.
+Malformed, empty or unresolved selections return typed validation issues. Use
+`ValidateSelectedAsync` when the validator declares asynchronous rules, and the
+`ValidateSelectedWithContext` / `ValidateSelectedAsyncWithContext` variants when it needs caller
+data and culture. Existing full validation and validator interfaces are unchanged. See
+[the selection contract](https://github.com/sergteje/ResulTus/blob/main/docs/contracts.md#selecting-fluent-property-paths)
+for null, opaque child, rule-set and cascade semantics.
+
 ## Per-call contextual validation
 
 Use `MustWithContext<TData>` / `MustAsyncWithContext<TData>` for direct property predicates
