@@ -40,7 +40,7 @@ jobs:
       - name: Verify both reports contain all measured cases
         shell: bash
         run: |
-          python3 -c 'import csv,os,pathlib; root=pathlib.Path(os.environ["RUNNER_TEMP"])/"collections-bench"; expected={(m,s) for m in ("CollectSequential","CollectParallel","CollectBatches") for s in ("1024","16384") for mixed in ("False","True")}; [(lambda rows: (_ for _ in ()).throw(ValueError("Incomplete benchmark report")) if {(r["Method"],r["Count"],r["Mixed"]) for r in rows} != expected or any(r["Mean"] in ("NA","N/A","") for r in rows) else None)(list(csv.DictReader((root/run/"results/ResulTus.Benchmarks.TraversalReportBenchmark-report.csv").open()))) for run in ("run-1","run-2")]'
+          python3 -c 'import csv,os,pathlib; root=pathlib.Path(os.environ["RUNNER_TEMP"])/"collections-bench"; expected={(m,s,mixed) for m in ("CollectSequential","CollectParallel","CollectBatches") for s in ("1024","16384") for mixed in ("False","True")}; [(lambda rows: (_ for _ in ()).throw(ValueError("Incomplete benchmark report")) if {(r["Method"],r["Count"],r["Mixed"]) for r in rows} != expected or any(r["Mean"] in ("NA","N/A","") for r in rows) else None)(list(csv.DictReader((root/run/"results/ResulTus.Benchmarks.TraversalReportBenchmark-report.csv").open()))) for run in ("run-1","run-2")]'
       - name: Retain both reports and host details
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
