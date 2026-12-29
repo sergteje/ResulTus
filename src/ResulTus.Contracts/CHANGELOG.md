@@ -4,6 +4,8 @@ All notable changes to `ResulTus.Contracts` are documented in this file.
 
 ## [Unreleased]
 
+## [1.3.2] - 2026-12-29
+
 ### Fixed
 
 - Scope property-dependent condition memoization to each property chain, preserving shared model-only conditions.
