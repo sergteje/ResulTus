@@ -15,6 +15,13 @@ if (!nestedSuccess.TryGetValue(out var validated) || !ReferenceEquals(model, val
     || errors.Issues[0].Field != "Child.Name" || errors.Issues[0].Code != "CONTEXT")
     throw new InvalidOperationException("Nested contextual validation failed.");
 
+var selected = nested.ValidateSelectedWithContext(model, ["Child.Name"], new ContractValidationContext<string>("Ada"));
+var unknown = nested.ValidateSelectedWithContext(model, ["Child.Unknown"], new ContractValidationContext<string>("Ada"));
+if (!selected.TryGetValue(out var selectedModel) || !ReferenceEquals(model, selectedModel)
+    || !unknown.TryGetError(out var selectionErrors) || selectionErrors is null
+    || selectionErrors.Issues.Count != 1 || selectionErrors.Issues[0].Code != "Contract.SelectionNotFound")
+    throw new InvalidOperationException("Selected fluent validation failed.");
+
 public sealed record NestedForm(Form Child);
 
 public sealed class NestedFormValidator : ContractValidator<NestedForm>
