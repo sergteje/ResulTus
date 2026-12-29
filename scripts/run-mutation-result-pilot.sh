@@ -51,7 +51,7 @@ if value.count(old) != 1:
     raise SystemExit('Expected the xUnit v3 dependency')
 value = value.replace(old, '<PackageReference Include="xunit" VersionOverride="2.9.3" />')
 value = value.replace('<IsTestProject>true</IsTestProject>', '<IsTestProject>true</IsTestProject>\n    <EnableDefaultCompileItems>false</EnableDefaultCompileItems>')
-value = value.replace('</Project>', '  <ItemGroup><Compile Include="Usings.cs" /><Compile Include="ResultTests.cs" /><Compile Include="ExceptionCaptureTests.cs" /></ItemGroup>\n</Project>')
+value = value.replace('</Project>', '  <ItemGroup><Compile Include="Usings.cs" /><Compile Include="ResultTests.cs" /><Compile Include="ExceptionCaptureTests.cs" /><Compile Include="MatchContractTests.cs" /></ItemGroup>\n</Project>')
 project.write_text(value, encoding='utf-8')
 config = root / 'tests/ResulTus.Tests/stryker-config.json'
 import json
@@ -67,7 +67,7 @@ cd "$copy/tests/ResulTus.Tests"
 {
   printf 'commit=%s\n' "$(git -C "$root" rev-parse HEAD)"
   printf 'tracked_diff_sha256=%s\n' "${before%% *}"
-  printf 'target=net10.0\nconfiguration=Release\nscope=ResulTus:Result.cs;ResultTests.cs,ExceptionCaptureTests.cs;xunit-2.9.3\nsource=clean-disposable-clone-single-target\n'
+  printf 'target=net10.0\nconfiguration=Release\nscope=ResulTus:Result.cs;ResultTests.cs,ExceptionCaptureTests.cs,MatchContractTests.cs;xunit-2.9.3\nsource=clean-disposable-clone-single-target\n'
   printf 'sdk=%s\n' "$(dotnet --version)"
   sha256sum stryker-config.json .config/dotnet-tools.json ../../src/ResulTus/ResulTus.csproj ResulTus.Tests.csproj
 } > "$out/provenance.txt"
