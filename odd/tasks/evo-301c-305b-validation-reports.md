@@ -17,9 +17,9 @@ Test runner: existing Release xUnit v3/VSTest, all supported target frameworks; 
 | Task | Spec | Route | Status | Commit |
 |---|---|---|---|---|
 | T1: Decide reporting contract before adapters | S1,S2,S3,S4 | Existing #375 main + #335 | Design agreed | This document |
-| T2: Add information and explicit report projection | S1,S2,S3 | Validation + Contracts | Pending | — |
-| T3: Map native severity with opt-in sync/async reports | S1,S2,S4 | FluentValidation adapter | Pending | — |
-| T4: Regression, packed consumer, API snapshot and docs | S1–S5 | Existing quality surfaces | Pending | — |
+| T2: Add information and explicit report projection | S1,S2,S3 | Validation + Contracts | Implemented, proof pending | 72622af7 |
+| T3: Map native severity with opt-in sync/async reports | S1,S2,S4 | FluentValidation adapter | Implemented, proof pending | 16f3c86f |
+| T4: Regression, packed consumer, API snapshot and docs | S1–S5 | Existing quality surfaces | Implemented, proof pending | df78cbdb |
 | T5: Validate exact candidate | S1–S5 | Hosted proof and ordinary CI | Pending | — |
 
 ## Log
