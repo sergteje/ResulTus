@@ -197,4 +197,23 @@ public class ErrorTests
 
         (withoutMessage == withEmptyMessage).Should().BeFalse();
     }
+    /// <summary>GIVEN a null exception WHEN creating an unexpected error THEN its argument is rejected.</summary>
+    [Fact]
+    public void Unexpected_NullException_ThrowsArgumentNullException()
+    {
+        var exception = Assert.Throws<ArgumentNullException>(() => Error.Unexpected(null!));
+        Assert.Equal("exception", exception.ParamName);
+    }
+
+    /// <summary>GIVEN an exception WHEN creating an unexpected error THEN its fully qualified type is the code.</summary>
+    [Fact]
+    public void Unexpected_Exception_UsesFullyQualifiedTypeAndMessage()
+    {
+        var exception = new InvalidOperationException("broken");
+        var error = Error.Unexpected(exception);
+
+        Assert.Equal("System.InvalidOperationException", error.Code);
+        Assert.Equal("broken", error.Message);
+        Assert.Equal(ErrorType.Unexpected, error.Type);
+    }
 }
