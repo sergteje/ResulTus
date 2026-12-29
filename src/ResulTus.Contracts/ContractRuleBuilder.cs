@@ -46,6 +46,29 @@ public sealed partial class ContractRuleBuilder<T, TProperty> : IContractRuleCha
 
     bool IContractRuleChain<T>.HasAsyncRule => _rules.Exists(static rule => rule.Async);
 
+    void IContractRuleChain<T>.ValidateRuleDependencies(HashSet<string> earlier)
+    {
+        foreach (var rule in _rules)
+        {
+            if (rule.Dependencies is { } prerequisites)
+            {
+                foreach (string prerequisite in prerequisites)
+                {
+                    if (!earlier.Contains(prerequisite))
+                    {
+                        throw new InvalidOperationException(
+                            $"Rule dependency '{prerequisite}' must identify an earlier named rule in this validator.");
+                    }
+                }
+            }
+
+            if (rule.Id is { } id && !earlier.Add(id))
+            {
+                throw new InvalidOperationException($"Rule identity '{id}' is duplicated in this validator.");
+            }
+        }
+    }
+
     internal Func<string, string, string?>? MessageProvider => _messageProvider;
 
     /// <summary>Rejects null values. Default message: <c>'{PropertyName}' must not be null.</c></summary>
@@ -402,9 +425,18 @@ public sealed partial class ContractRuleBuilder<T, TProperty> : IContractRuleCha
             }
         }
 
-        if (!EvaluateModelConditions(_validatorConditions, instance, conditions, token))
+        var dependencies = conditions as ContractDependencyConditionCache;
+        bool? modelApplies = null;
+        if (dependencies is null)
         {
-            return issues;
+            // Preserve the established eager chain-condition behavior when no identities
+            // or dependencies were configured.
+            if (!EvaluateModelConditions(_validatorConditions, instance, conditions, token))
+            {
+                return issues;
+            }
+
+            modelApplies = true;
         }
 
         var hasValue = false;
@@ -416,6 +448,36 @@ public sealed partial class ContractRuleBuilder<T, TProperty> : IContractRuleCha
             if (match == ContractSelectionMatch.Descendant && !rule.TraversesChildren)
             {
                 continue;
+            }
+
+            if (dependencies is not null)
+            {
+                var decision = dependencies.Check(rule.Dependencies);
+                if (decision == ContractDependencyDecision.PrerequisiteFailed)
+                {
+                    dependencies.Record(rule.Id, passed: false);
+                    continue;
+                }
+
+                if (decision == ContractDependencyDecision.PrerequisiteUnavailable)
+                {
+                    dependencies.Record(rule.Id, passed: false);
+                    issues ??= [];
+                    issues.Add(new ValidationIssue(propertyPath, "A prerequisite rule was not evaluated.",
+                        "Contract.DependencyUnavailable"));
+                    if ((_cascade ?? defaultCascade) == CascadeMode.Stop)
+                    {
+                        break;
+                    }
+
+                    continue;
+                }
+
+                modelApplies ??= EvaluateModelConditions(_validatorConditions, instance, conditions, token);
+                if (modelApplies == false)
+                {
+                    break;
+                }
             }
 
             if (rule.ModelConditions is { } modelConditions
@@ -457,6 +519,7 @@ public sealed partial class ContractRuleBuilder<T, TProperty> : IContractRuleCha
                 var produced = await rule.IssueRule(
                     instance, value, prefix, propertyPath, defaultCode, conditions, token).ConfigureAwait(false);
                 token.ThrowIfCancellationRequested();
+                dependencies?.Record(rule.Id, passed: produced is not { Count: > 0 });
                 if (produced is { Count: > 0 })
                 {
                     issues ??= [];
@@ -474,6 +537,7 @@ public sealed partial class ContractRuleBuilder<T, TProperty> : IContractRuleCha
                 ? rule.Check(instance, value, token)
                 : rule.ContextCheck(instance, value, conditions, token)).ConfigureAwait(false);
             token.ThrowIfCancellationRequested();
+            dependencies?.Record(rule.Id, passed: valid);
             if (!valid)
             {
                 issues ??= [];
@@ -740,6 +804,55 @@ public sealed partial class ContractRuleBuilder<T, TProperty> : IContractRuleCha
         return Modify(rule => rule.CustomCode = errorCode);
     }
 
+    /// <summary>Assigns an ordinal, validator-local identity to the preceding validation rule.</summary>
+    /// <param name="id">A nonempty identity, unique within this configured validator.</param>
+    /// <returns>This builder.</returns>
+    /// <exception cref="ArgumentException">The identity is blank.</exception>
+    public ContractRuleBuilder<T, TProperty> WithRuleId(string id)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(id);
+        return Modify(rule =>
+        {
+            rule.Id = id;
+            _configuration.HasRuleDependencies = true;
+        });
+    }
+
+    /// <summary>Requires earlier named rules in this validator to have passed in the current execution.</summary>
+    /// <param name="prerequisites">One or more ordinal identities of earlier rules in execution order.</param>
+    /// <returns>This builder.</returns>
+    /// <remarks>A failed prerequisite suppresses this rule. An unevaluated prerequisite reports
+    /// <c>Contract.DependencyUnavailable</c> rather than implicitly executing an excluded rule.</remarks>
+    /// <exception cref="ArgumentException">No identities are supplied or an identity is blank.</exception>
+    /// <exception cref="ArgumentNullException"><paramref name="prerequisites"/> is null.</exception>
+    public ContractRuleBuilder<T, TProperty> DependsOn(params string[] prerequisites)
+    {
+        ArgumentNullException.ThrowIfNull(prerequisites);
+        if (prerequisites.Length == 0)
+        {
+            throw new ArgumentException("At least one prerequisite is required.", nameof(prerequisites));
+        }
+
+        foreach (string prerequisite in prerequisites)
+        {
+            ArgumentException.ThrowIfNullOrWhiteSpace(prerequisite);
+        }
+
+        return Modify(rule =>
+        {
+            rule.Dependencies ??= [];
+            foreach (string prerequisite in prerequisites)
+            {
+                if (!rule.Dependencies.Contains(prerequisite))
+                {
+                    rule.Dependencies.Add(prerequisite);
+                }
+            }
+
+            _configuration.HasRuleDependencies = true;
+        });
+    }
+
     private ContractRuleBuilder<T, TProperty> Modify(Action<Rule> modify)
     {
         _configuration.Change(() =>
@@ -763,6 +876,8 @@ public sealed partial class ContractRuleBuilder<T, TProperty> : IContractRuleCha
         internal Func<T, TProperty, ContractMessageValues>? Describe { get; set; }
         internal ContractIssueRule<T, TProperty>? IssueRule { get; set; }
         internal bool TraversesChildren { get; init; }
+        internal string? Id { get; set; }
+        internal List<string>? Dependencies { get; set; }
         internal string? CustomMessage { get; set; }
         internal Func<T, string>? ModelMessage { get; set; }
         internal Func<T, TProperty, string>? ValueMessage { get; set; }
