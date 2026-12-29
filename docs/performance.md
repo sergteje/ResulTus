@@ -641,28 +641,28 @@ generated mapper was faster in both runs on every shape (about 1.3x on nested+co
 on flat, 1.9x on flattening and 2.5x–2.6x on dictionaries) and the dictionary row allocates **192 B
 less** per operation (456 B vs 648 B). No row carries a multimodal warning.
 
-### Wave 4 — new functional paths (UNMEASURED)
+### Wave 4 — functional benchmark inventory
 
-Issue #330 adds Release/net10.0 BenchmarkDotNet fixture definitions, not measurements. Each
-case checks the observable outputs in `GlobalSetup` before BenchmarkDotNet collects data.
-The already-existing destination update methods in `MapperBenchmark` are included here to make
-clear that they are not part of the measured Mapper table above. No hardware, SDK/runtime
-measurement stamp, allocation, time, throughput, or repeat result exists for these rows yet.
+Issue #330 adds Release/net10.0 BenchmarkDotNet fixture definitions. Each case checks observable
+outputs in `GlobalSetup` before BenchmarkDotNet collects data. The rows below distinguish completed
+scoped measurements from scenarios still awaiting measurement. The previously existing destination
+update methods are not part of the measured Mapper table above. Follow each measurement link for
+two-run results, hardware, runtime, allocation figures and the limitations of that specific host.
 
 | Fixture / method (filter) | Parameter cases / input per operation | Time / allocations / repeat |
 | --- | --- | --- |
 | `MapperBenchmark.Update_ResulTus` | One existing destination, five source properties | UNMEASURED |
 | `MapperBenchmark.Update_HandWritten` | Same existing destination shape, five properties | UNMEASURED |
-| `FallibleMapperBenchmark.HandWritten` | Success, EarlyFailure, LateFailure; two string-to-int fields | UNMEASURED |
-| `FallibleMapperBenchmark.Generated` | Same cases and converters; destination constructed only on success | UNMEASURED |
-| `TraversalReportBenchmark.CollectSequential` | 1,024 / 16,384 rows × all-success / errors at first and last indexes; sequential async collect-all | UNMEASURED |
-| `TraversalReportBenchmark.CollectParallel` | Same rows and projection; degree 4 | UNMEASURED |
-| `TraversalReportBenchmark.CollectBatches` | Same rows, degree 4, batch size 128; consume and discard each report | UNMEASURED |
+| `FallibleMapperBenchmark.HandWritten` | Success, EarlyFailure, LateFailure; two string-to-int fields | [Measured below](#fallible-mapper--scoped-two-run-observation-2026-12-29) |
+| `FallibleMapperBenchmark.Generated` | Same cases and converters; destination constructed only on success | [Measured below](#fallible-mapper--scoped-two-run-observation-2026-12-29) |
+| `TraversalReportBenchmark.CollectSequential` | 1,024 / 16,384 rows × all-success / errors at first and last indexes; sequential async collect-all | [Measured: collections](benchmarks-collections-2026-12-29.md) |
+| `TraversalReportBenchmark.CollectParallel` | Same rows and projection; degree 4 | [Measured: collections](benchmarks-collections-2026-12-29.md) |
+| `TraversalReportBenchmark.CollectBatches` | Same rows, degree 4, batch size 128; consume and discard each report | [Measured: collections](benchmarks-collections-2026-12-29.md) |
 | `ContractContextBenchmark.FixedRule` | Single child + 16 collection children; Success, EarlyFailure (single), LateFailure (last collection child) | UNMEASURED |
 | `ContractContextBenchmark.ContextRule` | Same source, threshold, messages, codes and paths using pre-created context | UNMEASURED |
-| `WorkflowCompositionBenchmark.Inline` | Three synchronous transformations; failure step 0 (none), 1 or 3 | UNMEASURED |
-| `WorkflowCompositionBenchmark.Composed` | Same transformations and result, first two via reusable workflow | UNMEASURED |
-| `WorkflowCompositionBenchmark.Observed` | Same composed workflow with synchronous counting observer | UNMEASURED |
+| `WorkflowCompositionBenchmark.Inline` | Three synchronous transformations; failure step 0 (none), 1 or 3 | [Measured: workflow](benchmarks-workflow-2026-12-29.md) |
+| `WorkflowCompositionBenchmark.Composed` | Same transformations and result, first two via reusable workflow | [Measured: workflow](benchmarks-workflow-2026-12-29.md) |
+| `WorkflowCompositionBenchmark.Observed` | Same composed workflow with synchronous counting observer | [Measured: workflow](benchmarks-workflow-2026-12-29.md) |
 
 Scope and limitations:
 
