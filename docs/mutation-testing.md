@@ -43,3 +43,5 @@ Do not enable a numeric PR-wide mutation gate until stable per-package evidence 
 owner approval exist.
 
 Configuration reference: [Stryker.NET configuration](https://stryker-mutator.io/docs/stryker-net/configuration/).
+
+The diagnostic pilot uses the existing `ErrorTests.cs` under xUnit 2.9.3 in the disposable clone only. It does not exercise all Core tests or the main xUnit v3 runner. This controlled differential investigates the observed VSTest/xUnit v3 activation issue; no valid baseline is claimed until CI produces killed-mutant evidence.

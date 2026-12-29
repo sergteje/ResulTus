@@ -28,3 +28,5 @@ VSTest net10.0 Release, existing .NET 11 Release CI.
 - L4 — Actions run 52479527390: 118 tests discovered, 206 generated mutants, coverage capture failed, zero killed; evidence assertion correctly failed. Retrying with coverage-analysis off and TargetFrameworks=net10.0; no valid mutation baseline yet.
 - L5 — Actions run 52479872925 rejected build-properties: the pinned Stryker 5.2.0 does not support that key. Removed it; only the documented, recognized coverage-analysis option changes the retry.
 - L6 — Actions run 52480065473 completed with coverage-analysis off, 10 selected mutants surviving, zero killed. Guard rejected the run; raw reports preserved. Trying a disposable tracked copy with single-target net10.0 project definitions and diagnostic logging; no production project or source changed.
+
+- L7 — Single-target isolation still yielded zero killed. Stryker upstream issue #3588 reports the same xUnit v3/VSTest symptom. Test a disposable xUnit 2.9.3 VSTest clone, restricted to the unchanged ErrorTests.cs, with explicit provenance and existing killed-mutant guard. This is diagnostic only; CI evidence remains required.

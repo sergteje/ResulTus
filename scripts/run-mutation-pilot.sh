@@ -42,6 +42,17 @@ for path in ('src/ResulTus/ResulTus.csproj', 'tests/ResulTus.Tests/ResulTus.Test
     if value.count(old) != 1:
         raise SystemExit(f'Expected the four-target project configuration in {path}')
     project.write_text(value.replace(old, '<TargetFramework>net10.0</TargetFramework>'), encoding='utf-8')
+# VSTest + xUnit v3 can report mutations as survived when not activated. Reuse the
+# exact existing Error tests on a disposable v2 runner, without changing CI tests.
+project = root / 'tests/ResulTus.Tests/ResulTus.Tests.csproj'
+value = project.read_text(encoding='utf-8')
+old = '<PackageReference Include="xunit.v3.mtp-off" />'
+if value.count(old) != 1:
+    raise SystemExit('Expected the xUnit v3 dependency')
+value = value.replace(old, '<PackageReference Include="xunit" VersionOverride="2.9.3" />')
+value = value.replace('<IsTestProject>true</IsTestProject>', '<IsTestProject>true</IsTestProject>\n    <EnableDefaultCompileItems>false</EnableDefaultCompileItems>')
+value = value.replace('</Project>', '  <ItemGroup><Compile Include="Usings.cs" /><Compile Include="ErrorTests.cs" /></ItemGroup>\n</Project>')
+project.write_text(value, encoding='utf-8')
 PYPROJECT
 git -C "$copy" diff HEAD --binary > "$out/single-target-project.patch"
 copy_before="$(git -C "$copy" diff HEAD --binary | sha256sum)"
@@ -49,7 +60,7 @@ cd "$copy/tests/ResulTus.Tests"
 {
   printf 'commit=%s\n' "$(git -C "$root" rev-parse HEAD)"
   printf 'tracked_diff_sha256=%s\n' "${before%% *}"
-  printf 'target=net10.0\nconfiguration=Release\nscope=ResulTus:Error.cs\nsource=clean-disposable-clone-single-target\n'
+  printf 'target=net10.0\nconfiguration=Release\nscope=ResulTus:Error.cs;ErrorTests.cs;xunit-2.9.3\nsource=clean-disposable-clone-single-target\n'
   printf 'sdk=%s\n' "$(dotnet --version)"
   sha256sum stryker-config.json .config/dotnet-tools.json ../../src/ResulTus/ResulTus.csproj ResulTus.Tests.csproj
 } > "$out/provenance.txt"
