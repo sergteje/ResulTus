@@ -20,3 +20,5 @@ Objective: extend the existing BenchmarkDotNet harness to cover recently deliver
 
 - L1 — "Pues puedes comenzar y lo haría por calidad transversal yo creo. Asigna tantos subagentes como consideres oportuno"
 - L2 — baseline `25b8d7d`, issue #330. Existing `MapperBenchmark.Update_ResulTus` and `Update_HandWritten` already compare destination mutation and check property equality in setup; do not duplicate them. Fallible mapping (#284), nested fluent context (#293), workflow observations (#287) and the existing Collections traversal APIs are the next bounded targets. Do not execute BenchmarkDotNet or invent measurements.
+
+- L3 — Added a dedicated CI workflow running every new fixture setup, without starting BenchmarkDotNet or collecting measurements. Fixture correctness and build remain pending CI.

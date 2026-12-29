@@ -20,6 +20,25 @@ if (args is ["--verify-strict-envelope-fixtures"])
     return;
 }
 
+// Validate the added fixtures without running or timing BenchmarkDotNet.
+if (args is ["--verify-wave4-fixtures"])
+{
+    foreach (var scenario in new[] { "Success", "EarlyFailure", "LateFailure" })
+    {
+        new FallibleMapperBenchmark { Scenario = scenario }.Setup();
+        new ContractContextBenchmark { Scenario = scenario, Lines = 16 }.Setup();
+    }
+
+    foreach (var count in new[] { 1024, 16384 })
+        foreach (var mixed in new[] { false, true })
+            await new TraversalReportBenchmark { Count = count, Mixed = mixed }.Setup();
+
+    foreach (var failureStep in new[] { 0, 1, 3 })
+        await new WorkflowCompositionBenchmark { FailureStep = failureStep }.Setup();
+
+    return;
+}
+
 // The command line is parsed into filters and applied on top of DefaultConfig, so that
 // `--filter` keeps working for the explicit Run<T>() calls below. ConfigParser on its own
 // returns a sparse config with no logger and no column providers, which would print nothing.
