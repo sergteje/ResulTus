@@ -4,6 +4,11 @@ All notable changes to `ResulTus.Contracts` are documented in this file.
 
 ## [Unreleased]
 
+### Fixed
+
+- Scope property-dependent condition memoization to each property chain, preserving shared model-only conditions.
+- Observe caller cancellation after fluent conditions, callbacks and chain evaluation, including skipped final rules.
+
 ## [1.3.1] - 2026-12-28
 
 ### Fixed

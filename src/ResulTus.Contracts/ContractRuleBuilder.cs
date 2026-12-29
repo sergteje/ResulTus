@@ -174,11 +174,7 @@ public sealed partial class ContractRuleBuilder<T, TProperty> : IContractRuleCha
     public ContractRuleBuilder<T, TProperty> When(Func<T, bool> condition)
     {
         ArgumentNullException.ThrowIfNull(condition);
-        return Modify(rule =>
-        {
-            var previous = rule.ModelCondition;
-            rule.ModelCondition = previous is null ? condition : instance => previous(instance) && condition(instance);
-        });
+        return Modify(rule => (rule.ModelConditions ??= []).Add(condition));
     }
 
     /// <summary>Runs the preceding rule only when the model and property condition holds.</summary>
@@ -187,12 +183,7 @@ public sealed partial class ContractRuleBuilder<T, TProperty> : IContractRuleCha
     public ContractRuleBuilder<T, TProperty> When(Func<T, TProperty, bool> condition)
     {
         ArgumentNullException.ThrowIfNull(condition);
-        return Modify(rule =>
-        {
-            var previous = rule.ValueCondition;
-            rule.ValueCondition = previous is null ? condition
-                : (instance, value) => previous(instance, value) && condition(instance, value);
-        });
+        return Modify(rule => (rule.ValueConditions ??= []).Add(condition));
     }
 
     /// <summary>Runs the preceding rule only when the model condition does not hold.</summary>
@@ -388,26 +379,26 @@ public sealed partial class ContractRuleBuilder<T, TProperty> : IContractRuleCha
         T instance, string prefix, string[] ruleSets, CascadeMode defaultCascade, List<ValidationIssue>? issues,
         ContractConditionCache conditions, CancellationToken token)
     {
+        token.ThrowIfCancellationRequested();
         if (!AppliesTo(ruleSets))
         {
             return issues;
         }
 
-        foreach (var condition in _validatorConditions)
+        if (!EvaluateModelConditions(_validatorConditions, instance, conditions, token))
         {
-            if (!conditions.Evaluate(condition, instance))
-            {
-                return issues;
-            }
+            return issues;
         }
 
         var propertyPath = ContractPropertyPath.Combine(prefix, _propertyName);
         var hasValue = false;
         TProperty value = default!;
+        Dictionary<Delegate, bool>? valueConditions = null;
         foreach (var rule in _rules)
         {
             token.ThrowIfCancellationRequested();
-            if (rule.ModelCondition is not null && !conditions.Evaluate(rule.ModelCondition, instance))
+            if (rule.ModelConditions is { } modelConditions
+                && !EvaluateModelConditions(modelConditions, instance, conditions, token))
             {
                 continue;
             }
@@ -415,12 +406,28 @@ public sealed partial class ContractRuleBuilder<T, TProperty> : IContractRuleCha
             if (!hasValue)
             {
                 value = _getter(instance);
+                token.ThrowIfCancellationRequested();
                 hasValue = true;
             }
 
-            if (rule.ValueCondition is not null && !conditions.Evaluate(rule.ValueCondition, instance, value))
+            if (rule.ValueConditions is { } valuePredicates)
             {
-                continue;
+                bool applies = true;
+                foreach (var condition in valuePredicates)
+                {
+                    token.ThrowIfCancellationRequested();
+                    applies = ContractConditionCache.EvaluateValue(ref valueConditions, condition, instance, value);
+                    token.ThrowIfCancellationRequested();
+                    if (!applies)
+                    {
+                        break;
+                    }
+                }
+
+                if (!applies)
+                {
+                    continue;
+                }
             }
 
             var defaultCode = rule.CustomCode ?? $"Contract.{rule.Name}";
@@ -449,8 +456,9 @@ public sealed partial class ContractRuleBuilder<T, TProperty> : IContractRuleCha
             if (!valid)
             {
                 issues ??= [];
-                issues.Add(new ValidationIssue(
-                    propertyPath, RenderMessage(rule, instance, value, propertyPath, defaultCode, conditions.Culture), defaultCode));
+                var message = RenderMessage(rule, instance, value, propertyPath, defaultCode, conditions.Culture, token);
+                token.ThrowIfCancellationRequested();
+                issues.Add(new ValidationIssue(propertyPath, message, defaultCode));
                 if ((_cascade ?? defaultCascade) == CascadeMode.Stop)
                 {
                     break;
@@ -459,6 +467,25 @@ public sealed partial class ContractRuleBuilder<T, TProperty> : IContractRuleCha
         }
 
         return issues;
+    }
+
+    private static bool EvaluateModelConditions(
+        IReadOnlyList<Func<T, bool>> predicates, T instance, ContractConditionCache conditions, CancellationToken token)
+    {
+        // Evaluate each configured predicate separately so cancellation between predicates prevents
+        // subsequent callbacks even when the previous predicate would normally allow them.
+        for (int index = 0; index < predicates.Count; index++)
+        {
+            token.ThrowIfCancellationRequested();
+            bool applies = conditions.Evaluate(predicates[index], instance);
+            token.ThrowIfCancellationRequested();
+            if (!applies)
+            {
+                return false;
+            }
+        }
+
+        return true;
     }
 
     internal void AddElementRule(string name, bool asyncRule,
@@ -561,7 +588,8 @@ public sealed partial class ContractRuleBuilder<T, TProperty> : IContractRuleCha
         Result<TChild, ValidationErrors> result, string prefix)
         => result.TryGetError(out var errors) ? PrefixIssues(errors, prefix) : null;
 
-    private string RenderMessage(Rule rule, T instance, TProperty value, string propertyPath, string code, CultureInfo culture)
+    private string RenderMessage(Rule rule, T instance, TProperty value, string propertyPath, string code,
+        CultureInfo culture, CancellationToken token)
     {
         if (rule.ModelMessage is not null)
         {
@@ -576,6 +604,7 @@ public sealed partial class ContractRuleBuilder<T, TProperty> : IContractRuleCha
         var values = rule.Describe is null
             ? new ContractMessageValues(propertyPath, value)
             : rule.Describe(instance, value) with { PropertyName = propertyPath };
+        token.ThrowIfCancellationRequested();
         if (rule.MessageArguments is not null)
         {
             values = values with { Arguments = rule.MessageArguments };
@@ -585,6 +614,7 @@ public sealed partial class ContractRuleBuilder<T, TProperty> : IContractRuleCha
         if (_messageProvider is not null)
         {
             template = _messageProvider(code, template) ?? template;
+            token.ThrowIfCancellationRequested();
         }
 
         return ContractMessageFormatter.Format(template, values, culture);
@@ -703,8 +733,8 @@ public sealed partial class ContractRuleBuilder<T, TProperty> : IContractRuleCha
         Func<T, TProperty, CancellationToken, ValueTask<bool>> Check, bool Async = false)
     {
         internal Func<T, TProperty, ContractConditionCache, CancellationToken, ValueTask<bool>>? ContextCheck { get; set; }
-        internal Func<T, bool>? ModelCondition { get; set; }
-        internal Func<T, TProperty, bool>? ValueCondition { get; set; }
+        internal List<Func<T, bool>>? ModelConditions { get; set; }
+        internal List<Func<T, TProperty, bool>>? ValueConditions { get; set; }
         internal Func<T, TProperty, ContractMessageValues>? Describe { get; set; }
         internal ContractIssueRule<T, TProperty>? IssueRule { get; set; }
         internal string? CustomMessage { get; set; }
