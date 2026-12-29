@@ -1,4 +1,28 @@
 # Structured Cobertura input and invocation-local report selection.
+function Get-CoverageGateProjects {
+    @(
+        @{ pkg = 'ResulTus';                 prefix = 'ResulTus/';                 tests = 'tests/ResulTus.Tests/ResulTus.Tests.csproj' },
+        @{ pkg = 'ResulTus.Extensions';      prefix = 'ResulTus.Extensions/';      tests = 'tests/ResulTus.Extensions.Tests/ResulTus.Extensions.Tests.csproj' },
+        @{ pkg = 'ResulTus.Collections';     prefix = 'ResulTus.Collections/';     tests = 'tests/ResulTus.Collections.Tests/ResulTus.Collections.Tests.csproj' },
+        @{ pkg = 'ResulTus.Serialization';   prefix = 'ResulTus.Serialization/';   tests = 'tests/ResulTus.Serialization.Tests/ResulTus.Serialization.Tests.csproj' },
+        @{ pkg = 'ResulTus.AspNetCore';      prefix = 'ResulTus.AspNetCore/';      tests = 'tests/ResulTus.AspNetCore.Tests/ResulTus.AspNetCore.Tests.csproj' },
+        @{ pkg = 'ResulTus.HttpClient';      prefix = 'ResulTus.HttpClient/';      tests = 'tests/ResulTus.HttpClient.Tests/ResulTus.HttpClient.Tests.csproj' },
+        @{ pkg = 'ResulTus.Logging';         prefix = 'ResulTus.Logging/';         tests = 'tests/ResulTus.Logging.Tests/ResulTus.Logging.Tests.csproj' },
+        @{ pkg = 'ResulTus.Diagnostics';     prefix = 'ResulTus.Diagnostics/';     tests = 'tests/ResulTus.Diagnostics.Tests/ResulTus.Diagnostics.Tests.csproj' },
+        @{ pkg = 'ResulTus.Validation';      prefix = 'ResulTus.Validation/';      tests = 'tests/ResulTus.Validation.Tests/ResulTus.Validation.Tests.csproj' },
+        @{ pkg = 'ResulTus.Testing';         prefix = 'ResulTus.Testing/';         tests = 'tests/ResulTus.Testing.Tests/ResulTus.Testing.Tests.csproj' },
+        @{ pkg = 'ResulTus.Validation.FluentValidation'; prefix = 'ResulTus.Validation.FluentValidation/'; tests = 'tests/ResulTus.Validation.Tests/ResulTus.Validation.Tests.csproj' },
+        @{ pkg = 'ResulTus.Mediator'; prefix = 'ResulTus.Mediator/'; tests = 'tests/ResulTus.Mediator.Tests/ResulTus.Mediator.Tests.csproj' },
+        @{ pkg = 'ResulTus.Union'; prefix = 'ResulTus.Union/'; tests = 'tests/ResulTus.Union.Tests/ResulTus.Union.Tests.csproj' },
+        @{ pkg = 'ResulTus.Contracts'; prefix = 'ResulTus.Contracts/'; tests = 'tests/ResulTus.Contracts.Tests/ResulTus.Contracts.Tests.csproj' },
+        @{ pkg = 'ResulTus.Contracts.Mediator'; prefix = 'ResulTus.Contracts.Mediator/'; tests = 'tests/ResulTus.Contracts.Mediator.Tests/ResulTus.Contracts.Mediator.Tests.csproj' },
+        @{ pkg = 'ResulTus.Resilience'; prefix = 'ResulTus.Resilience/'; tests = 'tests/ResulTus.Resilience.Tests/ResulTus.Resilience.Tests.csproj' },
+        @{ pkg = 'ResulTus.Resilience.DependencyInjection'; prefix = 'ResulTus.Resilience.DependencyInjection/'; tests = 'tests/ResulTus.Resilience.DependencyInjection.Tests/ResulTus.Resilience.DependencyInjection.Tests.csproj' },
+        @{ pkg = 'ResulTus.Workflow'; prefix = 'ResulTus.Workflow/'; tests = 'tests/ResulTus.Workflow.Tests/ResulTus.Workflow.Tests.csproj' },
+        @{ pkg = 'ResulTus.Mapper'; prefix = 'ResulTus.Mapper/'; tests = 'tests/ResulTus.Mapper.Tests/ResulTus.Mapper.Tests.csproj' }
+    )
+}
+
 function Invoke-CoverageReport {
     param(
         [string]$Module, [string]$TestProject, [string]$ResultsRoot,
@@ -24,7 +48,7 @@ function Invoke-CoverageReport {
 }
 
 function Get-ModuleCoverage {
-    param([string]$Module, [string]$Report)
+    param([string]$Module, [string]$Report, [switch]$IncludeLocations)
 
     try {
         $settings = [System.Xml.XmlReaderSettings]::new()
@@ -74,7 +98,9 @@ function Get-ModuleCoverage {
             foreach ($hit in $locations.Values) { if ($hit) { $covered++ } }
         }
         if ($valid -eq 0) { throw 'no own-module lines traced' }
-        return [pscustomobject]@{ Covered = $covered; Valid = $valid }
+        $result = [ordered]@{ Covered = $covered; Valid = $valid }
+        if ($IncludeLocations) { $result.Locations = $files }
+        return [pscustomobject]$result
     } catch {
         throw "$Module invalid coverage report '$Report': $($_.Exception.Message)"
     }

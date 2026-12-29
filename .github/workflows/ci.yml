@@ -54,14 +54,26 @@ jobs:
       # It reuses the Release build above: the script passes --framework net10.0 --no-build.
       - name: Coverage calculator and provenance fixtures
         run: pwsh -File scripts/coverage-report-tests.ps1
+      - name: ReportGenerator restore and presentation fixtures
+        shell: pwsh
+        run: |
+          dotnet tool restore
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          ./scripts/coverage-report-presentation-tests.ps1
       - name: Coverage gate (90% lines per package)
-        run: pwsh -File scripts/coverage-gate.ps1 -Threshold 0.90 -CompareLegacy
-      - name: Retain failing coverage reports
-        if: failure()
+        id: coverage
+        shell: pwsh
+        run: ./scripts/coverage-gate.ps1 -Threshold 0.90 -CompareLegacy -ReportOutput "$env:RUNNER_TEMP/coverage-presentation-${{ github.run_id }}-${{ github.run_attempt }}"
+      - name: Generate navigable coverage reports
+        if: ${{ !cancelled() && (steps.coverage.outcome == 'success' || steps.coverage.outcome == 'failure') }}
+        shell: pwsh
+        run: ./scripts/coverage-report-html.ps1 -ReportOutput "$env:RUNNER_TEMP/coverage-presentation-${{ github.run_id }}-${{ github.run_attempt }}"
+      - name: Retain coverage presentation and gate summary (including failures)
+        if: ${{ !cancelled() && (steps.coverage.outcome == 'success' || steps.coverage.outcome == 'failure') }}
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: coverage-reports-${{ github.run_attempt }}
-          path: ${{ runner.temp }}/resultus-coverage-*/
+          name: coverage-reports-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/coverage-presentation-${{ github.run_id }}-${{ github.run_attempt }}/
           if-no-files-found: warn
           retention-days: 7
       # Package agent skills: every package has one mapped skill with valid frontmatter,
