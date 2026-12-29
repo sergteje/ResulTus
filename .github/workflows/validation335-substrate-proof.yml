@@ -1,0 +1,11 @@
+name: Validation report substrate proof #335
+on:
+  push:
+    branches: [proof/evo-301c-validation-report-substrate-v1]
+    paths: ['.github/workflows/validation335-substrate-proof.yml']
+permissions:
+  contents: read
+jobs:
+  verify:
+    if: github.repository == 'sergteje/ResulTus' && github.event_name == 'push' && github.ref == 'refs/heads/proof/evo-301c-validation-report-substrate-v1'
+    uses: ./.github/workflows/ci.yml
