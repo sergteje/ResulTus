@@ -35,7 +35,7 @@ public class ContractContextBenchmark
                 throw new InvalidOperationException("Nested validator success fixture mismatch.");
         }
         else if (!fixedResult.TryGetError(out var expected) || !contextResult.TryGetError(out var actual) ||
-                 !expected.Issues.SequenceEqual(actual.Issues) || !actual.Issues.SequenceEqual(new[]
+                 expected is null || actual is null || !expected.Issues.SequenceEqual(actual.Issues) || !actual.Issues.SequenceEqual(new[]
                  {
                      new ValidationIssue(Scenario == "EarlyFailure" ? "Single.Amount" : $"Lines[{Lines - 1}].Amount",
                          "Amount exceeds limit.", "AMOUNT_LIMIT"),

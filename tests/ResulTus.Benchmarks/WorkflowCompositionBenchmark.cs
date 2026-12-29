@@ -47,7 +47,7 @@ public class WorkflowCompositionBenchmark
             if (!result.TryGetValue(out var actual) || actual != new State(3, 0))
                 throw new InvalidOperationException("Workflow success fixture mismatch.");
         }
-        else if (!result.TryGetError(out var error) || error.Error != StepFailure || error.HasCompensationErrors)
+        else if (!result.TryGetError(out var error) || error is null || error.Error != StepFailure || error.HasCompensationErrors)
         {
             throw new InvalidOperationException("Workflow failure fixture mismatch.");
         }
