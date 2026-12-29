@@ -68,6 +68,7 @@ strategy that governs when this requires a MAJOR bump lives in
 CI enforces a **90% lines per package** gate measured per module
 (`scripts/coverage-gate.ps1`, run in the `build-and-test` job). The analyzers and the source
 generators are excluded by design: Roslyn projects earn coverage in their own contract suites.
+See [coverage reports](docs/coverage-reports.md) for the diagnostic CI artifact, provenance and local reproduction.
 
 ## Documentation
 
