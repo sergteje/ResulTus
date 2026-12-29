@@ -45,8 +45,7 @@ def dependencies(path):
         names = [name for name in archive.namelist() if name.endswith('.nuspec')]
         if len(names) != 1: raise ValueError('Expected exactly one nuspec')
         root = ET.fromstring(archive.read(names[0]))
-        return sorted((e.attrib.get('targetFramework', ''), d.attrib.get('id', ''),
-                       d.attrib.get('version', ''), d.attrib.get('exclude', ''))
+        return sorted((tuple(sorted(e.attrib.items())), tuple(sorted(d.attrib.items())))
                       for e in root.iter() if e.tag.rsplit('}', 1)[-1] == 'group'
                       for d in e if d.tag.rsplit('}', 1)[-1] == 'dependency')
 a, b = dependencies(sys.argv[1]), dependencies(sys.argv[2])
