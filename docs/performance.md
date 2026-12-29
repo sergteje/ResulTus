@@ -658,8 +658,8 @@ two-run results, hardware, runtime, allocation figures and the limitations of th
 | `TraversalReportBenchmark.CollectSequential` | 1,024 / 16,384 rows × all-success / errors at first and last indexes; sequential async collect-all | [Measured: collections](benchmarks-collections-2026-12-29.md) |
 | `TraversalReportBenchmark.CollectParallel` | Same rows and projection; degree 4 | [Measured: collections](benchmarks-collections-2026-12-29.md) |
 | `TraversalReportBenchmark.CollectBatches` | Same rows, degree 4, batch size 128; consume and discard each report | [Measured: collections](benchmarks-collections-2026-12-29.md) |
-| `ContractContextBenchmark.FixedRule` | Single child + 16 collection children; Success, EarlyFailure (single), LateFailure (last collection child) | UNMEASURED |
-| `ContractContextBenchmark.ContextRule` | Same source, threshold, messages, codes and paths using pre-created context | UNMEASURED |
+| `ContractContextBenchmark.FixedRule` | Single child + 16 collection children; Success, EarlyFailure (single), LateFailure (last collection child) | [Measured: contracts](benchmarks-contracts-2026-12-29.md) |
+| `ContractContextBenchmark.ContextRule` | Same source, threshold, messages, codes and paths using pre-created context | [Measured: contracts](benchmarks-contracts-2026-12-29.md) |
 | `WorkflowCompositionBenchmark.Inline` | Three synchronous transformations; failure step 0 (none), 1 or 3 | [Measured: workflow](benchmarks-workflow-2026-12-29.md) |
 | `WorkflowCompositionBenchmark.Composed` | Same transformations and result, first two via reusable workflow | [Measured: workflow](benchmarks-workflow-2026-12-29.md) |
 | `WorkflowCompositionBenchmark.Observed` | Same composed workflow with synchronous counting observer | [Measured: workflow](benchmarks-workflow-2026-12-29.md) |
@@ -672,7 +672,8 @@ Scope and limitations:
   Every row validates input order, values/errors, counts and batch offsets and consumes every
   result; the batch row intentionally does not retain prior reports. Report elapsed time per
   entire import, total per-operation allocated bytes and derived rows/s. Allocation is not
-  peak live memory; a separate controlled memory probe is required before any peak-memory claim.
+  peak live memory; these runs did not measure peak live memory. A separate controlled memory
+  probe is required before any peak-memory claim.
   Parallel scheduling noise may dominate and must be recorded. Functional errors do not stop
   a collect-all import; this is not a fail-fast comparison.
 - Nested validation compares equal fixed and contextual thresholds and equal error fields,
