@@ -12,4 +12,7 @@ public enum ValidationSeverity
 
     /// <summary>The incident is advisory and does not by itself cause validation to fail.</summary>
     Warning = 1,
+
+    /// <summary>The incident is informational and does not by itself cause validation to fail.</summary>
+    Information = 2,
 }
