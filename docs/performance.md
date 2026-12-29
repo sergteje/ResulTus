@@ -769,3 +769,24 @@ Every gap in this table must eventually resolve to one of: **fixed**, **noise-fl
 - **A benchmark run measures only the rows the change affects.** Filter to the specific benchmarks (`--filter "*Class.Method*"`) and run the whole suite only when the owner explicitly asks for a full run. An unfiltered run is minutes of measurement that answers nothing about the change under review.
 - This charter is the authority. If a benchmark contradicts it, the charter wins and the benchmark is suspect.
 - Mapper rows reproduce with `dotnet run -c Release --project tests/ResulTus.Benchmarks -- --filter "*MapperBenchmark*"`; the benchmark project carries Mapster 10.0.16 only as a reference.
+
+
+### Fallible mapper — scoped two-run observation, 2026-12-29
+
+BenchmarkDotNet 0.15.8 DefaultJob, Release, .NET SDK 11.0.101 and runtime 10.0.16, Linux Ubuntu 24.04 GitHub-hosted shared runner. The same runner executed both runs sequentially. The raw CSV, HTML, logs and hardware details are retained in [Actions artifact 18152458964](https://github.com/sergteje/ResulTus/actions/runs/52539684878/artifacts/18152458964) (30-day retention).
+
+| Scenario | Method | Run 1 mean | Run 2 mean | Allocated/run |
+| --- | --- | ---: | ---: | ---: |
+| Early failure | Hand-written | 11.26 ns | 11.24 ns | 0 B |
+| Early failure | Generated | 11.62 ns | 11.68 ns | 0 B |
+| Late failure | Hand-written | 23.26 ns | 23.69 ns | 0 B |
+| Late failure | Generated | 23.36 ns | 23.67 ns | 0 B |
+| Success | Hand-written | 44.83 ns | 44.91 ns | 24 B |
+| Success | Generated | 54.90 ns | 53.32 ns | 24 B |
+
+These are descriptive observations on shared infrastructure, not comparisons with previously measured machines. High-priority scheduling was unavailable, and generated-success timing varied between runs; no sub-nanosecond speed claim is made. The success allocation includes the destination object. Other new benchmark scenarios remain unmeasured.
+
+Reproduce with SDK 11 and .NET 10 runtime, twice sequentially on the same host:
+```bash
+dotnet run -c Release --project tests/ResulTus.Benchmarks -- --filter '*FallibleMapperBenchmark*'
+```
