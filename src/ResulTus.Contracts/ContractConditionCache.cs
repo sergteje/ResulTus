@@ -8,7 +8,7 @@ namespace ResulTus.Contracts;
 
 internal sealed class ContractConditionCache
 {
-    private Dictionary<Delegate, bool>? _cache;
+    private Dictionary<Delegate, bool>? _modelCache;
 
     private readonly object? _context;
 
@@ -31,23 +31,25 @@ internal sealed class ContractConditionCache
 
     internal bool Evaluate<T>(Func<T, bool> condition, T instance)
     {
-        _cache ??= new Dictionary<Delegate, bool>(ReferenceEqualityComparer.Instance);
-        if (!_cache.TryGetValue(condition, out bool result))
+        _modelCache ??= new Dictionary<Delegate, bool>(ReferenceEqualityComparer.Instance);
+        if (!_modelCache.TryGetValue(condition, out bool result))
         {
             result = condition(instance);
-            _cache[condition] = result;
+            _modelCache[condition] = result;
         }
 
         return result;
     }
 
-    internal bool Evaluate<T, TProperty>(Func<T, TProperty, bool> condition, T instance, TProperty value)
+    // The caller owns a cache for the individual property chain, whose getter is evaluated once.
+    internal static bool EvaluateValue<T, TProperty>(
+        ref Dictionary<Delegate, bool>? cache, Func<T, TProperty, bool> condition, T instance, TProperty value)
     {
-        _cache ??= new Dictionary<Delegate, bool>(ReferenceEqualityComparer.Instance);
-        if (!_cache.TryGetValue(condition, out bool result))
+        cache ??= new Dictionary<Delegate, bool>(ReferenceEqualityComparer.Instance);
+        if (!cache.TryGetValue(condition, out bool result))
         {
             result = condition(instance, value);
-            _cache[condition] = result;
+            cache[condition] = result;
         }
 
         return result;

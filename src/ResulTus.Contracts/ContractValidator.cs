@@ -289,15 +289,18 @@ public abstract class ContractValidator<T> : IContractValidator<T>, IContractAsy
         var conditions = new ContractConditionCache(synchronous, context, culture);
         foreach (var chain in _chains)
         {
+            cancellationToken.ThrowIfCancellationRequested();
             issues = await chain.EvaluateAsync(
                 instance, string.Empty, ruleSets, RuleLevelCascadeMode, issues, conditions, cancellationToken)
                 .ConfigureAwait(false);
+            cancellationToken.ThrowIfCancellationRequested();
             if (issues is not null && ClassLevelCascadeMode == CascadeMode.Stop)
             {
                 break;
             }
         }
 
+        cancellationToken.ThrowIfCancellationRequested();
         return issues is null
             ? Result<T, ValidationErrors>.Success(instance)
             : Result<T, ValidationErrors>.Failure(new ValidationErrors(issues));
