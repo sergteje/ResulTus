@@ -6,7 +6,7 @@ using System.Globalization;
 
 namespace ResulTus.Contracts;
 
-internal sealed class ContractConditionCache
+internal class ContractConditionCache
 {
     private Dictionary<Delegate, bool>? _modelCache;
 
