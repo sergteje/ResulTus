@@ -104,6 +104,16 @@ rule and propagates cancellation. A rule marked `Inject = true` is resolved from
 injection through the generated validator constructor; nested contracts that require injected rules
 report `RESULTCONTRACT008`.
 
+## Dependent fluent rules
+
+Use `WithRuleId("start")` on a prerequisite and `DependsOn("start")` on a later
+rule when it must run only after that prerequisite passes in this execution. Named rules are
+ordinal and local to one fluent validator. A failed prerequisite skips the dependent without
+duplicating its issues; a selected dependent with a skipped or excluded prerequisite reports
+`Contract.DependencyUnavailable` without executing either callback or including excluded
+paths. Existing rule order, cascade, context and cancellation remain in effect. See
+[the dependency contract](https://github.com/sergteje/ResulTus/blob/main/docs/contracts.md#explicit-rule-dependencies).
+
 ## Selective fluent validation
 
 For a PATCH-like form, use `ValidateSelected(instance, ["Address.PostCode", "Lines[0].Sku"])`
