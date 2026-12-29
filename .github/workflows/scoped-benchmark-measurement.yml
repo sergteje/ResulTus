@@ -27,10 +27,16 @@ jobs:
           { date -u; uname -a; lscpu; dotnet --info; git rev-parse HEAD; } > "$RUNNER_TEMP/mapper-bench/environment.txt"
       - name: Run first filtered DefaultJob
         shell: bash
-        run: dotnet run -c Release --project tests/ResulTus.Benchmarks -- --filter '*FallibleMapperBenchmark*' --artifacts "$RUNNER_TEMP/mapper-bench/run-1"
+        run: |
+          dotnet run -c Release --project tests/ResulTus.Benchmarks -- --filter '*FallibleMapperBenchmark*'
+          test -s BenchmarkDotNet.Artifacts/results/ResulTus.Benchmarks.FallibleMapperBenchmark-report.csv
+          mv BenchmarkDotNet.Artifacts "$RUNNER_TEMP/mapper-bench/run-1"
       - name: Repeat filtered DefaultJob on same host
         shell: bash
-        run: dotnet run -c Release --project tests/ResulTus.Benchmarks -- --filter '*FallibleMapperBenchmark*' --artifacts "$RUNNER_TEMP/mapper-bench/run-2"
+        run: |
+          dotnet run -c Release --project tests/ResulTus.Benchmarks -- --filter '*FallibleMapperBenchmark*'
+          test -s BenchmarkDotNet.Artifacts/results/ResulTus.Benchmarks.FallibleMapperBenchmark-report.csv
+          mv BenchmarkDotNet.Artifacts "$RUNNER_TEMP/mapper-bench/run-2"
       - name: Retain both reports and host details
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
