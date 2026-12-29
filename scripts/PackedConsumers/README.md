@@ -45,8 +45,11 @@ prerequisites. All cases and prerequisites are declared in `IsolatedCase.cs`: th
 for AspNetCore; the DI implementation for Mediator, Contracts.Mediator and Resilience DI; the
 documented compiler/runtime companions for error factories, generated mediator, mapper, union and
 contracts. The analyzer case must produce RESULT001 on a deliberately ignored result. All other
-cases build and execute a representative API. The existing all-TFM combined and stock compiler
-matrix, trimmed and Native AOT cases remain unchanged. Output records each package, TFM, companion,
+cases build and execute a representative API. Contracts' nested contextual validation, Contracts.Mediator's direct typed pipeline/composite
+validation, and the FluentValidation adapter's native selection and ordered async validation
+share their probe sources with the mixed candidate/public release preflight and public-only
+verifier. The isolated Contracts.Mediator generated-pipeline test remains additional coverage.
+The existing all-TFM combined and stock compiler matrix, trimmed and Native AOT cases remain unchanged. Output records each package, TFM, companion,
 fixture and elapsed added gate time. The `isolated` command reruns that matrix separately on a fresh
 work path, optionally with `--tfm net8.0`.
 

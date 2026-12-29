@@ -81,6 +81,7 @@ internal static class SelfTest
         await VerifyRestoreIndexRetryAsync();
         VerifyConsumerIsolation(candidate, signed);
         VerifyMediatorCompanions();
+        VerifySharedBehaviorFixtures();
         ReleaseBatchSelfTest.Run();
         Console.WriteLine("Release verification self-tests passed (no network or publication).");
     }
@@ -226,23 +227,36 @@ internal static class SelfTest
             File.WriteAllBytes(Path.Combine(cache, "resultus", "1.2.3", "resultus.1.2.3.nupkg"), signed);
             Directory.CreateDirectory(Path.Combine(work, "obj"));
             var assets = Path.Combine(work, "obj", "project.assets.json");
-            void WriteAssets(string version, string folder) => File.WriteAllText(assets, JsonSerializer.Serialize(new
+            void WriteAssets(string version, string folder, bool projectDependency = false)
             {
-                packageFolders = new Dictionary<string, object> { [folder] = new object() },
-                libraries = new Dictionary<string, object> { [$"ResulTus/{version}"] = new { type = "package" } },
-            }));
+                var libraries = new Dictionary<string, object> { [$"ResulTus/{version}"] = new { type = "package" } };
+                if (projectDependency)
+                    libraries["ResulTus.Dependency/1.0.0"] = new { type = "project" };
+                File.WriteAllText(assets, JsonSerializer.Serialize(new
+                {
+                    packageFolders = new Dictionary<string, object> { [folder] = new object() },
+                    libraries,
+                }));
+            }
+
             WriteAssets("1.2.3", cache);
             Consumer.VerifyRestore(work, Identity, candidate);
-            foreach (var (version, folder) in new[] { ("1.2.4", cache), ("1.2.3", work) })
+            foreach (var (version, folder, projectDependency, diagnostic) in new[]
             {
-                WriteAssets(version, folder);
+                ("1.2.4", cache, false, "exact public package"),
+                ("1.2.3", work, false, "unexpected package directory"),
+                ("1.2.3", cache, true, "non-package library"),
+            })
+            {
+                WriteAssets(version, folder, projectDependency);
                 try
                 {
                     Consumer.VerifyRestore(work, Identity, candidate);
                     throw new InvalidOperationException("Restore isolation was not enforced.");
                 }
-                catch (InvalidDataException)
+                catch (InvalidDataException exception)
                 {
+                    Check(exception.Message.Contains(diagnostic, StringComparison.Ordinal), "expected graph rejection: " + diagnostic);
                 }
             }
         }
@@ -272,6 +286,42 @@ internal static class SelfTest
                 reference => (string)reference.Attribute("Include")!, reference => (string)reference.Attribute("Version")!);
             Check(refs.Count == 3 && refs["ResulTus"] == "[1.2.3]" && refs["ResulTus.Mediator"] == "[2.3.4]"
                 && refs[identity.Id] == "[1.2.3]", "exact mediator runtime and core companions");
+        }
+        finally
+        {
+            temp.Delete(recursive: true);
+        }
+    }
+
+    private static void VerifySharedBehaviorFixtures()
+    {
+        var temp = Directory.CreateTempSubdirectory("resultus-behavior-test-");
+        try
+        {
+            var repository = Directory.GetCurrentDirectory();
+            foreach (var id in new[] { "ResulTus.Contracts", "ResulTus.Contracts.Mediator", "ResulTus.Validation.FluentValidation" })
+            {
+                var identity = Identity with { Id = id };
+                var sourceFile = id == "ResulTus.Contracts.Mediator" ? "BehaviorProbe.cs" : "Program.cs";
+                var source = Path.Combine(repository, "scripts", "PackedConsumers", "Isolated", id, sourceFile);
+                foreach (var mixed in new[] { false, true })
+                {
+                    var work = Path.Combine(temp.FullName, id, mixed ? "mixed" : "public");
+                    var (project, _) = Consumer.Prepare(work, repository, identity,
+                        mixed ? Path.Combine(temp.FullName, "selected-candidates") : null);
+                    var xml = XDocument.Load(project);
+                    var reference = xml.Descendants("PackageReference").Single();
+                    Check((string?)reference.Attribute("Include") == id
+                        && (string?)reference.Attribute("Version") == "[1.2.3]"
+                        && !xml.Descendants("ProjectReference").Any(),
+                        "behavior probe pins only its package without masking a transitive dependency: " + id);
+                    Check(File.ReadAllBytes(source).SequenceEqual(File.ReadAllBytes(Path.Combine(work, sourceFile))),
+                        "behavior probe shares the candidate CI source: " + id);
+                    if (id == "ResulTus.Contracts.Mediator")
+                        Check(File.ReadAllText(Path.Combine(work, "Program.cs")) == "await BehaviorProbe.RunAsync();",
+                            "contract mediator probe invokes the direct runtime behavior");
+                }
+            }
         }
         finally
         {
