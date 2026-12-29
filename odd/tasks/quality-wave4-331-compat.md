@@ -75,3 +75,13 @@ authoritative.
 and 0 errors; its complete offline self-test passed, including prepared shared behavior
 sources and specific negative graph diagnostics. Actual candidate/public integration
 execution requires the package feeds and CI artifacts; no new publication was attempted.
+
+**L4 — Mixed/public verification follow-up.** The previous CI tested all-candidate
+fixtures and graph self-tests, but did not run the live mixed/public preflight. The new
+read-only proof builds one package at a time from the checked-out source, compares its
+per-framework dependency declarations before and after assigning an unpublished temporary
+prerelease identity, and uses the existing batch consumer gate with a single-archive
+overlay and NuGet.org for all other packages. Its fresh restore cache, exact candidate
+byte proof and package-only library check remain in force. ReleaseVerification logs the
+actual resolved package IDs/versions. Each of the three dependency-sensitive integrations
+is checked separately, as are existing negative graph fixtures. CI evidence pending.

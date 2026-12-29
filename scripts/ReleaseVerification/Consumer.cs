@@ -73,6 +73,10 @@ internal static class Consumer
         var version = identity.Version.ToLowerInvariant();
         var installed = Path.Combine(cache, id, version, $"{id}.{version}.nupkg");
         PackageProof.Read(File.ReadAllBytes(installed), identity).RequireSameContent(candidate);
+        // Evidence of the actual package graph checked by this consumer. The fresh cache and
+        // configured sources are verified above; do not infer versions from source projects.
+        foreach (var resolved in libraries.EnumerateObject().OrderBy(item => item.Name, StringComparer.OrdinalIgnoreCase))
+            Console.WriteLine($"Resolved package: {resolved.Name}");
     }
 
     internal static async Task RunAsync(string repository, PackageIdentity identity, PackageProof candidate,
