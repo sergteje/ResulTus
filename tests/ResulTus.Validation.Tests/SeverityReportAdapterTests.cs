@@ -96,6 +96,39 @@ public sealed class SeverityReportAdapterTests
         customer.ValidateAllReport(Array.Empty<IValidator<Customer>>()).Incidents.Should().BeEmpty();
     }
 
+    /// <summary>Empty, error-only and invalid classifier inputs follow the existing report contract.</summary>
+    [Fact]
+    public void EmptyAndUnknownClassification_ShouldPreserveContract()
+    {
+        var issue = new ValidationIssue("Name", "Required");
+        var result = Result<int, ValidationErrors>.Failure(new ValidationErrors([issue]));
+        var report = ValidationReport.FromResult(result);
+        report.HasErrors.Should().BeTrue();
+        report.HasWarnings.Should().BeFalse();
+        report.HasInformation.Should().BeFalse();
+        Action unknown = () => ValidationReport.FromResult(result, _ => (ValidationSeverity)99);
+        unknown.Should().Throw<ArgumentException>();
+        var valid = new Customer { Name = "Ada", Age = 30 };
+        valid.ValidateReport(new CustomerValidator()).Incidents.Should().BeEmpty();
+    }
+
+    /// <summary>Null arguments remain programming errors in opt-in reports.</summary>
+    [Fact]
+    public async Task InvalidInputs_ShouldRejectNullValidatorsAndSequences()
+    {
+        var customer = new Customer();
+        Action nullValidator = () => customer.ValidateReport(null!);
+        nullValidator.Should().Throw<ArgumentNullException>();
+        Action nullSequence = () => customer.ValidateAllReport(null!);
+        nullSequence.Should().Throw<ArgumentNullException>();
+        Action nullEntry = () => customer.ValidateAllReport([null!]);
+        nullEntry.Should().Throw<ArgumentException>();
+        Func<Task> nullAsyncEntry = async () => await customer.ValidateAllReportAsync([null!], cancellationToken: TestContext.Current.CancellationToken);
+        await nullAsyncEntry.Should().ThrowAsync<ArgumentException>();
+        Func<Task> nullAsyncValidator = async () => await customer.ValidateReportAsync(null!, cancellationToken: TestContext.Current.CancellationToken);
+        await nullAsyncValidator.Should().ThrowAsync<ArgumentNullException>();
+    }
+
     /// <summary>Pre-cancellation and cancellation requested by an ignoring rule are not converted to reports.</summary>
     [Fact]
     public async Task AsyncReport_ShouldPropagateCancellation()
