@@ -27,6 +27,8 @@ M: ResulTus.Contracts.ContractCollectionRuleBuilder<T, TElement>.Cascade(ResulTu
 M: ResulTus.Contracts.ContractCollectionRuleBuilder<T, TElement>.OverridePropertyName(System.String propertyName) -> ResulTus.Contracts.ContractCollectionRuleBuilder<T, TElement>
 M: ResulTus.Contracts.ContractCollectionRuleBuilder<T, TElement>.WithMessage(System.String message) -> ResulTus.Contracts.ContractCollectionRuleBuilder<T, TElement>
 M: ResulTus.Contracts.ContractCollectionRuleBuilder<T, TElement>.WithErrorCode(System.String errorCode) -> ResulTus.Contracts.ContractCollectionRuleBuilder<T, TElement>
+M: ResulTus.Contracts.ContractCollectionRuleBuilder<T, TElement>.WithRuleId(System.String id) -> ResulTus.Contracts.ContractCollectionRuleBuilder<T, TElement>
+M: ResulTus.Contracts.ContractCollectionRuleBuilder<T, TElement>.DependsOn(System.String[] prerequisites) -> ResulTus.Contracts.ContractCollectionRuleBuilder<T, TElement>
 M: ResulTus.Contracts.ContractCollectionRuleBuilder<T, TElement>.ChildRules(System.Action<ResulTus.Contracts.ContractChildRuleBuilder<TElement>> rules) -> ResulTus.Contracts.ContractCollectionRuleBuilder<T, TElement>
 T: sealed class ResulTus.Contracts.ContractCompareAttribute : System.Attribute
 M: ResulTus.Contracts.ContractCompareAttribute.ctor(System.String otherProperty)
@@ -119,6 +121,8 @@ M: ResulTus.Contracts.ContractRuleBuilder<T, TProperty>.WithMessage(System.Strin
 M: ResulTus.Contracts.ContractRuleBuilder<T, TProperty>.WithMessage(System.Func<T, System.String> message) -> ResulTus.Contracts.ContractRuleBuilder<T, TProperty>
 M: ResulTus.Contracts.ContractRuleBuilder<T, TProperty>.WithMessage(System.Func<T, TProperty, System.String> message) -> ResulTus.Contracts.ContractRuleBuilder<T, TProperty>
 M: ResulTus.Contracts.ContractRuleBuilder<T, TProperty>.WithErrorCode(System.String errorCode) -> ResulTus.Contracts.ContractRuleBuilder<T, TProperty>
+M: ResulTus.Contracts.ContractRuleBuilder<T, TProperty>.WithRuleId(System.String id) -> ResulTus.Contracts.ContractRuleBuilder<T, TProperty>
+M: ResulTus.Contracts.ContractRuleBuilder<T, TProperty>.DependsOn(System.String[] prerequisites) -> ResulTus.Contracts.ContractRuleBuilder<T, TProperty>
 T: sealed class ResulTus.Contracts.ContractRuleContext<T, TProperty> : System.Object
 P: T ResulTus.Contracts.ContractRuleContext<T, TProperty>.Instance { get; }
 P: TProperty ResulTus.Contracts.ContractRuleContext<T, TProperty>.Value { get; }

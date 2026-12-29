@@ -1,6 +1,7 @@
 // Copyright (c) ResulTus. All rights reserved.
 
 using System;
+using System.Collections.Generic;
 
 namespace ResulTus.Contracts;
 
@@ -8,6 +9,9 @@ internal sealed class ContractRuleConfiguration
 {
     private readonly object _gate = new();
     private volatile bool _frozen;
+
+    // Set only by rule modifiers inside Change's configuration lock.
+    internal bool HasRuleDependencies { get; set; }
 
     internal void Change(Action change)
     {
@@ -22,14 +26,32 @@ internal sealed class ContractRuleConfiguration
         }
     }
 
-    internal void Freeze()
+    internal void Freeze<T>(IReadOnlyList<IContractRuleChain<T>> chains)
     {
-        if (!_frozen)
+        if (_frozen)
         {
-            lock (_gate)
+            return;
+        }
+
+        lock (_gate)
+        {
+            if (_frozen)
             {
-                _frozen = true;
+                return;
             }
+
+            // Evaluation order is already stable. Requiring every dependency to precede its
+            // dependent makes self/forward references and cycles impossible without scheduling.
+            if (HasRuleDependencies)
+            {
+                var earlier = new HashSet<string>(StringComparer.Ordinal);
+                foreach (var chain in chains)
+                {
+                    chain.ValidateRuleDependencies(earlier);
+                }
+            }
+
+            _frozen = true;
         }
     }
 }
