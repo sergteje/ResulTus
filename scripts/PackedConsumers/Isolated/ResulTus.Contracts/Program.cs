@@ -22,6 +22,25 @@ if (!selected.TryGetValue(out var selectedModel) || !ReferenceEquals(model, sele
     || selectionErrors.Issues.Count != 1 || selectionErrors.Issues[0].Code != "Contract.SelectionNotFound")
     throw new InvalidOperationException("Selected fluent validation failed.");
 
+var rangeValidator = new RangeValidator();
+var validRange = rangeValidator.Validate(new DateRange(new DateOnly(2026, 12, 1), new DateOnly(2026, 12, 2)));
+var missingStart = rangeValidator.Validate(new DateRange(default, new DateOnly(2026, 12, 2)));
+if (!validRange.IsSuccess || !missingStart.TryGetError(out var required) || required is null
+    || required.Issues.Count != 1 || required.Issues[0].Code != "REQUIRED_START")
+    throw new InvalidOperationException("Dependent fluent validation failed.");
+
+public sealed record DateRange(DateOnly Start, DateOnly End);
+
+public sealed class RangeValidator : ContractValidator<DateRange>
+{
+    public RangeValidator()
+    {
+        RuleFor(range => range.Start).Must(start => start != default)
+            .WithErrorCode("REQUIRED_START").WithRuleId("start");
+        RuleFor(range => range.End).Must((range, end) => end >= range.Start).DependsOn("start");
+    }
+}
+
 public sealed record NestedForm(Form Child);
 
 public sealed class NestedFormValidator : ContractValidator<NestedForm>
