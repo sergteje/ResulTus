@@ -9,7 +9,7 @@ Core test project in Release on net10.0 with VSTest. Stryker.NET 5.2.0 is a loca
 isolated in the test project manifest, using its .NET 10 runtime. Standard mutation
 operators are enabled; there are no ignored mutation kinds or exclusions within Error.cs.
 Concurrency is two workers, with the additional timeout set to five seconds per test
-session. The initial Actions run discovered 118 tests but failed to capture mutant coverage, then reported no killed mutants. That run is not a valid baseline. The retry disables coverage-based optimization while retaining the explicit net10.0 target; every selected mutant is evaluated against the tests. The workflow has a 30-minute upper bound. The break threshold is zero for this
+session. The initial Actions run discovered 118 tests but failed to capture mutant coverage, then reported no killed mutants. That run is not a valid baseline. Disabling coverage-based optimization alone still reported zero killed in run 52480065473; this is not valid evidence. The pilot now clones the exact clean commit to an external disposable directory and changes only the two copied project files to target net10.0, eliminating potential cross-target test/build assembly mismatch. All C# source and tests remain identical. Every selected mutant is evaluated against the tests. Diagnostic logging is enabled. The workflow has a 30-minute upper bound. The break threshold is zero for this
 measurement pilot, not a bypass of CI line coverage or permission to ignore test gaps.
 
 ## Reproduce
@@ -21,13 +21,13 @@ bash scripts/run-mutation-pilot.sh
 ```
 
 The script restores the pinned tool and creates a new external output directory, or accepts
-an explicitly supplied empty output directory outside the repository. It checks that the
+an explicitly supplied empty output directory outside the repository. It runs from an isolated, single-target clone of the clean commit outside the checkout, and checks that the
 tracked source diff did not change. The GitHub Actions Mutation pilot workflow can also
 be dispatched manually; changes to pilot configuration and tooling trigger the initial
 PR validation. The normal CI and release workflow are unchanged.
 
 Evidence consists of the raw HTML and JSON report, run log, commit/SDK/configuration
-provenance, and a summary counting every reported status, with a specific killed-mutant
+provenance, the exact project-only normalization patch, and a summary counting every reported status, with a specific killed-mutant
 example. The script fails if evidence is missing or no mutation is killed. Timeouts,
 compile errors, survivors, and uncovered mutants are not relabeled as killed. The
 HTML report's score is for the pilot scope only, not for all of Core or all packages.

@@ -7,9 +7,19 @@ mkdir -p "$out"
 out="$(cd "$out" && pwd)"
 case "$out/" in "$root/"*) echo 'Mutation output must be outside the repository.' >&2; exit 1;; esac
 if [[ -n "$(ls -A "$out")" ]]; then echo 'Mutation output directory must be empty.' >&2; exit 1; fi
+if ! git -C "$root" diff HEAD --quiet; then echo "Commit tracked changes before running the mutation pilot." >&2; exit 1; fi
 before="$(git -C "$root" diff HEAD --binary | sha256sum)"
+# Use a disposable copy so Stryker cannot instrument the real checkout.
+scratch="$(mktemp -d "${TMPDIR:-/tmp}/resultus-mutation-source-XXXXXXXX")"
+copy="$scratch/repo"
+copy_before=""
 check_source() {
   local code=$?
+  if [[ -n "$copy_before" ]] && [[ "$(git -C "$copy" diff HEAD --binary | sha256sum)" != "$copy_before" ]]; then
+    echo "Disposable source unexpectedly changed during mutation testing." >&2
+    code=1
+  fi
+  rm -rf -- "$scratch"
   if [[ "$(git -C "$root" diff HEAD --binary | sha256sum)" != "$before" ]]; then
     echo 'Tracked source changed during mutation testing.' >&2
     exit 1
@@ -17,16 +27,34 @@ check_source() {
   exit "$code"
 }
 trap check_source EXIT
-cd "$root/tests/ResulTus.Tests"
+# Clone the exact clean commit without hardlinks; only copied project metadata changes.
+git clone --quiet --local --no-hardlinks --no-checkout "$root" "$copy"
+git -C "$copy" checkout --quiet --detach "$(git -C "$root" rev-parse HEAD)"
+# Pin the two build projects to the same single framework; no .cs source is changed.
+python3 - "$copy" <<'PYPROJECT'
+from pathlib import Path
+import sys
+root = Path(sys.argv[1])
+for path in ('src/ResulTus/ResulTus.csproj', 'tests/ResulTus.Tests/ResulTus.Tests.csproj'):
+    project = root / path
+    value = project.read_text(encoding='utf-8')
+    old = '<TargetFrameworks>net8.0;net9.0;net10.0;net11.0</TargetFrameworks>'
+    if value.count(old) != 1:
+        raise SystemExit(f'Expected the four-target project configuration in {path}')
+    project.write_text(value.replace(old, '<TargetFramework>net10.0</TargetFramework>'), encoding='utf-8')
+PYPROJECT
+git -C "$copy" diff HEAD --binary > "$out/single-target-project.patch"
+copy_before="$(git -C "$copy" diff HEAD --binary | sha256sum)"
+cd "$copy/tests/ResulTus.Tests"
 {
   printf 'commit=%s\n' "$(git -C "$root" rev-parse HEAD)"
   printf 'tracked_diff_sha256=%s\n' "${before%% *}"
-  printf 'target=net10.0\nconfiguration=Release\nscope=ResulTus:Error.cs\n'
+  printf 'target=net10.0\nconfiguration=Release\nscope=ResulTus:Error.cs\nsource=clean-disposable-clone-single-target\n'
   printf 'sdk=%s\n' "$(dotnet --version)"
-  sha256sum stryker-config.json .config/dotnet-tools.json
+  sha256sum stryker-config.json .config/dotnet-tools.json ../../src/ResulTus/ResulTus.csproj ResulTus.Tests.csproj
 } > "$out/provenance.txt"
 dotnet tool restore --tool-manifest .config/dotnet-tools.json
 dotnet tool list --local | tee -a "$out/provenance.txt"
-dotnet stryker --config-file stryker-config.json --output "$out" | tee "$out/run.log"
+dotnet stryker --break-on-initial-test-failure --config-file stryker-config.json --output "$out" --diag --log-to-file | tee "$out/run.log"
 python3 "$root/scripts/summarize-mutation-pilot.py" "$out"
 printf 'Mutation artifacts: %s\n' "$out"

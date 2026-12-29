@@ -27,3 +27,4 @@ VSTest net10.0 Release, existing .NET 11 Release CI.
 - L3 — Owner authorized autonomous PR, CI, merge and closure for verified quality issues. No new public NuGets for these tooling changes.
 - L4 — Actions run 52479527390: 118 tests discovered, 206 generated mutants, coverage capture failed, zero killed; evidence assertion correctly failed. Retrying with coverage-analysis off and TargetFrameworks=net10.0; no valid mutation baseline yet.
 - L5 — Actions run 52479872925 rejected build-properties: the pinned Stryker 5.2.0 does not support that key. Removed it; only the documented, recognized coverage-analysis option changes the retry.
+- L6 — Actions run 52480065473 completed with coverage-analysis off, 10 selected mutants surviving, zero killed. Guard rejected the run; raw reports preserved. Trying a disposable tracked copy with single-target net10.0 project definitions and diagnostic logging; no production project or source changed.
