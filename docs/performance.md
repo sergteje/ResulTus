@@ -651,8 +651,8 @@ two-run results, hardware, runtime, allocation figures and the limitations of th
 
 | Fixture / method (filter) | Parameter cases / input per operation | Time / allocations / repeat |
 | --- | --- | --- |
-| `MapperBenchmark.Update_ResulTus` | One existing destination, five source properties | UNMEASURED |
-| `MapperBenchmark.Update_HandWritten` | Same existing destination shape, five properties | UNMEASURED |
+| `MapperBenchmark.Update_ResulTus` | One existing destination, five source properties | [Measured: Mapper Update](benchmarks-mapper-update-2026-12-29.md) |
+| `MapperBenchmark.Update_HandWritten` | Same existing destination shape, five properties | [Measured: Mapper Update](benchmarks-mapper-update-2026-12-29.md) |
 | `FallibleMapperBenchmark.HandWritten` | Success, EarlyFailure, LateFailure; two string-to-int fields | [Measured below](#fallible-mapper--scoped-two-run-observation-2026-12-29) |
 | `FallibleMapperBenchmark.Generated` | Same cases and converters; destination constructed only on success | [Measured below](#fallible-mapper--scoped-two-run-observation-2026-12-29) |
 | `TraversalReportBenchmark.CollectSequential` | 1,024 / 16,384 rows × all-success / errors at first and last indexes; sequential async collect-all | [Measured: collections](benchmarks-collections-2026-12-29.md) |
