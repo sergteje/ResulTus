@@ -205,8 +205,13 @@ public sealed class ContractCollectionRuleBuilder<T, TElement> : IContractRuleCh
             token.ThrowIfCancellationRequested();
             if (element is not null)
             {
-                var result = child.ValidateNested(element, conditions, token);
-                AppendIssues(ref issues, result, ElementPath(path, index));
+                string elementPath = ElementPath(path, index);
+                if (conditions.Selection is null
+                    || conditions.Selection.Match(conditions.SelectionPath(elementPath)) != ContractSelectionMatch.None)
+                {
+                    var result = child.ValidateNested(element, conditions, token, elementPath);
+                    AppendIssues(ref issues, result, elementPath);
+                }
             }
 
             index++;
@@ -231,8 +236,13 @@ public sealed class ContractCollectionRuleBuilder<T, TElement> : IContractRuleCh
             token.ThrowIfCancellationRequested();
             if (element is not null)
             {
-                var result = await child.ValidateNestedAsync(element, conditions, token).ConfigureAwait(false);
-                AppendIssues(ref issues, result, ElementPath(path, index));
+                string elementPath = ElementPath(path, index);
+                if (conditions.Selection is null
+                    || conditions.Selection.Match(conditions.SelectionPath(elementPath)) != ContractSelectionMatch.None)
+                {
+                    var result = await child.ValidateNestedAsync(element, conditions, token, elementPath).ConfigureAwait(false);
+                    AppendIssues(ref issues, result, elementPath);
+                }
             }
 
             index++;
