@@ -37,6 +37,10 @@ jobs:
           dotnet run -c Release --project tests/ResulTus.Benchmarks -- --filter '*FallibleMapperBenchmark*'
           test -s BenchmarkDotNet.Artifacts/results/ResulTus.Benchmarks.FallibleMapperBenchmark-report.csv
           mv BenchmarkDotNet.Artifacts "$RUNNER_TEMP/mapper-bench/run-2"
+      - name: Verify both reports contain all measured cases
+        shell: bash
+        run: |
+          python3 -c 'import csv,os,pathlib; root=pathlib.Path(os.environ["RUNNER_TEMP"])/"mapper-bench"; expected={(m,s) for m in ("HandWritten","Generated") for s in ("Success","EarlyFailure","LateFailure")}; [(lambda rows: (_ for _ in ()).throw(ValueError("Incomplete benchmark report")) if {(r["Method"],r["Scenario"]) for r in rows} != expected or any(r["Mean"] in ("NA","N/A","") for r in rows) else None)(list(csv.DictReader((root/run/"results/ResulTus.Benchmarks.FallibleMapperBenchmark-report.csv").open()))) for run in ("run-1","run-2")]'
       - name: Retain both reports and host details
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
