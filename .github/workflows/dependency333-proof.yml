@@ -1,0 +1,74 @@
+name: Contracts dependency proof #333
+on:
+  push:
+    branches: [proof/evo-302d-dependent-rules-v1]
+    paths: ['.github/workflows/dependency333-proof.yml']
+permissions:
+  contents: read
+jobs:
+  verify:
+    if: github.repository == 'sergteje/ResulTus' && github.event_name == 'push' && github.ref == 'refs/heads/proof/evo-302d-dependent-rules-v1'
+    uses: ./.github/workflows/ci.yml
+  compare-ordinary-contract:
+    needs: verify
+    if: github.repository == 'sergteje/ResulTus' && github.event_name == 'push' && github.ref == 'refs/heads/proof/evo-302d-dependent-rules-v1'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6
+        with:
+          dotnet-version: |
+            11.0.x
+            10.0.x
+      - name: Record same-host baseline and candidate
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/dependency333"
+          { date -u; uname -a; lscpu; dotnet --info; } > "$RUNNER_TEMP/dependency333/environment.txt"
+          git worktree add --detach "$RUNNER_TEMP/dependency-baseline" 7b3048acac3a90260108a547832c44e4471a0539
+          git worktree add --detach "$RUNNER_TEMP/dependency-candidate" 1d1a8662233dce580bbefd7c2b2e3166bfc7d0a8
+          git -C "$RUNNER_TEMP/dependency-baseline" rev-parse HEAD > "$RUNNER_TEMP/dependency333/baseline.sha"
+          git -C "$RUNNER_TEMP/dependency-candidate" rev-parse HEAD > "$RUNNER_TEMP/dependency333/candidate.sha"
+      - name: Compare ordinary FixedRule with two paired DefaultJobs
+        shell: bash
+        run: |
+          set -euo pipefail
+          for pass in 1 2; do
+            for target in baseline candidate; do
+              (
+                cd "$RUNNER_TEMP/dependency-$target"
+                dotnet run -c Release --project tests/ResulTus.Benchmarks -- --filter '*ContractContextBenchmark.FixedRule*'
+                test -s BenchmarkDotNet.Artifacts/results/ResulTus.Benchmarks.ContractContextBenchmark-report.csv
+                mv BenchmarkDotNet.Artifacts "$RUNNER_TEMP/dependency333/$target-$pass"
+              )
+            done
+          done
+      - name: Verify the affected scenarios are present in every report
+        shell: bash
+        run: |
+          python3 - <<'PY'
+          import csv, os, pathlib
+          root = pathlib.Path(os.environ['RUNNER_TEMP']) / 'dependency333'
+          expected = {('FixedRule', '16', scenario) for scenario in ('EarlyFailure', 'LateFailure', 'Success')}
+          for target in ('baseline', 'candidate'):
+              for run in (1, 2):
+                  path = root / f'{target}-{run}/results/ResulTus.Benchmarks.ContractContextBenchmark-report.csv'
+                  with path.open() as stream:
+                      rows = list(csv.DictReader(stream))
+                  actual = {(row['Method'], row['Lines'], row['Scenario']) for row in rows}
+                  if len(rows) != len(expected) or actual != expected or any(row['Mean'] in ('NA', 'N/A', '') for row in rows):
+                      raise SystemExit(f'Incomplete benchmark report: {target}-{run}')
+          PY
+      - name: Retain comparison evidence
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: dependency333-fixedrule-comparison
+          path: ${{ runner.temp }}/dependency333/
+          if-no-files-found: warn
+          retention-days: 30
