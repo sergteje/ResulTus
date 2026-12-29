@@ -50,3 +50,10 @@ dotnet_naming_style.underscore_prefix.capitalization = camel_case
 file_header_template = Copyright (c) ResulTus. All rights reserved.
 [*.{cs,vb}]
 file_header_template = Copyright (c) ResulTus. All rights reserved.
+
+# Q01: one pilot project, with upstream default rules retained. Promote only high-signal
+# correctness/cancellation rules to a build error; no rule is suppressed.
+[src/ResulTus.Mapper/**.cs]
+dotnet_diagnostic.MA0001.severity = error
+dotnet_diagnostic.MA0040.severity = error
+dotnet_diagnostic.MA0042.severity = error

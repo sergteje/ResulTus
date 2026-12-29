@@ -189,6 +189,8 @@ jobs:
         run: dotnet "$RUNNER_TEMP/packed-consumer-tool/PackedConsumers.dll" self-test --root "$GITHUB_WORKSPACE"
       - name: Pack exact local feed
         run: dotnet "$RUNNER_TEMP/packed-consumer-tool/PackedConsumers.dll" pack --root "$GITHUB_WORKSPACE" --feed "$RUNNER_TEMP/packed-feed"
+      - name: Verify private static analysis pilot and candidate package isolation
+        run: bash scripts/validate-meziantou-pilot.sh "$RUNNER_TEMP/packed-feed"
       - name: Restore, build, execute and publish isolated consumers
         run: |
           dotnet "$RUNNER_TEMP/packed-consumer-tool/PackedConsumers.dll" run \

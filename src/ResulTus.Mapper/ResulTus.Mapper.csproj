@@ -8,6 +8,11 @@
     <AssemblyName>ResulTus.Mapper</AssemblyName>
   </PropertyGroup>
 
+  <!-- Q01: opt-in compiler-only pilot; never a dependency of the Mapper NuGet. -->
+  <ItemGroup>
+    <PackageReference Include="Meziantou.Analyzer" IncludeAssets="analyzers" PrivateAssets="all" />
+  </ItemGroup>
+
   <ItemGroup>
     <None Include="README.md" Pack="true" PackagePath="" />
     <None Include="CHANGELOG.md" Pack="true" PackagePath="" />
