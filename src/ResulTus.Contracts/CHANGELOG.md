@@ -6,6 +6,8 @@ All notable changes to `ResulTus.Contracts` are documented in this file.
 
 ### Added
 
+- Opt-in severity report projection from already evaluated contract issues, keeping technical selection and dependency errors blocking.
+
 - Explicit fluent rule identities and dependencies through `WithRuleId` / `DependsOn`, preserving selection, cascade and execution-local outcomes.
 - Opt-in fluent validation of selected nested property paths and collection indexes or wildcards, preserving rule sets and per-execution context.
 
