@@ -9,7 +9,7 @@ Core test project in Release on net10.0 with VSTest. Stryker.NET 5.2.0 is a loca
 isolated in the test project manifest, using its .NET 10 runtime. Standard mutation
 operators are enabled; there are no ignored mutation kinds or exclusions within Error.cs.
 Concurrency is two workers, with the additional timeout set to five seconds per test
-session. The initial Actions run discovered 118 tests but failed to capture mutant coverage, then reported no killed mutants. That run is not a valid baseline. The retry disables coverage-based optimization and explicitly constrains the build to net10.0; every selected mutant is evaluated against the tests. The workflow has a 30-minute upper bound. The break threshold is zero for this
+session. The initial Actions run discovered 118 tests but failed to capture mutant coverage, then reported no killed mutants. That run is not a valid baseline. The retry disables coverage-based optimization while retaining the explicit net10.0 target; every selected mutant is evaluated against the tests. The workflow has a 30-minute upper bound. The break threshold is zero for this
 measurement pilot, not a bypass of CI line coverage or permission to ignore test gaps.
 
 ## Reproduce
