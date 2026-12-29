@@ -8,6 +8,7 @@
       <PrivateAssets>all</PrivateAssets>
     </PackageVersion>
     <PackageVersion Include="coverlet.msbuild" Version="10.1.1" />
+    <PackageVersion Include="CsCheck" Version="4.9.1" />
     <!-- xunit.v3 4.x's metapackage pulls Microsoft.Testing.Platform v2, which rejects the VSTest
          `dotnet test` path this repository and its coverage gate use under .NET 10+ SDK. The
          mtp-off package is the same 4.x framework and assert assembly with MTP left out. -->
