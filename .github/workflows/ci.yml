@@ -62,8 +62,7 @@ jobs:
           ./scripts/coverage-report-presentation-tests.ps1
       - name: Coverage gate (90% lines per package)
         id: coverage
-        shell: pwsh
-        run: ./scripts/coverage-gate.ps1 -Threshold 0.90 -CompareLegacy -ReportOutput "$env:RUNNER_TEMP/coverage-presentation-${{ github.run_id }}-${{ github.run_attempt }}"
+        run: pwsh -File scripts/coverage-gate.ps1 -Threshold 0.90 -CompareLegacy -ReportOutput "$RUNNER_TEMP/coverage-presentation-${{ github.run_id }}-${{ github.run_attempt }}"
       - name: Generate navigable coverage reports
         if: ${{ !cancelled() && (steps.coverage.outcome == 'success' || steps.coverage.outcome == 'failure') }}
         shell: pwsh
