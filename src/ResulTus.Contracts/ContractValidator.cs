@@ -39,7 +39,7 @@ public abstract class ContractValidator<T> : IContractValidator<T>, IContractAsy
     {
         get
         {
-            _configuration.Freeze();
+            _configuration.Freeze(_chains);
             foreach (var chain in _chains)
             {
                 if (chain.HasAsyncRule)
@@ -330,7 +330,7 @@ public abstract class ContractValidator<T> : IContractValidator<T>, IContractAsy
             throw new ArgumentNullException(nameof(instance));
         }
 
-        _configuration.Freeze();
+        _configuration.Freeze(_chains);
         foreach (var chain in _chains)
         {
             if (chain.HasAsyncRule)
@@ -353,7 +353,7 @@ public abstract class ContractValidator<T> : IContractValidator<T>, IContractAsy
             throw new ArgumentNullException(nameof(instance));
         }
 
-        _configuration.Freeze();
+        _configuration.Freeze(_chains);
         return await EvaluateAsync(instance, ruleSets, cancellationToken, synchronous: false, context, culture, selection, selectionPrefix)
             .ConfigureAwait(false);
     }
@@ -364,7 +364,9 @@ public abstract class ContractValidator<T> : IContractValidator<T>, IContractAsy
     {
         cancellationToken.ThrowIfCancellationRequested();
         List<ValidationIssue>? issues = null;
-        var conditions = new ContractConditionCache(synchronous, context, culture, selection, selectionPrefix);
+        ContractConditionCache conditions = _configuration.HasRuleDependencies
+            ? new ContractDependencyConditionCache(synchronous, context, culture, selection, selectionPrefix)
+            : new ContractConditionCache(synchronous, context, culture, selection, selectionPrefix);
         foreach (var chain in _chains)
         {
             cancellationToken.ThrowIfCancellationRequested();
@@ -395,6 +397,8 @@ public abstract class ContractValidator<T> : IContractValidator<T>, IContractAsy
 internal interface IContractRuleChain<T>
 {
     bool HasAsyncRule { get; }
+
+    void ValidateRuleDependencies(HashSet<string> earlier);
 
     ValueTask<List<ValidationIssue>?> EvaluateAsync(
         T instance, string prefix, string[] ruleSets, CascadeMode defaultCascade, List<ValidationIssue>? issues,
