@@ -23,6 +23,7 @@
     <ProjectReference Include="..\..\src\ResulTus.Serialization\ResulTus.Serialization.csproj" />
     <ProjectReference Include="..\..\src\ResulTus.Validation\ResulTus.Validation.csproj" />
     <ProjectReference Include="..\..\src\ResulTus.Contracts\ResulTus.Contracts.csproj" />
+    <ProjectReference Include="..\..\src\ResulTus.Workflow\ResulTus.Workflow.csproj" />
     <ProjectReference Include="..\..\src\ResulTus.Mapper\ResulTus.Mapper.csproj" />
     <ProjectReference Include="..\..\src\ResulTus.Mapper.SourceGenerators\ResulTus.Mapper.SourceGenerators.csproj"
                       OutputItemType="Analyzer"

@@ -1,0 +1,25 @@
+name: Benchmark fixture verification
+
+on:
+  pull_request:
+    paths:
+      - 'tests/ResulTus.Benchmarks/**'
+      - '.github/workflows/benchmark-fixtures.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  verify-fixtures:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6
+        with:
+          dotnet-version: |
+            11.0.x
+            10.0.x
+      - name: Validate fixture results without measuring performance
+        run: dotnet run --project tests/ResulTus.Benchmarks -c Release -- --verify-wave4-fixtures
