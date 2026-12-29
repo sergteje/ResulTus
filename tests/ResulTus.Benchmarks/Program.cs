@@ -52,3 +52,7 @@ BenchmarkRunner.Run<GenericTierTraversalBenchmark>(config);
 BenchmarkRunner.Run<HttpClientMacroBenchmark>(config);
 BenchmarkRunner.Run<MediatorDispatchBenchmark>(config);
 BenchmarkRunner.Run<MapperBenchmark>(config);
+BenchmarkRunner.Run<FallibleMapperBenchmark>(config);
+BenchmarkRunner.Run<TraversalReportBenchmark>(config);
+BenchmarkRunner.Run<ContractContextBenchmark>(config);
+BenchmarkRunner.Run<WorkflowCompositionBenchmark>(config);

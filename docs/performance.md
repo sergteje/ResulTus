@@ -641,6 +641,62 @@ generated mapper was faster in both runs on every shape (about 1.3x on nested+co
 on flat, 1.9x on flattening and 2.5x–2.6x on dictionaries) and the dictionary row allocates **192 B
 less** per operation (456 B vs 648 B). No row carries a multimodal warning.
 
+### Wave 4 — new functional paths (UNMEASURED)
+
+Issue #330 adds Release/net10.0 BenchmarkDotNet fixture definitions, not measurements. Each
+case checks the observable outputs in `GlobalSetup` before BenchmarkDotNet collects data.
+The already-existing destination update methods in `MapperBenchmark` are included here to make
+clear that they are not part of the measured Mapper table above. No hardware, SDK/runtime
+measurement stamp, allocation, time, throughput, or repeat result exists for these rows yet.
+
+| Fixture / method (filter) | Parameter cases / input per operation | Time / allocations / repeat |
+| --- | --- | --- |
+| `MapperBenchmark.Update_ResulTus` | One existing destination, five source properties | UNMEASURED |
+| `MapperBenchmark.Update_HandWritten` | Same existing destination shape, five properties | UNMEASURED |
+| `FallibleMapperBenchmark.HandWritten` | Success, EarlyFailure, LateFailure; two string-to-int fields | UNMEASURED |
+| `FallibleMapperBenchmark.Generated` | Same cases and converters; destination constructed only on success | UNMEASURED |
+| `TraversalReportBenchmark.CollectSequential` | 1,024 / 16,384 rows × all-success / errors at first and last indexes; sequential async collect-all | UNMEASURED |
+| `TraversalReportBenchmark.CollectParallel` | Same rows and projection; degree 4 | UNMEASURED |
+| `TraversalReportBenchmark.CollectBatches` | Same rows, degree 4, batch size 128; consume and discard each report | UNMEASURED |
+| `ContractContextBenchmark.FixedRule` | Single child + 16 collection children; Success, EarlyFailure (single), LateFailure (last collection child) | UNMEASURED |
+| `ContractContextBenchmark.ContextRule` | Same source, threshold, messages, codes and paths using pre-created context | UNMEASURED |
+| `WorkflowCompositionBenchmark.Inline` | Three synchronous transformations; failure step 0 (none), 1 or 3 | UNMEASURED |
+| `WorkflowCompositionBenchmark.Composed` | Same transformations and result, first two via reusable workflow | UNMEASURED |
+| `WorkflowCompositionBenchmark.Observed` | Same composed workflow with synchronous counting observer | UNMEASURED |
+
+Scope and limitations:
+
+- The mapper compares identical parsing, source data, failure payload and destination shape;
+  construction of validators, mappers, inputs and workflow definitions stays outside measurement.
+- Collection rows use a synthetic `Task.Yield` projection, with no delay, network or actual I/O.
+  Every row validates input order, values/errors, counts and batch offsets and consumes every
+  result; the batch row intentionally does not retain prior reports. Report elapsed time per
+  entire import, total per-operation allocated bytes and derived rows/s. Allocation is not
+  peak live memory; a separate controlled memory probe is required before any peak-memory claim.
+  Parallel scheduling noise may dominate and must be recorded. Functional errors do not stop
+  a collect-all import; this is not a fail-fast comparison.
+- Nested validation compares equal fixed and contextual thresholds and equal error fields,
+  codes and messages. The context object is reused, so this is not an end-to-end context
+  creation or DI benchmark. Workflow observation counts are verified; the observer performs
+  no export, instrumentation I/O or business work. No compensation or recovery timing is inferred.
+- These are bounded first scenarios. Larger nested graphs, async child predicates and
+  Workflow compensation/activity/export paths remain unmeasured; no extrapolation is permitted.
+
+Exact targeted reproduction commands (run only after owner authorizes measurements; repeat on
+one machine/SDK/runtime with `DefaultJob` and `MemoryDiagnoser` per §5):
+
+```bash
+dotnet run -c Release --project tests/ResulTus.Benchmarks -- --filter "*MapperBenchmark.Update_*"
+dotnet run -c Release --project tests/ResulTus.Benchmarks -- --filter "*FallibleMapperBenchmark*"
+dotnet run -c Release --project tests/ResulTus.Benchmarks -- --filter "*TraversalReportBenchmark*"
+dotnet run -c Release --project tests/ResulTus.Benchmarks -- --filter "*ContractContextBenchmark*"
+dotnet run -c Release --project tests/ResulTus.Benchmarks -- --filter "*WorkflowCompositionBenchmark*"
+```
+
+Record the actual machine, SDK, runtime, configuration, per-case means, allocated bytes, GC
+columns and both repeated runs before making a comparison. Flag distribution and noise warnings;
+retain unsupported comparisons as unmeasured. No Core allocation floor changes.
+
 ## 5. Reproduction
 
 ```bash
