@@ -37,6 +37,39 @@ stops the current chain on its first failure; class-level cascade controls the n
 Use `ValidateAsync` for validators containing `MustAsync`, even when a condition would skip that
 rule. `Validate` rejects such a validator rather than silently ignoring async rules.
 
+## Explicit rule dependencies
+
+Use `WithRuleId("start")` to identify a preceding rule and `DependsOn("start")` on a later
+rule that must run only after it succeeds. For a date range, declare the required start check
+before the end-date comparison. More than one prerequisite can be supplied; repetitions
+refer to the same outcome, never to repeated rule execution. Both modifiers apply to the
+last rule of a property or collection builder. An unnamed dependent may be a terminal rule.
+
+Identities are nonblank, ordinal strings unique within a configured validator (including
+all its rule sets). They must refer to an earlier rule in existing chain and rule execution
+order. Configuration is checked before that validator executes; duplicate, missing, self,
+forward or cyclic references are invalid configuration and throw
+`InvalidOperationException`. No scheduler, reflection or dynamic dependency inference is
+involved. Every concrete fluent child validator, and each collection element execution,
+has its own identity namespace and outcome ledger.
+
+A dependent's prerequisites are checked before its own conditions, getter and rule
+callback. If any prerequisite failed (including a transitively blocked rule), the dependent
+is skipped without duplicating the original issue; unrelated eligible rules retain their
+usual order and cascade behavior. A selected dependent with an unevaluated prerequisite
+(for example a rule excluded by field selection, a named rule set or a false condition)
+returns one typed `Contract.DependencyUnavailable` issue at its own field path rather than
+implicitly including the prerequisite. Actual failed prerequisites take precedence over
+unevaluated ones. When no eligible rule can run, a dependency-bearing chain need not
+evaluate its chain condition. If a condition prevents an otherwise eligible prerequisite
+from running, it remains unevaluated.
+
+The established full validation and field-selection APIs are unchanged; dependencies do
+not override cascade, rule sets or path selection. Cancellation and original predicate
+exceptions propagate. Use the async API for validators that declare any async rules. A
+configured validator without explicit dependency metadata keeps the established rule behavior
+and uses no dependency ledger; the outcome dictionary is allocated only when a named rule executes.
+
 ## Selecting fluent property paths
 
 Use the additive `ValidateSelected` or `ValidateSelectedAsync` method for PATCH-like forms.
