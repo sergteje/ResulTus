@@ -4,6 +4,10 @@ All notable changes to `ResulTus.Validation.FluentValidation` are documented in 
 
 ## [Unreleased]
 
+### Fixed
+
+- Observe caller cancellation at asynchronous validation boundaries, including empty validator sequences, enumeration, selection callbacks and validators that return normally after cancellation.
+
 ## [1.10.0] - 2026-12-26
 
 ### Added

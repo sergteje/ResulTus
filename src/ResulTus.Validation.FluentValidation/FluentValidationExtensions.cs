@@ -67,7 +67,9 @@ public static class FluentValidationExtensions
         ArgumentNullException.ThrowIfNull(instance);
         ArgumentNullException.ThrowIfNull(validator);
 
+        cancellationToken.ThrowIfCancellationRequested();
         var validationResult = await validator.ValidateAsync(instance, cancellationToken).ConfigureAwait(false);
+        cancellationToken.ThrowIfCancellationRequested();
 
         return ToResult(instance, validationResult);
     }
@@ -115,8 +117,14 @@ public static class FluentValidationExtensions
         ArgumentNullException.ThrowIfNull(validator);
         ArgumentNullException.ThrowIfNull(options);
 
-        var context = CreateContext(instance, options, SnapshotData(rootContextData));
-        return ToResult(instance, await validator.ValidateAsync(context, cancellationToken).ConfigureAwait(false));
+        cancellationToken.ThrowIfCancellationRequested();
+        var data = SnapshotData(rootContextData);
+        cancellationToken.ThrowIfCancellationRequested();
+        var context = CreateContext(instance, options, data);
+        cancellationToken.ThrowIfCancellationRequested();
+        var validationResult = await validator.ValidateAsync(context, cancellationToken).ConfigureAwait(false);
+        cancellationToken.ThrowIfCancellationRequested();
+        return ToResult(instance, validationResult);
     }
 
     /// <summary>
@@ -292,7 +300,7 @@ public static class FluentValidationExtensions
         CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(options);
-        return await ValidateAllAsyncCore(instance, validators, options, SnapshotData(rootContextData), cancellationToken)
+        return await ValidateAllAsyncCore(instance, validators, options, rootContextData, cancellationToken)
             .ConfigureAwait(false);
     }
 
@@ -306,21 +314,49 @@ public static class FluentValidationExtensions
         ArgumentNullException.ThrowIfNull(instance);
         ArgumentNullException.ThrowIfNull(validators);
 
+        cancellationToken.ThrowIfCancellationRequested();
+        var data = SnapshotData(rootContextData);
+        cancellationToken.ThrowIfCancellationRequested();
         var issues = new List<ValidationIssue>();
 
-        foreach (var validator in validators)
+        // Observe cancellation on either side of user-controlled enumeration and before projection.
+        // Dispose the enumerator before the final check, since disposal can also request cancellation.
+        using (var enumerator = validators.GetEnumerator())
         {
-            ThrowIfNullValidator(validator);
-
-            var validationResult = options is null
-                ? await validator.ValidateAsync(instance, cancellationToken).ConfigureAwait(false)
-                : await validator.ValidateAsync(CreateContext(instance, options, rootContextData), cancellationToken).ConfigureAwait(false);
-            if (!validationResult.IsValid)
+            while (true)
             {
-                AppendIssues(issues, validationResult.Errors);
+                cancellationToken.ThrowIfCancellationRequested();
+                if (!enumerator.MoveNext())
+                {
+                    break;
+                }
+
+                cancellationToken.ThrowIfCancellationRequested();
+                var validator = enumerator.Current;
+                cancellationToken.ThrowIfCancellationRequested();
+                ThrowIfNullValidator(validator);
+
+                ValidationResult validationResult;
+                if (options is null)
+                {
+                    validationResult = await validator.ValidateAsync(instance, cancellationToken).ConfigureAwait(false);
+                }
+                else
+                {
+                    var context = CreateContext(instance, options, data);
+                    cancellationToken.ThrowIfCancellationRequested();
+                    validationResult = await validator.ValidateAsync(context, cancellationToken).ConfigureAwait(false);
+                }
+
+                cancellationToken.ThrowIfCancellationRequested();
+                if (!validationResult.IsValid)
+                {
+                    AppendIssues(issues, validationResult.Errors);
+                }
             }
         }
 
+        cancellationToken.ThrowIfCancellationRequested();
         return FromIssues(instance, issues);
     }
 
