@@ -4,11 +4,25 @@
     "configuration": "Release",
     "target-framework": "net10.0",
     "test-runner": "vstest",
-    "mutate": ["**/Error.cs"],
+    "mutate": [
+      "**/Error.cs"
+    ],
     "mutation-level": "Standard",
-    "reporters": ["html", "json", "cleartext"],
+    "reporters": [
+      "html",
+      "json",
+      "cleartext"
+    ],
     "concurrency": 2,
     "additional-timeout": 5000,
-    "thresholds": { "high": 80, "low": 60, "break": 0 }
+    "thresholds": {
+      "high": 80,
+      "low": 60,
+      "break": 0
+    },
+    "coverage-analysis": "off",
+    "build-properties": [
+      "TargetFrameworks=net10.0"
+    ]
   }
 }

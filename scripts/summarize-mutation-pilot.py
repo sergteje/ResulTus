@@ -16,18 +16,23 @@ def summarize(output: pathlib.Path) -> dict:
         raise ValueError("No source files in report.")
     statuses = collections.Counter()
     killed = []
+    outside_scope = collections.Counter()
     for path, data in files.items():
         for mutant in data["mutants"]:
             status = mutant["status"]
+            if pathlib.PurePosixPath(path.replace("\\", "/")).name != "Error.cs":
+                outside_scope[status] += 1
+                continue
             statuses[status] += 1
             if status == "Killed":
                 killed.append({"file": path, "id": mutant["id"], "mutator": mutant.get("mutatorName"),
                                "replacement": mutant.get("replacement"), "location": mutant.get("location")})
-    if not statuses or not killed:
-        raise ValueError("Pilot must observe at least one mutation killed by its tests.")
+    if not statuses:
+        raise ValueError("No scoped Error.cs mutations in the report.")
     # Do not silently score timeouts/compile errors as ordinary kills; preserve all raw categories.
     return {"scope": "ResulTus:Error.cs only", "statusCounts": dict(sorted(statuses.items())),
-            "killedExample": killed[0], "jsonReport": str(reports[0].relative_to(output)),
+            "outsideScopeStatusCounts": dict(sorted(outside_scope.items())),
+            "killedExample": killed[0] if killed else None, "jsonReport": str(reports[0].relative_to(output)),
             "htmlReport": str(html[0].relative_to(output))}
 
 
@@ -38,5 +43,7 @@ if __name__ == "__main__":
         rendered = json.dumps(summary, indent=2)
         (output / "pilot-summary.json").write_text(rendered + "\n", encoding="utf-8")
         print(rendered)
+        if not summary["killedExample"]:
+            raise ValueError("Pilot must observe at least one scoped mutation killed by its tests.")
     except (IndexError, KeyError, TypeError, ValueError, OSError) as exc:
         sys.exit(f"Invalid mutation evidence: {exc}")

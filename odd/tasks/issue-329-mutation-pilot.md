@@ -25,3 +25,4 @@ VSTest net10.0 Release, existing .NET 11 Release CI.
 - L1 — "Pues puedes comenzar y lo haría por calidad transversal yo creo. Asigna tantos subagentes como consideres oportuno"
 - L2 — #329 scope. NuGet flat-container index and package archive verified dotnet-stryker 5.2.0, net10.0 tool entry point; docs confirm explicit TFM, VSTest, reporters, bounded concurrency and threshold configuration. Separate local manifest avoids shared tool updates. Pilot starts with Error.cs, not all Core; no score claimed before execution.
 - L3 — Owner authorized autonomous PR, CI, merge and closure for verified quality issues. No new public NuGets for these tooling changes.
+- L4 — Actions run 52479527390: 118 tests discovered, 206 generated mutants, coverage capture failed, zero killed; evidence assertion correctly failed. Retrying with coverage-analysis off and TargetFrameworks=net10.0; no valid mutation baseline yet.
