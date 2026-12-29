@@ -4,6 +4,10 @@ All notable changes to `ResulTus.Validation` are documented in this file.
 
 ## [Unreleased]
 
+### Added
+
+- Informational severity and explicit projection from completed validation results into ordered opt-in reports.
+
 ## [1.9.0] - 2026-12-26
 
 ### Added
