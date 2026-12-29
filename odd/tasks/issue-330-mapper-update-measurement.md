@@ -16,9 +16,9 @@ Release, two sequential runs on the same host, plus existing Release CI.
 
 | Task | Spec | Route | Status | Commit |
 | --- | --- | --- | --- | --- |
-| Verify benchmark equivalence in existing setup | S1,S3 | MapperBenchmark.GlobalSetup | Existing, CI pending | — |
-| Measure two passes and preserve evidence | S1,S3 | Dedicated workflow, .NET 10 | Pending | — |
-| Review results and document uncertainty | S2,S3 | Result review | Pending | — |
+| Verify benchmark equivalence in existing setup | S1,S3 | MapperBenchmark.GlobalSetup | Done | — |
+| Measure two passes and preserve evidence | S1,S3 | Dedicated workflow, .NET 10 | Done | — |
+| Review results and document uncertainty | S2,S3 | Result review | Done | — |
 
 ## Log
 
@@ -27,3 +27,4 @@ Release, two sequential runs on the same host, plus existing Release CI.
   `Update_ResulTus` and `Update_HandWritten`, and GlobalSetup compares all mapped fields.
   Both methods are filtered in each pass; a shared host is descriptive rather than a
   dedicated performance baseline. No complete BenchmarkDotNet suite is run.
+- L3 — GitHub Actions run 52612032719 executed both passes successfully, validated both requested CSV rows, and retained artifact 18183416415. `docs/benchmarks-mapper-update-2026-12-29.md` records observations, exact environment and shared-runner limitations. CI for the PR remains required.
