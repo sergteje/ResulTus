@@ -1,0 +1,22 @@
+name: Injected child baseline proof #334
+on:
+  push:
+    branches: [proof/evo-303c-injected-child-baseline]
+    paths: ['.github/workflows/child334-baseline-proof.yml']
+permissions:
+  contents: read
+jobs:
+  reproduce:
+    if: github.repository == 'sergteje/ResulTus' && github.event_name == 'push' && github.ref == 'refs/heads/proof/evo-303c-injected-child-baseline'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73
+        with:
+          dotnet-version: |
+            11.0.x
+            10.0.x
+      - run: dotnet test tests/ResulTus.Contracts.Tests/ResulTus.Contracts.Tests.csproj -c Release -f net10.0 --filter FullyQualifiedName~InjectedChildBaselineTest
