@@ -16,8 +16,8 @@ Test runner: existing Release xUnit v3/VSTest, all supported target frameworks, 
 | Task | Spec | Route | Status | Commit |
 |---|---|---|---|---|
 | T1: Decide substrate contract and release ordering | S1,S2,S3,S4 | #335 and #376 mixed graph | Design agreed | This document |
-| T2: Add Information and explicit projection | S1,S2,S3 | Validation only | Pending | — |
-| T3: Tests, API snapshot and docs | S1,S2,S3,S4 | Existing Validation quality surfaces only | Pending | — |
+| T2: Add Information and explicit projection | S1,S2,S3 | Validation only | Implemented, proof pending | 1a254c68 |
+| T3: Tests, API snapshot and docs | S1,S2,S3,S4 | Existing Validation quality surfaces only | Implemented, proof pending | 371becfc |
 | T4: Validate exact candidate | S1–S4 | Hosted reusable proof / ordinary CI | Pending | — |
 
 ## Log
