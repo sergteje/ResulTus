@@ -38,7 +38,7 @@ internal static class Consumer
             new XElement("PropertyGroup", new XElement("OutputType", "Exe"),
                 new XElement("TargetFramework", "net11.0"), new XElement("ImplicitUsings", "enable"),
                 new XElement("Nullable", "enable"), new XElement("TreatWarningsAsErrors", "true")), refs)).Save(project);
-        File.WriteAllText(Path.Combine(work, "Program.cs"), Smoke(identity.Id));
+        WriteSmoke(work, repository, identity.Id);
 
         string config = Path.Combine(work, "NuGet.Config");
         var sources = new XElement("packageSources", new XElement("clear"),
@@ -60,8 +60,11 @@ internal static class Consumer
         var cache = Path.Combine(work, "packages");
         if (folders.Length != 1 || folders[0] != cache)
             throw new InvalidDataException("Restore used an unexpected package directory.");
+        var libraries = assets.RootElement.GetProperty("libraries");
+        if (libraries.EnumerateObject().Any(library => library.Value.GetProperty("type").GetString() != "package"))
+            throw new InvalidDataException("Restore contains a non-package library.");
         var key = $"{identity.Id}/{identity.Version}";
-        var library = assets.RootElement.GetProperty("libraries").EnumerateObject()
+        var library = libraries.EnumerateObject()
             .Where(entry => entry.Name.Equals(key, StringComparison.OrdinalIgnoreCase)).ToArray();
         if (library.Length != 1 || library[0].Value.GetProperty("type").GetString() != "package")
             throw new InvalidDataException("Restore did not resolve the exact public package.");
@@ -187,6 +190,30 @@ internal static class Consumer
         }
     }
 
+    private static void WriteSmoke(string work, string repository, string id)
+    {
+        // These behaviors also execute in the isolated candidate CI matrix. Reuse that
+        // source rather than growing a second, less representative release fixture.
+        var fixture = Path.Combine(repository, "scripts", "PackedConsumers", "Isolated", id);
+        var program = Path.Combine(work, "Program.cs");
+        switch (id)
+        {
+            case "ResulTus.Contracts":
+            case "ResulTus.Validation.FluentValidation":
+                File.Copy(Path.Combine(fixture, "Program.cs"), program);
+                break;
+            case "ResulTus.Contracts.Mediator":
+                // Exercise the runtime behavior without a generator companion: directly
+                // pinning a newer companion could hide an incompatible transitive floor.
+                File.Copy(Path.Combine(fixture, "BehaviorProbe.cs"), Path.Combine(work, "BehaviorProbe.cs"));
+                File.WriteAllText(program, "await BehaviorProbe.RunAsync();");
+                break;
+            default:
+                File.WriteAllText(program, Smoke(id));
+                break;
+        }
+    }
+
     private static string Smoke(string id) => id switch
     {
         "ResulTus.Analyzers" => """
@@ -212,17 +239,6 @@ internal static class Consumer
             {
                 public sealed record Number(int Value);
                 public sealed record Text(string Value);
-            }
-            """,
-        "ResulTus.Contracts" => """
-            using ResulTus.Contracts;
-            var validator = new FormValidator();
-            if (!validator.Validate(new Form { Name = "valid" }).IsSuccess || !validator.Validate(new Form()).IsFailure)
-                throw new Exception("Fluent contract validation");
-            public sealed class Form { public string Name { get; set; } = ""; }
-            public sealed class FormValidator : ContractValidator<Form>
-            {
-                public FormValidator() => RuleFor(form => form.Name).NotEmpty();
             }
             """,
         "ResulTus.Contracts.SourceGenerators" => """

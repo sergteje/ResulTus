@@ -24,12 +24,42 @@ exclusively `NU1102` for the exact target ID and version is retried up to eight 
 with exponential backoff capped at 60 seconds, within the ten-minute consumer deadline. Each
 attempt starts with clean restore caches and assets. Missing companions, unrelated errors,
 conflicting packages and failed build/run checks remain failures. It checks the package graph
-and the actual cached archive again. A minimal runtime consumer loads the library and exported type metadata; separate
-compiler consumers exercise generated APIs (SDK 11) or require the deliberate RESULT001
-analyzer diagnostic. Generator/analyzer companions, where necessary, are pinned to their
+and the actual cached archive again, rejecting non-package libraries in the resolved graph. A
+minimal runtime consumer loads the library and exported type metadata where no explicit
+behavior fixture is required; separate compiler consumers exercise generated APIs (SDK 11)
+or require the deliberate RESULT001 analyzer diagnostic. Generator/analyzer companions, where necessary, are pinned to their
 declared version at the tagged commit; an unavailable required companion is a restore failure,
 not permission to substitute a newer public package. Deeper behavior, all TFMs and AOT
 remain the responsibility of the immutable packed-consumer gates before publication.
+
+### Shared behavior probes for dependency-sensitive integrations
+
+The batch preflight executes these same SDK 11/net11.0 consumers before requesting publication
+credentials, using only the selected candidate overlay plus NuGet.org. Post-publication
+verification executes the identical probes against NuGet.org alone. The fixture sources
+also run on SDK 11/net8.0 in the isolated all-candidate CI gate, with no repository project
+references:
+
+| Package | Runtime behavior | Dependency selection |
+| --- | --- | --- |
+| Contracts | Fluent success/failure, nested typed context and issue path/code | Only primary exact reference |
+| Contracts.Mediator | Direct typed pipeline: ordered composite validation, short-circuit, handler success and cancellation | Only primary exact reference; no generator companion to accidentally raise the transitive dependency floor |
+| Validation.FluentValidation | Native ruleset selection, ordered typed async issues, successful instance identity and pre-cancelled empty list | Only primary exact reference |
+
+The Contracts.Mediator generated-pipeline case additionally continues to run in isolated
+all-candidate CI with its required Mediator generator companion. The combined candidate
+matrix continues to test multiple installed generators and all four supported TFMs. Unselected
+internal dependencies in the mixed/public probe are resolved by NuGet from the actual
+declared package ranges, including an older minimum when available; the verifier must not
+pin a newer dependency to force success. See the [packed consumer gate](../PackedConsumers/README.md)
+for dependency floor and API coverage.
+
+The known broken Contracts 1.3.0 graph (compiled against core 1.9.0, transitive public
+Validation 1.9.0 permitted core 1.8.0) is not a supported combination; corrected Contracts
+1.3.1 and Contracts.Mediator 1.2.1 were published through the corrective release in #313.
+Do not infer compatibility with arbitrary older packages, lower a declared minimum, or
+republish them: a failing permitted graph requires explicit package/release review.
+
 
 The GitHub Packages mirror runs only after successful NuGet upload **and** public proof. This
 prevents an existing conflicting NuGet package from being silently mirrored. The mirror has
@@ -90,7 +120,8 @@ dotnet run --project scripts/ReleaseVerification -c Release -- self-test
 CI runs this dependency-free C# fixture against fake HTTP responses and archives, including
 404 then success, permanent 404, 429 with Retry-After, transient 503, signed archive
 equivalence, conflicting identity/content, cancellation, duplicate/partial push summaries,
-positive/negative exact isolated restore graph checks, and scripted restore-only index lag,
+positive/negative exact isolated restore graph checks (including an injected project library),
+shared fixture preparation in both mixed and public-only modes, and scripted restore-only index lag,
 clean retries, persistent absence, unrelated/mixed diagnostics and cancellation, and batch
 manifest identity, dependency/companion order, transitive proof closure, immutable staging bytes and missing
 notes/skill validation. It does not perform a live

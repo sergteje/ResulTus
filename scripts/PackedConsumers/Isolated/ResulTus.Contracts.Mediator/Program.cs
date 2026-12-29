@@ -25,6 +25,8 @@ var mediator = scope.ServiceProvider.GetRequiredService<IMediator>();
 if (!(await mediator.Send(new Form())).IsFailure || !(await mediator.Send(new Form { Name = "ok" })).TryGetValue(out var value) || value != "ok")
     throw new InvalidOperationException("Mediator contract integration failed.");
 
+await BehaviorProbe.RunAsync();
+
 public sealed class Form : IRequest<Result<string>>
 {
     public string Name { get; set; } = "";
