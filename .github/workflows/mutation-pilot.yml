@@ -9,6 +9,8 @@ on:
       - 'scripts/summarize-mutation-pilot.py'
       - 'tests/ResulTus.Tests/.config/dotnet-tools.json'
       - 'tests/ResulTus.Tests/stryker-config.json'
+      - 'tests/ResulTus.Tests/ErrorTests.cs'
+      - 'src/ResulTus/Error.cs'
 
 permissions:
   contents: read
