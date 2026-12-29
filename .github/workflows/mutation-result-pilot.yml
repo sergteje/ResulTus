@@ -10,6 +10,7 @@ on:
       - 'tests/ResulTus.Tests/.config/dotnet-tools.json'
       - 'tests/ResulTus.Tests/stryker-config.json'
       - 'tests/ResulTus.Tests/ResultTests.cs'
+      - 'tests/ResulTus.Tests/ExceptionCaptureTests.cs'
       - 'src/ResulTus/Result.cs'
 
 permissions:
