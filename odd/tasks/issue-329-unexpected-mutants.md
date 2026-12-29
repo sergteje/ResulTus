@@ -1,6 +1,6 @@
 # Unexpected error mutation regressions (#329)
 
-Objective: cover the two surviving Error.Unexpected mutants from the bounded Core pilot.
+Objective: cover the two surviving Error.FromException mutants from the bounded Core pilot.
 Branch: quality/329-unexpected-regressions. Delivery: regression tests and mutation CI trigger.
 Test runner: Release CI and bounded Stryker net10.0 pilot.
 
@@ -22,3 +22,5 @@ Test runner: Release CI and bounded Stryker net10.0 pilot.
 - L1 — "Pues puedes comenzar y lo haría por calidad transversal yo creo. Asigna tantos subagentes como consideres oportuno"
 - L2 — Run 52526624834 artifact 18146761850: mutant 10 deletes the null guard and mutant 11 substitutes the short type name for the fully qualified name. These are independently observable differences; do not mark either equivalent.
 - L3 — SDK unavailable locally. CI must demonstrate execution and the mutation report must prove which of these mutants are killed.
+
+- L4 — Initial Actions run 52535648502 failed to compile: the new tests called the wrong factory overload. Corrected the calls to FromException before retrying.
