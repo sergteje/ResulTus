@@ -1,6 +1,7 @@
 // Copyright (c) ResulTus. All rights reserved.
 
 using FluentValidation;
+using ResulTus.Validation;
 using ResulTus.Validation.FluentValidation;
 
 var failed = new Customer().Validate(new CustomerValidator());
@@ -37,6 +38,15 @@ try
 catch (OperationCanceledException exception) when (exception.CancellationToken == cancelled.Token)
 {
 }
+
+var advisoryValidator = new InlineValidator<Customer>();
+advisoryValidator.RuleFor(x => x.Name).NotEmpty().WithSeverity(Severity.Warning).WithErrorCode("WARN");
+advisoryValidator.RuleFor(x => x.Name).NotEmpty().WithSeverity(Severity.Info).WithErrorCode("INFO");
+var report = await customer.ValidateReportAsync(advisoryValidator);
+if (report.HasErrors || !report.HasWarnings || !report.HasInformation
+    || !report.Incidents.Select(x => x.Severity).SequenceEqual(new[] { ValidationSeverity.Warning, ValidationSeverity.Information })
+    || !customer.Validate(advisoryValidator).IsFailure)
+    throw new InvalidOperationException("FluentValidation report must preserve advisory severity without changing the ordinary result.");
 
 public sealed class OtherCustomerValidator : AbstractValidator<Customer>
 {
