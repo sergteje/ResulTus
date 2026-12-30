@@ -17,9 +17,9 @@ Test runner: existing Release xUnit v3/VSTest, all supported target frameworks; 
 | Task | Spec | Route | Status | Commit |
 |---|---|---|---|---|
 | T1: Decide bounded expression subset | S1,S2,S3,S4 | Existing #378 main and #338 | Design agreed | This document |
-| T2: Add projection-only nested expression construction and cycle guard | S1,S2,S3,S4 | Mapper.SourceGenerators only | Pending | — |
-| T3: Structural/deferred/negative regressions | S2,S3,S4,S5 | Existing Mapper tests | Pending | — |
-| T4: Packed/AOT fixture and docs/skill/changelog | S1,S3,S5 | Existing supported surfaces | Pending | — |
+| T2: Add projection-only nested expression construction and cycle guard | S1,S2,S3,S4 | Mapper.SourceGenerators only | Implemented, proof pending | 4acc0490 |
+| T3: Structural/deferred/negative regressions | S2,S3,S4,S5 | Existing Mapper tests | Implemented, proof pending | 63b78ab7 |
+| T4: Packed/AOT fixture and docs/skill/changelog | S1,S3,S5 | Existing supported surfaces | Implemented, proof pending | 3e7a9bbc |
 | T5: Validate exact candidate | S1–S5 | Hosted proof and ordinary gates | Pending | — |
 
 ## Log
