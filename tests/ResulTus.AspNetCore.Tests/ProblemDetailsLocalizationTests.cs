@@ -43,8 +43,8 @@ public class ProblemDetailsLocalizationTests
 
         await using var app = MappedApp.Create(routes =>
         {
-            routes.MapGet("/es", (HttpContext context) => Handle(context, "es-ES")).WithResultMapping<int>();
-            routes.MapGet("/en", (HttpContext context) => Handle(context, "en-US")).WithResultMapping<int>();
+            routes.MapGet("/es", (Func<HttpContext, Task<Result<int>>>)(context => Handle(context, "es-ES"))).WithResultMapping<int>();
+            routes.MapGet("/en", (Func<HttpContext, Task<Result<int>>>)(context => Handle(context, "en-US"))).WithResultMapping<int>();
             routes.MapGet("/fallback", (HttpContext context) =>
             {
                 SetCulture(context, "fr-FR");
@@ -293,6 +293,29 @@ public class ProblemDetailsLocalizationTests
         Assert.Equal("mvc:es-ES:required", validationJson.RootElement.GetProperty("errors").GetProperty("Name")[0].GetString());
     }
 
+    /// <summary>GIVEN a server status mapped in MVC, bypass even a throwing localizer factory and retain redaction.</summary>
+    [Fact]
+    public async Task MvcFinalServerStatus_ShouldBypassLocalizerAndRedact()
+    {
+        var builder = WebApplication.CreateBuilder();
+        builder.Logging.ClearProviders();
+        builder.Services.AddControllers().AddApplicationPart(typeof(LocalizationMvcController).Assembly);
+        builder.Services.AddResultHttpPolicy(new ResultHttpPolicy(codeStatuses: [new("mvc-server", 503)]));
+        builder.Services.AddSingleton<IResultProblemDetailsLocalizer>(_ =>
+            throw new InvalidOperationException("Server path must not resolve the localizer."));
+        await using var app = builder.Build();
+        app.MapControllers();
+
+        var response = await InvokeMvcAsync(app, "localization-mvc/redacted");
+        using var json = JsonDocument.Parse(response.Body);
+        Assert.Equal(503, response.Status);
+        Assert.Equal(503, json.RootElement.GetProperty("status").GetInt32());
+        Assert.Equal("mvc-server", json.RootElement.GetProperty("code").GetString());
+        Assert.False(json.RootElement.TryGetProperty("detail", out _));
+        Assert.False(string.IsNullOrEmpty(json.RootElement.GetProperty("traceId").GetString()));
+        Assert.DoesNotContain("diagnostic description", response.Body, StringComparison.Ordinal);
+    }
+
     /// <summary>GIVEN a server-category error remapped to 4xx, localize safe text by the final status, not its raw message.</summary>
     [Fact]
     public void RemappedClientStatus_ShouldLocalizeByFinalStatus()
@@ -458,6 +481,11 @@ public sealed class LocalizationMvcController : ControllerBase
         ProblemDetailsLocalizationTests.SetCulture(HttpContext, "es-ES");
         return ResulTus.Error.NotFound("missing", "raw").ToLocalizedProblemActionResult(HttpContext);
     }
+
+    /// <summary>Renders a final mapped server failure under the existing production detail policy.</summary>
+    [HttpGet("redacted")]
+    public IActionResult Redacted() => ResulTus.Error.NotFound("mvc-server", "diagnostic description")
+        .ToLocalizedProblemActionResult(HttpContext).WithProblemDetailsPolicy(HttpContext);
 
     /// <summary>Renders a localized structured validation failure.</summary>
     [HttpGet("validation")]
