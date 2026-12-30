@@ -1,0 +1,168 @@
+name: Benchmark campaign proof 393
+
+on:
+  push:
+    branches: ['proof/bench393-released-v1']
+
+permissions:
+  contents: read
+
+env:
+  SOURCE_SHA: '462d559e08478f72fb16265897c6b9d48df2fac1'
+  WORKFLOW_SHA: ${{ github.workflow_sha }}
+  DOTNET_CLI_TELEMETRY_OPTOUT: '1'
+  DOTNET_NOLOGO: '1'
+  LC_ALL: C.UTF-8
+  SPEC: '{"AllocationBenchmark":["Error_NotFound_Allocation ResulTus_Success_Allocation ResulTus_Failure_Allocation FluentResults_Success_Allocation ErrorOr_Success_Allocation ZeroResult_Success_Allocation ZeroResult_Failure_Allocation",{}],"ArrayTraversalBenchmark":["ResulTus_Traverse_Success ResulTus_Traverse_Failure ErrorOr_Traverse_Success ErrorOr_Traverse_Failure ZeroResult_Traverse_Success ZeroResult_Traverse_Failure FluentResults_Traverse_Success CSharpFunctionalExtensions_Traverse_Success",{"N":["1000","7000","10000"]}],"CollectionOperationBenchmark":["Sequence Traverse TraverseEnumerable Fold FirstFailure Partition Combine",{"Source":["Array","List"]}],"ContractContextBenchmark":["FixedRule ContextRule",{"Lines":["16"],"Scenario":["Success","EarlyFailure","LateFailure"]}],"ContractFluentBenchmark":["ValidateSuccess ValidateFailure",{}],"FailurePathAllocationBenchmark":["ResulTus_Failure_Unique_Message ErrorOr_Failure_Unique_Message ZeroResult_Failure_Unique_Message FluentResults_Failure_Unique_Message CSharpFunctionalExtensions_Failure_Unique_Message",{}],"FallibleMapperBenchmark":["HandWritten Generated",{"Scenario":["Success","EarlyFailure","LateFailure"]}],"GenericTierTraversalBenchmark":["ResulTus_Generic_Traverse_Success ResulTus_Generic_Traverse_Failure",{"N":["1000","7000"]}],"HttpClientMacroBenchmark":["ResulTus_Success Raw_Success ResulTus_Failure Raw_Failure",{}],"LoggingOperationBenchmark":["LogFailure",{"Enabled":["True","False"]}],"ValidationOperationBenchmark":["ToDictionary ToError",{}],"MapperBenchmark":["Flat_ResulTus Flat_Mapster Flat_HandWritten Update_ResulTus Update_HandWritten Order_ResulTus Order_Mapster Order_HandWritten Flatten_ResulTus Flatten_Mapster Flatten_HandWritten Dictionary_ResulTus Dictionary_Mapster Dictionary_HandWritten",{}],"MediatorDispatchBenchmark":["ResulTusMediator_Send_Success ResulTusMediator_Send_WithBehavior ResulTusMediator_Send_StructRequest ResulTusMediator_Send_Failure MediatR_Send_Success MediatR_Send_WithBehavior MediatR_Send_Failure Wolverine_InvokeAsync_Success",{}],"ResilienceDeadlineBenchmark":["WithoutDeadline WithDeadline",{}],"ResultCreationBenchmark":["ResulTus_Create_Success ResulTus_Create_Failure ResulTus_Create_Implicit_From_Value ResulTus_Create_Implicit_From_Error FluentResults_Create_Success FluentResults_Create_Failure ErrorOr_Create_Success ErrorOr_Create_Failure CSharpFunctionalExtensions_Create_Success CSharpFunctionalExtensions_Create_Failure ZeroResult_Create_Success ZeroResult_Create_Failure",{}],"ResultMatchBenchmark":["ResulTus_Match_Success ResulTus_Match_Failure FluentResults_Match_Success FluentResults_Match_Failure ErrorOr_Match_Success ErrorOr_Match_Failure CSharpFunctionalExtensions_Match_Success CSharpFunctionalExtensions_Match_Failure ZeroResult_Match_Success ZeroResult_Match_Failure",{}],"SerializationOperationBenchmark":["SerializeResultSuccess SerializeResultFailure DeserializeResultSuccess DeserializeResultFailure SerializeResultArray DeserializeResultArray SerializeError DeserializeError SerializeErrorType DeserializeErrorType",{}],"StrictEnvelopeReadBenchmark":["Compatible Strict",{"Scenario":["UnitSuccess","UnitFailure","GenericSmall","GenericMedium","GenericLarge","GenericFailure","GenericNull","Nested","TypedSuccess","TypedFailure","TypedNull"],"SourceGenerated":["False","True"]}],"StrictEnvelopeInvalidBenchmark":["CompatibleAccept StrictReject",{"Scenario":["LateDuplicate","LateUnknown","Contradictory"],"SourceGenerated":["False","True"]}],"TraversalReportBenchmark":["CollectSequential CollectParallel CollectBatches",{"Count":["1024","16384"],"Mixed":["False","True"]}],"WorkflowCompositionBenchmark":["Inline Composed Observed",{"FailureStep":["0","1","3"]}]}'
+
+jobs:
+  measure:
+    name: Measure ${{ matrix.group }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: ${{ matrix.timeout }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - group: core
+            timeout: 120
+            classes: 'ResultCreationBenchmark ResultMatchBenchmark AllocationBenchmark FailurePathAllocationBenchmark'
+            rows: 34
+          - group: collections
+            timeout: 180
+            classes: 'CollectionOperationBenchmark ArrayTraversalBenchmark GenericTierTraversalBenchmark TraversalReportBenchmark'
+            rows: 54
+          - group: serialization
+            timeout: 180
+            classes: 'SerializationOperationBenchmark StrictEnvelopeReadBenchmark StrictEnvelopeInvalidBenchmark'
+            rows: 66
+          - group: adapters
+            timeout: 120
+            classes: 'HttpClientMacroBenchmark LoggingOperationBenchmark ValidationOperationBenchmark ContractFluentBenchmark ContractContextBenchmark WorkflowCompositionBenchmark ResilienceDeadlineBenchmark'
+            rows: 27
+          - group: mapper
+            timeout: 120
+            classes: 'MapperBenchmark FallibleMapperBenchmark'
+            rows: 20
+          - group: mediator
+            timeout: 90
+            classes: 'MediatorDispatchBenchmark'
+            rows: 8
+    env:
+      GROUP: ${{ matrix.group }}
+      CLASSES: ${{ matrix.classes }}
+      EXPECTED_ROWS: ${{ matrix.rows }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          ref: ${{ env.SOURCE_SHA }}
+          persist-credentials: false
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6
+        with:
+          dotnet-version: |
+            11.0.x
+            10.0.x
+      - name: Verify fixtures and measure two sequential passes on one runner
+        shell: bash
+        run: |
+          set -euo pipefail
+          out="$RUNNER_TEMP/benchmark-campaign"
+          project=tests/ResulTus.Benchmarks/ResulTus.Benchmarks.csproj
+          mkdir -p "$out"
+          printf '%s\n' "$SPEC" > "$out/expected.json"
+          printf '%s\n' "$GROUP" > "$out/group.txt"
+          printf '%s\n' "$CLASSES" > "$out/classes.txt"
+          {
+            date -u
+            printf 'event SHA: %s\nworkflow SHA: %s\nexpected source SHA: %s\n' "$GITHUB_SHA" "$WORKFLOW_SHA" "$SOURCE_SHA"
+            git rev-parse HEAD
+            git rev-parse 'HEAD^{tree}'
+            uname -a
+            lscpu
+            dotnet --info
+            dotnet --list-sdks
+            dotnet --list-runtimes
+          } > "$out/environment.txt"
+          test "$(git rev-parse HEAD)" = "$SOURCE_SHA"
+          test -z "$(git status --porcelain --untracked-files=no)"
+          python3 - <<'PY'
+          import os,json,itertools
+          spec=json.loads(os.environ["SPEC"])
+          counts={k:len(v[0].split())*len(list(itertools.product(*v[1].values()))) for k,v in spec.items()}
+          classes=os.environ["CLASSES"].split()
+          if len(spec)!=21 or sum(counts.values())!=209 or len(classes)!=len(set(classes)) or sum(counts[k] for k in classes)!=int(os.environ["EXPECTED_ROWS"]):
+              raise SystemExit("Unexpected benchmark manifest")
+          PY
+          dotnet restore "$project" 2>&1 | tee "$out/restore.log"
+          dotnet build "$project" -c Release --no-restore 2>&1 | tee "$out/build.log"
+          cp tests/ResulTus.Benchmarks/obj/project.assets.json "$out/project.assets.json"
+          cp global.json Directory.Packages.props "$project" "$out/"
+          dotnet run -c Release --project "$project" --no-build -- --verify-wave4-fixtures 2>&1 | tee "$out/fixtures-wave4.log"
+          dotnet run -c Release --project "$project" --no-build -- --verify-strict-envelope-fixtures 2>&1 | tee "$out/fixtures-strict-envelope.log"
+          test ! -e BenchmarkDotNet.Artifacts
+          printf 'class\tpass\trows\n' > "$out/verified.tsv"
+          for class in $CLASSES; do
+            for pass in 1 2; do
+              dest="$out/$class/run-$pass"
+              mkdir -p "$dest"
+              test ! -e BenchmarkDotNet.Artifacts
+              # Anchor the full class name so AllocationBenchmark does not also select FailurePathAllocationBenchmark.
+              status=0
+              dotnet run -c Release --project "$project" --no-build -- --filter "ResulTus.Benchmarks.$class.*" 2>&1 | tee "$dest/stdout.log" || status=$?
+              if test -e BenchmarkDotNet.Artifacts; then
+                mv BenchmarkDotNet.Artifacts "$dest/artifacts"
+              fi
+              if test "$status" -ne 0; then
+                echo "::error::Benchmark $class pass $pass exited $status"
+                exit "$status"
+              fi
+              python3 - "$out/expected.json" "$class" "$pass" "$dest/artifacts/results/ResulTus.Benchmarks.$class-report.csv" "$out/verified.tsv" <<'PY'
+          import csv,decimal,itertools,json,pathlib,re,sys
+          spec=json.loads(pathlib.Path(sys.argv[1]).read_text())
+          cls,rep=sys.argv[2:4]
+          methods,params=spec[cls]
+          keys=["Method",*params]
+          expected=set(itertools.product(methods.split(), *params.values()))
+          path=pathlib.Path(sys.argv[4])
+          with path.open(encoding="utf-8-sig",newline="") as stream:
+              reader=csv.DictReader(stream)
+              fields=reader.fieldnames or []
+              if len(fields)!=len(set(fields)) or not set(keys+["Mean"]).issubset(fields):
+                  raise SystemExit(f"{cls} pass {rep}: missing/duplicate CSV headers")
+              rows=list(reader)
+          actual=[]
+          for row in rows:
+              if None in row or any(row.get(k) is None for k in keys+["Mean"]):
+                  raise SystemExit(f"{cls} pass {rep}: malformed CSV row")
+              actual.append(tuple(row[k].strip() for k in keys))
+              mean=row["Mean"].strip()
+              match=re.fullmatch(r"([0-9][0-9,]*(?:\.[0-9]+)?(?:[eE][+-]?[0-9]+)?)\s*(?:ps|ns|us|μs|µs|ms|s)?",mean)
+              if not match or not decimal.Decimal(match.group(1).replace(",","")).is_finite():
+                  raise SystemExit(f"{cls} pass {rep}: invalid Mean: {mean!r}")
+          if len(actual)!=len(expected) or len(set(actual))!=len(actual) or set(actual)!=expected:
+              raise SystemExit(f"{cls} pass {rep}: missing={expected-set(actual)}, unexpected={set(actual)-expected}, actual={len(actual)}, expected={len(expected)}")
+          with pathlib.Path(sys.argv[5]).open("a",encoding="utf-8") as audit:
+              audit.write(f"{cls}\t{rep}\t{len(rows)}\n")
+          print(f"{cls} pass {rep}: verified {len(rows)} rows")
+          PY
+            done
+          done
+          python3 - "$out/verified.tsv" <<'PY'
+          import csv,os,sys
+          with open(sys.argv[1],newline="") as f:
+              rows=list(csv.DictReader(f,delimiter="\t"))
+          classes=os.environ["CLASSES"].split()
+          expected={(c,p) for c in classes for p in ("1","2")}
+          actual=[(r["class"],r["pass"]) for r in rows]
+          if len(actual)!=len(expected) or set(actual)!=expected or sum(int(r["rows"]) for r in rows)!=2*int(os.environ["EXPECTED_ROWS"]):
+              raise SystemExit("Incomplete verified group")
+          print(f"{os.environ['GROUP']}: {sum(int(r['rows']) for r in rows)} verified rows across two passes")
+          PY
+      - name: Retain raw benchmark reports, environment and verification
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: benchmark-campaign-393-${{ matrix.group }}-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/benchmark-campaign/
+          if-no-files-found: error
+          retention-days: 30
