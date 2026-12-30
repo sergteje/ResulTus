@@ -1,0 +1,30 @@
+# Nested structural LINQ projections (EVO-102b / #338)
+
+Objective: inline acyclic conventional nested DTO construction inside existing structural projection expressions, without query execution or runtime helpers.
+Branch: feat/evo-102b-nested-projections. Delivery: independent #338 PR after exact hosted proof; no release or version change.
+Test runner: existing Release xUnit v3/VSTest, all supported target frameworks; packed/compiler matrix and supported AOT expression construction.
+
+## Specs
+
+- S1 — "Proyecciones LINQ más expresivas."
+- S2 — Inline conventional nested reference DTO construction (source class/interface, concrete target class/record) through existing constructor/member mapping. Existing scalar/condition/nullable path behavior and output remain unchanged. Null nested leaves or intermediate paths and false conditions produce the destination default.
+- S3 — Structural expression nodes only, no executable mapping helper, Compile, Invoke, AsEnumerable, collection transform or client-side execution. No new attributes, runtime APIs, ORM or provider-specific translation guarantee.
+- S4 — Reject recursive/unbounded constructed type pairs, applicable custom/user-defined conversions, unsupported ref-like/ref-return/pointer/collection/Union paths, and unconstructible nested targets with existing diagnostics instead of falling back to an ordinary map.
+- S5 — Real expression visitor compares structure, constructor/null/conditional output matches manual reference, instrumented source proves deferred enumeration, old scalar shape and negative MAP008 cases remain. Packed consumers and supported AOT construction.
+
+## Tasks
+
+| Task | Spec | Route | Status | Commit |
+|---|---|---|---|---|
+| T1: Decide bounded expression subset | S1,S2,S3,S4 | Existing #378 main and #338 | Design agreed | This document |
+| T2: Add projection-only nested expression construction and cycle guard | S1,S2,S3,S4 | Mapper.SourceGenerators only | Pending | — |
+| T3: Structural/deferred/negative regressions | S2,S3,S4,S5 | Existing Mapper tests | Pending | — |
+| T4: Packed/AOT fixture and docs/skill/changelog | S1,S3,S5 | Existing supported surfaces | Pending | — |
+| T5: Validate exact candidate | S1–S5 | Hosted proof and ordinary gates | Pending | — |
+
+## Log
+
+- L1 — "Proyecciones LINQ más expresivas."
+- L2 — #378 actual main 154240a31a05c58102e13ce5e67c3d64939b96a6 is green. Current BuildProjectionBody calls BuildObjectMapping(projection:true); ConvertProjectionPath rejects every nested object-valued member. Existing scalar nullable-intermediate guards use expression-tree-safe comparison and destination defaults; conditions already map bool source to conditional target assignment. Extend only the nested branch, reusing existing constructor and writable member selection with conventional empty child configuration.
+- L3 — Nested source class/interface and concrete class/record target only; dependency-free ordinary mappings are unaffected, no new runtime APIs or attributes. Unsupported collections, unions, scalar/custom/user-defined conversions and ref-like paths keep RESULTMAP008. Use a projection-local original-definition pair ancestry to stop cycles/expanding generic graph; no ordinary runtime graph helpers. Nullable source leaf/intermediate returns default destination. Getter purity assumption remains, because guard and nested member access may evaluate getter more than once.
+- L4 — Expression construction does not execute or enumerate any query. Consumer passes it to IQueryable.Select; the provider decides supported evaluation. AOT proof covers construction only, not expression compilation or runtime query-provider translation. No ORM or EF.
