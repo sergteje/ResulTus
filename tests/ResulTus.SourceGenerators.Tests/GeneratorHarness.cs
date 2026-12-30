@@ -103,8 +103,9 @@ internal static class GeneratorHarness
     /// produced.
     /// </summary>
     /// <param name="source">A complete C# compilation unit.</param>
+    /// <param name="includeCatalog">Whether to include the optional catalog generator.</param>
     /// <returns>The generated files, the generator's diagnostics and the updated compilation.</returns>
-    public static GeneratorRun Run(string source)
+    public static GeneratorRun Run(string source, bool includeCatalog = false)
     {
         var compilation = CSharpCompilation.Create(
             AssemblyName,
@@ -112,8 +113,11 @@ internal static class GeneratorHarness
             References,
             CompilationOptions);
 
+        var generators = includeCatalog
+            ? new[] { new ErrorFactoryGenerator().AsSourceGenerator(), new ErrorCatalogGenerator().AsSourceGenerator() }
+            : new[] { new ErrorFactoryGenerator().AsSourceGenerator() };
         GeneratorDriver driver = CSharpGeneratorDriver.Create(
-            new[] { new ErrorFactoryGenerator().AsSourceGenerator() },
+            generators,
             parseOptions: ParseOptions);
 
         driver = driver.RunGeneratorsAndUpdateCompilation(

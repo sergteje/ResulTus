@@ -380,9 +380,9 @@ public class ContractAuditRegressionTests
             "Child.Name:A value is required.:Contract.Required|Child.Value:positive required:Contract.Rule");
     }
 
-    /// <summary>GIVEN an inherited injected rule WHEN its contract is nested THEN composition reports the same unsupported injection diagnostic.</summary>
+    /// <summary>GIVEN an inherited injected rule WHEN its contract is nested THEN explicit child composition retains the inherited rule.</summary>
     [Fact]
-    public void InheritedInjectedNestedRule_ShouldReportResultContract008()
+    public void InheritedInjectedNestedRule_ShouldUseExplicitChildDependency()
     {
         const string source = """
             using ResulTus.Contracts;
@@ -393,7 +393,7 @@ public class ContractAuditRegressionTests
                 public bool TryValidate(int value, out string? message)
                 {
                     message = null;
-                    return true;
+                    return value > 0;
                 }
             }
 
@@ -403,12 +403,19 @@ public class ContractAuditRegressionTests
             }
             [Contract] public sealed class Child : Base { }
             [Contract] public sealed class Parent { public Child? Child { get; set; } }
+            public static class Probe
+            {
+                public static string Check(int value) => __ContractProbe.Describe(
+                    new ParentValidator(new ChildValidator(new Rule())).Validate(new Parent { Child = new Child { Value = value } }));
+            }
             """;
 
         var run = ContractGeneratorHarness.Run(source);
-        var diagnostic = run.Diagnostics.Should().ContainSingle(item => item.Id == "RESULTCONTRACT008").Subject;
-        diagnostic.GetMessage().Should().Contain("Child");
-        run.Sources.Should().NotContain(source => source.HintName.Contains("ParentValidator", StringComparison.Ordinal));
+        run.Diagnostics.Should().BeEmpty();
+        run.ShouldCompile();
+        var assembly = run.Emit();
+        ContractGeneratorHarness.Invoke(assembly, "Sample.Probe", "Check", 1).Should().Be("ok");
+        ContractGeneratorHarness.Invoke(assembly, "Sample.Probe", "Check", 0).Should().Be("Child.Value:The value is invalid.:Contract.Rule");
     }
 
     /// <summary>GIVEN a synchronous callback in an async contract WHEN it cancels THEN later async rules are not invoked.</summary>

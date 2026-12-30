@@ -36,6 +36,8 @@ if (args is ["--verify-wave4-fixtures"])
     foreach (var failureStep in new[] { 0, 1, 3 })
         await new WorkflowCompositionBenchmark { FailureStep = failureStep }.Setup();
 
+    await new ResilienceDeadlineBenchmark().Validate();
+
     return;
 }
 
@@ -75,3 +77,4 @@ BenchmarkRunner.Run<FallibleMapperBenchmark>(config);
 BenchmarkRunner.Run<TraversalReportBenchmark>(config);
 BenchmarkRunner.Run<ContractContextBenchmark>(config);
 BenchmarkRunner.Run<WorkflowCompositionBenchmark>(config);
+BenchmarkRunner.Run<ResilienceDeadlineBenchmark>(config);

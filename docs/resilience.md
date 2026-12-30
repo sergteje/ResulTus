@@ -113,6 +113,43 @@ receives a token linked to the caller token and the timeout; a timeout returns
 timeout. The timeout is enforced with `WaitAsync`, so an operation that ignores its token is still
 abandoned at the boundary.
 
+### Total deadline
+
+`Deadline(deadline)` is an explicit, per-execution monotonic budget. It begins before admission,
+includes rate-limit waiting, retry backoff, hedging and physical copy execution, and caps retry and
+hedge delays to remaining time. It does not change `Timeout(timeout)`, whose local expiry can still
+be classified and retried if the total budget remains. A result whose commitment check is at or beyond the total boundary is
+not accepted; expiry after commitment does not undo the result. the terminal `ResilienceErrors.DeadlineExceeded()` uses `ErrorType.Timeout` and the
+stable code `Resilience.DeadlineExceeded`. The current execution does not pass that error through
+its retry classifier or breaker as an attempt failure. External cancellation observed at the
+boundary wins and propagates `OperationCanceledException`. An unrelated cancellation propagates before
+expiry; once the deadline is observed as expired (and caller cancellation is absent), that terminal
+outcome takes precedence. Non-cancellation exceptions propagate unchanged. An interrupted half-open probe is
+released. The typed policy error factory maps the terminal deadline once. A retry observer may
+receive a capped planned delay that uses up the remaining time without another attempt. Capped retry
+and hedge timers round a fractional remainder up to timer precision so a truncated timer cannot
+admit a physical attempt earlier than the planned delay; the observer sees the exact planned remainder.
+
+```csharp
+using ResulTus;
+using ResulTus.Resilience;
+
+var boundedRead = new ResiliencePolicyBuilder()
+    .Retry(3)
+    .Timeout(TimeSpan.FromSeconds(5))
+    .Deadline(TimeSpan.FromSeconds(8))
+    .Build();
+var read = await boundedRead.ExecuteValueTaskAsync(_ => ValueTask.FromResult(Result<int>.Success(42)));
+```
+
+The linked cancellation token is passed to the operation, and abandoned asynchronous work is
+observed for late faults. This bounds a cancellable/asynchronous wait, not the physical lifetime
+of non-cooperative work. Synchronous delegates or already-running callbacks cannot be preempted.
+Use it only where it is safe to abandon waiting: do not infer rollback, completion or idempotency
+for a write. `ResilienceOptions.Deadline` is nullable and independent of `Timeout`; both use the same
+validated timer range. The existing default is no deadline. Shared-result telemetry uses the
+existing error code dimension and typed telemetry remains unchanged (no arbitrary payload projection).
+
 ### Circuit breaker
 
 `CircuitBreaker(failureThreshold, openDuration)` opens after that many consecutive transient
@@ -299,7 +336,7 @@ var mediatorPolicy = settingsProvider.GetRequiredKeyedService<ResiliencePolicy>(
   same way. At the post-await result commitment check, caller cancellation takes precedence
   over a returned value, failure, classifier, breaker bookkeeping or retry callback. A cancellation
   after that commitment does not reverse the recorded outcome.
-- Only timeout-induced cancellation becomes `ResilienceErrors.Timeout()`.
+- Only per-attempt timeout-induced cancellation becomes `ResilienceErrors.Timeout()`; an opted-in total deadline has the distinct terminal `ResilienceErrors.DeadlineExceeded()`.
 - Non-cancellation exceptions thrown by the operation propagate unchanged and are not retried.
 - Exceptions thrown by a transient classifier also propagate unchanged. A half-open probe slot
   is released if classification throws, allowing a later call to probe again.
@@ -307,10 +344,10 @@ var mediatorPolicy = settingsProvider.GetRequiredKeyedService<ResiliencePolicy>(
   does not forcibly terminate non-cooperative work. It cancels the provided token and observes
   faults from abandoned tasks; operations must cooperate to prevent continued side effects.
   Operations are expected to return results rather than throw.
-- `WithTimeProvider(TimeProvider)` replaces the clock used for retry delays, timeout timers,
+- `WithTimeProvider(TimeProvider)` replaces the clock used for retry delays, timeout/deadline timers,
   rate-limit windows and circuit-open windows (default `TimeProvider.System`); tests can drive time
   deterministically.
-- The timer-backed retry base/cap, timeout, hedge delay, and rate-limit window when a waiting queue
+- The timer-backed retry base/cap, timeout, deadline, hedge delay, and rate-limit window when a waiting queue
   is enabled must not exceed 4,294,967,294 ms. Builder and options-based registration reject invalid
   durations eagerly. Timer scheduling has millisecond precision (queued rate-limit waits round a
   positive remainder upwards). Circuit-open and rate-limit windows use monotonic timestamps,

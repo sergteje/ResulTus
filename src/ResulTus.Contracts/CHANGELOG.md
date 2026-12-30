@@ -4,6 +4,11 @@ All notable changes to `ResulTus.Contracts` are documented in this file.
 
 ## [Unreleased]
 
+### Added
+
+- Explicit fluent rule identities and dependencies through `WithRuleId` / `DependsOn`, preserving selection, cascade and execution-local outcomes.
+- Opt-in fluent validation of selected nested property paths and collection indexes or wildcards, preserving rule sets and per-execution context.
+
 ## [1.3.2] - 2026-12-29
 
 ### Fixed

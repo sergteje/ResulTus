@@ -39,7 +39,7 @@ public abstract class ContractValidator<T> : IContractValidator<T>, IContractAsy
     {
         get
         {
-            _configuration.Freeze();
+            _configuration.Freeze(_chains);
             foreach (var chain in _chains)
             {
                 if (chain.HasAsyncRule)
@@ -232,12 +232,85 @@ public abstract class ContractValidator<T> : IContractValidator<T>, IContractAsy
         return ValidateAsyncCore(instance, ruleSets, cancellationToken, context, context.Culture);
     }
 
-    // Each child keeps its own condition cache and default rule-set selection.
-    internal Result<T, ValidationErrors> ValidateNested(T instance, ContractConditionCache parent, CancellationToken token)
-        => ValidateCore(instance, [], token, parent.Context, parent.Culture);
+    /// <summary>Validates only the explicitly selected fluent field paths in the selected rule sets.</summary>
+    /// <param name="instance">The instance to validate.</param>
+    /// <param name="propertyPaths">Canonical property paths, including optional collection indexes or wildcards.</param>
+    /// <param name="ruleSets">Rule sets to include; omit for default chains.</param>
+    /// <returns>The instance on success, or ordered validation issues including unresolved selections.</returns>
+    public Result<T, ValidationErrors> ValidateSelected(
+        T instance, IReadOnlyList<string> propertyPaths, params string[] ruleSets)
+        => ValidateSelectedCore(instance, propertyPaths, ruleSets, CancellationToken.None, synchronous: true)
+            .GetAwaiter().GetResult();
 
-    internal ValueTask<Result<T, ValidationErrors>> ValidateNestedAsync(T instance, ContractConditionCache parent, CancellationToken token)
-        => ValidateAsyncCore(instance, [], token, parent.Context, parent.Culture);
+    /// <summary>Asynchronously validates only the explicitly selected fluent field paths.</summary>
+    /// <param name="instance">The instance to validate.</param>
+    /// <param name="propertyPaths">Canonical property paths, including optional collection indexes or wildcards.</param>
+    /// <param name="cancellationToken">The caller's cancellation token.</param>
+    /// <param name="ruleSets">Rule sets to include; omit for default chains.</param>
+    /// <returns>The instance on success, or ordered validation issues including unresolved selections.</returns>
+    public ValueTask<Result<T, ValidationErrors>> ValidateSelectedAsync(
+        T instance, IReadOnlyList<string> propertyPaths, CancellationToken cancellationToken, params string[] ruleSets)
+        => ValidateSelectedCore(instance, propertyPaths, ruleSets, cancellationToken, synchronous: false);
+
+    /// <summary>Validates selected fluent paths with per-execution caller data and culture.</summary>
+    /// <typeparam name="TData">The caller data type.</typeparam>
+    /// <param name="instance">The instance to validate.</param>
+    /// <param name="propertyPaths">Canonical property paths, including optional collection indexes or wildcards.</param>
+    /// <param name="context">The context provided for this execution only.</param>
+    /// <param name="ruleSets">Rule sets to include; omit for default chains.</param>
+    /// <returns>The instance on success, or ordered validation issues including unresolved selections.</returns>
+    public Result<T, ValidationErrors> ValidateSelectedWithContext<TData>(
+        T instance, IReadOnlyList<string> propertyPaths, ContractValidationContext<TData> context, params string[] ruleSets)
+    {
+        ArgumentNullException.ThrowIfNull(context);
+        return ValidateSelectedCore(instance, propertyPaths, ruleSets, CancellationToken.None,
+            synchronous: true, context, context.Culture).GetAwaiter().GetResult();
+    }
+
+    /// <summary>Asynchronously validates selected fluent paths with per-execution caller data and culture.</summary>
+    /// <typeparam name="TData">The caller data type.</typeparam>
+    /// <param name="instance">The instance to validate.</param>
+    /// <param name="propertyPaths">Canonical property paths, including optional collection indexes or wildcards.</param>
+    /// <param name="context">The context provided for this execution only.</param>
+    /// <param name="cancellationToken">The caller's cancellation token.</param>
+    /// <param name="ruleSets">Rule sets to include; omit for default chains.</param>
+    /// <returns>The instance on success, or ordered validation issues including unresolved selections.</returns>
+    public ValueTask<Result<T, ValidationErrors>> ValidateSelectedAsyncWithContext<TData>(
+        T instance, IReadOnlyList<string> propertyPaths, ContractValidationContext<TData> context,
+        CancellationToken cancellationToken, params string[] ruleSets)
+    {
+        ArgumentNullException.ThrowIfNull(context);
+        return ValidateSelectedCore(instance, propertyPaths, ruleSets, cancellationToken,
+            synchronous: false, context, context.Culture);
+    }
+
+    private ValueTask<Result<T, ValidationErrors>> ValidateSelectedCore(
+        T instance, IReadOnlyList<string> propertyPaths, string[] ruleSets, CancellationToken cancellationToken,
+        bool synchronous, object? context = null, CultureInfo? culture = null)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        ArgumentNullException.ThrowIfNull(instance);
+        ValidateRuleSets(ruleSets);
+        var selection = new ContractPathSelection(propertyPaths);
+        cancellationToken.ThrowIfCancellationRequested();
+        if (selection.ParseErrors is { } errors)
+        {
+            return new(Result<T, ValidationErrors>.Failure(errors));
+        }
+
+        return synchronous
+            ? new(ValidateCore(instance, ruleSets, cancellationToken, context, culture, selection))
+            : ValidateAsyncCore(instance, ruleSets, cancellationToken, context, culture, selection);
+    }
+
+    // Each child keeps its own condition cache and default rule-set selection.
+    internal Result<T, ValidationErrors> ValidateNested(
+        T instance, ContractConditionCache parent, CancellationToken token, string path = "")
+        => ValidateCore(instance, [], token, parent.Context, parent.Culture, parent.Selection, parent.SelectionPath(path));
+
+    internal ValueTask<Result<T, ValidationErrors>> ValidateNestedAsync(
+        T instance, ContractConditionCache parent, CancellationToken token, string path = "")
+        => ValidateAsyncCore(instance, [], token, parent.Context, parent.Culture, parent.Selection, parent.SelectionPath(path));
 
     private static void ValidateRuleSets(string[] ruleSets)
     {
@@ -249,14 +322,15 @@ public abstract class ContractValidator<T> : IContractValidator<T>, IContractAsy
     }
 
     private Result<T, ValidationErrors> ValidateCore(
-        T instance, string[] ruleSets, CancellationToken cancellationToken, object? context = null, CultureInfo? culture = null)
+        T instance, string[] ruleSets, CancellationToken cancellationToken, object? context = null, CultureInfo? culture = null,
+        ContractPathSelection? selection = null, string selectionPrefix = "")
     {
         if (instance is null)
         {
             throw new ArgumentNullException(nameof(instance));
         }
 
-        _configuration.Freeze();
+        _configuration.Freeze(_chains);
         foreach (var chain in _chains)
         {
             if (chain.HasAsyncRule)
@@ -266,27 +340,33 @@ public abstract class ContractValidator<T> : IContractValidator<T>, IContractAsy
         }
 
         // All rule evaluations in this path complete synchronously, including failures.
-        return EvaluateAsync(instance, ruleSets, cancellationToken, synchronous: true, context, culture).GetAwaiter().GetResult();
+        return EvaluateAsync(instance, ruleSets, cancellationToken, synchronous: true, context, culture, selection, selectionPrefix)
+            .GetAwaiter().GetResult();
     }
 
     private async ValueTask<Result<T, ValidationErrors>> ValidateAsyncCore(
-        T instance, string[] ruleSets, CancellationToken cancellationToken, object? context = null, CultureInfo? culture = null)
+        T instance, string[] ruleSets, CancellationToken cancellationToken, object? context = null, CultureInfo? culture = null,
+        ContractPathSelection? selection = null, string selectionPrefix = "")
     {
         if (instance is null)
         {
             throw new ArgumentNullException(nameof(instance));
         }
 
-        _configuration.Freeze();
-        return await EvaluateAsync(instance, ruleSets, cancellationToken, synchronous: false, context, culture).ConfigureAwait(false);
+        _configuration.Freeze(_chains);
+        return await EvaluateAsync(instance, ruleSets, cancellationToken, synchronous: false, context, culture, selection, selectionPrefix)
+            .ConfigureAwait(false);
     }
 
     private async ValueTask<Result<T, ValidationErrors>> EvaluateAsync(
-        T instance, string[] ruleSets, CancellationToken cancellationToken, bool synchronous, object? context, CultureInfo? culture)
+        T instance, string[] ruleSets, CancellationToken cancellationToken, bool synchronous, object? context, CultureInfo? culture,
+        ContractPathSelection? selection, string selectionPrefix)
     {
         cancellationToken.ThrowIfCancellationRequested();
         List<ValidationIssue>? issues = null;
-        var conditions = new ContractConditionCache(synchronous, context, culture);
+        ContractConditionCache conditions = _configuration.HasRuleDependencies
+            ? new ContractDependencyConditionCache(synchronous, context, culture, selection, selectionPrefix)
+            : new ContractConditionCache(synchronous, context, culture, selection, selectionPrefix);
         foreach (var chain in _chains)
         {
             cancellationToken.ThrowIfCancellationRequested();
@@ -301,6 +381,13 @@ public abstract class ContractValidator<T> : IContractValidator<T>, IContractAsy
         }
 
         cancellationToken.ThrowIfCancellationRequested();
+        // Only the root reports unresolved input, and only if ordinary rules did not already fail.
+        // Cascade may legitimately stop before a later selected field is visited.
+        if (issues is null && selection is not null && selectionPrefix.Length == 0)
+        {
+            issues = selection.UnresolvedIssues();
+        }
+
         return issues is null
             ? Result<T, ValidationErrors>.Success(instance)
             : Result<T, ValidationErrors>.Failure(new ValidationErrors(issues));
@@ -310,6 +397,8 @@ public abstract class ContractValidator<T> : IContractValidator<T>, IContractAsy
 internal interface IContractRuleChain<T>
 {
     bool HasAsyncRule { get; }
+
+    void ValidateRuleDependencies(HashSet<string> earlier);
 
     ValueTask<List<ValidationIssue>?> EvaluateAsync(
         T instance, string prefix, string[] ruleSets, CascadeMode defaultCascade, List<ValidationIssue>? issues,

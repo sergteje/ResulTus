@@ -1,8 +1,10 @@
 ﻿T: static class ResulTus.Resilience.ResilienceErrors : System.Object
 F: static System.String ResulTus.Resilience.ResilienceErrors.TimeoutCode = "Resilience.Timeout"
+F: static System.String ResulTus.Resilience.ResilienceErrors.DeadlineExceededCode = "Resilience.DeadlineExceeded"
 F: static System.String ResulTus.Resilience.ResilienceErrors.CircuitOpenCode = "Resilience.CircuitOpen"
 F: static System.String ResulTus.Resilience.ResilienceErrors.RateLimitedCode = "Resilience.RateLimited"
 M: static ResulTus.Resilience.ResilienceErrors.Timeout() -> ResulTus.Error
+M: static ResulTus.Resilience.ResilienceErrors.DeadlineExceeded() -> ResulTus.Error
 M: static ResulTus.Resilience.ResilienceErrors.CircuitOpen() -> ResulTus.Error
 M: static ResulTus.Resilience.ResilienceErrors.RateLimited() -> ResulTus.Error
 M: static ResulTus.Resilience.ResilienceErrors.IsTransient(ResulTus.Error error) -> System.Boolean
@@ -13,6 +15,7 @@ P: System.Nullable<System.TimeSpan> ResulTus.Resilience.ResilienceOptions.RetryB
 P: System.Nullable<System.Double> ResulTus.Resilience.ResilienceOptions.RetryBackoffFactor { get; set; }
 P: System.Nullable<System.TimeSpan> ResulTus.Resilience.ResilienceOptions.RetryMaxDelay { get; set; }
 P: System.Nullable<System.TimeSpan> ResulTus.Resilience.ResilienceOptions.Timeout { get; set; }
+P: System.Nullable<System.TimeSpan> ResulTus.Resilience.ResilienceOptions.Deadline { get; set; }
 P: System.Nullable<System.Int32> ResulTus.Resilience.ResilienceOptions.CircuitBreakerFailureThreshold { get; set; }
 P: System.Nullable<System.TimeSpan> ResulTus.Resilience.ResilienceOptions.CircuitBreakerOpenDuration { get; set; }
 P: System.Nullable<System.Int32> ResulTus.Resilience.ResilienceOptions.HedgeMaxAttempts { get; set; }
@@ -35,6 +38,7 @@ M: ResulTus.Resilience.ResiliencePolicyBuilder.OnRetry(System.Action<ResulTus.Re
 M: ResulTus.Resilience.ResiliencePolicyBuilder.OnRetry<TError>(System.Action<ResulTus.Resilience.RetryAttempt<TError>> onRetry) -> ResulTus.Resilience.ResiliencePolicyBuilder
 M: ResulTus.Resilience.ResiliencePolicyBuilder.Configure(ResulTus.Resilience.ResilienceOptions options) -> ResulTus.Resilience.ResiliencePolicyBuilder
 M: ResulTus.Resilience.ResiliencePolicyBuilder.Timeout(System.TimeSpan timeout) -> ResulTus.Resilience.ResiliencePolicyBuilder
+M: ResulTus.Resilience.ResiliencePolicyBuilder.Deadline(System.TimeSpan deadline) -> ResulTus.Resilience.ResiliencePolicyBuilder
 M: ResulTus.Resilience.ResiliencePolicyBuilder.CircuitBreaker(System.Int32 failureThreshold, System.TimeSpan openDuration) -> ResulTus.Resilience.ResiliencePolicyBuilder
 M: ResulTus.Resilience.ResiliencePolicyBuilder.Hedge(System.Int32 maxHedgedAttempts, System.TimeSpan hedgeDelay) -> ResulTus.Resilience.ResiliencePolicyBuilder
 M: ResulTus.Resilience.ResiliencePolicyBuilder.RateLimit(System.Int32 permitLimit, System.TimeSpan window, System.Int32 queueLimit = 0) -> ResulTus.Resilience.ResiliencePolicyBuilder

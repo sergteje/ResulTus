@@ -15,11 +15,13 @@ Use this skill when an ASP.NET Core controller action or Minimal API endpoint mu
 
 - Use `ToActionResult` for MVC (`IActionResult`/`ActionResult<T>`) and `ToHttpResult` for Minimal APIs (`IResult`); do not mix response types in one action.
 - Default status mapping: Validation 400, Unauthorized 401, Forbidden 403, NotFound 404, Conflict 409, Cancelled 499, Timeout 504, Failure/Unexpected/None 500.
-- A custom `Func<Error, int>` selector always wins over default mapping; selectors receive the whole error including code and message.
+- A custom `Func<Error, int>` selector always wins; selectors receive the whole error including code and message. Opt-in `ResultHttpPolicy` provides immutable code-before-type rules, with contextual precedence per-call > endpoint > application > default. Register through `AddResultHttpPolicy` / `WithResultHttpPolicy`; `WithResultMapping` automatically uses contextual mapping for failures. Direct adapters remain unchanged unless passed `HttpContext.GetResultStatusSelector()`; structured validation still returns the 400 errors map. Status mapping does not enable redaction, so compose the production ProblemDetails policy separately.
 - Typed `Result<TSuccess, TError>` requires an explicit `Func<TError, Error>` projector; add a `Func<TError, ValidationErrors?>` selector to return a 400 with the `errors` map when validation errors are present.
 - `ProblemDetails` leaves `type` unset (RFC 9457 `about:blank`), includes `code` as an extension and omits `detail` when the error has no message.
 - For production responses, apply `WithProblemDetailsPolicy(HttpContext)` after conversion, or register `WithProblemDetailsPolicy()` before `WithResultMapping()` on a route. It removes 5xx details, preserves codes, adds `traceId` using `Activity.Current?.Id ?? HttpContext.TraceIdentifier`, and leaves 4xx responses unchanged. Existing conversions are unchanged unless you opt in; use `includeServerErrorDetails: true` only for trusted diagnostics.
+- Opt in to client problem localization with `IResultProblemDetailsLocalizer` registered through normal DI, `WithResultProblemDetailsLocalizer` endpoint conventions, or an explicit provider in `ToLocalizedProblemHttpResult` / `ToLocalizedProblemActionResult`. Localizer precedence is per-call > endpoint > DI, independent of status selection; the closed result filters localize failures only. Provide safe text by code/type/final 4xx status and request UI culture, never raw messages; absent translation omits ordinary detail, validation issue code projection preserves paths and messages on fallback. No 5xx translation, no global culture changes; retain explicit production redaction.
 - Use `ProducesResult<T>(successStatusCode, problemStatusCodes...)` or bodyless `ProducesResult(...)` to opt in to explicit Minimal API response metadata. Existing status metadata wins; compose native `ProducesValidationProblem()` for the 400 errors map. Metadata never changes runtime conversion.
+- Use `ProducesResultErrors` with explicitly selected `(Code, Type)` catalog pairs when the contextual status policy applies. Existing response declarations win; unknown runtime codes are not inferred. An optional application OpenAPI transformer may expose `ResultErrorResponseMetadata` as `x-result-error-codes`, never as an exhaustive enum or with raw details/templates.
 - Success-shape helpers: `ToNoContentHttpResult`/`ToNoContentActionResult`, `ToCreatedHttpResult(location)`/`ToCreatedActionResult(location)`, `ToAcceptedHttpResult`/`ToAcceptedActionResult`.
 - On .NET 10+ `ActionResult<T>` converts through MVC; use unit `Result` conversions when you need `IActionResult` directly.
 
@@ -38,7 +40,7 @@ Use this skill when an ASP.NET Core controller action or Minimal API endpoint mu
 | MVC controller | `result.ToActionResult()` |
 | Typed result with custom error | `ToHttpResult(error => error.ToError(), optional statusSelector, optional validationSelector)` |
 | Typed result with validation detail | Pass a selector `error => error.Errors` |
-| Custom status by code | Pass `Func<Error, int>` selector |
+| Custom status by code | Pass `Func<Error, int>` or a contextual selector from `GetResultStatusSelector()` |
 | No-content/created/accepted success | Use the named success-shape helpers |
 | Pagination success | Wrap already-selected items in `PagedResponse<T>` or `CursorPageResponse<T>`; convert the existing result |
 

@@ -16,6 +16,8 @@ internal sealed class TestTimeProvider : TimeProvider
 
     internal bool AutoFire { get; set; }
 
+    internal Action? BeforeTimerReturns { get; set; }
+
     internal List<TimeSpan> RecordedDueTimes { get; } = [];
 
     internal TaskCompletionSource<bool> TimerCreated { get; private set; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -35,6 +37,26 @@ internal sealed class TestTimeProvider : TimeProvider
         lock (_gate)
         {
             return _timestamp;
+        }
+    }
+
+    internal int ActiveTimerCount
+    {
+        get
+        {
+            lock (_gate)
+            {
+                return _timers.Count;
+            }
+        }
+    }
+
+    // Model a delayed timer callback: only the monotonic clock advances.
+    internal void AdvanceTimestamp(TimeSpan delta)
+    {
+        lock (_gate)
+        {
+            _timestamp += delta.Ticks;
         }
     }
 
@@ -80,6 +102,7 @@ internal sealed class TestTimeProvider : TimeProvider
                 (callback, state));
         }
 
+        BeforeTimerReturns?.Invoke();
         return timer;
     }
 

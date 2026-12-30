@@ -30,6 +30,9 @@ public sealed class ResilienceOptions
     /// <summary>Gets or sets the per-attempt timeout; must be positive and at most 4294967294 ms.</summary>
     public TimeSpan? Timeout { get; set; }
 
+    /// <summary>Gets or sets the total execution deadline, independent of the per-attempt timeout; positive and at most 4294967294 ms.</summary>
+    public TimeSpan? Deadline { get; set; }
+
     /// <summary>Gets or sets the consecutive transient failures that open the circuit breaker; at least 1.</summary>
     public int? CircuitBreakerFailureThreshold { get; set; }
 

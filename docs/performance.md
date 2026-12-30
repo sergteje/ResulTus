@@ -645,9 +645,9 @@ less** per operation (456 B vs 648 B). No row carries a multimodal warning.
 
 Issue #330 adds Release/net10.0 BenchmarkDotNet fixture definitions. Each case checks observable
 outputs in `GlobalSetup` before BenchmarkDotNet collects data. The rows below distinguish completed
-scoped measurements from scenarios still awaiting measurement. The previously existing destination
-update methods are not part of the measured Mapper table above. Follow each measurement link for
-two-run results, hardware, runtime, allocation figures and the limitations of that specific host.
+scoped historical measurements from scenarios still awaiting measurement. The previously existing
+destination update methods are not part of the measured Mapper table above. Follow each measurement
+link for two-run results, hardware, runtime, allocation figures and the limitations of that specific host.
 
 | Fixture / method (filter) | Parameter cases / input per operation | Time / allocations / repeat |
 | --- | --- | --- |
@@ -663,6 +663,49 @@ two-run results, hardware, runtime, allocation figures and the limitations of th
 | `WorkflowCompositionBenchmark.Inline` | Three synchronous transformations; failure step 0 (none), 1 or 3 | [Measured: workflow](benchmarks-workflow-2026-12-29.md) |
 | `WorkflowCompositionBenchmark.Composed` | Same transformations and result, first two via reusable workflow | [Measured: workflow](benchmarks-workflow-2026-12-29.md) |
 | `WorkflowCompositionBenchmark.Observed` | Same composed workflow with synchronous counting observer | [Measured: workflow](benchmarks-workflow-2026-12-29.md) |
+| `ResilienceDeadlineBenchmark.WithoutDeadline` / `WithDeadline` | Same completed `ValueTask<Result<int>>` success, with and without the optional total deadline | UNMEASURED — [fixture verified without timing](https://github.com/sergteje/ResulTus/actions/runs/52716068087) |
+| Workflow `Parallel` (#348) | Explicit bounded fan-out, independent branch state and ordered merge | UNMEASURED — no retained BDN fixture; functional and packed/AOT evidence only |
+
+Historical provenance for the five repeated measurements (all on 2026-12-29):
+
+Each recorded source SHA below is the actual checked-out PR merge commit from the run's
+`git log -1 --format=%H` output, not merely the pull request head. All used BDN 0.15.8
+DefaultJob, Release, SDK 11.0.101 / runtime 10.0.16, and Ubuntu 24.04 shared runners
+(4 logical / 2 physical cores). Each pair of runs was sequential on its own host; the
+hosts differ across groups, so no cross-group or current-main timing comparison is justified.
+
+| Scenario group | Actual checkout SHA | Shared runner CPU | Timing run |
+| --- | --- | --- | --- |
+| Mapper Update | `0d47a12e7c257a915a80116ebce6cef2df368673` | Intel Xeon Platinum 8370C 2.80 GHz | [52612032719](https://github.com/sergteje/ResulTus/actions/runs/52612032719) |
+| Fallible Mapper | `5986ad2dd43d3d4959c6289e5b45755f42234a6d` | AMD EPYC 9V74 2.87 GHz | [52539684878](https://github.com/sergteje/ResulTus/actions/runs/52539684878) |
+| Collections traversal | `4fcdfc72532ed86531a9cb7e13e773c87bbbbfa6` | AMD EPYC 7763 3.24 GHz | [52543117090](https://github.com/sergteje/ResulTus/actions/runs/52543117090) |
+| Contracts context | `02606f604c5bab96987f708fdcf925c4ce62e8ec` | AMD EPYC 7763 3.24 GHz | [52610474903](https://github.com/sergteje/ResulTus/actions/runs/52610474903) |
+| Workflow composition | `4a8b780a1b9b35845af1ecc2672ddbca8f5b1f70` | Intel Xeon 6975P-C 3.87 GHz | [52542965880](https://github.com/sergteje/ResulTus/actions/runs/52542965880) |
+
+Compared with these checkouts, main through `7e1aa44635e512ec9b9910df35456e361a4c2bd8`
+has subsequent changes in Mapper generator extraction, Collections traversal, Contracts
+validation, and Workflow execution/observation. The measurements remain valid historical
+observations for their exact source and fixture, not timings or allocation baselines for
+the later implementation. Any current-version claim needs the corresponding targeted rerun.
+
+Additional bounded evidence (not repeated performance measurements):
+
+- Collections fail-fast (#345) has one exploratory ShortRun with 18 rows
+  ([52656217521](https://github.com/sergteje/ResulTus/actions/runs/52656217521));
+  terminating at the first error changes the admitted workload, so a shorter failed run is
+  not an equivalent-work speedup. Batch acceptance (#346) has one four-row scoped DefaultJob
+  plus separately sampled managed heap and report-size bounds on synthetic 10k/100k inputs
+  ([52663857692](https://github.com/sergteje/ResulTus/actions/runs/52663857692)).
+  Samples are not transient peak or process memory and do not replace repeated measurements.
+- Bounded Workflow `RepeatWhile` (#347) has one exploratory ShortRun, 12 rows, before
+  parallel Workflow was implemented ([52671218621](https://github.com/sergteje/ResulTus/actions/runs/52671218621)).
+  The additional predicate checks and opt-in observation paths are not identical work;
+  no current-main or improvement claim follows.
+- The total-deadline (#350) fixture validates identical successful values through the
+  existing `--verify-wave4-fixtures` entry point, with no BenchmarkDotNet timing run.
+  A parallel Workflow (#348) benchmark does not yet exist; future samples should separately
+  identify equivalent successful work, actually admitted failed work and observer/compensation
+  behavior rather than infer a speedup from stopping earlier.
 
 Scope and limitations:
 
@@ -692,6 +735,7 @@ dotnet run -c Release --project tests/ResulTus.Benchmarks -- --filter "*Fallible
 dotnet run -c Release --project tests/ResulTus.Benchmarks -- --filter "*TraversalReportBenchmark*"
 dotnet run -c Release --project tests/ResulTus.Benchmarks -- --filter "*ContractContextBenchmark*"
 dotnet run -c Release --project tests/ResulTus.Benchmarks -- --filter "*WorkflowCompositionBenchmark*"
+dotnet run -c Release --project tests/ResulTus.Benchmarks -- --filter "*ResilienceDeadlineBenchmark*"
 ```
 
 Record the actual machine, SDK, runtime, configuration, per-case means, allocated bytes, GC

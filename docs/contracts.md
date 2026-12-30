@@ -37,6 +37,77 @@ stops the current chain on its first failure; class-level cascade controls the n
 Use `ValidateAsync` for validators containing `MustAsync`, even when a condition would skip that
 rule. `Validate` rejects such a validator rather than silently ignoring async rules.
 
+## Explicit rule dependencies
+
+Use `WithRuleId("start")` to identify a preceding rule and `DependsOn("start")` on a later
+rule that must run only after it succeeds. For a date range, declare the required start check
+before the end-date comparison. More than one prerequisite can be supplied; repetitions
+refer to the same outcome, never to repeated rule execution. Both modifiers apply to the
+last rule of a property or collection builder. An unnamed dependent may be a terminal rule.
+
+Identities are nonblank, ordinal strings unique within a configured validator (including
+all its rule sets). They must refer to an earlier rule in existing chain and rule execution
+order. Configuration is checked before that validator executes; duplicate, missing, self,
+forward or cyclic references are invalid configuration and throw
+`InvalidOperationException`. No scheduler, reflection or dynamic dependency inference is
+involved. Every concrete fluent child validator, and each collection element execution,
+has its own identity namespace and outcome ledger.
+
+A dependent's prerequisites are checked before its own conditions, getter and rule
+callback. If any prerequisite failed (including a transitively blocked rule), the dependent
+is skipped without duplicating the original issue; unrelated eligible rules retain their
+usual order and cascade behavior. A selected dependent with an unevaluated prerequisite
+(for example a rule excluded by field selection, a named rule set or a false condition)
+returns one typed `Contract.DependencyUnavailable` issue at its own field path rather than
+implicitly including the prerequisite. Actual failed prerequisites take precedence over
+unevaluated ones. When no eligible rule can run, a dependency-bearing chain need not
+evaluate its chain condition. If a condition prevents an otherwise eligible prerequisite
+from running, it remains unevaluated.
+
+The established full validation and field-selection APIs are unchanged; dependencies do
+not override cascade, rule sets or path selection. Cancellation and original predicate
+exceptions propagate. Use the async API for validators that declare any async rules. A
+configured validator without explicit dependency metadata keeps the established rule behavior
+and uses no dependency ledger; the outcome dictionary is allocated only when a named rule executes.
+
+## Selecting fluent property paths
+
+Use the additive `ValidateSelected` or `ValidateSelectedAsync` method for PATCH-like forms.
+The names refer to configured field paths (including any explicit property names or overrides),
+not runtime reflection. For example, pass `["Address.PostCode", "Lines[0].Sku"]`; select
+`Address` for its entire subtree, or `Lines[*].Sku` for that leaf across non-null elements.
+An ordinal canonical path is a dot-separated sequence of identifier names, with optional
+zero-based integer indexes or `[*]` after a name. Leading zero indexes are not canonical.
+Duplicates are evaluated once and result order is the existing rule and collection order,
+not the order of the selection list.
+
+A selected leaf does not execute sibling chains or ancestor property-level rules (for example,
+a collection length check), although the ancestor's getter and child traversal conditions can
+still be needed to reach it. A selected whole parent runs the same rules as full validation
+for that subtree, including its configured null and cascade behavior. Arbitrary interface or
+generated child validators are whole-only; use concrete fluent `SetValidator` or `ChildRules`
+for descendant selection. A selected custom rule retains its own reported issue fields.
+A collection wildcard checks the selected field across reached non-null elements; enumerating
+an enumerable to reach its indexes is still necessary.
+
+An empty list or malformed path fails before validation with `Contract.SelectionInvalid`.
+An otherwise successful selection fails with `Contract.SelectionNotFound` if a path reaches
+no selected fluent rule (unknown property, invalid index, null ancestor, empty collection
+or a descendant of an opaque validator). A path blocked by a parent rule-set/condition can
+also be unresolved. An exact leaf whose own condition skips it is a reached rule. Existing
+rule failures and cascade behavior take precedence over unresolved-path reporting; no
+unresolved selection is converted into a successful result. These are validation failures,
+not exceptions. This API is not an implicit authorization or completeness check for an entire
+contract: callers still choose which paths they intend to validate.
+
+Use the contextual variants `ValidateSelectedWithContext` and
+`ValidateSelectedAsyncWithContext` when rules need caller data or culture. Optional rule-set
+names retain the usual root selection; fluent children retain their default rule sets.
+As with full validation, a synchronous call requires a validator without asynchronous rules.
+Cancellation propagates instead of becoming a validation error. Every selection is copied and
+owned by the execution, not stored in a configured validator. Existing full validation and
+validator interfaces have not changed.
+
 ### Fluent rule catalog
 
 | Rule | Applies to | Default code | Default message |
@@ -345,7 +416,7 @@ a canceled token propagates `OperationCanceledException` even if a rule ignores 
 Mark a rule type with
 `Inject = true` to resolve it from dependency injection through the generated validator
 constructor; the rule type must be a class registered in the container, the validator exposes no
-static `Instance`, and a nested contract declaring injected rules reports `RESULTCONTRACT008`.
+static `Instance`. A parent that composes an injected child also requires an explicit constructor dependency on that child's generated validator.
 
 ## Composition and collections
 
@@ -419,22 +490,35 @@ or protected internal), non-file-local and non-ref-like. Existing top-level vali
 are unchanged; each nested validator's identity includes every containing scope and arity.
 
 Non-generic nested declarations can be composed automatically through object or collection
-properties. The existing generic-child composition restriction applies to nested declarations
-in a generic scope, too; use their closed validator directly. Composed injected dependencies
-remain unsupported. Error paths, ordering and cancellation follow the existing contract rules.
+properties. Dependency-free generic child composition retains its existing diagnostic;
+use their closed validator directly. A child requiring injected rules is composed through
+an explicit generated child-validator constructor parameter, including a constructed generic
+child or containing generic type. The parent has no static Instance in this case.
+
+The parent retains its existing direct injected-rule parameters in original order and appends
+one concrete validator dependency per distinct constructed child type encountered in ordinal
+property order. Direct properties and collections of the same child type share that dependency.
+Register each rule, child validator and parent explicitly at compatible lifetimes, or construct
+them directly. The generator does not discover or register services, infer lifetimes, resolve
+services or capture a scoped dependency in a static field. For example, with injected
+`AddressValidator(ScopedAddressRule rule)`, construct the generated parent as
+`new OrderValidator(new AddressValidator(rule))` or explicitly register both validators and
+their rule in the same scope. Child output paths, order and cancellation are unchanged.
+Injected child validators must be accessible and generated in the same compilation; unresolvable
+constructor dependencies, including cyclic dependencies, receive RESULTCONTRACT008.
 
 ## Diagnostics
 
 | Id | Meaning |
 | --- | --- |
-| `RESULTCONTRACT001` | Unsupported contract shape, including a distinct hidden validated base property. The type must be non-static, non-ref-like and not file-local; nested types need accessible partial class/struct/record containers. Generic child composition and reserved generated names receive this diagnostic. |
+| `RESULTCONTRACT001` | Unsupported contract shape, including a distinct hidden validated base property. The type must be non-static, non-ref-like and not file-local; nested types need accessible partial class/struct/record containers. Dependency-free generic child composition and reserved generated names receive this diagnostic. |
 | `RESULTCONTRACT002` | Length rule needs a non-negative value on a string, array or countable collection; MinLength <= MaxLength. |
 | `RESULTCONTRACT003` | Range rule needs a numeric property, minimum <= maximum and bounds that fit the type. |
 | `RESULTCONTRACT004` | Compare rule needs an existing accessible same-type property; ordering needs `IComparable`. |
 | `RESULTCONTRACT005` | Rule type must be accessible, non-abstract, non-generic, implement `IContractRule<TProperty>` or `IAsyncContractRule<TProperty>`, and have a parameterless constructor (or, with `Inject = true`, be a class with an accessible constructor). |
 | `RESULTCONTRACT006` | Generated `<Type>Validator` name collides with an existing type. |
 | `RESULTCONTRACT007` | Validation attribute on a property that is not readable from the generated validator. |
-| `RESULTCONTRACT008` | Nested contract declares injected rules; injected rules are not supported inside composition. |
+| `RESULTCONTRACT008` | An injected child validator cannot be composed: check accessibility, an available generated child validator, valid injected rule construction and acyclic constructor dependencies. |
 
 ## Limitations and AOT
 

@@ -5,11 +5,12 @@ namespace ResulTus.Workflow;
 /// <summary>The outcome of executing one node: the updated state on success or the last state and error on failure.</summary>
 internal readonly struct NodeOutcome<TState>
 {
-    private NodeOutcome(bool isSuccess, TState state, Error error)
+    private NodeOutcome(bool isSuccess, TState state, Error error, IReadOnlyList<Error>? secondaryErrors = null)
     {
         IsSuccess = isSuccess;
         State = state;
         Error = error;
+        SecondaryErrors = secondaryErrors;
     }
 
     /// <summary>Gets a value indicating whether the node succeeded.</summary>
@@ -21,9 +22,13 @@ internal readonly struct NodeOutcome<TState>
     /// <summary>Gets the failure error when <see cref="IsSuccess"/> is <c>false</c>.</summary>
     internal Error Error { get; }
 
+    /// <summary>Additional returned failures in structural registration order.</summary>
+    internal IReadOnlyList<Error>? SecondaryErrors { get; }
+
     internal static NodeOutcome<TState> Success(TState state) => new(true, state, default);
 
-    internal static NodeOutcome<TState> Failure(TState lastState, Error error) => new(false, lastState, error);
+    internal static NodeOutcome<TState> Failure(TState lastState, Error error, IReadOnlyList<Error>? secondaryErrors = null)
+        => new(false, lastState, error, secondaryErrors);
 }
 
 /// <summary>One executable node of a built workflow.</summary>

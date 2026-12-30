@@ -21,6 +21,8 @@
   <ItemGroup>
     <ProjectReference Include="..\..\src\ResulTus\ResulTus.csproj" />
     <ProjectReference Include="..\..\src\ResulTus.AspNetCore\ResulTus.AspNetCore.csproj" />
+    <ProjectReference Include="..\..\src\ResulTus.SourceGenerators\ResulTus.SourceGenerators.csproj"
+                      OutputItemType="Analyzer" ReferenceOutputAssembly="false" />
   </ItemGroup>
 
   <ItemGroup>
@@ -40,5 +42,19 @@
     </PackageReference>
     <PackageReference Include="FluentAssertions" />
   </ItemGroup>
+
+  <!-- A real OpenAPI document needs the optional first-party generator; it is not shipped. -->
+  <PropertyGroup>
+    <NuGetAudit>true</NuGetAudit>
+    <NuGetAuditMode>all</NuGetAuditMode>
+    <NuGetAuditLevel>low</NuGetAuditLevel>
+  </PropertyGroup>
+  <ItemGroup Condition="'$(TargetFramework)' == 'net10.0'">
+    <PackageReference Include="Microsoft.AspNetCore.OpenApi" PrivateAssets="all" />
+    <PackageReference Include="Microsoft.OpenApi" PrivateAssets="all" />
+  </ItemGroup>
+  <Target Name="CopyOpenApiTestRestoreGraph" AfterTargets="Build" Condition="'$(TargetFramework)' == 'net10.0'">
+    <Copy SourceFiles="$(ProjectAssetsFile)" DestinationFiles="$(TargetDir)openapi-test-assets.json" />
+  </Target>
 
 </Project>

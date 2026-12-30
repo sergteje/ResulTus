@@ -77,7 +77,7 @@ A required attribute directly on an unconstrained type parameter checks null (no
 whitespace). Equality works across matching parameter types; ordering requires a declared
 comparable constraint. Numeric range and length rules need statically supported property types:
 a concrete `List<T>` is supported, a bare type parameter for range or length is diagnosed.
-Generic child contracts in automatic composition, ref-like shapes or
+Dependency-free generic child contracts in automatic composition, ref-like shapes or
 `allows ref struct` remain unsupported. A parameter name that conflicts with generated members
 or locals receives `RESULTCONTRACT001` rather than invalid source.
 
@@ -91,21 +91,29 @@ protected internal); the contract itself does not need to be partial. Containing
 type parameters and constraints are retained, and validator names and hints distinguish
 each enclosing scope and arity. Non-generic nested declarations can participate in
 automatic property/collection composition with the existing prefix and cancellation rules.
-A contract with its own or its containing type's generic parameters is validated directly,
-not automatically composed. Injected rules are still unsupported in automatic composition.
+Dependency-free generic child composition still requires direct use of the closed validator.
+An injected child (including a constructed generic child) is composed through an explicit
+generated child-validator constructor argument. Parent validators append one argument per
+distinct constructed child type, in ordinal property encounter order, after any existing
+direct injected-rule arguments. Repeated direct/collection child types reuse the same argument.
+The parent has no static Instance. Register the rule and each generated child/parent validator
+at compatible scoped lifetimes, or construct the generated validators directly; the generator
+never registers or resolves services. The injected child must be accessible and generated in
+the same compilation. Constructor cycles and unresolvable construction reported by
+RESULTCONTRACT008 must be corrected before generation.
 
 ## Diagnostics
 
 | Id | Severity | Meaning |
 | --- | --- | --- |
-| `RESULTCONTRACT001` | Error | Unsupported contract shape, including a hidden validated base property. The contract must be a non-static, non-ref-like, non-file-local class, record, struct or record struct; nested declarations require accessible partial class/struct/record containers. Generic child composition, ref-like type parameter allowances and reserved generated type parameter names are not supported. |
+| `RESULTCONTRACT001` | Error | Unsupported contract shape, including a hidden validated base property. The contract must be a non-static, non-ref-like, non-file-local class, record, struct or record struct; nested declarations require accessible partial class/struct/record containers. Dependency-free generic child composition, ref-like type parameter allowances and reserved generated type parameter names are not supported. |
 | `RESULTCONTRACT002` | Error | Length rule requires a non-negative value on a string, array or countable collection; MinLength <= MaxLength. |
 | `RESULTCONTRACT003` | Error | Range rule requires a numeric property, minimum <= maximum and bounds that fit the type. |
 | `RESULTCONTRACT004` | Error | Compare rule requires an existing accessible other property of the same type and `IComparable` for ordering. |
 | `RESULTCONTRACT005` | Error | Rule type must be accessible, non-abstract, non-generic, implement `IContractRule<TProperty>` or `IAsyncContractRule<TProperty>`, and have a parameterless constructor (or, with `Inject = true`, be a class with an accessible constructor). |
 | `RESULTCONTRACT006` | Error | Generated `<Type>Validator` name collides with an existing type. |
 | `RESULTCONTRACT007` | Error | A validation attribute is on a property that is not readable from the generated validator. |
-| `RESULTCONTRACT008` | Error | A nested contract declares injected rules; injected rules are not supported inside composition. |
+| `RESULTCONTRACT008` | Error | Injected child validator cannot be composed: inaccessible/unavailable validator or injected rule, or cyclic constructor dependency. |
 
 ## Related packages
 

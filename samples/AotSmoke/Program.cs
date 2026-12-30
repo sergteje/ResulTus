@@ -15,6 +15,7 @@ using System.Text.Json;
 using System.Text.Json.Serialization;
 using Microsoft.Extensions.DependencyInjection;
 using ResulTus;
+using ResulTus.Collections;
 using ResulTus.Contracts;
 using ResulTus.Contracts.Mediator;
 using ResulTus.Mapper;
@@ -127,8 +128,36 @@ var services = new ServiceCollection();
 services.AddContractResultValidation<SmokeValidatedRequest, string>(SmokeValidatedRequestValidator.Instance);
 services.AddResiliencePolicy("smoke", builder => builder
     .Retry(maxAttempts: 2, baseDelay: TimeSpan.FromMilliseconds(1), maxDelay: TimeSpan.FromMilliseconds(2)));
+var namedResilienceInvalid = services.TryAddNamedResiliencePolicies(new Dictionary<string, ResilienceOptions>
+{
+    ["batch-invalid-survivor"] = new(),
+    ["batch-invalid"] = new() { CircuitBreakerFailureThreshold = 2 },
+});
+if (!namedResilienceInvalid.TryGetError(out var namedResilienceIssues)
+    || namedResilienceIssues is null || namedResilienceIssues.Count != 1
+    || namedResilienceIssues[0] != new ResiliencePolicyConfigurationIssue("batch-invalid", nameof(ResilienceOptions.CircuitBreakerOpenDuration)))
+{
+    Fail("named resilience batch invalid result");
+}
+
+var namedResilienceValid = services.TryAddNamedResiliencePolicies(new Dictionary<string, ResilienceOptions>
+{
+    ["batch-valid"] = new() { RetryMaxAttempts = 2 },
+});
+if (!namedResilienceValid.TryGetValue(out var namedResilienceServices) || !ReferenceEquals(services, namedResilienceServices))
+{
+    Fail("named resilience batch valid result");
+}
+
 services.AddResulTusMediator();
 using var provider = services.BuildServiceProvider();
+var namedResiliencePolicy = provider.GetRequiredKeyedService<ResiliencePolicy>("batch-valid");
+if (provider.GetKeyedService<ResiliencePolicy>("batch-invalid-survivor") is not null
+    || !ReferenceEquals(namedResiliencePolicy, provider.GetRequiredKeyedService<ResiliencePolicy>("batch-valid")))
+{
+    Fail("named resilience batch service resolution");
+}
+
 using var scope = provider.CreateScope();
 var mediator = scope.ServiceProvider.GetRequiredService<IMediator>();
 var greeting = await mediator.Send(new Greet("dev"));
@@ -327,6 +356,23 @@ if (!nestedValid.IsSuccess || !nestedInvalid.TryGetError(out var nestedErrors)
     Fail("nested generated contract path");
 }
 
+// The generated injected child validator is supplied explicitly to its parent, with no
+// additional runtime interfaces or reflection even under Native AOT.
+var injectedChild = new SmokeNestedContracts<string>.InjectedLineValidator<int>(new SmokeScopedRule());
+var injectedParent = new SmokeInjectedOrderValidator(injectedChild);
+var injectedFailure = injectedParent.Validate(new SmokeInjectedOrder { Lines = [null, new()] });
+if (!injectedFailure.TryGetError(out var injectedErrors) || injectedErrors is null
+    || injectedErrors.Issues.Count != 1 || injectedErrors.Issues[0].Field != "Lines[1].Sku"
+    || injectedErrors.Issues[0].Code != "SKU")
+{
+    Fail("generated injected child contract path");
+}
+
+if (!injectedParent.Validate(new SmokeInjectedOrder { Lines = [new() { Sku = "ok" }] }).IsSuccess)
+{
+    Fail("generated injected child contract success");
+}
+
 // Fluent contracts: the constructor-built rule chain runs after trimming and Native AOT without
 // expression trees, reflection or dynamic code generation.
 var fluentSuccess = new SmokeFluentValidator().Validate(new SmokeFluentForm { Name = "ok" });
@@ -379,6 +425,22 @@ var resilient = await resiliencePolicy.ExecuteAsync(async _ =>
 if (!resilient.TryGetValue(out var resilientValue) || resilientValue != 7 || resilienceAttempts != 2)
 {
     Fail("resilience retry path");
+}
+
+// Resilience total deadline: the late result is rejected using a deterministic monotonic clock.
+var deadlineSmokeClock = new DeadlineSmokeClock();
+var deadlineSmoke = new ResiliencePolicyBuilder()
+    .WithTimeProvider(deadlineSmokeClock)
+    .Deadline(TimeSpan.FromMinutes(1)).Build();
+var deadlineSmokeResult = await deadlineSmoke.ExecuteValueTaskAsync<int, Error>(_ =>
+{
+    deadlineSmokeClock.Timestamp = TimeSpan.FromMinutes(1).Ticks;
+    return ValueTask.FromResult(Result<int, Error>.Success(7));
+}, error => error);
+if (!deadlineSmokeResult.TryGetError(out var deadlineSmokeError)
+    || deadlineSmokeError != ResilienceErrors.DeadlineExceeded())
+{
+    Fail("resilience total deadline path");
 }
 
 // Workflow: a branched pipeline with a compensation, failure and recovery runs under trimming and
@@ -436,6 +498,79 @@ if (workflowFailure.IsSuccess
     Fail("workflow failure path");
 }
 
+var loopEvents = new List<WorkflowObservation>();
+var repeatWorkflow = WorkflowBuilder<int>.Create()
+    .RepeatWhile(state => state < 3, 4, body => body.Then(state => Result<int>.Success(state + 1)))
+    .Build();
+var repeatOutcome = await repeatWorkflow.ExecuteObservedAsync(0, loopEvents.Add);
+if (!repeatOutcome.TryGetValue(out var repeatState) || repeatState != 3
+    || !loopEvents.Any(e => e.Path == "0/iteration/2/0" && e.Kind == WorkflowObservationKind.Succeeded)
+    || !loopEvents.Any(e => e.Operation == WorkflowObservationOperation.Loop))
+{
+    Fail("bounded workflow iteration");
+}
+
+var loopUndoCount = 0;
+var boundedWorkflow = WorkflowBuilder<int>.Create()
+    .RepeatWhile(_ => true, 2, body => body.ThenCompensated(
+        state => Result<int>.Success(state + 1),
+        _ => { loopUndoCount++; return Result.Success(); }))
+    .Build();
+var boundOutcome = await boundedWorkflow.ExecuteAsync(0);
+if (!boundOutcome.TryGetError(out var boundError) || boundError is null
+    || boundError.Error.Code != "Workflow.IterationLimitExceeded" || loopUndoCount != 2)
+{
+    Fail("bounded workflow limit and compensation");
+}
+
+var fanOut = WorkflowBuilder<int>.Create()
+    .Parallel(2, (state, index) => state + index,
+        (_, values) => Result<int>.Success(values[0] * 10 + values[1]),
+        first => first.Then(value => Result<int>.Success(value + 1)),
+        second => second.Then(value => Result<int>.Success(value + 2)))
+    .Build();
+var fanOutOutcome = await fanOut.ExecuteAsync(10);
+if (!fanOutOutcome.TryGetValue(out var fanOutValue) || fanOutValue != 123)
+    Fail("Parallel ordered merge failed.");
+
+var fanOutGate = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+var fanOutCompensations = new List<int>();
+var failingFanOut = WorkflowBuilder<int>.Create()
+    .Parallel(2, (state, index) => state + index * 10,
+        (_, _) => throw new InvalidOperationException("Failed fan-out must not merge."),
+        first => first.ThenCompensated(async (value, _) =>
+        {
+            await fanOutGate.Task;
+            return Result<int>.Success(value + 1);
+        }, (value, _) =>
+        {
+            fanOutCompensations.Add(value);
+            return Task.FromResult(Result.Success());
+        }).Then(_ => Result<int>.Failure(Error.Failure("FIRST"))),
+        second => second.ThenCompensated(value => Result<int>.Success(value + 2), value =>
+        {
+            fanOutCompensations.Add(value);
+            return Result.Success();
+        }).Then(_ => Result<int>.Failure(Error.Failure("SECOND"))))
+    .Build();
+var runningFanOut = failingFanOut.ExecuteObservedAsync(10, _ => { }).AsTask();
+fanOutGate.SetResult(true);
+var failedFanOut = await runningFanOut;
+if (!failedFanOut.TryGetError(out var fanOutError) || fanOutError is null
+    || fanOutError.Error.Code != "FIRST" || fanOutError.SecondaryErrors.Count != 1
+    || fanOutError.SecondaryErrors[0].Code != "SECOND"
+    || !fanOutCompensations.SequenceEqual(new[] { 22, 11 }))
+    Fail("Parallel compensation and secondary failures failed.");
+
+
+// Constructor-only structural projection expression construction (not compilation or query execution).
+// Expression.Bind for property/member initialization is not trim-safe on this SDK.
+var structuralProjection = new SmokeProjectionMapper().Projection();
+if (structuralProjection.Body.NodeType != System.Linq.Expressions.ExpressionType.New)
+{
+    Fail("nested structural projection expression construction");
+}
+
 // Mapper: a generated mapper with nested object, collection, Option and conditional mapping runs
 // under trimming and Native AOT.
 var fallibleMapper = new SmokeFallibleMapper();
@@ -445,6 +580,28 @@ if (!fallibleSuccess.TryGetValue(out var mappedValue, out _) || mappedValue?.Val
     || fallibleFailure.TryGetValue(out _, out var mappingError) || mappingError.Code != "INVALID_NUMBER")
 {
     Fail("generated fallible mapping");
+}
+
+var variantMapper = new SmokeUnionMapper();
+if (variantMapper.Map(new SmokeUnionInput.Number(41)).Match(onLabel: _ => -1, onCount: count => count.Value) != 42
+    || variantMapper.Map(new SmokeUnionInput.Text("ok")).Match(onLabel: label => label.Value, onCount: _ => "") != "ok")
+{
+    Fail("generated union variant mapping");
+}
+
+
+var reverseMapper = new SmokeReverseMapper();
+var reverseDto = reverseMapper.ToDto(new SmokeReverseCustomer
+{
+    Number = new(int.MinValue), Note = null, Local = "original",
+});
+var reverseCustomer = reverseMapper.ToCustomer(reverseDto);
+if (reverseDto.Id != int.MinValue || reverseDto.Note is not null
+    || reverseCustomer.Number.Value != int.MinValue || reverseCustomer.Note is not null
+    || reverseCustomer.Local != "default"
+    || reverseMapper.ToCustomer(new SmokeReverseDto(int.MaxValue, "memo")).Note != "memo")
+{
+    Fail("explicit reverse mapping");
 }
 
 var smokeMapper = new SmokeOrderMapper();
@@ -516,11 +673,33 @@ if (!ReferenceEquals(updateTarget, sameUpdateTarget) || updateTarget.Name != "ne
     Fail("mapper existing target update");
 }
 
+var import = await SmokeImport().TraverseParallelFailFastAsync(static (value, _) => Task.FromResult(
+    value == 0 ? Result<int, string?>.Failure(null) : Result<int, string?>.Success(value)), 2);
+if (!import.TryGetError(out var importError) || importError is not null)
+{
+    Fail("parallel fail-fast typed null error");
+}
+
+var imported = await SmokeImport().TraverseParallelFailFastAsync(static (value, _) =>
+    Task.FromResult(Result<int>.Success(value)), 2);
+if (!imported.TryGetValue(out var importedRows) || importedRows is null || !importedRows.SequenceEqual(new[] { 41, 0, 42 }))
+{
+    Fail("parallel fail-fast successful ordering");
+}
+
 Console.WriteLine("aot-smoke: all assertions passed");
 return 0;
 
 // Sends a union value through its converter's write/read cycle and returns exactly what the write
 // produced. The converter is bound to source-generated metadata, so no reflection runs under AOT.
+static async IAsyncEnumerable<int> SmokeImport()
+{
+    await Task.CompletedTask;
+    yield return 41;
+    yield return 0;
+    yield return 42;
+}
+
 static string RoundTripUnionJson<T>(JsonConverter<T> converter, T value, JsonSerializerOptions options)
 {
     using var stream = new MemoryStream();
@@ -686,6 +865,30 @@ internal static partial class SmokeNestedContracts<T> where T : class
         [ContractRequired]
         public T? Name { get; set; }
     }
+
+    [Contract]
+    internal sealed class InjectedLine<TTag> where TTag : struct
+    {
+        [ContractRule(typeof(SmokeScopedRule), Inject = true, Code = "SKU")]
+        public string Sku { get; set; } = "";
+    }
+}
+
+/// <summary>An explicitly injected rule in the generated AOT contract.</summary>
+internal sealed class SmokeScopedRule : IContractRule<string>
+{
+    public bool TryValidate(string value, out string? errorMessage)
+    {
+        errorMessage = "Required";
+        return value.Length > 0;
+    }
+}
+
+/// <summary>Generated order validator with a concrete injected generic collection child.</summary>
+[Contract]
+internal sealed class SmokeInjectedOrder
+{
+    public SmokeNestedContracts<string>.InjectedLine<int>?[] Lines { get; set; } = [];
 }
 
 /// <summary>A fluent contract form exercised under trimming and Native AOT.</summary>
@@ -1005,4 +1208,107 @@ public partial class SmokeFallibleMapper
     private static Result<int> Parse(string input) => int.TryParse(input, out var value)
         ? Result<int>.Success(value)
         : Result<int>.Failure(Error.Validation("INVALID_NUMBER"));
+}
+
+/// <summary>Source child for a nested structural projection expression.</summary>
+public sealed class SmokeProjectionChild
+{
+    /// <summary>The source value.</summary>
+    public int Value { get; set; }
+}
+
+/// <summary>Source root for a nested structural projection expression.</summary>
+public sealed class SmokeProjectionSource
+{
+    /// <summary>Optional nested child.</summary>
+    public SmokeProjectionChild? Child { get; set; }
+}
+
+/// <summary>Nested target DTO for a structural projection expression.</summary>
+public sealed class SmokeProjectionChildDto
+{
+    /// <summary>Initializes the constructor-only projection child.</summary>
+    public SmokeProjectionChildDto(long Value) => this.Value = Value;
+
+    /// <summary>The converted value.</summary>
+    public long Value { get; }
+}
+
+/// <summary>Target root for a nested structural projection expression.</summary>
+public sealed class SmokeProjectionTarget
+{
+    /// <summary>Initializes the constructor-only projection root.</summary>
+    public SmokeProjectionTarget(SmokeProjectionChildDto? Child) => this.Child = Child;
+
+    /// <summary>Optional nested mapped child.</summary>
+    public SmokeProjectionChildDto? Child { get; }
+}
+
+/// <summary>Generates a nested expression without executing it under Native AOT.</summary>
+[Mapper]
+public partial class SmokeProjectionMapper
+{
+    /// <summary>Constructs the expression tree.</summary>
+    public partial System.Linq.Expressions.Expression<Func<SmokeProjectionSource, SmokeProjectionTarget>> Projection();
+}
+
+// Explicit variant converters: generated unions and the mapper are compiled together.
+[Union]
+internal partial record SmokeUnionInput
+{
+    public sealed record Number(int Value);
+    public sealed record Text(string Value);
+}
+
+[Union]
+internal partial record SmokeUnionOutput
+{
+    public sealed record Label(string Value);
+    public sealed record Count(int Value);
+}
+
+[Mapper]
+internal partial class SmokeUnionMapper
+{
+    internal partial SmokeUnionOutput Map(SmokeUnionInput source);
+
+    [MapConverter]
+    private static SmokeUnionOutput.Count ToCount(SmokeUnionInput.Number source) => new(source.Value + 1);
+
+    [MapConverter]
+    private static SmokeUnionOutput.Label ToLabel(SmokeUnionInput.Text source) => new(source.Value);
+}
+
+internal readonly record struct SmokeReverseNumber(int Value);
+
+internal sealed class SmokeReverseCustomer
+{
+    public SmokeReverseNumber Number { get; init; }
+    public string? Note { get; init; }
+    public string Local { get; init; } = "default";
+}
+
+internal sealed record SmokeReverseDto(int Id, string? Note);
+
+[Mapper, MapStrictSource(true), MapStrictTarget(true)]
+internal partial class SmokeReverseMapper
+{
+    [MapProperty("Number", "Id"), MapIgnoreSource("Local")]
+    internal partial SmokeReverseDto ToDto(SmokeReverseCustomer source);
+
+    [MapProperty("Id", "Number"), MapIgnoreTarget("Local")]
+    internal partial SmokeReverseCustomer ToCustomer(SmokeReverseDto source);
+
+    [MapConverter]
+    private static int Encode(SmokeReverseNumber source) => source.Value;
+
+    [MapConverter]
+    private static SmokeReverseNumber Decode(int source) => new(source);
+}
+
+file sealed class DeadlineSmokeClock : TimeProvider
+{
+    internal long Timestamp { get; set; }
+    public override long TimestampFrequency => TimeSpan.TicksPerSecond;
+    public override long GetTimestamp() => Timestamp;
 }

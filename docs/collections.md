@@ -189,6 +189,25 @@ var parallelReport = await ImportRows().TraverseParallelAsync(
   Scheduler storage is bounded by the degree of parallelism, but the materialized report still
   occupies space proportional to the number of source rows.
 
+### Bounded parallel fail-fast traversal
+
+Choose `TraverseParallelFailFastAsync(selector, maxDegreeOfParallelism, cancellationToken)`
+when any functional failure must stop admitting independent import rows. Typed and value-tier
+overloads return a read-only success list in source order or a single failure. Unlike collecting
+traversal, there is no partial success report. When several admitted selectors return functional
+failures, the lowest original input index among those actual failures wins, including a null
+typed error. A lower-index selector canceled cooperatively is not a failure.
+
+A bounded sliding window, without a producer queue, reserves no more than the positive degree
+of parallelism. An already outstanding source read may finish after stop but does not admit its
+element. Admission is checked before invoking a selector; previously admitted work is drained
+and the enumerator disposed. Both source and selectors receive a linked token. Caller
+cancellation wins over a genuine exception and functional outcomes; genuine exceptions
+(including unrelated cancellation and disposal faults) win over functional failures.
+Only cancellation carrying the signaled linked token is internal stop.
+Non-cooperative work can delay completion and initiated side effects are not rolled back.
+Scheduler storage is bounded by the degree; successful results are materialized.
+
 ### Incremental bounded batches
 
 Use `BatchAsync(batchSize, cancellationToken)` to read one nonempty, read-only snapshot at a
@@ -206,6 +225,13 @@ dispose the source, and never yield an incomplete report. Already delivered repo
 completed side effects are not rolled back. Source storage, report storage and in-flight work
 are bounded by batch size and degree, excluding caller-retained snapshots and payload-owned
 memory. No whole-source materialization or retry is performed.
+
+Parallel batch traversal remains collecting, including an entirely failed batch; duplicate source
+rows and null typed errors keep their own positions. Reports already yielded are independent of
+later batches. Normal end of input yields the final partial batch, but a source exception while
+filling a later batch discards that buffered input without running its selectors. Offset addition is
+checked; it does not silently wrap. Use the separate fail-fast traversal when one failed outcome
+should stop admission; batch traversal does not implicitly opt into fail-fast behavior.
 
 ## Async collections
 

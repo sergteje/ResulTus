@@ -200,12 +200,26 @@ Supported projection subset:
   and false conditions produce the destination member's default value; an ignored writable
   target is not assigned. Getter expressions in null checks may be evaluated more than once.
   Treat source getters as pure. Nullable annotations are not runtime guarantees.
-- Unsupported scalar conversions, applicable custom converters, nested object-valued targets
-  (including cycles), collections, unions, and ref-return members report `RESULTMAP008` instead
-  of emitting an expression that falls back to executable mapping. `[MapSkipNull]` is update-only.
+- Acyclic nested reference DTO construction is inlined: conventional readable class/interface
+  child sources map to constructible concrete class/record child targets, including constructor
+  DTOs and writable initializers. Nested members use convention (as ordinary nested mapping);
+  existing explicit paths/conditions apply at the declared projection boundary. A nullable child
+  or nullable intermediate path produces the destination member's default instead of constructing
+  the nested DTO. False conditions use the same default. Repeated sibling child types are
+  independent; recursive type pairs (including expanding generic definitions) are rejected.
+- Unsupported scalar/user-defined conversions, applicable custom converters, cyclic nested
+  construction, collections, unions, nested object struct targets and ref-return members
+  report `RESULTMAP008` instead of emitting an executable mapping fallback.
+  `[MapSkipNull]` is update-only.
 
-Nested object **construction** and collection projections are deliberately deferred. Scalar
-flattening through nested source objects remains supported.
+The generator emits nested `new`/member initialization and conditional expressions directly;
+it does not materialize queries, invoke mapping helpers or compile delegates. Scalar flattening
+through nested source objects remains supported. Guarded and nested source getters may be read
+more than once; treat them as pure. This is a structural expression contract, not a promise of
+SQL translation by any provider. Trimming/Native AOT is limited to construction of shapes the
+compiler and BCL can emit safely: on the tested SDK, property/member initializers can emit
+`Expression.Bind(MethodInfo, Expression)` and report IL2026; use constructor-only DTO projection
+shapes in the supported AOT construction path. No trimming warning is suppressed.
 
 ## Convention mapping
 
@@ -438,6 +452,42 @@ var productDto = new ProductMapper().ToDto(new ProductEntity { Id = 3, Title = "
 var productEntity = new ProductMapper().ToEntity(productDto);
 ```
 
+
+## Explicit reverse mapping
+
+The two `ProductMapper` declarations above are the forward and reverse directions.
+Each is a separate generated creation mapping with its own signature, configuration,
+constructor selection and conversion plan. No additional reverse attribute is needed.
+A rename is declared twice because the source and destination roles change.
+
+For a custom bijection, declare both type-pair converters with `[MapConverter]`: for
+example, `CustomerNumber → int` reads the value of a strongly typed number and
+`int → CustomerNumber` constructs that number. The generator selects the converter
+for the exact direction; it never reverses or proves the semantics of the forward
+helper. The explicit-pair tests and packed/AOT consumers exercise this example with
+nullable notes. This proves that particular pair, not every custom converter.
+
+Use `[MapStrictSource(true)]` and `[MapStrictTarget(true)]` to require explicit
+accounting for the supported source/target coverage rules. An unconsumed source root
+is diagnosed by RESULTMAP009, an ambiguous flattening path by RESULTMAP007, and an
+ambiguous conversion type pair by RESULTMAP006. These are ordinary mapping
+diagnostics, not proofs of invertibility. Nested descendants are not audited
+individually by strict source coverage.
+
+A round trip is only promised for the represented values of a deliberately bijective
+pair. Omitted members cannot be reconstructed: explicitly exclude them on the
+appropriate direction, and a newly created destination retains its own default for
+the excluded member. A many-to-one formatting or enum conversion, a conditional
+assignment that omits a value, a flattening that discards other nested information, or
+a nullable/default conversion can lose information even when both generated methods
+compile. Supply a separate reverse mapping and explicit converters for the values
+that can be recovered; otherwise keep the transformation one-way. Nullable values
+are preserved only where both directions support the same null policy. Existing
+constructor, required/init-member and creation/update constraints still apply. An
+update is not an inverse creation, does not restore prior state, and is not atomic.
+No automatic inversion, reflection, tracking or new runtime API is introduced.
+
+
 ## Union interoperability
 
 `Option<T>` and `Either<TLeft, TRight>` from `ResulTus.Union` are mapped structurally without a
@@ -501,7 +551,7 @@ var searchDto = new SearchMapper().ToDto(new SearchQueryResult
 bool hasBest = searchDto.Best.IsSome;
 ```
 
-Attributed `[Union]` hierarchies are not structurally mapped; use a `[MapConverter]` or
+Generated `[Union]` wrappers support exhaustive explicit variant mappings: declare a partial mapping method and one `[MapConverter]` per exact source nested variant and destination nested variant. At least one explicit variant pair selects this path. All source variants must map exactly once; conflicting whole-wrapper converters are rejected. The generated code calls named `Match` branches and destination factories, evaluates only the active converter, and never infers variant names. With `[MapFallible]`, matching Result converters return their exact failure and exceptions propagate. For other union families use a converter or
 manual code for those types.
 
 ## Diagnostics
@@ -515,7 +565,7 @@ manual code for those types.
 | `RESULTMAP005` | Target construction failure or unmapped target member. |
 | `RESULTMAP006` | Invalid or ambiguous `[MapConverter]` method. |
 | `RESULTMAP007` | Two or more flattened source paths match the same target member; map it explicitly with `[MapProperty]` or skip it with `[MapIgnoreTarget]`. |
-| `RESULTMAP008` | Unsupported structural projection; use a supported scalar path, ignore the member, or use ordinary creation mapping. |
+| `RESULTMAP008` | Unsupported structural projection; use a supported scalar path or acyclic nested reference DTO, ignore the member, or use ordinary creation mapping. |
 | `RESULTMAP009` | Opt-in strict source coverage found an unused readable root member; map it or exclude it explicitly with `[MapIgnoreSource]`. |
 
 All diagnostics are errors; a mapper with any diagnostic emits no generated source. Generated code

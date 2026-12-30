@@ -6,18 +6,27 @@ using System.Globalization;
 
 namespace ResulTus.Contracts;
 
-internal sealed class ContractConditionCache
+internal class ContractConditionCache
 {
     private Dictionary<Delegate, bool>? _modelCache;
 
     private readonly object? _context;
 
-    internal ContractConditionCache(bool isSynchronous, object? context = null, CultureInfo? culture = null)
+    internal ContractConditionCache(bool isSynchronous, object? context = null, CultureInfo? culture = null,
+        ContractPathSelection? selection = null, string selectionPrefix = "")
     {
         IsSynchronous = isSynchronous;
         _context = context;
         Culture = culture ?? CultureInfo.InvariantCulture;
+        Selection = selection;
+        _selectionPrefix = selectionPrefix;
     }
+
+    private readonly string _selectionPrefix;
+    internal ContractPathSelection? Selection { get; }
+
+    internal string SelectionPath(string path)
+        => Selection is null ? string.Empty : ContractPropertyPath.Combine(_selectionPrefix, path);
 
     internal CultureInfo Culture { get; }
 

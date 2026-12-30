@@ -49,3 +49,5 @@ Return code that preserves structured issues, uses the typed validation result w
 ## References
 
 No additional local files; this skill is self-contained.
+
+Use `ValidationReport.FromResult` for explicitly classified evaluated issues. `Information` and `Warning` remain advisory; only errors block the report. The ordinary Result is unchanged.

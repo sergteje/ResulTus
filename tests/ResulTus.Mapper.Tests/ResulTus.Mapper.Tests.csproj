@@ -15,6 +15,7 @@
     <ProjectReference Include="..\..\src\ResulTus.Union\ResulTus.Union.csproj" />
     <ProjectReference Include="..\..\src\ResulTus.Mapper\ResulTus.Mapper.csproj" />
     <ProjectReference Include="..\..\src\ResulTus.Mapper.SourceGenerators\ResulTus.Mapper.SourceGenerators.csproj" />
+    <ProjectReference Include="..\..\src\ResulTus.Union.SourceGenerators\ResulTus.Union.SourceGenerators.csproj" />
   </ItemGroup>
 
   <ItemGroup>

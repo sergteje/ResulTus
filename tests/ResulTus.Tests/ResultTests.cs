@@ -103,4 +103,13 @@ public class ResultTests
         var result = Result.Success();
         result.TryGetError(out _).Should().BeFalse();
     }
+    /// <summary>GIVEN either result state WHEN inspected through the outcome contract THEN the unit type is identified consistently.</summary>
+    [Fact]
+    public void ResultType_IdentifiesUnitResultInBothStates()
+    {
+        IResultOutcome success = Result.Success();
+        IResultOutcome failure = Result.Failure(Error.None);
+        success.ResultType.Should().Be("Result");
+        failure.ResultType.Should().Be("Result");
+    }
 }

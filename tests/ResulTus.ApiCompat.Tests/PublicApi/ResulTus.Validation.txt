@@ -35,9 +35,12 @@ M: ResulTus.Validation.ValidationReport.ctor(System.Collections.Generic.IReadOnl
 P: System.Collections.Generic.IReadOnlyList<ResulTus.Validation.ValidationIncident> ResulTus.Validation.ValidationReport.Incidents { get; }
 P: System.Boolean ResulTus.Validation.ValidationReport.HasErrors { get; }
 P: System.Boolean ResulTus.Validation.ValidationReport.HasWarnings { get; }
+P: System.Boolean ResulTus.Validation.ValidationReport.HasInformation { get; }
+M: static ResulTus.Validation.ValidationReport.FromResult<T>(ResulTus.Result<T, ResulTus.Validation.ValidationErrors> result, System.Func<ResulTus.Validation.ValidationIssue, ResulTus.Validation.ValidationSeverity> severitySelector = default) -> ResulTus.Validation.ValidationReport
 M: ResulTus.Validation.ValidationReport.ForField(System.String field, System.Boolean includeDescendants = False) -> System.Collections.Generic.IReadOnlyList<ResulTus.Validation.ValidationIncident>
 M: ResulTus.Validation.ValidationReport.ToValidationErrors() -> ResulTus.Validation.ValidationErrors
 T: enum ResulTus.Validation.ValidationSeverity : System.Int32
 F: System.Int32 ResulTus.Validation.ValidationSeverity.value__
 F: static ResulTus.Validation.ValidationSeverity ResulTus.Validation.ValidationSeverity.Error = 0
 F: static ResulTus.Validation.ValidationSeverity ResulTus.Validation.ValidationSeverity.Warning = 1
+F: static ResulTus.Validation.ValidationSeverity ResulTus.Validation.ValidationSeverity.Information = 2

@@ -60,6 +60,12 @@ carry structured detail.
 
 ## Opt-in validation reports
 
+`ValidationReport.FromResult(result, severitySelector)` projects the issues of a completed typed
+validation result without re-running rules. Issues default to `Error`. A caller may explicitly
+classify known issues as `Warning` or `Information`; `HasInformation` reports informational incidents.
+Only `HasErrors` determines whether a report blocks. Existing ordinary results and validation
+failure payloads remain unchanged. The selector cannot restore skipped validations.
+
 Use a `ValidationReport` when validation produces advisory warnings as well as errors. Existing
 `ValidationIssue`, `ValidationErrors`, annotation validation and adapters retain their current
 failure-only contracts. Build the report explicitly from validation incidents; the existing

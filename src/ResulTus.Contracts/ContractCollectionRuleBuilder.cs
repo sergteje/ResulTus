@@ -28,6 +28,9 @@ public sealed class ContractCollectionRuleBuilder<T, TElement> : IContractRuleCh
 
     bool IContractRuleChain<T>.HasAsyncRule => ((IContractRuleChain<T>)_rules).HasAsyncRule;
 
+    void IContractRuleChain<T>.ValidateRuleDependencies(HashSet<string> earlier)
+        => ((IContractRuleChain<T>)_rules).ValidateRuleDependencies(earlier);
+
     /// <summary>Rejects a null collection. Default message: <c>'{PropertyName}' must not be null.</c></summary>
     /// <returns>This builder.</returns>
     public ContractCollectionRuleBuilder<T, TElement> NotNull()
@@ -163,6 +166,24 @@ public sealed class ContractCollectionRuleBuilder<T, TElement> : IContractRuleCh
         return this;
     }
 
+    /// <summary>Assigns a validator-local ordinal identity to the preceding collection rule.</summary>
+    /// <param name="id">A nonempty identity, unique within this configured validator.</param>
+    /// <returns>This builder.</returns>
+    public ContractCollectionRuleBuilder<T, TElement> WithRuleId(string id)
+    {
+        _rules.WithRuleId(id);
+        return this;
+    }
+
+    /// <summary>Requires earlier named rules in this validator to have passed in the current execution.</summary>
+    /// <param name="prerequisites">One or more ordinal identities of earlier rules in execution order.</param>
+    /// <returns>This builder.</returns>
+    public ContractCollectionRuleBuilder<T, TElement> DependsOn(params string[] prerequisites)
+    {
+        _rules.DependsOn(prerequisites);
+        return this;
+    }
+
     /// <summary>
     /// Declares inline rules evaluated for every non-null element in ascending index order.
     /// </summary>
@@ -205,8 +226,13 @@ public sealed class ContractCollectionRuleBuilder<T, TElement> : IContractRuleCh
             token.ThrowIfCancellationRequested();
             if (element is not null)
             {
-                var result = child.ValidateNested(element, conditions, token);
-                AppendIssues(ref issues, result, ElementPath(path, index));
+                string elementPath = ElementPath(path, index);
+                if (conditions.Selection is null
+                    || conditions.Selection.Match(conditions.SelectionPath(elementPath)) != ContractSelectionMatch.None)
+                {
+                    var result = child.ValidateNested(element, conditions, token, elementPath);
+                    AppendIssues(ref issues, result, elementPath);
+                }
             }
 
             index++;
@@ -231,8 +257,13 @@ public sealed class ContractCollectionRuleBuilder<T, TElement> : IContractRuleCh
             token.ThrowIfCancellationRequested();
             if (element is not null)
             {
-                var result = await child.ValidateNestedAsync(element, conditions, token).ConfigureAwait(false);
-                AppendIssues(ref issues, result, ElementPath(path, index));
+                string elementPath = ElementPath(path, index);
+                if (conditions.Selection is null
+                    || conditions.Selection.Match(conditions.SelectionPath(elementPath)) != ContractSelectionMatch.None)
+                {
+                    var result = await child.ValidateNestedAsync(element, conditions, token, elementPath).ConfigureAwait(false);
+                    AppendIssues(ref issues, result, elementPath);
+                }
             }
 
             index++;
