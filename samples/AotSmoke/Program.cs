@@ -473,6 +473,13 @@ if (!fallibleSuccess.TryGetValue(out var mappedValue, out _) || mappedValue?.Val
     Fail("generated fallible mapping");
 }
 
+var variantMapper = new SmokeUnionMapper();
+if (variantMapper.Map(new SmokeUnionInput.Number(41)).Match(onLabel: _ => -1, onCount: count => count.Value) != 42
+    || variantMapper.Map(new SmokeUnionInput.Text("ok")).Match(onLabel: label => label.Value, onCount: _ => "") != "ok")
+{
+    Fail("generated union variant mapping");
+}
+
 var smokeMapper = new SmokeOrderMapper();
 var mappedOrder = smokeMapper.ToDto(new SmokeOrder
 {
@@ -1119,4 +1126,31 @@ public partial class SmokeProjectionMapper
 {
     /// <summary>Constructs the expression tree.</summary>
     public partial System.Linq.Expressions.Expression<Func<SmokeProjectionSource, SmokeProjectionTarget>> Projection();
+}
+
+// Explicit variant converters: generated unions and the mapper are compiled together.
+[Union]
+internal partial record SmokeUnionInput
+{
+    public sealed record Number(int Value);
+    public sealed record Text(string Value);
+}
+
+[Union]
+internal partial record SmokeUnionOutput
+{
+    public sealed record Label(string Value);
+    public sealed record Count(int Value);
+}
+
+[Mapper]
+internal partial class SmokeUnionMapper
+{
+    internal partial SmokeUnionOutput Map(SmokeUnionInput source);
+
+    [MapConverter]
+    private static SmokeUnionOutput.Count ToCount(SmokeUnionInput.Number source) => new(source.Value + 1);
+
+    [MapConverter]
+    private static SmokeUnionOutput.Label ToLabel(SmokeUnionInput.Text source) => new(source.Value);
 }

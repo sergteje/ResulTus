@@ -88,6 +88,15 @@ public class UnionVariantMappingTests
         run.Diagnostics.Should().Contain(diagnostic => diagnostic.Id == "RESULTMAP006");
     }
 
+    /// <summary>GIVEN a converter returning an unrelated type WHEN generated THEN the wrong target is diagnosed.</summary>
+    [Fact]
+    public void GivenWrongTarget_WhenGenerated_ThenReportsDiagnostic()
+    {
+        var source = Source.Replace("private Envelope<string>.Output.Number ConvertSecond", "private Envelope<int>.Output.Number ConvertSecond");
+        var run = MapperGeneratorHarness.Run(source, withUnion: true);
+        run.Diagnostics.Should().Contain(diagnostic => diagnostic.Id == "RESULTMAP006");
+    }
+
     /// <summary>GIVEN a whole-wrapper converter and explicit variant converters WHEN generated THEN the conflict is diagnosed.</summary>
     [Fact]
     public void GivenWholeUnionConverter_WhenGenerated_ThenReportsConflict()

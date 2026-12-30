@@ -74,6 +74,10 @@ Check(PackedFormValidator.Instance.Validate(new PackedForm { Name = "" }).IsFail
     "Contracts.SourceGenerators");
 Check(new PackedMapper().ToDto(new PackedCustomer { Name = "Ada" }).Name == "Ada",
     "Mapper.SourceGenerators");
+var variantMapper = new PackedUnionMapper();
+Check(variantMapper.Map(new PackedUnionInput.Number(41)).Match(onLabel: _ => -1, onCount: count => count.Value) == 42
+    && variantMapper.Map(new PackedUnionInput.Text("ok")).Match(onLabel: label => label.Value, onCount: _ => "") == "ok",
+    "Mapper.SourceGenerators explicit union variants");
 var packedFallible = new PackedFallibleMapper().Map(new PackedFallibleInput { Value = "42" });
 Check(packedFallible.TryGetValue(out var packedValue, out _) && packedValue?.Value == 42,
     "Mapper.SourceGenerators fallible");
@@ -183,4 +187,31 @@ public partial class PackedFallibleMapper
     private static Result<int> Parse(string input) => int.TryParse(input, out var value)
         ? Result<int>.Success(value)
         : Result<int>.Failure(PackedErrors.InvalidNumber());
+}
+
+// Explicit variant converters: generated unions and the mapper are compiled together.
+[Union]
+internal partial record PackedUnionInput
+{
+    public sealed record Number(int Value);
+    public sealed record Text(string Value);
+}
+
+[Union]
+internal partial record PackedUnionOutput
+{
+    public sealed record Label(string Value);
+    public sealed record Count(int Value);
+}
+
+[Mapper]
+internal partial class PackedUnionMapper
+{
+    internal partial PackedUnionOutput Map(PackedUnionInput source);
+
+    [MapConverter]
+    private static PackedUnionOutput.Count ToCount(PackedUnionInput.Number source) => new(source.Value + 1);
+
+    [MapConverter]
+    private static PackedUnionOutput.Label ToLabel(PackedUnionInput.Text source) => new(source.Value);
 }

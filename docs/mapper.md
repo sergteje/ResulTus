@@ -515,7 +515,7 @@ var searchDto = new SearchMapper().ToDto(new SearchQueryResult
 bool hasBest = searchDto.Best.IsSome;
 ```
 
-Attributed `[Union]` hierarchies are not structurally mapped; use a `[MapConverter]` or
+Generated `[Union]` wrappers support exhaustive explicit variant mappings: declare a partial mapping method and one `[MapConverter]` per exact source nested variant and destination nested variant. At least one explicit variant pair selects this path. All source variants must map exactly once; conflicting whole-wrapper converters are rejected. The generated code calls named `Match` branches and destination factories, evaluates only the active converter, and never infers variant names. With `[MapFallible]`, matching Result converters return their exact failure and exceptions propagate. For other union families use a converter or
 manual code for those types.
 
 ## Diagnostics

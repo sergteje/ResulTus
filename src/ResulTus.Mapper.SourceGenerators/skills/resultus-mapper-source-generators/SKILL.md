@@ -20,7 +20,7 @@ Use this skill when a `[Mapper]` partial method is not generated, when resolving
 - Collections and dictionaries support only the documented collection/dictionary interfaces and concrete types; unsupported shapes report `RESULTMAP004`.
 - `[MapStrictSource(true)]` checks consumed root source members during object creation, update and projection. Method overrides mapper; explicit source exclusions count, and nested descendants are not checked individually.
 - Convention flattening supports up to four nested source segments; ambiguous flattening reports `RESULTMAP007` and requires `[MapProperty]` or `[MapIgnoreTarget]`.
-- `Option<T>`/`Either<TLeft,TRight>` map structurally only when `ResulTus.Union` is referenced; `[Union]` hierarchies require a converter or manual code.
+- `Option<T>`/`Either<TLeft,TRight>` map structurally only when `ResulTus.Union` is referenced; `[Union]` wrappers support one explicit converter per exact nested source variant to a destination variant, never name inference; use matching Result tier/error type for fallible branches.
 - Creation methods return a target; two-parameter void update methods write public mutable members of an existing class instance. Both reference root arguments are guarded; `[MapSkipNull]` omits null source values. Ignore/false-condition leaves existing values intact.
 
 - Projection methods take no parameters and return `Expression<Func<TSource, TTarget>>`. Pass
