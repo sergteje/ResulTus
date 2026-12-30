@@ -81,8 +81,22 @@ public class ResultErrorOpenApiDocumentTests
         ReadCodes(orders.GetProperty("409")).Should().Equal("CONFLICT");
         ReadCodes(orders.GetProperty("422")).Should().Equal("MISSING_A", "MISSING_B");
         ReadCodes(orders.GetProperty("503")).Should().Equal("SLOW");
-        orders.GetProperty("200").GetProperty("content").GetProperty("application/json").GetProperty("schema")
-            .GetProperty("type").GetString().Should().Be("integer");
+        var successSchema = orders.GetProperty("200").GetProperty("content").GetProperty("application/json")
+            .GetProperty("schema");
+        var successType = successSchema.GetProperty("type");
+        // The default web JSON options allow numeric strings on input. ASP.NET's
+        // JSON Schema 3.1 represents int as the precise integer/string union.
+        if (successType.ValueKind == JsonValueKind.Array)
+        {
+            successType.EnumerateArray().Select(type => type.GetString()).Order(StringComparer.Ordinal)
+                .Should().Equal("integer", "string");
+        }
+        else
+        {
+            successType.GetString().Should().Be("integer");
+        }
+
+        successSchema.GetProperty("format").GetString().Should().Be("int32");
         foreach (var status in new[] { "409", "422", "503" })
         {
             orders.GetProperty(status).GetProperty("content").GetProperty("application/problem+json")

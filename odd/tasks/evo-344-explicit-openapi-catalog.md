@@ -21,6 +21,8 @@ and #341 contextual policy. One independent PR for #344, no package release or v
 - D5 — Ordinary and native packed consumers must execute, verify candidate packages and retain all previously existing cases. Native proof builds actual route metadata with the RequestDelegate overload; does not claim native OpenAPI generation or response serialization. No workflow changes.
 - D6 — CI pending; no build/test claims from source inspection. API snapshots, docs, skills, all four TFMs, existing coverage threshold, packed consumers and Native AOT remain required.
 
+- D7 — V1 `07ec45ee0456272fd17038f20ab5118f29eaddc1` run 52708341546: ordinary test failed only on the integer success schema assertion at line 84 (JSON Schema type was an array, not a string). Earlier status and code assertions passed. Actual restoration/audit graph test passed; build zero warnings/errors, AspNetCore 146/146 on net8/9/11 and 147/148 on net10. Packed native used actual ILC and executed, 25/25 ordinary isolated and 7 compiler cases, docs and previous AOT passed. V2 handles the generated schema's string or exact integer/string array representation and requires format int32. The official ASP.NET Core 10 schema mapping documents this union under the default AllowReadingFromString option: https://learn.microsoft.com/aspnet/core/fundamentals/openapi/include-metadata?view=aspnetcore-10.0. No unrelated or nullable type is accepted; no product, dependency, assertions outside this schema representation or workflow changes. Exact V2 CI required.
+
 ## Acceptance
 
 | Spec | Candidate evidence | Status |
