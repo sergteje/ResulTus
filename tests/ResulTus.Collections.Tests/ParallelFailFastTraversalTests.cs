@@ -25,8 +25,22 @@ public sealed class ParallelFailFastTraversalTests
         Assert.Equal(1, source.DisposeCount);
         if (count != 0)
         {
-            Assert.Throws<NotSupportedException>(() => ((IList<int>)values)[0] = 100);
+            Assert.Throws<NotSupportedException>(() => ((IList<int>)values!)[0] = 100);
         }
+    }
+
+    /// <summary>A nullable success remains an actual success, not an internal stop marker.</summary>
+    [Fact]
+    public async Task Success_ShouldPreserveNullablePayload()
+    {
+        var token = TestContext.Current.CancellationToken;
+        var source = new TestRows(2);
+        var result = await source.Read().TraverseParallelFailFastAsync(static (index, _) => Task.FromResult(
+            Result<string?, string>.Success(index == 0 ? null : "row")), 2, token);
+
+        Assert.True(result.TryGetValue(out var values));
+        Assert.Equal(new string?[] { null, "row" }, values);
+        Assert.Equal(1, source.DisposeCount);
     }
 
     /// <summary>Synchronous first or middle failure stops before another source read; collect remains unchanged.</summary>
