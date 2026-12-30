@@ -4,6 +4,12 @@ All notable changes to `ResulTus.AspNetCore` are documented in this file.
 
 ## [Unreleased]
 
+### Added
+
+- Opt-in immutable `ResultHttpPolicy`, application and endpoint registrations, and contextual
+  status selectors for the existing Minimal API and MVC converters. Exact code rules precede
+  type rules; explicit per-call selectors and existing defaults remain intact.
+
 ## [1.13.0] - 2026-12-26
 
 ### Added

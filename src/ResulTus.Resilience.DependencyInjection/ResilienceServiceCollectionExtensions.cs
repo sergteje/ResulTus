@@ -387,6 +387,88 @@ public static class ResilienceServiceCollectionExtensions
         return services;
     }
 
+    /// <summary>
+    /// Validates and registers typed named policies as a batch, returning configuration issues
+    /// instead of throwing for recognized invalid options. Existing registrations are not replaced.
+    /// </summary>
+    /// <param name="services">The service collection to register into.</param>
+    /// <param name="policies">The named options; keys must be non-secret policy identifiers.</param>
+    /// <returns>The same service collection on success, or the first invalid field of each
+    /// invalid policy in input enumeration order on failure.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="services"/> or <paramref name="policies"/> is null.</exception>
+    /// <remarks>
+    /// Invalid configuration leaves the service collection unchanged. All supplied options are
+    /// validated, including keys already registered; on success the earlier registration wins.
+    /// Options must not be changed concurrently during this startup operation. Unexpected
+    /// exceptions propagate; only recognized builder option errors are reported. This method
+    /// does not bind configuration, resolve services or reload policies.
+    /// </remarks>
+    public static Result<IServiceCollection, IReadOnlyList<ResiliencePolicyConfigurationIssue>> TryAddNamedResiliencePolicies(
+        this IServiceCollection services,
+        IReadOnlyDictionary<string, ResilienceOptions> policies)
+    {
+        ArgumentNullException.ThrowIfNull(services);
+        ArgumentNullException.ThrowIfNull(policies);
+
+        var prepared = new List<(string Name, ResiliencePolicy Policy)>(policies.Count);
+        var issues = new List<ResiliencePolicyConfigurationIssue>();
+        foreach (var (name, options) in policies)
+        {
+            if (string.IsNullOrWhiteSpace(name))
+            {
+                issues.Add(new(string.Empty, "Name"));
+                continue;
+            }
+
+            if (options is null)
+            {
+                issues.Add(new(name, "Options"));
+                continue;
+            }
+
+            try
+            {
+                prepared.Add((name, BuildPolicy(options)));
+            }
+            catch (ArgumentException exception) when (GetOptionField(exception.ParamName) is { } field)
+            {
+                issues.Add(new(name, field));
+            }
+        }
+
+        if (issues.Count > 0)
+        {
+            return Result<IServiceCollection, IReadOnlyList<ResiliencePolicyConfigurationIssue>>.Failure(issues.AsReadOnly());
+        }
+
+        foreach (var (name, policy) in prepared)
+        {
+            services.TryAddKeyedSingleton<ResiliencePolicy>(name, policy);
+        }
+
+        return Result<IServiceCollection, IReadOnlyList<ResiliencePolicyConfigurationIssue>>.Success(services);
+    }
+
+    private static string? GetOptionField(string? parameterName)
+        => parameterName switch
+        {
+            "maxAttempts" => nameof(ResilienceOptions.RetryMaxAttempts),
+            "baseDelay" => nameof(ResilienceOptions.RetryBaseDelay),
+            "backoffFactor" => nameof(ResilienceOptions.RetryBackoffFactor),
+            "maxDelay" => nameof(ResilienceOptions.RetryMaxDelay),
+            "timeout" => nameof(ResilienceOptions.Timeout),
+            "deadline" => nameof(ResilienceOptions.Deadline),
+            "failureThreshold" => nameof(ResilienceOptions.CircuitBreakerFailureThreshold),
+            "openDuration" => nameof(ResilienceOptions.CircuitBreakerOpenDuration),
+            "maxHedgedAttempts" => nameof(ResilienceOptions.HedgeMaxAttempts),
+            "hedgeDelay" => nameof(ResilienceOptions.HedgeDelay),
+            "permitLimit" => nameof(ResilienceOptions.RateLimitPermitLimit),
+            "window" => nameof(ResilienceOptions.RateLimitWindow),
+            "queueLimit" => nameof(ResilienceOptions.RateLimitQueueLimit),
+            "policyName" => nameof(ResilienceOptions.TelemetryName),
+            _ => null,
+        };
+
     private static ResiliencePolicy BuildPolicy(ResilienceOptions options)
         => new ResiliencePolicyBuilder().Configure(options).Build();
 

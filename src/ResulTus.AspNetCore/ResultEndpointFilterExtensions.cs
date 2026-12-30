@@ -30,7 +30,8 @@ namespace ResulTus.AspNetCore;
 /// The typed overload requires an explicit error projector because the error type is the policy
 /// that decides its status; <c>ResulTus.Validation</c> bridges
 /// <c>Result&lt;TSuccess, ValidationErrors&gt;</c> through its own explicit conversion. The filters
-/// always use the default status mapping; a handler that needs a custom selector calls
+/// use the endpoint, global and default mapping precedence. Without an opt-in policy the default
+/// is unchanged; a handler that needs a per-call selector calls
 /// <c>ToHttpResult(statusSelector)</c> or the typed conversion itself.
 /// </para>
 /// </remarks>
