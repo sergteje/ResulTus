@@ -163,7 +163,7 @@ record, and a non-zero Gen 1/Gen 2 must be added the day a measured run shows on
 | FluentResults_Create_Success | 18.7471 ns | 0.0268 | **112 B** |
 | FluentResults_Create_Failure | 40.6202 ns | 0.0573 | **240 B** |
 
-**Verdict:** every row below 1 ns is a tie by the noise-floor rule — that includes CSharpFunctionalExtensions' `0.0544 ns` failure, which is not a loss we can measure. The meaningful result is `Create_Failure`: **0.0192 ns and 0 B** against ErrorOr's `11.65 ns` + **88 B** and FluentResults' `40.62 ns` + **240 B**, i.e. **607x** and **2116x** faster with no allocation while they allocate an error object. ZeroResult's `0.3182 ns` is also zero-allocation; the gap is real in direction but is not the story — the story is that every competitor except ZeroResult must allocate to report a failure.
+**Historical observation, not a latency verdict:** the near-zero creation means in this table cannot establish a speed ratio. The exact October local source is not retained here; the first repository revision of this fixture (`781bf11c`, 2026-11-08) used non-escaping local results, as did the released source before #401. The old failure speed ratios are retired. Nor does an unobservable zero-allocation row establish that creating a class-based error allocates nothing. See the [observable Core measurements](#post-evo-campaign--measured-2026-12-30) from #401 and the independently sunk unique-message failure measurements below. Changing the fixture is not a measured product regression.
 
 ### Result matching - measured 2026-10-29
 
@@ -322,9 +322,7 @@ FluentResults is the exception that proves the point: at 8 B per element it shou
 | ZeroResult_Failure_Allocation | 0.2633 ns | 0 B |
 | FluentResults_Success_Allocation | 16.8744 ns | **112 B** |
 
-**Verdict:** every row except FluentResults is below 1 ns and several collapsed to `0.0000 ns`, meaning the JIT eliminated the work — which is exactly the result we want, and exactly why the nanosecond column is not a ranking. All are **ties** by the noise-floor rule.
-
-The allocation rule itself holds: **ResulTus allocates 0 B on success and on failure.** Do not quote a speed ratio against `ZeroResult_Failure_Allocation` from this run: it measured `0.0000` for us, so there is no difference left to divide. The 2026-10-27 figure of `6.5x` is retired.
+**Historical observation, not a latency verdict:** several means collapsed to `0.0000 ns`; timing is unresolvable, not a faster operation or evidence of ties against every peer. A zero-allocation reading from a non-observable result is likewise insufficient on its own. The 2026-10-27 figure of `6.5x` remains retired. The independently sunk unique-message measurements below and the [observable Core measurements](#post-evo-campaign--measured-2026-12-30) from #401 provide the separate allocation evidence without relying on these near-zero means.
 
 ### Failure path from a unique message — measured 2026-11-06
 
@@ -917,14 +915,14 @@ Measured 2026-10-29, Intel Core i7-6700, .NET SDK 10.0.403, post-B1 (`Error` 24 
 
 | Benchmark area | Standing | Margin |
 | --- | --- | --- |
-| Creation — success | Tie (noise floor) | all rows < 1 ns |
-| Creation — failure | **Win** | 607x vs ErrorOr (88 B allocated), 2116x vs FluentResults (240 B), 0 B |
+| Creation — success | **Historical timing inconclusive** | near-zero rows do not rank the libraries; see the observable #401 fixture |
+| Creation — failure | **Historical timing inconclusive** | near-zero denominator; no speed ratio or allocation verdict from unobservable results alone |
 | Match — vs FluentResults | **Win** | 23x / 14x, 0 B vs 96 B / 88 B |
 | Match — vs CSharpFunctionalExtensions | **Win** | 2.1x / 1.4x |
 | Match — vs ZeroResult | **Tie on success, unresolved loss on failure** | 0.9235 vs 0.9391; failure 1.3834 vs 0.7818 did not reproduce (§4.1, Finding 4) |
 | Match — vs ErrorOr | **Unresolved, ErrorOr ahead** | ahead in every run, magnitude swung 33% → 250% |
-| Allocation — success | Tie (noise floor) | 0 B, ZeroMeasurement |
-| Allocation — failure | **0 B** | the speed column is eliminated code, not a ranking |
+| Allocation — success | **Historical timing inconclusive** | near-zero means; see the observable #401 fixture for allocation evidence |
+| Allocation — failure | **Historical timing inconclusive** | zero measurement is not a speed ranking or sufficient allocation evidence on its own |
 | Failure path from a unique message | **Win on allocation vs 3 of 4, tie vs CSharpFunctionalExtensions** | 0 B vs 32 B / 88 B / 272 B / 0 B; 3.0x–18x faster, 1.08x ahead of the 0 B competitor (§4.6) |
 | Struct size — generic tier | **Win** | `Result<int, 8-byte error>` = **13 B**, measured against the aligned 16 B alternative with no resolvable performance gain (§4.5); every competitor is 16 B |
 | Struct size — default tier | **Documented loss** | `Result<int>` 32 B vs 16 B; deliberate trade for zero allocation on both paths |
