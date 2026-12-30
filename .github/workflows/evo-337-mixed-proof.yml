@@ -1,0 +1,212 @@
+name: EVO-337 mixed public Union compatibility proof
+on:
+  push:
+    branches: [proof/evo-337-mixed-public-union-v1]
+    paths: ['.github/workflows/evo-337-mixed-proof.yml']
+permissions:
+  contents: read
+jobs:
+  verify:
+    if: github.repository == 'sergteje/ResulTus' && github.event_name == 'push' && github.ref == 'refs/heads/proof/evo-337-mixed-public-union-v1'
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: fc89db59f640887994d6b604ccf63e0547c52177
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73
+        with:
+          dotnet-version: |
+            11.0.x
+            10.0.x
+      - name: Verify published package identities and pack exact Mapper candidate
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = fc89db59f640887994d6b604ccf63e0547c52177
+          work="$RUNNER_TEMP/mixed-union-proof"
+          mkdir -p "$work/public" "$work/feed" "$work/consumer"
+          for pair in resultus.union:0.3.0 resultus.union.sourcegenerators:0.4.0 resultus:1.9.0; do
+            id=${pair%:*}; version=${pair#*:}
+            curl --fail --silent --show-error --location --retry 2 \
+              "https://api.nuget.org/v3-flatcontainer/$id/$version/$id.$version.nupkg" \
+              -o "$work/public/$id.$version.nupkg"
+            unzip -tq "$work/public/$id.$version.nupkg"
+            unzip -p "$work/public/$id.$version.nupkg" '*.nuspec' | grep -E '<(id|version|dependency)(>| )'
+            sha256sum "$work/public/$id.$version.nupkg"
+          done
+          dotnet pack src/ResulTus.Mapper/ResulTus.Mapper.csproj -c Release -o "$work/feed"
+          dotnet pack src/ResulTus.Mapper.SourceGenerators/ResulTus.Mapper.SourceGenerators.csproj -c Release -o "$work/feed"
+          test "$(find "$work/feed" -maxdepth 1 -name '*.nupkg' | wc -l)" -eq 2
+          for id in ResulTus.Mapper ResulTus.Mapper.SourceGenerators; do
+            package="$work/feed/$id.1.4.0.nupkg"
+            test -f "$package"
+            unzip -p "$package" '*.nuspec' > "$work/$id.nuspec"
+            cat "$work/$id.nuspec"
+            if grep -q '<dependency ' "$work/$id.nuspec"; then
+              echo "Unexpected candidate package dependency"; exit 1
+            fi
+            sha256sum "$package"
+          done
+      - name: Create isolated mixed consumer
+        shell: bash
+        run: |
+          set -euo pipefail
+          work="$RUNNER_TEMP/mixed-union-proof"
+          cd "$work/consumer"
+          cat > NuGet.Config <<EOF
+          <?xml version="1.0" encoding="utf-8"?>
+          <configuration>
+            <packageSources>
+              <clear />
+              <add key="candidate" value="$work/feed" />
+              <add key="nuget.org" value="https://api.nuget.org/v3/index.json" />
+            </packageSources>
+            <packageSourceMapping>
+              <packageSource key="candidate">
+                <package pattern="ResulTus.Mapper" />
+                <package pattern="ResulTus.Mapper.SourceGenerators" />
+              </packageSource>
+              <packageSource key="nuget.org">
+                <package pattern="ResulTus" />
+                <package pattern="ResulTus.Union" />
+                <package pattern="ResulTus.Union.SourceGenerators" />
+                <package pattern="Microsoft.*" />
+                <package pattern="runtime.*" />
+              </packageSource>
+            </packageSourceMapping>
+          </configuration>
+          EOF
+          cat > Mixed.csproj <<'EOF'
+          <Project Sdk="Microsoft.NET.Sdk">
+            <PropertyGroup>
+              <TargetFramework>net10.0</TargetFramework>
+              <OutputType>Exe</OutputType>
+              <Nullable>enable</Nullable>
+              <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+              <EmitCompilerGeneratedFiles>true</EmitCompilerGeneratedFiles>
+            </PropertyGroup>
+            <ItemGroup>
+              <PackageReference Include="ResulTus.Mapper" Version="[1.4.0]" />
+              <PackageReference Include="ResulTus.Mapper.SourceGenerators" Version="[1.4.0]" />
+              <PackageReference Include="ResulTus.Union" Version="[0.3.0]" />
+              <PackageReference Include="ResulTus.Union.SourceGenerators" Version="[0.4.0]" />
+            </ItemGroup>
+          </Project>
+          EOF
+          cat > Program.cs <<'EOF'
+          using System;
+          using ResulTus;
+          using ResulTus.Mapper;
+          using ResulTus.Union;
+
+          var direct = new DirectMapper();
+          var number = new Envelope<string>.Input.Number(40);
+          var text = new Envelope<string>.Input.Text(null);
+          if (direct.Map(number).Match(onLabel: _ => -1, onCount: v => v.Value) != 41
+              || direct.MapOther(number).Match(onText: _ => -1, onAmount: v => v.Value) != 42
+              || direct.Map(text).Match(onLabel: v => v.Value ?? "null", onCount: _ => "wrong") != "null"
+              || direct.Calls != 3)
+          {
+              throw new InvalidOperationException("Explicit variant mapping or pair scope failed.");
+          }
+          var fallible = new FallibleMapper();
+          var failed = fallible.Map(new Envelope<string>.Input.Number(0));
+          var success = fallible.Map(new Envelope<string>.Input.Number(42));
+          if (failed.Match(_ => -1, error => error.Code) != 17
+              || success.Match(output => output.Match(onLabel: _ => -1, onCount: value => value.Value), _ => -1) != 42
+              || fallible.Calls != 2)
+          {
+              throw new InvalidOperationException("Exact typed Result failure or branch evaluation failed.");
+          }
+          Console.WriteLine("mixed public Union: direct, nested generic, nullable payload, pair scope and typed fallible assertions passed");
+
+          public partial class Envelope<T>
+          {
+              [Union]
+              public partial record Input
+              {
+                  public sealed record Number(int Value);
+                  public sealed record Text(T? Value);
+              }
+              [Union]
+              public partial record Output
+              {
+                  public sealed record Label(T? Value);
+                  public sealed record Count(int Value);
+              }
+          }
+          [Union]
+          public partial record Other
+          {
+              public sealed record Text(string? Value);
+              public sealed record Amount(int Value);
+          }
+          [Mapper]
+          public partial class DirectMapper
+          {
+              public int Calls { get; private set; }
+              public partial Envelope<string>.Output Map(Envelope<string>.Input value);
+              public partial Other MapOther(Envelope<string>.Input value);
+              [MapConverter]
+              private Envelope<string>.Output.Count Count(Envelope<string>.Input.Number x) { Calls++; return new(x.Value + 1); }
+              [MapConverter]
+              private Envelope<string>.Output.Label Label(Envelope<string>.Input.Text x) { Calls++; return new(x.Value); }
+              [MapConverter]
+              private Other.Amount OtherNumber(Envelope<string>.Input.Number x) { Calls++; return new(x.Value + 2); }
+              [MapConverter]
+              private Other.Text OtherText(Envelope<string>.Input.Text x) { Calls++; return new(x.Value); }
+          }
+          public sealed record Failure(int Code);
+          [Mapper]
+          public partial class FallibleMapper
+          {
+              public int Calls { get; private set; }
+              [MapFallible]
+              public partial Result<Envelope<string>.Output, Failure> Map(Envelope<string>.Input value);
+              [MapConverter]
+              private Result<Envelope<string>.Output.Count, Failure> Count(Envelope<string>.Input.Number x)
+              {
+                  Calls++;
+                  return x.Value == 0 ? Result<Envelope<string>.Output.Count, Failure>.Failure(new(17))
+                      : Result<Envelope<string>.Output.Count, Failure>.Success(new(x.Value));
+              }
+              [MapConverter]
+              private Envelope<string>.Output.Label Label(Envelope<string>.Input.Text x) { Calls++; return new(x.Value); }
+          }
+          EOF
+          cat > "$work/verify-graph.sh" <<'EOF'
+          set -euo pipefail
+          work="$RUNNER_TEMP/mixed-union-proof"
+          cd "$work/consumer"
+          jq -e '[.libraries|keys[]|select(startswith("ResulTus"))] | sort == ["ResulTus.Mapper.SourceGenerators/1.4.0","ResulTus.Mapper/1.4.0","ResulTus.Union.SourceGenerators/0.4.0","ResulTus.Union/0.3.0","ResulTus/1.9.0"]' obj/project.assets.json
+          jq -r '.libraries|keys[]|select(startswith("ResulTus"))' obj/project.assets.json
+          for pair in resultus.union:0.3.0 resultus.union.sourcegenerators:0.4.0 resultus:1.9.0; do
+            id=${pair%:*}; version=${pair#*:}; folder="$work/packages/$id/$version"
+            jq -e '.source == "https://api.nuget.org/v3/index.json"' "$folder/.nupkg.metadata"
+            cmp "$folder/$id.$version.nupkg" "$work/public/$id.$version.nupkg"
+            sha256sum "$folder/$id.$version.nupkg"
+          done
+          for id in ResulTus.Mapper ResulTus.Mapper.SourceGenerators; do
+            lower=${id,,}; folder="$work/packages/$lower/1.4.0"
+            jq -e --arg feed "$work/feed" '.source == $feed' "$folder/.nupkg.metadata"
+            cmp "$folder/$lower.1.4.0.nupkg" "$work/feed/$id.1.4.0.nupkg"
+            sha256sum "$folder/$lower.1.4.0.nupkg"
+          done
+          echo "exact mixed graph and package bytes verified"
+          EOF
+          dotnet restore Mixed.csproj --configfile NuGet.Config --packages "$work/packages" --no-http-cache
+          bash "$work/verify-graph.sh"
+          dotnet build Mixed.csproj -c Release --no-restore
+          dotnet run --project Mixed.csproj -c Release --no-build --no-restore
+      - name: Install Native AOT prerequisites
+        run: sudo apt-get update && sudo apt-get install -y clang zlib1g-dev
+      - name: Publish and run exact mixed Native AOT consumer
+        shell: bash
+        run: |
+          set -euo pipefail
+          work="$RUNNER_TEMP/mixed-union-proof"
+          cd "$work/consumer"
+          dotnet restore Mixed.csproj -r linux-x64 -p:PublishAot=true --configfile NuGet.Config --packages "$work/packages" --no-http-cache
+          bash "$work/verify-graph.sh"
+          dotnet publish Mixed.csproj -c Release -r linux-x64 -p:PublishAot=true --no-restore -o "$work/publish-aot"
+          "$work/publish-aot/Mixed"
