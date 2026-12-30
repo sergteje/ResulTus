@@ -18,10 +18,10 @@ Test runner: Release Mapper tests across net8–11, packed compiler consumer and
 
 | Task | Specs | Route | Status | Commit |
 |---|---|---|---|---|
-| T1 | S1,S2,S6 | Document decision and explicit two-method pattern | In progress | — |
-| T2 | S3,S4 | Add focused generated mapping tests without product edits | Pending | — |
-| T3 | S5 | Add packed consumer and AOT witness after shared fixture owner integrates | Pending | — |
-| T4 | S3,S4,S5 | Full existing Release verification; record evidence | Pending | — |
+| T1 | S1,S2,S6 | Document decision and explicit two-method pattern | Complete | 35ec80fd642d329cecba4f3db5565e1ab1e00bce |
+| T2 | S3,S4 | Add focused generated mapping tests without product edits | Complete | 8c53356315f0a0c9318e26708aae38cfdc15e51c |
+| T3 | S5 | Add packed consumer and AOT witness after shared fixture owner integrates | Complete | bd62ec7dacf3c8cbfb621250844ffa0da4aaa7df |
+| T4 | S3,S4,S5 | Full existing Release verification; record evidence | Complete | 64d122b82d8f3253daef4470e0287976b208f4ad |
 
 ## Log
 
@@ -30,3 +30,5 @@ Test runner: Release Mapper tests across net8–11, packed compiler consumer and
 - L3 — Initial base 299878753a49c8fd5ae5e9f087f1b3fe8445d780. Shared guide, packed and AOT fixtures are staged only after #337 integration; no generator or runtime files will be edited.
 
 - L4 — Replayed the ODD and independent test draft on the verified #337 integration 58175642efb648d7c199c166e24bd8e873088ef9; preserve existing shared witnesses.
+
+- L5 — Exact candidate `bd62ec7dacf3c8cbfb621250844ffa0da4aaa7df` (five paths, +250/-0; no product/API/dependency/version edits). The proof commit `64d122b82d8f3253daef4470e0287976b208f4ad` adds only a temporary reusable CI caller on a separate proof branch. [Run 52685036453](https://github.com/sergteje/ResulTus/actions/runs/52685036453) passed all 12 jobs. Raw build/test job 163048010523: 9,501 passed, zero failed/skipped; 84 assembly/TFM combinations, 173 Mapper tests per net8–11 (five new cases per TFM), 0 warnings/errors, Mapper runtime line coverage 100% (40/40), 25 valid skills. Coverage artifact 18214535825, SHA-256 `cb2012a273ca6e81274f639ef274c6f759aece9109f5e036eba991bde3eb1891`. Isolated packed consumer job 163048010831 restored only Mapper 1.4.0 and Mapper.SourceGenerators 1.4.0 from the candidate feed, built and executed the explicit reverse witness; packed feed artifact 18214037091, SHA-256 `c2bb127ae2c4df104b14056ac3f414eda93d799e172c270d371451047fe75441`. All assertions passed in Windows trimmed and Native AOT job 163048010781 and Linux Native AOT job 163048010863. All seven compiler-package matrix jobs succeeded. No published version changed. No performance claim: no runtime code was modified. Mixed old-public-baseline verification is applicable to the ordinary PR because an isolated consumer path changed; await its actual result before integration.
