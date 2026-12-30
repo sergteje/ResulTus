@@ -13,9 +13,9 @@ Test runner: dotnet test ResulTus.slnx -c Release; exact hosted reusable CI and 
 
 | Task | Spec | Route | Status | Commit |
 |---|---|---|---|---|
-| T1 | S1 | Public contract, bounded scheduler and deterministic tests | Pending | — |
-| T2 | S1 | API snapshot, docs, package skill, packed/AOT consumer | Pending | — |
-| T3 | S1 | Synthetic import, Q05 controlled measurements, full reusable CI | Pending | — |
+| T1 | S1 | Public contract, bounded scheduler and deterministic tests | Proven | 74dc613, e68d8f6 |
+| T2 | S1 | API snapshot, docs, package skill, packed/AOT consumer | Proven | b4f4f90 |
+| T3 | S1 | Synthetic import, Q05 controlled measurements, full reusable CI | Proven | b4f4f90 |
 
 ## Log
 
@@ -39,3 +39,5 @@ Test runner: dotnet test ResulTus.slnx -c Release; exact hosted reusable CI and 
 Middle failure ends early and is not an equivalent workload; do not compare it as a speedup. ShortRun confidence intervals are wide, especially async. Raw benchmark inventory and existing baselines are untouched.
 
 - L6: Focused V3 52658021571/job 162959099837 passed all 16 cases (including formerly hanging cooperative pending-read 2 ms). Reusable V3 52658218610/job 162959741638 passed 9,345 tests, four Collections TFMs with 201 cases each, no warnings/errors, 98.04% Collections lines (1003/1023); AOT Windows/Linux, packed consumers and compiler matrix green. Final SkillGate alone failed because description length 270 exceeded 250. Shortened description only, retaining operation keywords; no product/tests/dependency changes. Full V4 pending.
+
+- L7: Complete V4 reusable CI 52659677476, exact candidate b4f4f90726318a447ce6fda7333d9d66450bf9d8, proof 12b21fc568754491eb842738750994abf2a70de9 (only temporary proof workflow differs). All 12 jobs green, raw build job 162964570832 reports 9,345 passed/0 failed/0 skipped over 84 assembly/TFM combinations, 201 Collections tests each .NET8–11, 0 warnings/errors, 98.04% Collections lines (1003/1023), SkillGate 25/25, SnippetGate 42 docs/253 compiled blocks. Coverage artifact 18203921290 SHA256 373137c6bb795df5103054de23dfa72269c4bd97a4293a98dad0125702153c4f; packed feed 18203138631 SHA256 249a1c8944bfb4fa0913e9d799e40acc1ef13100535cd3c0b324406739319b0f. No package publication or version change. Final feature change is this evidence only; ordinary PR gates remain mandatory.
