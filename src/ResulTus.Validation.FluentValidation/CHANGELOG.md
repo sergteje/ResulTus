@@ -4,6 +4,8 @@ All notable changes to `ResulTus.Validation.FluentValidation` are documented in 
 
 ## [Unreleased]
 
+## [1.11.0] - 2026-12-30
+
 ### Added
 
 - Opt-in native severity reports for single or multiple validators, synchronous or asynchronous, retaining order and duplicates without changing ordinary validation results.
