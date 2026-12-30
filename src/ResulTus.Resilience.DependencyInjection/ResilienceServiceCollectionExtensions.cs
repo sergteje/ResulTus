@@ -457,6 +457,7 @@ public static class ResilienceServiceCollectionExtensions
             "backoffFactor" => nameof(ResilienceOptions.RetryBackoffFactor),
             "maxDelay" => nameof(ResilienceOptions.RetryMaxDelay),
             "timeout" => nameof(ResilienceOptions.Timeout),
+            "deadline" => nameof(ResilienceOptions.Deadline),
             "failureThreshold" => nameof(ResilienceOptions.CircuitBreakerFailureThreshold),
             "openDuration" => nameof(ResilienceOptions.CircuitBreakerOpenDuration),
             "maxHedgedAttempts" => nameof(ResilienceOptions.HedgeMaxAttempts),

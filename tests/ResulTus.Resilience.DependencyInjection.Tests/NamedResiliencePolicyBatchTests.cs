@@ -61,6 +61,7 @@ public class NamedResiliencePolicyBatchTests
                 Timeout = TimeSpan.Zero,
                 TelemetryName = "synthetic-option-value-not-in-diagnostics",
             },
+            ["invalid-deadline"] = new() { Deadline = TimeSpan.Zero },
             ["occupied"] = new() { CircuitBreakerFailureThreshold = 2 },
             [" "] = new(),
             ["missing-options"] = null!,
@@ -74,6 +75,7 @@ public class NamedResiliencePolicyBatchTests
             new ResiliencePolicyConfigurationIssue[]
             {
                 new("invalid-retry", nameof(ResilienceOptions.RetryMaxAttempts)),
+                new("invalid-deadline", nameof(ResilienceOptions.Deadline)),
                 new("occupied", nameof(ResilienceOptions.CircuitBreakerOpenDuration)),
                 new(string.Empty, "Name"),
                 new("missing-options", "Options"),
@@ -85,6 +87,7 @@ public class NamedResiliencePolicyBatchTests
         Assert.Null(provider.GetKeyedService<ResiliencePolicy>("valid-before"));
         Assert.Null(provider.GetKeyedService<ResiliencePolicy>("valid-after"));
         Assert.Null(provider.GetKeyedService<ResiliencePolicy>("invalid-retry"));
+        Assert.Null(provider.GetKeyedService<ResiliencePolicy>("invalid-deadline"));
     }
 
     /// <summary>GIVEN every supported builder field failure, THEN the diagnostic field is the
@@ -99,6 +102,7 @@ public class NamedResiliencePolicyBatchTests
             [nameof(ResilienceOptions.RetryBackoffFactor)] = new() { RetryBackoffFactor = double.NaN },
             [nameof(ResilienceOptions.RetryMaxDelay)] = new() { RetryMaxDelay = TimeSpan.Zero },
             [nameof(ResilienceOptions.Timeout)] = new() { Timeout = TimeSpan.Zero },
+            [nameof(ResilienceOptions.Deadline)] = new() { Deadline = TimeSpan.Zero },
             [nameof(ResilienceOptions.CircuitBreakerFailureThreshold)] = new() { CircuitBreakerOpenDuration = TimeSpan.FromSeconds(1) },
             [nameof(ResilienceOptions.CircuitBreakerOpenDuration)] = new() { CircuitBreakerFailureThreshold = 1 },
             [nameof(ResilienceOptions.HedgeMaxAttempts)] = new() { HedgeMaxAttempts = 0 },

@@ -427,6 +427,22 @@ if (!resilient.TryGetValue(out var resilientValue) || resilientValue != 7 || res
     Fail("resilience retry path");
 }
 
+// Resilience total deadline: the late result is rejected using a deterministic monotonic clock.
+var deadlineSmokeClock = new DeadlineSmokeClock();
+var deadlineSmoke = new ResiliencePolicyBuilder()
+    .WithTimeProvider(deadlineSmokeClock)
+    .Deadline(TimeSpan.FromMinutes(1)).Build();
+var deadlineSmokeResult = await deadlineSmoke.ExecuteValueTaskAsync<int, Error>(_ =>
+{
+    deadlineSmokeClock.Timestamp = TimeSpan.FromMinutes(1).Ticks;
+    return ValueTask.FromResult(Result<int, Error>.Success(7));
+}, error => error);
+if (!deadlineSmokeResult.TryGetError(out var deadlineSmokeError)
+    || deadlineSmokeError != ResilienceErrors.DeadlineExceeded())
+{
+    Fail("resilience total deadline path");
+}
+
 // Workflow: a branched pipeline with a compensation, failure and recovery runs under trimming and
 // Native AOT.
 var workflowCompensatedState = -1;
@@ -1288,4 +1304,11 @@ internal partial class SmokeReverseMapper
 
     [MapConverter]
     private static SmokeReverseNumber Decode(int source) => new(source);
+}
+
+file sealed class DeadlineSmokeClock : TimeProvider
+{
+    internal long Timestamp { get; set; }
+    public override long TimestampFrequency => TimeSpan.TicksPerSecond;
+    public override long GetTimestamp() => Timestamp;
 }
