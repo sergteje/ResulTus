@@ -216,7 +216,10 @@ The generator emits nested `new`/member initialization and conditional expressio
 it does not materialize queries, invoke mapping helpers or compile delegates. Scalar flattening
 through nested source objects remains supported. Guarded and nested source getters may be read
 more than once; treat them as pure. This is a structural expression contract, not a promise of
-SQL translation by any provider.
+SQL translation by any provider. Trimming/Native AOT is limited to construction of shapes the
+compiler and BCL can emit safely: on the tested SDK, property/member initializers can emit
+`Expression.Bind(MethodInfo, Expression)` and report IL2026; use constructor-only DTO projection
+shapes in the supported AOT construction path. No trimming warning is suppressed.
 
 ## Convention mapping
 
