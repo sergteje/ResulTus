@@ -1,5 +1,5 @@
 """Shared fixed-lane Mutato proof implementation. Entrypoints bind immutable reviewed lane manifests."""
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 import base64
 import collections
 import gzip
@@ -301,6 +301,19 @@ UNION = LaneSpec(
     witness_replacements=("true", "false"),
     witness_line=111,
     witness_category="ForcedConditional",
+)
+# Independently reviewed nominal Either value pilot. Fixed clone and exactly one existing Fact.
+EITHER = replace(
+    UNION,
+    reviewed_inputs="3c210f11209fcd29ba8558553c65e510131072c3",
+    source_file="src/ResulTus.Union/Either.cs",
+    selected=("EitherAndUnion_PreserveActiveCase",),
+    excluded=("Option_PreservesActiveCase", "Union_AccessorsAndMatch_PreserveActiveCase", "Union_MapFirstAndSecond_PreserveOtherAlternative"),
+    scope_mode="fresh-one-file-one-test-pilot",
+    prior_artifact_key="priorUnionNominalArtifactSha256",
+    prior_artifact_hash="f620722a0f23eeefc73af0bb4c2ac5703cbf8f8c24e8c85fa5d45ba53f0b3827",
+    witness_original="_isRight",
+    witness_line=122,
 )
 TOOL_VERSION = "0.9.15"
 TOOL_COMMIT = "159c39341e87b199a1151f1827148071c9d9e14d"
@@ -756,3 +769,7 @@ def run_collections():
 
 def run_union():
     _run(UNION)
+
+
+def run_either():
+    _run(EITHER)
