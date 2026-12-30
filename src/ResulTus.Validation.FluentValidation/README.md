@@ -172,6 +172,22 @@ validation outcome is required. Selection is not a custom rules engine, and cust
 severity are not projected into errors. No additional trimming or Native AOT
 compatibility is implied by these overloads.
 
+## Opt-in severity reports
+
+Use `instance.ValidateReport(validator)` or `ValidateReportAsync` when native FluentValidation
+severity matters. `ValidateAllReport` / `ValidateAllReportAsync` aggregate validators in
+their original order, including duplicate incidents. Optional native selection and root
+context data use a fresh context per validator, as in the existing opt-in options methods.
+Native Warning and Info map to ValidationSeverity.Warning and Information; Error and unknown
+native severities are blocking. Check `report.HasErrors` and retain the report for advisory
+incidents. CustomState is not copied. The existing Validate/ValidateAll APIs continue to return
+a typed failure for every native failure, regardless of severity. The report does not alter
+FluentValidation rule selection or cascade, and asynchronous cancellation propagates.
+
+The report adapter requires a Validation package containing `ValidationSeverity.Information`.
+The existing public Validation 1.9.0 does not support this additive severity; the report adapter is
+not compatible with that minimum.
+
 ## Related packages
 
 - [`ResulTus`](https://github.com/sergteje/ResulTus/blob/main/src/ResulTus/README.md) — required

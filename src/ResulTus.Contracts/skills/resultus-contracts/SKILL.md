@@ -56,3 +56,5 @@ Return a complete validator and call site using the correct result shape, defaul
 ## References
 
 No additional local files; this skill is self-contained.
+
+Use `ToContractValidationReport` after any completed fluent validation result to explicitly classify evaluated issues. Technical selection/dependency errors remain blocking. No warning-aware cascade or re-execution is implied.
