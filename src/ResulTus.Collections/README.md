@@ -143,6 +143,13 @@ completed side effects are not rolled back. Source storage, report storage and i
 are bounded by batch size and degree, excluding caller-retained snapshots and payload-owned
 memory. No whole-source materialization or retry is performed.
 
+Parallel batch traversal remains collecting, including an entirely failed batch; duplicate source
+rows and null typed errors keep their own positions. Reports already yielded are independent of
+later batches. Normal end of input yields the final partial batch, but a source exception while
+filling a later batch discards that buffered input without running its selectors. Offset addition is
+checked; it does not silently wrap. Use the separate fail-fast traversal when one failed outcome
+should stop admission; batch traversal does not implicitly opt into fail-fast behavior.
+
 ### Value tier — `Result<T>`
 
 ```csharp
