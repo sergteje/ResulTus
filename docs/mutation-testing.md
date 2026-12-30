@@ -106,22 +106,27 @@ reviewed lane manifests and never accept a scope selector. The existing
 Collections dispatch and result contract are unchanged. The two workflows share
 a concurrency group to avoid simultaneous pilot runs.
 
-The Union lane measures only `src/ResulTus.Union/Union.cs` and the existing
-`PropertyTests.EitherAndUnion_PreserveActiveCase` fact, using the fixed
-CsCheck seed `0N0XIzNsQ0O2` and 256 iterations. The test only uses synthetic
-integer values and local invocation counters. Other source files, including all
+The Union lane measures only `src/ResulTus.Union/Union.cs` and three fixed
+native `PropertyTests` facts: `EitherAndUnion_PreserveActiveCase` (fixed CsCheck
+seed `0N0XIzNsQ0O2`, 256 iterations), `Union_AccessorsAndMatch_PreserveActiveCase`
+and `Union_MapFirstAndSecond_PreserveOtherAlternative`. These tests use
+synthetic integer values, pure arithmetic callbacks and local invocation
+counters in the original property fact. Other source files, including all
 serialization and Result conversion code, are outside the mutation scope; no
 allocation, hostile-input, I/O or integration tests run.
 
-The exact isolated proof [run 52848847167](https://github.com/sergteje/ResulTus/actions/runs/52848847167)
+The original one-test isolated proof [run 52848847167](https://github.com/sergteje/ResulTus/actions/runs/52848847167)
 generated 14 mutants in that one file: **4 killed by the selected fact, 10 no
 coverage, 0 survived, 0 timeout, 0 compile error, 0 ignored**. The restricted
 score was 28.57%; all four covered mutants were killed. The uncovered rows are
 outside the selected property test's execution paths. This is a one-file,
 one-test measurement, not a package-wide result or an indication that the
-ten uncovered mutations survived.
+ten uncovered mutations survived. The follow-up adds the two nominal native
+facts to exercise the previously unvisited value access/match/map paths, while
+preserving the older evidence; a new independently verified measurement is
+required before claiming any change in mutation score.
 
-The isolated test project compiles only the unchanged property test file and
+The isolated test project compiles only the property test file and
 linked `PropertyChecks.cs`. Its clone-only metadata removes unused
 FluentAssertions, compiler API, Serialization and Union.SourceGenerators
 references; the original repository projects and dependencies are unchanged.
