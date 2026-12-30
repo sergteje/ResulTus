@@ -26,6 +26,7 @@ if (!(await mediator.Send(new Form())).IsFailure || !(await mediator.Send(new Fo
     throw new InvalidOperationException("Mediator contract integration failed.");
 
 await BehaviorProbe.RunAsync();
+await SelectedBehaviorProbe.RunAsync();
 
 public sealed class Form : IRequest<Result<string>>
 {
