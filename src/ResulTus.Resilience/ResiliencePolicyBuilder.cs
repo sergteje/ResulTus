@@ -19,6 +19,7 @@ public sealed class ResiliencePolicyBuilder
     private double _retryBackoffFactor = 2.0;
     private TimeSpan _retryMaxDelay = TimeSpan.FromSeconds(30);
     private TimeSpan? _timeout;
+    private TimeSpan? _deadline;
     private int _circuitFailureThreshold;
     private TimeSpan _circuitOpenDuration;
     private bool _circuitConfigured;
@@ -153,6 +154,11 @@ public sealed class ResiliencePolicyBuilder
             Timeout(options.Timeout.Value);
         }
 
+        if (options.Deadline.HasValue)
+        {
+            Deadline(options.Deadline.Value);
+        }
+
         if (options.CircuitBreakerFailureThreshold.HasValue || options.CircuitBreakerOpenDuration.HasValue)
         {
             CircuitBreaker(
@@ -197,6 +203,24 @@ public sealed class ResiliencePolicyBuilder
         }
 
         _timeout = timeout;
+        return this;
+    }
+
+    /// <summary>
+    /// Configures a total execution deadline across admission, retries, hedging and execution.
+    /// </summary>
+    /// <param name="deadline">The operation budget; must be positive and at most 4294967294 ms.</param>
+    /// <returns>The same builder, for chaining.</returns>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="deadline"/> is outside the supported timer range.</exception>
+    /// <remarks>Independent of <see cref="Timeout"/>; it cannot force synchronous work or guarantee that abandoned work stopped.</remarks>
+    public ResiliencePolicyBuilder Deadline(TimeSpan deadline)
+    {
+        if (deadline <= TimeSpan.Zero || deadline > _maximumTimerDelay)
+        {
+            throw new ArgumentOutOfRangeException(nameof(deadline), deadline, "Deadline must be positive and at most the platform timer limit (4294967294 ms).");
+        }
+
+        _deadline = deadline;
         return this;
     }
 
@@ -317,7 +341,7 @@ public sealed class ResiliencePolicyBuilder
     }
 
     /// <summary>
-    /// Replaces the clock used for retry delays, timeout timers and circuit-open windows.
+    /// Replaces the clock used for retry delays, timeout/deadline timers and circuit-open windows.
     /// </summary>
     /// <param name="timeProvider">The clock to use; defaults to <see cref="TimeProvider.System"/>.</param>
     /// <returns>The same builder, for chaining.</returns>
@@ -342,6 +366,7 @@ public sealed class ResiliencePolicyBuilder
             _retryBackoffFactor,
             _retryMaxDelay,
             _timeout,
+            _deadline,
             _circuitConfigured ? new CircuitBreaker(_circuitFailureThreshold, _circuitOpenDuration) : null,
             _hedgeMaxAttempts,
             _hedgeDelay,

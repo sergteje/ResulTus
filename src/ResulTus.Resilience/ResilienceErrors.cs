@@ -10,6 +10,9 @@ public static class ResilienceErrors
     /// <summary>The error code of a per-attempt timeout produced by a resilience policy.</summary>
     public const string TimeoutCode = "Resilience.Timeout";
 
+    /// <summary>The error code when the total execution deadline elapses.</summary>
+    public const string DeadlineExceededCode = "Resilience.DeadlineExceeded";
+
     /// <summary>The error code of a fail-fast response while a circuit is open.</summary>
     public const string CircuitOpenCode = "Resilience.CircuitOpen";
 
@@ -21,6 +24,12 @@ public static class ResilienceErrors
     /// </summary>
     /// <returns>A <see cref="ErrorType.Timeout"/> error with code <see cref="TimeoutCode"/>.</returns>
     public static Error Timeout() => Error.Timeout(TimeoutCode, "The operation timed out.");
+
+    /// <summary>
+    /// Creates the terminal error reported when the total operation deadline elapses.
+    /// </summary>
+    /// <returns>A <see cref="ErrorType.Timeout"/> error with code <see cref="DeadlineExceededCode"/>.</returns>
+    public static Error DeadlineExceeded() => Error.Timeout(DeadlineExceededCode, "The operation deadline was exceeded.");
 
     /// <summary>
     /// Creates the error returned without invoking the operation while the circuit is open.

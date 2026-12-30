@@ -4,6 +4,10 @@ All notable changes to `ResulTus.Resilience` are documented in this file.
 
 ## [Unreleased]
 
+### Added
+
+- Opt-in `ResiliencePolicyBuilder.Deadline` and `ResilienceOptions.Deadline` cap the entire operation budget, including waits, retry and hedge stages, without changing per-attempt timeout. Terminal `Resilience.DeadlineExceeded` is distinct from attempt timeout; caller cancellation retains precedence (#350).
+
 ## [1.1.5] - 2026-12-25
 
 ### Fixed
