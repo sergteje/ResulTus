@@ -74,7 +74,7 @@ public sealed class ContractGenerator : IIncrementalGenerator
 
     private static readonly DiagnosticDescriptor NestedContractInjection = new(
         id: "RESULTCONTRACT008",
-        title: "Nested contract requires injected rules",
+        title: "Injected child validator cannot be composed",
         messageFormat: "{0}",
         category: "ResulTus.Contracts",
         defaultSeverity: DiagnosticSeverity.Error,

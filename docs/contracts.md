@@ -416,7 +416,7 @@ a canceled token propagates `OperationCanceledException` even if a rule ignores 
 Mark a rule type with
 `Inject = true` to resolve it from dependency injection through the generated validator
 constructor; the rule type must be a class registered in the container, the validator exposes no
-static `Instance`, and a nested contract declaring injected rules reports `RESULTCONTRACT008`.
+static `Instance`. A parent that composes an injected child also requires an explicit constructor dependency on that child's generated validator.
 
 ## Composition and collections
 
@@ -490,22 +490,35 @@ or protected internal), non-file-local and non-ref-like. Existing top-level vali
 are unchanged; each nested validator's identity includes every containing scope and arity.
 
 Non-generic nested declarations can be composed automatically through object or collection
-properties. The existing generic-child composition restriction applies to nested declarations
-in a generic scope, too; use their closed validator directly. Composed injected dependencies
-remain unsupported. Error paths, ordering and cancellation follow the existing contract rules.
+properties. Dependency-free generic child composition retains its existing diagnostic;
+use their closed validator directly. A child requiring injected rules is composed through
+an explicit generated child-validator constructor parameter, including a constructed generic
+child or containing generic type. The parent has no static Instance in this case.
+
+The parent retains its existing direct injected-rule parameters in original order and appends
+one concrete validator dependency per distinct constructed child type encountered in ordinal
+property order. Direct properties and collections of the same child type share that dependency.
+Register each rule, child validator and parent explicitly at compatible lifetimes, or construct
+them directly. The generator does not discover or register services, infer lifetimes, resolve
+services or capture a scoped dependency in a static field. For example, with injected
+`AddressValidator(ScopedAddressRule rule)`, construct the generated parent as
+`new OrderValidator(new AddressValidator(rule))` or explicitly register both validators and
+their rule in the same scope. Child output paths, order and cancellation are unchanged.
+Injected child validators must be accessible and generated in the same compilation; unresolvable
+constructor dependencies, including cyclic dependencies, receive RESULTCONTRACT008.
 
 ## Diagnostics
 
 | Id | Meaning |
 | --- | --- |
-| `RESULTCONTRACT001` | Unsupported contract shape, including a distinct hidden validated base property. The type must be non-static, non-ref-like and not file-local; nested types need accessible partial class/struct/record containers. Generic child composition and reserved generated names receive this diagnostic. |
+| `RESULTCONTRACT001` | Unsupported contract shape, including a distinct hidden validated base property. The type must be non-static, non-ref-like and not file-local; nested types need accessible partial class/struct/record containers. Dependency-free generic child composition and reserved generated names receive this diagnostic. |
 | `RESULTCONTRACT002` | Length rule needs a non-negative value on a string, array or countable collection; MinLength <= MaxLength. |
 | `RESULTCONTRACT003` | Range rule needs a numeric property, minimum <= maximum and bounds that fit the type. |
 | `RESULTCONTRACT004` | Compare rule needs an existing accessible same-type property; ordering needs `IComparable`. |
 | `RESULTCONTRACT005` | Rule type must be accessible, non-abstract, non-generic, implement `IContractRule<TProperty>` or `IAsyncContractRule<TProperty>`, and have a parameterless constructor (or, with `Inject = true`, be a class with an accessible constructor). |
 | `RESULTCONTRACT006` | Generated `<Type>Validator` name collides with an existing type. |
 | `RESULTCONTRACT007` | Validation attribute on a property that is not readable from the generated validator. |
-| `RESULTCONTRACT008` | Nested contract declares injected rules; injected rules are not supported inside composition. |
+| `RESULTCONTRACT008` | An injected child validator cannot be composed: check accessibility, an available generated child validator, valid injected rule construction and acyclic constructor dependencies. |
 
 ## Limitations and AOT
 
