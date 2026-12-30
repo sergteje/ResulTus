@@ -61,4 +61,41 @@ public class PropertyTests
             }
         }, static value => value.ToString());
     }
+
+    /// <summary>GIVEN both value alternatives WHEN reading and matching THEN only the active alternative is observed.</summary>
+    [Fact]
+    public void Union_AccessorsAndMatch_PreserveActiveCase()
+    {
+        var first = Union<int, int>.First(7);
+        var second = Union<int, int>.Second(11);
+
+        Assert.True(first.IsFirst);
+        Assert.False(first.IsSecond);
+        Assert.True(first.TryGetFirst(out var firstValue));
+        Assert.Equal(7, firstValue);
+        Assert.False(first.TryGetSecond(out _));
+
+        Assert.False(second.IsFirst);
+        Assert.True(second.IsSecond);
+        Assert.False(second.TryGetFirst(out _));
+        Assert.True(second.TryGetSecond(out var secondValue));
+        Assert.Equal(11, secondValue);
+
+        Assert.Equal(8, first.Match(static value => value + 1, static value => value + 2));
+        Assert.Equal(13, second.Match(static value => value + 1, static value => value + 2));
+    }
+
+    /// <summary>GIVEN both value alternatives WHEN mapping THEN the selected side transforms and the other stays intact.</summary>
+    [Fact]
+    public void Union_MapFirstAndSecond_PreserveOtherAlternative()
+    {
+        var first = Union<int, int>.First(7);
+        var second = Union<int, int>.Second(11);
+
+        Assert.Equal(Union<int, int>.First(8), first.MapFirst(static value => value + 1));
+        Assert.Equal(second, second.MapFirst(static value => value + 1));
+
+        Assert.Equal(first, first.MapSecond(static value => value + 2));
+        Assert.Equal(Union<int, int>.Second(13), second.MapSecond(static value => value + 2));
+    }
 }
