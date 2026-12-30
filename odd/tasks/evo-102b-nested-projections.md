@@ -17,10 +17,10 @@ Test runner: existing Release xUnit v3/VSTest, all supported target frameworks; 
 | Task | Spec | Route | Status | Commit |
 |---|---|---|---|---|
 | T1: Decide bounded expression subset | S1,S2,S3,S4 | Existing #378 main and #338 | Design agreed | This document |
-| T2: Add projection-only nested expression construction and cycle guard | S1,S2,S3,S4 | Mapper.SourceGenerators only | Implemented, proof pending | 4acc0490 |
-| T3: Structural/deferred/negative regressions | S2,S3,S4,S5 | Existing Mapper tests | Implemented, proof pending | 63b78ab7 |
-| T4: Packed/AOT fixture and docs/skill/changelog | S1,S3,S5 | Existing supported surfaces | Implemented, proof pending | 3e7a9bbc |
-| T5: Validate exact candidate | S1–S5 | Hosted proof and ordinary gates | Pending | — |
+| T2: Add projection-only nested expression construction and cycle guard | S1,S2,S3,S4 | Mapper.SourceGenerators only | Implemented, proof green | 4acc0490 |
+| T3: Structural/deferred/negative regressions | S2,S3,S4,S5 | Existing Mapper tests | Implemented, proof green | 63b78ab7 |
+| T4: Packed/AOT fixture and docs/skill/changelog | S1,S3,S5 | Existing supported surfaces | Implemented, proof green | 3e7a9bbc |
+| T5: Validate exact candidate | S1–S5 | Hosted proof and ordinary gates | Full proof green; ordinary CI pending | e8db7fd3 |
 
 ## Log
 
@@ -32,3 +32,5 @@ Test runner: existing Release xUnit v3/VSTest, all supported target frameworks; 
 - L5 — V1 [52649654720](https://github.com/sergteje/ResulTus/actions/runs/52649654720) failed both trim/Native AOT jobs on the newly added property-initializer expression-construction fixture. Linux job 162931530554 reports IL2026 on compiler-emitted Expression.Bind(MethodInfo,Expression), with RequiresUnreferencedCode for property metadata. This is a BCL/compiler trim boundary, not a reason to suppress warnings. Keep ordinary JIT member-initializer coverage; use a by-value constructor-only nested DTO expression shape for supported AOT construction and rerun full proof. No product or gate change for the AOT fixture correction.
 
 - L6 — V1 full build/test job 162931530353 passed 9,281 tests (Mapper 161 each net8–11) / 0 failures / 0 skips and zero build warnings/errors; Mapper coverage 40/40 (100%). All six focused nested expression cases passed. Packed-consumer job 162931530409 also reached the aggregate trimmed AOT sample and failed on the exact same SmokeProjectionMapper Expression.Bind IL2026, so compiler matrix was skipped in this failed run. Constructor-only AOT fixture keeps the separate ordinary packed/member-initializer query fixture unchanged. Rerun full reusable CI; no implementation or gate changes.
+
+- L7 — Corrected exact functional candidate 7c507cfa52badb9e0d8e7eec8a6220fbb10a8761, isolated proof e8db7fd3441b41b7a3bb1cb80c3a3d618df573bf differs solely by temporary reusable CI workflow. [Run 52650797199](https://github.com/sergteje/ResulTus/actions/runs/52650797199) passed all 12 jobs including actual ordinary packed nested projection, compiler matrix and both Windows/Linux trim/Native AOT constructor-only expression construction. Raw job 162935294303: 9,281 tests, no failures or skips across 84 project/TFM combinations, zero build warnings/errors, Mapper 161 per net8–11 and 40/40 lines (100%). Coverage artifact 18199761461 SHA256 33cc538fe06aae35961d8068bac3d5d78d68e46dc7d39fbb3ba292b9097aed10; packed feed 18199826150 SHA256 35feaf4fd90f5f540c5fc6954bde1b2ceff7feae2481699c014adc21b0682316. Legacy scalar result/shape and MAP008 negatives pass unchanged. No property-initializer trim suppression, provider-specific translation or runtime performance claim.
