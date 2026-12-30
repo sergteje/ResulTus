@@ -37,3 +37,5 @@ Test runner: dotnet test ResulTus.slnx -c Release; exact hosted reusable CI and 
 | 16 | async | 331.50 / 266.58 | 377.76 / 256.91 | 208.25 / 136.28 |
 
 Middle failure ends early and is not an equivalent workload; do not compare it as a speedup. ShortRun confidence intervals are wide, especially async. Raw benchmark inventory and existing baselines are untouched.
+
+- L6: Focused V3 52658021571/job 162959099837 passed all 16 cases (including formerly hanging cooperative pending-read 2 ms). Reusable V3 52658218610/job 162959741638 passed 9,345 tests, four Collections TFMs with 201 cases each, no warnings/errors, 98.04% Collections lines (1003/1023); AOT Windows/Linux, packed consumers and compiler matrix green. Final SkillGate alone failed because description length 270 exceeded 250. Shortened description only, retaining operation keywords; no product/tests/dependency changes. Full V4 pending.
