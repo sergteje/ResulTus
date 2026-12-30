@@ -1,0 +1,11 @@
+name: EVO-337 bounded union variant mapping full proof V2
+on:
+  push:
+    branches: [proof/evo-337-union-variant-mapping-v2]
+    paths: ['.github/workflows/evo-337-proof.yml']
+permissions:
+  contents: read
+jobs:
+  verify:
+    if: github.repository == 'sergteje/ResulTus' && github.event_name == 'push' && github.ref == 'refs/heads/proof/evo-337-union-variant-mapping-v2'
+    uses: ./.github/workflows/ci.yml
