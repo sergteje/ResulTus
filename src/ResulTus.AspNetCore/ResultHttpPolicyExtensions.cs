@@ -66,16 +66,20 @@ public static class ResultHttpPolicyExtensions
             return ResultHttpStatus.GetStatusCode;
         }
 
-        return error =>
-        {
-            if (endpoint is not null && endpoint.TryGetStatusCode(error, out var status))
-            {
-                return status;
-            }
+        return error => ResolveStatusCode(error.Code, error.Type, endpoint, global);
+    }
 
-            return global is not null && global.TryGetStatusCode(error, out status)
-                ? status
-                : ResultHttpStatus.GetStatusCode(error);
-        };
+    // Metadata declarations and live conversions share exactly the same code/type precedence.
+    internal static int ResolveStatusCode(string code, ErrorType type, ResultHttpPolicy? endpoint,
+        ResultHttpPolicy? global)
+    {
+        if (endpoint is not null && endpoint.TryGetStatusCode(code, type, out var status))
+        {
+            return status;
+        }
+
+        return global is not null && global.TryGetStatusCode(code, type, out status)
+            ? status
+            : ResultHttpStatus.GetStatusCode(type);
     }
 }

@@ -1,9 +1,11 @@
 // Copyright (c) ResulTus. All rights reserved.
 
 using System.Globalization;
+using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Http.HttpResults;
 using Microsoft.AspNetCore.Localization;
+using Microsoft.AspNetCore.Routing;
 using Microsoft.Extensions.DependencyInjection;
 using ResulTus;
 using ResulTus.AspNetCore;
@@ -55,6 +57,21 @@ if (validation.ToLocalizedProblemHttpResult(request)
 }
 
 Console.WriteLine("Native packed AspNetCore contextual mapping and localization passed.");
+
+// Use the framework's RequestDelegate overload rather than reflection-based handler binding.
+var builder = WebApplication.CreateSlimBuilder();
+builder.Services.AddResultHttpPolicy(new ResultHttpPolicy(codeStatuses: [new("SMOKE_HTTP", 418)]));
+await using var app = builder.Build();
+var convention = app.MapGet("/metadata", (RequestDelegate)(_ => Task.CompletedTask));
+new RouteHandlerBuilder([convention])
+    .ProducesResultErrors([("SMOKE_HTTP", ErrorType.NotFound), ("OTHER", ErrorType.NotFound)])
+    .WithResultHttpPolicy(new ResultHttpPolicy(typeStatuses: [new(ErrorType.NotFound, 422)]));
+var metadata = ((IEndpointRouteBuilder)app).DataSources.SelectMany(source => source.Endpoints)
+    .Single().Metadata.GetOrderedMetadata<ResultErrorResponseMetadata>();
+if (metadata.Count != 1 || metadata[0].StatusCode != 422
+    || !metadata[0].ErrorCodes.SequenceEqual(new[] { "OTHER", "SMOKE_HTTP" }))
+    throw new InvalidOperationException("Native packed catalog metadata failed.");
+Console.WriteLine("Native packed AspNetCore catalog metadata passed.");
 
 file sealed class NativeProblemLocalizer : IResultProblemDetailsLocalizer
 {

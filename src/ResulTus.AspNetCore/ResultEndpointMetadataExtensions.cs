@@ -71,6 +71,12 @@ public static class ResultEndpointMetadataExtensions
             metadata.Add(new ProducesResponseTypeMetadata(statusCode, typeof(ProblemDetails), ["application/problem+json"]));
         }
 
+        // Reserve explicitly documented statuses before either helper's final convention,
+        // so catalog declarations never supersede them regardless of registration order.
+        var reservation = new ExplicitProblemStatuses(metadata.Where(item => item.StatusCode >= 400)
+            .Select(item => item.StatusCode).ToArray());
+        builder.Add(endpoint => endpoint.Metadata.Add(reservation));
+
         // After the ordinary conventions, including native Produces and ProducesValidationProblem.
         builder.Finally(endpoint =>
         {
@@ -81,7 +87,15 @@ public static class ResultEndpointMetadataExtensions
                     endpoint.Metadata.Add(response);
                 }
             }
+
+            endpoint.Metadata.Remove(reservation);
         });
         return builder;
     }
+
+    internal static bool HasExplicitProblemStatus(EndpointBuilder endpoint, int statusCode)
+        => endpoint.Metadata.OfType<ExplicitProblemStatuses>()
+            .Any(reservation => reservation.StatusCodes.Contains(statusCode));
+
+    private sealed record ExplicitProblemStatuses(int[] StatusCodes);
 }

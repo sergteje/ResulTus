@@ -64,6 +64,11 @@ M: static ResulTus.AspNetCore.ResultEndpointFilterExtensions.WithResultMapping<T
 T: static class ResulTus.AspNetCore.ResultEndpointMetadataExtensions : System.Object
 M: static ResulTus.AspNetCore.ResultEndpointMetadataExtensions.ProducesResult<TSuccess>(Microsoft.AspNetCore.Builder.RouteHandlerBuilder builder, System.Int32 successStatusCode, System.Int32[] problemStatusCodes) -> Microsoft.AspNetCore.Builder.RouteHandlerBuilder
 M: static ResulTus.AspNetCore.ResultEndpointMetadataExtensions.ProducesResult(Microsoft.AspNetCore.Builder.RouteHandlerBuilder builder, System.Int32 successStatusCode, System.Int32[] problemStatusCodes) -> Microsoft.AspNetCore.Builder.RouteHandlerBuilder
+T: static class ResulTus.AspNetCore.ResultErrorEndpointMetadataExtensions : System.Object
+M: static ResulTus.AspNetCore.ResultErrorEndpointMetadataExtensions.ProducesResultErrors(Microsoft.AspNetCore.Builder.RouteHandlerBuilder builder, System.Collections.Generic.IEnumerable<System.ValueTuple<System.String, ResulTus.ErrorType>> selectedErrors) -> Microsoft.AspNetCore.Builder.RouteHandlerBuilder
+T: sealed class ResulTus.AspNetCore.ResultErrorResponseMetadata : System.Object
+P: System.Int32 ResulTus.AspNetCore.ResultErrorResponseMetadata.StatusCode { get; }
+P: System.Collections.Generic.IReadOnlyList<System.String> ResulTus.AspNetCore.ResultErrorResponseMetadata.ErrorCodes { get; }
 T: sealed class ResulTus.AspNetCore.ResultHttpPolicy : System.Object
 M: ResulTus.AspNetCore.ResultHttpPolicy.ctor(System.Collections.Generic.IEnumerable<System.Collections.Generic.KeyValuePair<System.String, System.Int32>> codeStatuses = default, System.Collections.Generic.IEnumerable<System.Collections.Generic.KeyValuePair<ResulTus.ErrorType, System.Int32>> typeStatuses = default)
 M: ResulTus.AspNetCore.ResultHttpPolicy.TryGetStatusCode(ResulTus.Error error, out System.Int32 statusCode) -> System.Boolean
