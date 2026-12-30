@@ -37,8 +37,8 @@ public class ResilienceDeadlineTests
         builder.Configure(options).Configure(new ResilienceOptions());
         var changed = builder.Build();
 
-        Assert.True((await original.ExecuteValueTaskAsync(_ => ValueTask.FromResult(Result.Success()))).IsSuccess);
-        Assert.True((await changed.ExecuteAsync(_ => Task.FromResult(Result.Success()))).IsSuccess);
+        Assert.True((await original.ExecuteValueTaskAsync(_ => ValueTask.FromResult(Result.Success()), TestContext.Current.CancellationToken)).IsSuccess);
+        Assert.True((await changed.ExecuteAsync(_ => Task.FromResult(Result.Success()), TestContext.Current.CancellationToken)).IsSuccess);
         Assert.Equal(new[] { Budget, Short }, clock.RecordedDueTimes);
         Assert.Equal(0, clock.ActiveTimerCount);
         Assert.Equal("Resilience.DeadlineExceeded", ResilienceErrors.DeadlineExceededCode);
@@ -58,7 +58,7 @@ public class ResilienceDeadlineTests
         {
             calls++;
             return ValueTask.FromResult(Result<int>.Success(1));
-        }));
+        }, TestContext.Current.CancellationToken));
 
         Assert.Equal(0, calls);
         Assert.Equal(0, clock.ActiveTimerCount);
@@ -82,7 +82,7 @@ public class ResilienceDeadlineTests
         {
             clock.AdvanceTimestamp(Budget);
             return ValueTask.FromResult(success ? Result<int>.Success(1) : Result<int>.Failure(Error.Timeout("local")));
-        }));
+        }, TestContext.Current.CancellationToken));
 
         Assert.Equal(0, classifications);
         Assert.Equal(0, retries);
@@ -100,7 +100,7 @@ public class ResilienceDeadlineTests
             clock.AdjustUtc(TimeSpan.FromDays(3));
             clock.AdvanceTimestamp(Short);
             return ValueTask.FromResult(Result<int>.Success(42));
-        });
+        }, TestContext.Current.CancellationToken);
 
         Assert.True(result.TryGetValue(out var value));
         Assert.Equal(42, value);
@@ -120,7 +120,7 @@ public class ResilienceDeadlineTests
         {
             calls++;
             return ValueTask.FromResult(Result<int>.Failure(Error.Timeout("local")));
-        }).AsTask();
+        }, TestContext.Current.CancellationToken).AsTask();
 
         Assert.Equal(1, calls);
         Assert.Equal(Budget, Assert.Single(retries).Delay);
@@ -150,7 +150,7 @@ public class ResilienceDeadlineTests
             calls++;
             clock.AdvanceTimestamp(TimeSpan.FromMilliseconds(1));
             return ValueTask.FromResult(Result<int>.Failure(Error.Timeout("local")));
-        }).AsTask();
+        }, TestContext.Current.CancellationToken).AsTask();
 
         Assert.Equal(1, calls);
         Assert.Equal(TimeSpan.FromTicks(15_000), Assert.Single(retries).Delay);
@@ -207,7 +207,7 @@ public class ResilienceDeadlineTests
         var policy = new ResiliencePolicyBuilder().WithTimeProvider(clock)
             .Deadline(Budget).Hedge(3, Long).Retry(2, TimeSpan.Zero).Build();
 
-        var running = policy.ExecuteAsync<int>(_ => { calls++; return pending.Task; }).AsTask();
+        var running = policy.ExecuteAsync<int>(_ => { calls++; return pending.Task; }, TestContext.Current.CancellationToken).AsTask();
         Assert.Equal(1, calls);
         Assert.Equal(new[] { Budget, Budget }, clock.RecordedDueTimes);
         try
@@ -243,7 +243,7 @@ public class ResilienceDeadlineTests
             calls++;
             clock.AdvanceTimestamp(TimeSpan.FromMilliseconds(1));
             return pending.Task;
-        }).AsTask();
+        }, TestContext.Current.CancellationToken).AsTask();
         try
         {
             Assert.Equal(1, calls);
@@ -272,7 +272,7 @@ public class ResilienceDeadlineTests
         var pending = new TaskCompletionSource<Result<int>>(TaskCreationOptions.RunContinuationsAsynchronously);
         var policy = new ResiliencePolicyBuilder().WithTimeProvider(clock).Deadline(Budget).Build();
         CancellationToken physicalToken = default;
-        var running = policy.ExecuteAsync<int>(token => { physicalToken = token; return pending.Task; }).AsTask();
+        var running = policy.ExecuteAsync<int>(token => { physicalToken = token; return pending.Task; }, TestContext.Current.CancellationToken).AsTask();
 
         try
         {
@@ -301,7 +301,7 @@ public class ResilienceDeadlineTests
         var policy = new ResiliencePolicyBuilder().WithTimeProvider(clock)
             .Deadline(Budget).Timeout(Short).Retry(2, TimeSpan.Zero).OnRetry(retries.Add).Build();
         var running = policy.ExecuteAsync<int>(_ => ++calls == 1
-            ? pending.Task : Task.FromResult(Result<int>.Success(42))).AsTask();
+            ? pending.Task : Task.FromResult(Result<int>.Success(42)), TestContext.Current.CancellationToken).AsTask();
 
         try
         {
@@ -334,7 +334,7 @@ public class ResilienceDeadlineTests
             .Deadline(Budget).Timeout(Budget).Retry(4, TimeSpan.Zero).Build();
         var running = policy.ExecuteAsync<int, string?>(_ => { calls++; return pending.Task; },
             error => { mapped.Add(error); return null; },
-            _ => { classifierCalls++; return true; }).AsTask();
+            _ => { classifierCalls++; return true; }, TestContext.Current.CancellationToken).AsTask();
 
         try
         {
@@ -406,7 +406,7 @@ public class ResilienceDeadlineTests
         {
             clock.AdvanceTimestamp(Budget);
             return ValueTask.FromResult(Result.Success());
-        });
+        }, TestContext.Current.CancellationToken);
         Assert.True(unit.TryGetError(out var unitError));
         Assert.Equal(ResilienceErrors.DeadlineExceeded(), unitError);
 
@@ -414,7 +414,7 @@ public class ResilienceDeadlineTests
         {
             clock.AdvanceTimestamp(Budget);
             return ValueTask.FromResult(Result<int, Error>.Success(1));
-        }, error => error);
+        }, error => error, cancellationToken: TestContext.Current.CancellationToken);
         Assert.True(typed.TryGetError(out var typedError));
         Assert.Equal(ResilienceErrors.DeadlineExceeded(), typedError);
         Assert.Equal(0, clock.ActiveTimerCount);
@@ -430,14 +430,14 @@ public class ResilienceDeadlineTests
             .CircuitBreaker(1, Short).Build();
 
         Assert.True((await policy.ExecuteValueTaskAsync(_ =>
-            ValueTask.FromResult(Result<int>.Failure(Error.Timeout("local"))))).IsFailure);
+            ValueTask.FromResult(Result<int>.Failure(Error.Timeout("local"))), TestContext.Current.CancellationToken)).IsFailure);
         clock.Advance(Short);
-        var probe = policy.ExecuteAsync<int>(_ => pending.Task).AsTask();
+        var probe = policy.ExecuteAsync<int>(_ => pending.Task, TestContext.Current.CancellationToken).AsTask();
         try
         {
             clock.Advance(Budget);
             AssertDeadline(await Guard(probe));
-            Assert.True((await policy.ExecuteValueTaskAsync(_ => ValueTask.FromResult(Result<int>.Success(1)))).IsSuccess);
+            Assert.True((await policy.ExecuteValueTaskAsync(_ => ValueTask.FromResult(Result<int>.Success(1)), TestContext.Current.CancellationToken)).IsSuccess);
         }
         finally
         {
@@ -455,11 +455,11 @@ public class ResilienceDeadlineTests
         var policy = new ResiliencePolicyBuilder().WithTimeProvider(clock).Deadline(Budget).Build();
         var expected = new InvalidOperationException("operation failure");
         var observed = await Assert.ThrowsAsync<InvalidOperationException>(() =>
-            policy.ExecuteAsync<int>(_ => Task.FromException<Result<int>>(expected)).AsTask());
+            policy.ExecuteAsync<int>(_ => Task.FromException<Result<int>>(expected), TestContext.Current.CancellationToken).AsTask());
         Assert.Same(expected, observed);
         var cancellation = new OperationCanceledException("operation cancellation");
         var observedCancellation = await Assert.ThrowsAnyAsync<OperationCanceledException>(() =>
-            policy.ExecuteAsync<int>(_ => Task.FromException<Result<int>>(cancellation)).AsTask());
+            policy.ExecuteAsync<int>(_ => Task.FromException<Result<int>>(cancellation), TestContext.Current.CancellationToken).AsTask());
         Assert.Same(cancellation, observedCancellation);
         Assert.Equal(0, clock.ActiveTimerCount);
     }
