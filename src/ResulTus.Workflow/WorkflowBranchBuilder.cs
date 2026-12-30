@@ -119,5 +119,30 @@ public sealed class WorkflowBranchBuilder<TState>
         return this;
     }
 
+    /// <summary>
+    /// Appends a bounded sequential loop that runs its body while the condition accepts the current state.
+    /// </summary>
+    /// <param name="condition">Predicate evaluated on the current state before each possible iteration.</param>
+    /// <param name="maxIterations">The nonnegative maximum number of body executions.</param>
+    /// <param name="body">Configures the body once; its immutable nodes are reused for every iteration.</param>
+    /// <returns>The same branch builder, for chaining.</returns>
+    /// <remarks>
+    /// An initially false predicate succeeds without executing the body. If the predicate remains
+    /// true after the maximum, including zero, the loop returns a functional failure with code
+    /// <c>Workflow.IterationLimitExceeded</c>. Completed steps share the enclosing compensation stack;
+    /// no implicit recovery, retry or parallelism is introduced. Caller cancellation and genuine
+    /// exceptions follow the enclosing workflow policy.
+    /// </remarks>
+    /// <exception cref="ArgumentNullException"><paramref name="condition"/> or <paramref name="body"/> is <c>null</c>.</exception>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="maxIterations"/> is negative.</exception>
+    public WorkflowBranchBuilder<TState> RepeatWhile(
+        Func<TState, bool> condition,
+        int maxIterations,
+        Action<WorkflowBranchBuilder<TState>> body)
+    {
+        _nodes.AddRepeatWhile(condition, maxIterations, body);
+        return this;
+    }
+
     internal WorkflowNode<TState>[] Snapshot() => _nodes.Snapshot();
 }

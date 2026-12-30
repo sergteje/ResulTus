@@ -4,6 +4,10 @@ All notable changes to `ResulTus.Workflow` are documented in this file.
 
 ## [Unreleased]
 
+### Added
+
+- Explicit bounded sequential `RepeatWhile` on workflow and branch builders, with functional limit failure, shared compensation semantics and stable iteration observation paths.
+
 ## [0.5.0] - 2026-12-28
 
 ### Added

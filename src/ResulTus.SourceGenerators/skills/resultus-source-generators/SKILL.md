@@ -9,7 +9,7 @@ metadata:
 
 ## Activation Contract
 
-Use this skill when defining error factories with `[ResultErrors]`/`[ErrorFactory]`, resolving `RESULTGEN001`-`RESULTGEN004`, or using generated `<MethodName>Code` constants.
+Use this skill when defining error factories with `[ResultErrors]`/`[ErrorFactory]`, resolving `RESULTGEN001`-`RESULTGEN006`, or using generated `<MethodName>Code` constants.
 
 ## Hard Rules
 
@@ -19,6 +19,7 @@ Use this skill when defining error factories with `[ResultErrors]`/`[ErrorFactor
 - The category must be an `ErrorType` member other than `ErrorType.None`; `None` is absence of an error, not a factory.
 - Message templates are interpolated string content: `{id}` uses the method parameter name; literal braces use `{{` or `}}`; a `null` template produces an error with no message.
 - The generator emits one `<MethodName>Code` constant per factory name and validates duplicates and overload code consistency.
+- Opt in with `[GenerateErrorCatalog]` from `ResulTus.SourceGenerators` to expose `Errors.ErrorCatalog.Entries` and `TryGet`; each catalog is scoped, ordered, and has code/type only. Do not copy message templates or parameter values into metadata.
 - Use `[ResultErrors]` factories instead of inline `Error.Validation`/`NotFound`/etc. calls in application code where analyzer `RESULT009` expects a generated factory.
 
 ## Decision Gates
@@ -33,6 +34,8 @@ Use this skill when defining error factories with `[ResultErrors]`/`[ErrorFactor
 | `RESULTGEN002` | Fix template placeholder names or balanced braces |
 | `RESULTGEN003` | Deduplicate error codes in one `[ResultErrors]` type |
 | `RESULTGEN004` | Keep overloads of one factory name on the same code |
+| `RESULTGEN005` | Align error categories for same-code catalog overloads |
+| `RESULTGEN006` | Use a valid partial ResultErrors factory and reserve the ErrorCatalog name |
 
 ## Execution Steps
 

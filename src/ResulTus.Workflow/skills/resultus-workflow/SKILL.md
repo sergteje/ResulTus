@@ -1,6 +1,6 @@
 ---
 name: resultus-workflow
-description: "Trigger: ResulTus.Workflow, WorkflowBuilder, ThenCompensated, WorkflowError, compensation. Compose in-process Result workflows with recovery."
+description: "Trigger: ResulTus.Workflow, WorkflowBuilder, ThenCompensated, RepeatWhile, WorkflowError, compensation. Compose in-process Result workflows with recovery."
 license: MIT
 metadata:
   author: "sergteje"
@@ -21,6 +21,7 @@ Use this skill when composing sequential in-process steps over a typed state tha
 - Exceptions, including `OperationCanceledException`, propagate unchanged and do not run compensations by default. Opt into `CompensateOnExceptionalTermination(cleanupTimeout, reportFailure)` for best-effort reverse cleanup of completed steps on a forward exception or cancellation. The independent deadline is cooperative; the original exception is rethrown, recovery does not run, and the optional observer receives cleanup errors/exceptions. Compensations must be idempotent; no atomicity is guaranteed.
 - `ThenWorkflow(workflow)` appends immutable same-state nodes to the shared compensation stack. A composed workflow must not have its own recovery or exceptional compensation policy; configure these only on the enclosing workflow.
 - `When(condition, branch)` runs a branch only when the predicate accepts current state; `Branch(condition, onTrue, onFalse)` runs one of two branches.
+- `RepeatWhile(condition, maxIterations, body)` executes a snapshotted body sequentially while the predicate accepts state, with a nonnegative mandatory bound. True at the bound returns `Workflow.IterationLimitExceeded`, false succeeds even at zero. Completed steps share the enclosing compensation stack; no implicit retry or parallelism.
 - Use `ExecuteObservedAsync(initialState, observer, cancellationToken)` for metadata-only operation observation. The observer sees stable structural paths, operation and phase; no state, error or exception payload. Callbacks run inline and their exceptions are ignored. `ExecuteAsync` remains the non-observed route.
 - Use `ExecuteWithActivityAsync` to add fixed-name, bounded metadata-only events to the existing ambient activity when it requests all data. No listener or exporter is installed; when there is no recorded ambient activity the normal path executes. Activity ownership stays with the caller; use only for bounded workflows.
 - Workflow is not distributed: no persistence, scheduling or parallel fan-out. Retry/timeout/circuit breaker stay in `ResulTus.Resilience`.
@@ -34,6 +35,7 @@ Use this skill when composing sequential in-process steps over a typed state tha
 | Undo step if later failure | `ThenCompensated(step, compensation)` |
 | Optional conditional branch | `When(condition, branch)` |
 | Exclusive branch | `Branch(condition, onTrue, onFalse)` |
+| Bounded sequential iteration | `RepeatWhile(condition, maxIterations, body)` |
 | Terminal fallback | `Recover(handler)` (only when compensations succeeded) |
 | Snapshot workflow | `Build()` |
 

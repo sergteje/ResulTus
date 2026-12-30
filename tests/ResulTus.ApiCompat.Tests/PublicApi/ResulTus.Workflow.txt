@@ -10,6 +10,7 @@ M: ResulTus.Workflow.WorkflowBranchBuilder<TState>.ThenCompensated(System.Func<T
 M: ResulTus.Workflow.WorkflowBranchBuilder<TState>.ThenCompensated(System.Func<TState, System.Threading.CancellationToken, System.Threading.Tasks.Task<ResulTus.Result<TState>>> step, System.Func<TState, System.Threading.CancellationToken, System.Threading.Tasks.Task<ResulTus.Result>> compensation) -> ResulTus.Workflow.WorkflowBranchBuilder<TState>
 M: ResulTus.Workflow.WorkflowBranchBuilder<TState>.When(System.Func<TState, System.Boolean> condition, System.Action<ResulTus.Workflow.WorkflowBranchBuilder<TState>> branch) -> ResulTus.Workflow.WorkflowBranchBuilder<TState>
 M: ResulTus.Workflow.WorkflowBranchBuilder<TState>.Branch(System.Func<TState, System.Boolean> condition, System.Action<ResulTus.Workflow.WorkflowBranchBuilder<TState>> onTrue, System.Action<ResulTus.Workflow.WorkflowBranchBuilder<TState>> onFalse) -> ResulTus.Workflow.WorkflowBranchBuilder<TState>
+M: ResulTus.Workflow.WorkflowBranchBuilder<TState>.RepeatWhile(System.Func<TState, System.Boolean> condition, System.Int32 maxIterations, System.Action<ResulTus.Workflow.WorkflowBranchBuilder<TState>> body) -> ResulTus.Workflow.WorkflowBranchBuilder<TState>
 T: sealed class ResulTus.Workflow.WorkflowBuilder<TState> : System.Object
 M: static ResulTus.Workflow.WorkflowBuilder<TState>.Create() -> ResulTus.Workflow.WorkflowBuilder<TState>
 M: ResulTus.Workflow.WorkflowBuilder<TState>.Then(System.Func<TState, ResulTus.Result<TState>> step) -> ResulTus.Workflow.WorkflowBuilder<TState>
@@ -19,6 +20,7 @@ M: ResulTus.Workflow.WorkflowBuilder<TState>.ThenCompensated(System.Func<TState,
 M: ResulTus.Workflow.WorkflowBuilder<TState>.ThenCompensated(System.Func<TState, System.Threading.CancellationToken, System.Threading.Tasks.Task<ResulTus.Result<TState>>> step, System.Func<TState, System.Threading.CancellationToken, System.Threading.Tasks.Task<ResulTus.Result>> compensation) -> ResulTus.Workflow.WorkflowBuilder<TState>
 M: ResulTus.Workflow.WorkflowBuilder<TState>.When(System.Func<TState, System.Boolean> condition, System.Action<ResulTus.Workflow.WorkflowBranchBuilder<TState>> branch) -> ResulTus.Workflow.WorkflowBuilder<TState>
 M: ResulTus.Workflow.WorkflowBuilder<TState>.Branch(System.Func<TState, System.Boolean> condition, System.Action<ResulTus.Workflow.WorkflowBranchBuilder<TState>> onTrue, System.Action<ResulTus.Workflow.WorkflowBranchBuilder<TState>> onFalse) -> ResulTus.Workflow.WorkflowBuilder<TState>
+M: ResulTus.Workflow.WorkflowBuilder<TState>.RepeatWhile(System.Func<TState, System.Boolean> condition, System.Int32 maxIterations, System.Action<ResulTus.Workflow.WorkflowBranchBuilder<TState>> body) -> ResulTus.Workflow.WorkflowBuilder<TState>
 M: ResulTus.Workflow.WorkflowBuilder<TState>.Recover(System.Func<TState, ResulTus.Error, ResulTus.Result<TState>> handler) -> ResulTus.Workflow.WorkflowBuilder<TState>
 M: ResulTus.Workflow.WorkflowBuilder<TState>.Recover(System.Func<TState, ResulTus.Error, System.Threading.CancellationToken, System.Threading.Tasks.Task<ResulTus.Result<TState>>> handler) -> ResulTus.Workflow.WorkflowBuilder<TState>
 M: ResulTus.Workflow.WorkflowBuilder<TState>.CompensateOnExceptionalTermination(System.TimeSpan cleanupTimeout, System.Action<System.Exception, System.Nullable<ResulTus.Error>, System.Exception> reportFailure = default, System.TimeProvider timeProvider = default) -> ResulTus.Workflow.WorkflowBuilder<TState>
@@ -46,3 +48,4 @@ F: static ResulTus.Workflow.WorkflowObservationOperation ResulTus.Workflow.Workf
 F: static ResulTus.Workflow.WorkflowObservationOperation ResulTus.Workflow.WorkflowObservationOperation.Branch = 2
 F: static ResulTus.Workflow.WorkflowObservationOperation ResulTus.Workflow.WorkflowObservationOperation.Compensation = 3
 F: static ResulTus.Workflow.WorkflowObservationOperation ResulTus.Workflow.WorkflowObservationOperation.Recovery = 4
+F: static ResulTus.Workflow.WorkflowObservationOperation ResulTus.Workflow.WorkflowObservationOperation.Loop = 5

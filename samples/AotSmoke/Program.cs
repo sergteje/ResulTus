@@ -454,6 +454,31 @@ if (workflowFailure.IsSuccess
     Fail("workflow failure path");
 }
 
+var loopEvents = new List<WorkflowObservation>();
+var repeatWorkflow = WorkflowBuilder<int>.Create()
+    .RepeatWhile(state => state < 3, 4, body => body.Then(state => Result<int>.Success(state + 1)))
+    .Build();
+var repeatOutcome = await repeatWorkflow.ExecuteObservedAsync(0, loopEvents.Add);
+if (!repeatOutcome.TryGetValue(out var repeatState) || repeatState != 3
+    || !loopEvents.Any(e => e.Path == "0/iteration/2/0" && e.Kind == WorkflowObservationKind.Succeeded)
+    || !loopEvents.Any(e => e.Operation == WorkflowObservationOperation.Loop))
+{
+    Fail("bounded workflow iteration");
+}
+
+var loopUndoCount = 0;
+var boundedWorkflow = WorkflowBuilder<int>.Create()
+    .RepeatWhile(_ => true, 2, body => body.ThenCompensated(
+        state => Result<int>.Success(state + 1),
+        _ => { loopUndoCount++; return Result.Success(); }))
+    .Build();
+var boundOutcome = await boundedWorkflow.ExecuteAsync(0);
+if (!boundOutcome.TryGetError(out var boundError) || boundError is null
+    || boundError.Error.Code != "Workflow.IterationLimitExceeded" || loopUndoCount != 2)
+{
+    Fail("bounded workflow limit and compensation");
+}
+
 // Constructor-only structural projection expression construction (not compilation or query execution).
 // Expression.Bind for property/member initialization is not trim-safe on this SDK.
 var structuralProjection = new SmokeProjectionMapper().Projection();
