@@ -144,5 +144,32 @@ public sealed class WorkflowBranchBuilder<TState>
         return this;
     }
 
+    /// <summary>Appends independent branches with bounded asynchronous concurrency and an ordered merge.</summary>
+    /// <param name="maxConcurrency">The positive maximum active branch count for this node.</param>
+    /// <param name="createBranchState">Creates a separate state or immutable input from the enclosing state and zero-based branch index.</param>
+    /// <param name="merge">Combines the original state and successful branch states in registration order.</param>
+    /// <param name="branches">Configures each branch once; at least one branch is required.</param>
+    /// <returns>The same builder, for chaining.</returns>
+    /// <remarks>
+    /// Failure stops new admission when observed; started branches drain before compensation.
+    /// Merge runs exactly once if all branches succeed. The limit is per node; synchronous steps
+    /// are not moved to background threads. Branches must not share mutable state or resources.
+    /// Compensation uses each branch's final successful state in reverse branch/step order.
+    /// Cancellation and exceptions retain the enclosing exceptional compensation policy.
+    /// No atomic rollback or forced interruption is promised.
+    /// </remarks>
+    /// <exception cref="ArgumentNullException">A delegate or the branch array is null.</exception>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="maxConcurrency"/> is not positive.</exception>
+    /// <exception cref="ArgumentException">No branches or a null branch is supplied.</exception>
+    public WorkflowBranchBuilder<TState> Parallel(
+        int maxConcurrency,
+        Func<TState, int, TState> createBranchState,
+        Func<TState, IReadOnlyList<TState>, Result<TState>> merge,
+        params Action<WorkflowBranchBuilder<TState>>[] branches)
+    {
+        _nodes.AddParallel(maxConcurrency, createBranchState, merge, branches);
+        return this;
+    }
+
     internal WorkflowNode<TState>[] Snapshot() => _nodes.Snapshot();
 }

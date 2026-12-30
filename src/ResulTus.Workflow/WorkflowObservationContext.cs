@@ -3,15 +3,39 @@
 namespace ResulTus.Workflow;
 
 /// <summary>Per-execution observation state; never created on the non-observed path.</summary>
-internal sealed class WorkflowObservationContext(Action<WorkflowObservation> observer)
+internal sealed class WorkflowObservationContext(
+    Action<WorkflowObservation> observer, object? gate = null)
 {
+    private object? _gate = gate;
     private List<string>? _compensationPaths;
+
+    // Child contexts own their path journal but share the callback gate through nested fan-outs.
+    internal WorkflowObservationContext CreateBranch() => new(observer, _gate ??= new object());
+
+    internal void AppendBranch(WorkflowObservationContext branch)
+    {
+        if (branch._compensationPaths is { Count: > 0 } paths)
+        {
+            (_compensationPaths ??= []).AddRange(paths);
+        }
+    }
 
     internal void Emit(string path, WorkflowObservationOperation operation, WorkflowObservationKind kind)
     {
         try
         {
-            observer(new WorkflowObservation(path, operation, kind));
+            var value = new WorkflowObservation(path, operation, kind);
+            if (_gate is null)
+            {
+                observer(value);
+            }
+            else
+            {
+                lock (_gate)
+                {
+                    observer(value);
+                }
+            }
         }
         catch (Exception)
         {
