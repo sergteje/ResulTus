@@ -57,6 +57,14 @@ application defaults are never silently overridden and a suppressed factory neve
 not be blank and arguments are validated eagerly. Each helper returns the same `IServiceCollection`
 for chaining.
 
+Typed options and bound configuration sections build their policy during registration. An
+incomplete option group is therefore rejected before that registration adds a service descriptor;
+for example, setting a circuit-breaker threshold without an open duration throws the existing
+builder's `ArgumentOutOfRangeException` with the parameter name `openDuration`. Previously
+registered valid services remain unchanged. This is eager, first-error builder validation, not an
+aggregate diagnostic report for all named policies, and it does not reload registered singleton
+policies. Factory overloads remain lazy until their first resolution.
+
 Resolve the default policy with `GetRequiredService<ResiliencePolicy>()` and named policies with
 `GetRequiredKeyedService<ResiliencePolicy>(name)`.
 

@@ -15,7 +15,7 @@ Base: `f4fc3c23f14a9cd765e96e1fb27c0515e7d3b836`. Delivery: independent test/doc
 | Task | Spec | Scope | Status |
 |---|---|---|---|
 | T1: Inspect current registration and test surface | S1,S2,S3 | Existing dependency injection tests | Existing evidence found; distinct named incomplete-option case not tested |
-| T2: Add exact ordinary functional assertion and documentation | S2,S3,S4 | Tests and README only | Planned |
+| T2: Add exact ordinary functional assertion and documentation | S2,S3,S4 | Tests and README only | Implemented, proof pending |
 | T3: Verify exact candidate with existing reusable CI | S1–S4 | Release xUnit/VSTest, packed/compiler/AOT and ordinary coverage | Pending |
 
 ## Log
@@ -23,3 +23,4 @@ Base: `f4fc3c23f14a9cd765e96e1fb27c0515e7d3b836`. Delivery: independent test/doc
 - L1 — #353 explicitly separates startup validation from conditional reload and requires any reload design to await owner approval.
 - L2 — Current named options/configuration registrations eagerly construct a policy through the existing builder; factory registrations remain lazy. Existing tests cover default/named/per-request resolution, invalid argument and unsupported timer values. A complete tracked-tree listing of the dependency-injection tests at the base shows only options, factory, and service collection fixtures. The existing named incomplete option-group scenario and descriptor preservation after failure are not asserted together.
 - L3 — No product change, new API or release. A valid configuration-only fixture will exercise registration and DI resolution without running policy operations. The outcome will be reported as partial startup evidence, not completion of #353.
+- L4 — Added one named configuration regression asserting the existing incomplete circuit option rejection, exact exception field and unchanged descriptor sequence; valid default, named and request-keyed singleton registrations resolve, incomplete key absent. README distinguishes eager first-error validation from lazy factories; no claim of aggregate startup diagnostics or reload. Proof pending.
