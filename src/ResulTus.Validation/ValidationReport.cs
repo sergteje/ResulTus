@@ -6,7 +6,7 @@ using System.Collections.Generic;
 namespace ResulTus.Validation;
 
 /// <summary>
-/// An opt-in, ordered snapshot of validation errors and advisory warnings, including reports with
+/// An opt-in, ordered snapshot of validation errors and advisory incidents, including reports with
 /// no errors. Unlike <see cref="ValidationErrors"/>, a report can be the outcome of successful validation.
 /// </summary>
 public sealed class ValidationReport
@@ -125,7 +125,7 @@ public sealed class ValidationReport
     /// <exception cref="InvalidOperationException">The report has no errors.</exception>
     /// <remarks>
     /// Keep the original report when warnings matter. The projection deliberately excludes advisory incidents
-    /// and refuses to produce a failure payload from an report without errors.
+    /// and refuses to produce a failure payload from a report without errors.
     /// </remarks>
     public ValidationErrors ToValidationErrors()
     {

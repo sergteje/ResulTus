@@ -150,6 +150,65 @@ On .NET 10 and later, `ActionResult<T>` implements `IConvertToActionResult` inst
 above does exactly that. When you need an `IActionResult` in hand, the unit-tier
 `Result.ToActionResult` overloads return it directly.
 
+## Application and endpoint status policies
+
+Register a `ResultHttpPolicy` only when an application needs a shared error-status convention.
+Each policy copies its source rules and matches an exact, case-sensitive error code before its
+error type. Duplicate keys, blank codes, undefined error categories (including `None`) and
+statuses outside 400–599 are rejected at construction. An absent rule is not an error: the
+selector continues to the next level.
+
+The contextual precedence is **per-call selector > endpoint policy > application policy >
+existing default**. In each policy level, code wins over type. Register at most one global
+policy per application with `AddResultHttpPolicy`; attach an endpoint policy with
+`WithResultHttpPolicy` (including endpoint group or MVC registration conventions). ASP.NET Core's
+last policy metadata entry is the endpoint policy; multiple metadata entries are not merged.
+
+```csharp
+using Microsoft.AspNetCore.Builder;
+using Microsoft.Extensions.DependencyInjection;
+using ResulTus;
+using ResulTus.AspNetCore;
+
+var builder = WebApplication.CreateBuilder(args);
+builder.Services.AddResultHttpPolicy(new ResultHttpPolicy(
+    codeStatuses: [new("CONFLICT", 409)],
+    typeStatuses: [new(ErrorType.NotFound, 404)]));
+var app = builder.Build();
+
+app.MapGet("/policy-example", () => Result.Failure(Error.Conflict("CONFLICT")))
+    .WithResultHttpPolicy(new ResultHttpPolicy(codeStatuses: [new("CONFLICT", 422)]))
+    .WithProblemDetailsPolicy()
+    .WithResultMapping();
+```
+
+For direct Minimal API or MVC conversions, use the contextual selector in an existing
+`statusSelector` overload; for example, inside a controller:
+
+```csharp
+using Microsoft.AspNetCore.Mvc;
+using ResulTus;
+using ResulTus.AspNetCore;
+
+public sealed class PolicyProductsController : ControllerBase
+{
+    public IActionResult Get() => Result.Failure(Error.NotFound("PRODUCT_MISSING"))
+        .ToActionResult(HttpContext.GetResultStatusSelector())
+        .WithProblemDetailsPolicy(HttpContext);
+}
+```
+
+Existing direct parameterless adapters still use their original default, even with DI configured;
+an existing explicit selector always owns the per-call status. Contextual mapping in
+`WithResultMapping` affects only converted failures, not successes or unmatched result tiers.
+The structured validation-selector bridge is unchanged and retains its 400 errors map.
+
+Status mapping alone does not redact details or add public error state. For production
+responses, compose the existing `WithProblemDetailsPolicy` **after** explicit conversion or
+**before** `WithResultMapping()` on a Minimal API route, as above. It redacts details according to
+the final HTTP status and adds a trace identifier for 5xx responses; use public, non-secret error
+codes. This policy does not infer OpenAPI response metadata; continue declaring it explicitly.
+
 ## Typed results
 
 `Result<TSuccess, TError>` converts through an explicit `Func<TError, Error>` projector, so the
@@ -235,9 +294,10 @@ what the handler returns.
 
 Only the handler's own tier is converted. An `IResult`, a DTO, a string or `null` comes back
 untouched, and so does a result over a different success or error type, so adding the filter never
-changes a handler that returns something else. The failure path uses the default status mapping,
-exactly like the parameterless `ToHttpResult()`; a handler that needs a custom selector or the
-validation bridge keeps calling the conversion itself.
+changes a handler that returns something else. The failure path uses the contextual endpoint,
+global and default status mapping described below; without an opt-in policy it matches the
+parameterless `ToHttpResult()`. For a per-call selector or the validation bridge, call the
+conversion itself.
 
 The typed registration takes the explicit error projector, because the error type is the policy
 that decides the status:
@@ -346,6 +406,53 @@ For non-JSON responses or to override existing handler metadata, use the framewo
 `Produces` conventions instead. Metadata is consumed by API Explorer/OpenAPI tooling already
 installed by the application; the package does not add an OpenAPI generator or dependency.
 
+### Explicit error catalog metadata
+
+When a factory opts in to `[GenerateErrorCatalog]`, select only the codes a route is
+known to emit. Project the selected entries' `Code` and `Type` into
+`ProducesResultErrors`; no runtime dependency on the source generator is needed.
+For example, after selecting from the generated catalog:
+
+```text
+app.MapGet("/orders", () => Result<int>.Failure(OrderErrors.Missing()))
+    .WithResultMapping<int>()
+    .ProducesResult<int>(200)
+    .ProducesResultErrors(OrderErrors.ErrorCatalog.Entries
+        .Where(entry => entry.Code == "ORDERS_MISSING")
+        .Select(entry => (entry.Code, entry.Type)));
+```
+
+The same endpoint, application and default precedence used by the contextual converter
+determines each selected code's status at endpoint construction. Repeated selections
+produce a deterministic union of ordinally sorted codes per status; contradictory categories
+for the same code, blank codes and invalid error types fail configuration. A selected
+status documented explicitly elsewhere (including native inferred metadata,
+`ProducesResult`, `ProducesProblem` or `ProducesValidationProblem`) remains untouched,
+regardless of convention order. Use the existing explicit metadata for a custom per-call
+status selector or another runtime response shape. A generated catalog is only a list of
+possibilities; neither it nor the helper proves that every failure is declared.
+
+The helper contributes standard ProblemDetails response metadata for undeclared statuses,
+and `ResultErrorResponseMetadata` carrying the status and immutable known-code list.
+The runtime JSON code remains the top-level `code` extension. No message templates,
+error detail values, instance values or examples are copied to the documentation.
+
+A consumer can optionally enrich the real OpenAPI document with an operation transformer.
+The [tested .NET 10 example](https://github.com/sergteje/ResulTus/blob/main/tests/ResulTus.AspNetCore.Tests/ResultErrorOpenApiDocumentTests.cs)
+uses `Microsoft.AspNetCore.OpenApi` 10.0.16 and `Microsoft.OpenApi` 2.13.1 (both MIT);
+register its `ResultErrorCodesTransformer.TransformAsync` through
+`AddOpenApi(options => options.AddOperationTransformer(...))`. It reads metadata from
+`context.Description.ActionDescriptor.EndpointMetadata`, adds a response extension
+`x-result-error-codes` containing a JSON string array only to helper-owned ProblemDetails
+responses, and leaves manually supplied extensions untouched. Do not model this list as
+an enum restriction: additional dynamic codes can still occur at runtime. Keep standard
+ProblemDetails schema properties but never supply sensitive examples or raw values.
+
+Framework metadata and status mapping are supported on .NET 8–11. The optional document
+transformer example is tested on .NET 10; other OpenAPI library versions can have differing
+object model APIs. .NET 8 requires the application's own OpenAPI document generator.
+Neither OpenAPI package is a dependency of ResulTus.AspNetCore or Core.
+
 ## Status mapping
 
 `ResultHttpStatus.GetStatusCode` is the default, total mapping:
@@ -435,6 +542,45 @@ pass `includeServerErrorDetails: true` in a trusted diagnostic environment, for 
 `app.Environment.IsDevelopment()` is true. Do not store secrets in error codes, custom
 ProblemDetails extensions, or other response fields: this policy redacts only `detail`.
 It is per-response or per-route, not global exception-handling middleware.
+
+### Client problem localization (opt-in)
+
+Implement `IResultProblemDetailsLocalizer` to translate stable identifiers into safe display
+text. Register it explicitly with normal ASP.NET Core DI, or attach a shared, thread-safe
+instance to endpoint conventions with `WithResultProblemDetailsLocalizer(localizer)`.
+`WithResultMapping()` uses the selected localizer for failures only; unrelated values and success
+responses keep their existing behavior.
+
+For explicit failure branches, call `error.ToLocalizedProblemHttpResult(HttpContext)` in
+Minimal APIs or `error.ToLocalizedProblemActionResult(HttpContext)` in MVC. The latter returns
+an `ObjectResult` suitable for typed MVC actions. The optional per-call localizer takes precedence
+over the last endpoint localizer metadata, then the application's registered service (which may
+be scoped). The optional per-call status selector is independent and uses the existing contextual
+mapping when omitted. Context-free adapters, including explicit 201/202/204 success-shape helpers,
+remain unchanged. Use the existing Result match/projection to select the success adapter and
+the explicit localized failure adapter when combining a custom success shape with localization.
+
+The provider's `LocalizeProblem` receives only the error code, original error category, final
+client-error HTTP status and read-only request UI culture. Request localization's culture feature
+is used when available; otherwise the current UI culture is read without modification. A provider
+can implement culture fallback itself (for example via existing resource services and an explicit
+culture); this package bundles no localization resources or new runtime dependency. A null/blank
+title retains the canonical title; a null/blank detail is omitted rather than falling back to
+`Error.Message`. Codes, type, status and extensions remain unchanged. Provider exceptions,
+including cancellation, propagate unchanged.
+
+Final non-client statuses, including any error mapped to 5xx, bypass the provider. Keep applying
+the existing production server-detail policy to redact server details and attach trace IDs;
+localization does not replace it or enable diagnostic server details.
+
+For explicit structured validation errors, use the same two localized problem helpers on the
+existing `ValidationErrors`. The provider's `LocalizeValidationMessage` receives only an existing
+nonblank issue code and culture. Uncoded issues or missing translations retain their already-public
+validation messages. Field paths, issue order, code objects and the existing 400 JSON errors map
+remain unchanged; no new wire field is introduced.
+
+Without a configured localizer the original conversion is used. No request culture or
+global culture is changed, and no arbitrary error or problem payload is given to the provider.
 
 ## Related packages
 

@@ -11,6 +11,9 @@ var ordinary = validator.Validate(new Form());
 var report = ordinary.ToContractValidationReport(_ => ValidationSeverity.Warning);
 if (!ordinary.IsFailure || report.HasErrors || !report.HasWarnings)
     throw new InvalidOperationException("Contracts report must preserve advisory issues without changing the ordinary result.");
+var information = ordinary.ToContractValidationReport(_ => ValidationSeverity.Information);
+if (information.HasErrors || !information.HasInformation || information.Incidents.Count != 1)
+    throw new InvalidOperationException("Contracts report must preserve informational severity.");
 
 var nested = new NestedFormValidator();
 var model = new NestedForm(new Form { Name = "Ada" });

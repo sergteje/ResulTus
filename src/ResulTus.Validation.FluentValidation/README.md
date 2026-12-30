@@ -184,6 +184,10 @@ incidents. CustomState is not copied. The existing Validate/ValidateAll APIs con
 a typed failure for every native failure, regardless of severity. The report does not alter
 FluentValidation rule selection or cascade, and asynchronous cancellation propagates.
 
+The report adapter requires a Validation package containing `ValidationSeverity.Information`.
+The existing public Validation 1.9.0 does not support this additive severity; the report adapter is
+not compatible with that minimum.
+
 ## Related packages
 
 - [`ResulTus`](https://github.com/sergteje/ResulTus/blob/main/src/ResulTus/README.md) — required

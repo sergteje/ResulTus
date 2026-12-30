@@ -50,6 +50,7 @@ ResiliencePolicy httpPolicy = provider.GetRequiredKeyedService<ResiliencePolicy>
 | `AddResiliencePolicy(options)` / `(name, options)` | Builds the policy from `ResilienceOptions` through `ResiliencePolicyBuilder.Configure`. |
 | `AddResiliencePolicy(IOptions<ResilienceOptions>)` / `(name, IOptions<ResilienceOptions>)` | Same, reading `options.Value`. |
 | `AddResiliencePolicy(IConfigurationSection)` / `(name, IConfigurationSection)` | Binds the section to `ResilienceOptions` and builds the policy; annotated for trimming/Native AOT because configuration binding uses reflection and dynamic code. |
+| `TryAddNamedResiliencePolicies(policies)` | Validates a batch of typed named options, returning typed configuration issues without adding any descriptors if a policy is invalid. |
 | `AddResiliencePolicy<TRequest>(configure)` / `(factory)` / `(options)` / `(IOptions<ResilienceOptions>)` / `(IConfigurationSection)` | Registers a policy keyed by `typeof(TRequest)` so each request type owns its circuit breaker and rate limiter; resolve it with `GetRequiredKeyedService<ResiliencePolicy>(typeof(TRequest))`. |
 
 Registration uses `TryAdd` semantics: an earlier registration for the same service or key wins, so
@@ -57,8 +58,55 @@ application defaults are never silently overridden and a suppressed factory neve
 not be blank and arguments are validated eagerly. Each helper returns the same `IServiceCollection`
 for chaining.
 
+Typed options and bound configuration sections build their policy during registration. An
+incomplete option group is therefore rejected before that registration adds a service descriptor;
+for example, setting a circuit-breaker threshold without an open duration throws the existing
+builder's `ArgumentOutOfRangeException` with the parameter name `openDuration`. Previously
+registered valid services remain unchanged. This is eager, first-error builder validation, not an
+aggregate diagnostic report for all named policies, and it does not reload registered singleton
+policies. Factory overloads remain lazy until their first resolution.
+
 Resolve the default policy with `GetRequiredService<ResiliencePolicy>()` and named policies with
 `GetRequiredKeyedService<ResiliencePolicy>(name)`.
+
+## Validate a named batch at startup
+
+Use `TryAddNamedResiliencePolicies` when you want to collect configuration issues before adding
+any named policies instead of throwing at the first invalid registration:
+
+```csharp
+using Microsoft.Extensions.DependencyInjection;
+using ResulTus.Resilience;
+using ResulTus.Resilience.DependencyInjection;
+
+var namedServices = new ServiceCollection();
+var namedOptions = new Dictionary<string, ResilienceOptions>
+{
+    ["http"] = new() { RetryMaxAttempts = 2 },
+    ["jobs"] = new() { CircuitBreakerFailureThreshold = 5, CircuitBreakerOpenDuration = TimeSpan.FromSeconds(30) },
+};
+var registration = namedServices.TryAddNamedResiliencePolicies(namedOptions);
+if (registration.TryGetError(out var issues) && issues is not null)
+{
+    foreach (var issue in issues)
+        Console.WriteLine($"{issue.PolicyName}: {issue.Field}");
+}
+```
+
+The method returns the same service collection on success. On validation failure, no descriptors
+are added and existing registrations stay unchanged. It uses the same builder as individual
+typed registrations; each invalid policy contributes its first invalid field, in input
+enumeration order, not every independently invalid field in that policy. Policy keys must be
+non-secret identifiers suitable for diagnostics. Issues contain only the supplied policy key
+(or an empty string for a blank key) and a fixed options property name or `Name`/`Options`;
+no values or exception text. The batch validates even previously registered keys, but a successful
+batch still preserves first-registration-wins semantics. Unexpected exceptions propagate.
+Call at startup with typed options that are not being changed concurrently. No reflection-based
+binding or reload occurs.
+
+The typed result is part of the DI package's public API. The package now explicitly declares its
+existing Core runtime dependency with a minimum version of `ResulTus` 1.9.0, rather than relying on
+a potentially older transitive version through `ResulTus.Resilience`.
 
 ## Registering from your own factory or options
 

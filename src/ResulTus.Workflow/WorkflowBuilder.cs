@@ -132,6 +132,58 @@ public sealed class WorkflowBuilder<TState>
     }
 
     /// <summary>
+    /// Appends a bounded sequential loop that runs its body while the condition accepts the current state.
+    /// </summary>
+    /// <param name="condition">Predicate evaluated on the current state before each possible iteration.</param>
+    /// <param name="maxIterations">The nonnegative maximum number of body executions.</param>
+    /// <param name="body">Configures the body once; its immutable nodes are reused for every iteration.</param>
+    /// <returns>The same builder, for chaining.</returns>
+    /// <remarks>
+    /// An initially false predicate succeeds without executing the body. If the predicate remains
+    /// true after the maximum, including zero, the loop returns a functional failure with code
+    /// <c>Workflow.IterationLimitExceeded</c>. Completed steps share the enclosing compensation stack;
+    /// no implicit recovery, retry or parallelism is introduced. Caller cancellation and genuine
+    /// exceptions follow the enclosing workflow policy.
+    /// </remarks>
+    /// <exception cref="ArgumentNullException"><paramref name="condition"/> or <paramref name="body"/> is <c>null</c>.</exception>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="maxIterations"/> is negative.</exception>
+    public WorkflowBuilder<TState> RepeatWhile(
+        Func<TState, bool> condition,
+        int maxIterations,
+        Action<WorkflowBranchBuilder<TState>> body)
+    {
+        _nodes.AddRepeatWhile(condition, maxIterations, body);
+        return this;
+    }
+
+    /// <summary>Appends independent branches with bounded asynchronous concurrency and an ordered merge.</summary>
+    /// <param name="maxConcurrency">The positive maximum active branch count for this node.</param>
+    /// <param name="createBranchState">Creates a separate state or immutable input from the enclosing state and zero-based branch index.</param>
+    /// <param name="merge">Combines the original state and successful branch states in registration order.</param>
+    /// <param name="branches">Configures each branch once; at least one branch is required.</param>
+    /// <returns>The same builder, for chaining.</returns>
+    /// <remarks>
+    /// Failure stops new admission when observed; started branches drain before compensation.
+    /// Merge runs exactly once if all branches succeed. The limit is per node; synchronous steps
+    /// are not moved to background threads. Branches must not share mutable state or resources.
+    /// Compensation uses each branch's final successful state in reverse branch/step order.
+    /// Cancellation and exceptions retain the enclosing exceptional compensation policy.
+    /// No atomic rollback or forced interruption is promised.
+    /// </remarks>
+    /// <exception cref="ArgumentNullException">A delegate or the branch array is null.</exception>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="maxConcurrency"/> is not positive.</exception>
+    /// <exception cref="ArgumentException">No branches or a null branch is supplied.</exception>
+    public WorkflowBuilder<TState> Parallel(
+        int maxConcurrency,
+        Func<TState, int, TState> createBranchState,
+        Func<TState, IReadOnlyList<TState>, Result<TState>> merge,
+        params Action<WorkflowBranchBuilder<TState>>[] branches)
+    {
+        _nodes.AddParallel(maxConcurrency, createBranchState, merge, branches);
+        return this;
+    }
+
+    /// <summary>
     /// Configures a synchronous recovery handler that runs after a step failure when no compensation
     /// failed.
     /// </summary>

@@ -23,11 +23,12 @@ Use this skill when declaring or consuming compile-time mapping between source a
 - Creation methods return the constructed target directly; updates return void and take source and an existing non-null class destination by value. Update writes only public mutable members; ignore/false-condition preserves values; `[MapSkipNull]` omits null source assignments. Both update root reference arguments are guarded with `ArgumentNullException`.
 - Supported collection targets: arrays, `List<T>`, `IList<T>`, `ICollection<T>`, `IEnumerable<T>`, `IReadOnlyList<T>`, `IReadOnlyCollection<T>`, `HashSet<T>`, `ISet<T>`, `IReadOnlySet<T>`; dictionary targets: `Dictionary<TKey,TValue>`, `IDictionary<TKey,TValue>`, `IReadOnlyDictionary<TKey,TValue>`.
 - Enums map to strings via `ToString()` and strings to enums via `Enum.Parse<TEnum>`; nullable strings map `null` to `default` and invalid names throw.
-- `Option<T>`/`Either<TLeft,TRight>` map structurally when `ResulTus.Union` is referenced; attributed `[Union]` hierarchies need a converter or manual code.
+- `Option<T>`/`Either<TLeft,TRight>` map structurally when `ResulTus.Union` is referenced; generated `[Union]` wrappers can use one explicit converter per exact nested source variant to a destination variant.
 
 - A parameterless `Expression<Func<TSource, TTarget>>` projection method is opt-in. Pass the
   generated expression to `IQueryable.Select`. Only structural scalar paths, flattening,
-  ignores, conditions and target construction are supported; provider translation is not guaranteed.
+  ignores, conditions and acyclic nested reference DTO construction are supported. Nullable children
+  and false conditions use destination defaults; provider translation is not guaranteed.
 
 - For creation that can fail, opt in with `[MapFallible]` and a matching `Result<TTarget>` or `Result<TTarget,TError>` signature; fallible `[MapConverter]` methods must return the same error tier. Conversions complete before construction; nullable intermediates and conditional/update mapping are not supported by this plan.
 
@@ -41,7 +42,7 @@ Use this skill when declaring or consuming compile-time mapping between source a
 | Conditional assignment | `[MapCondition("Target", "IsEnabled")]` |
 | Custom type pair conversion | `[MapConverter]` helper method |
 | Flattening ambiguity `RESULTMAP007` | Explicit `[MapProperty]` or skip target |
-| Unsupported projection `RESULTMAP008` | Use scalar structural paths or conventional creation mapping |
+| Unsupported projection `RESULTMAP008` | Use scalar structural paths, acyclic nested reference DTO construction or conventional creation mapping |
 | Strict source omission `RESULTMAP009` | Map the root or exclude it with `[MapIgnoreSource]` |
 
 ## Execution Steps

@@ -20,15 +20,15 @@ Use this skill when a `[Mapper]` partial method is not generated, when resolving
 - Collections and dictionaries support only the documented collection/dictionary interfaces and concrete types; unsupported shapes report `RESULTMAP004`.
 - `[MapStrictSource(true)]` checks consumed root source members during object creation, update and projection. Method overrides mapper; explicit source exclusions count, and nested descendants are not checked individually.
 - Convention flattening supports up to four nested source segments; ambiguous flattening reports `RESULTMAP007` and requires `[MapProperty]` or `[MapIgnoreTarget]`.
-- `Option<T>`/`Either<TLeft,TRight>` map structurally only when `ResulTus.Union` is referenced; `[Union]` hierarchies require a converter or manual code.
+- `Option<T>`/`Either<TLeft,TRight>` map structurally only when `ResulTus.Union` is referenced; `[Union]` wrappers support one explicit converter per exact nested source variant to a destination variant, never name inference; use matching Result tier/error type for fallible branches.
 - Creation methods return a target; two-parameter void update methods write public mutable members of an existing class instance. Both reference root arguments are guarded; `[MapSkipNull]` omits null source values. Ignore/false-condition leaves existing values intact.
 
 - Projection methods take no parameters and return `Expression<Func<TSource, TTarget>>`. Pass
   the expression to `IQueryable.Select`; do not compile or invoke it inside a query. Support is
-  limited to structural scalar paths, target construction, flattening, ignores and conditions.
-  Null intermediate paths and false conditions use the target default. Do not promise
-  provider-specific translation or use custom converters, nested object/collection target mapping
-  or cycles in projections.
+  limited to structural scalar paths, target construction, flattening, ignores, conditions and
+  acyclic nested reference DTO construction. Nullable children/intermediates and false conditions
+  use the target default. Treat source getters as pure. Do not promise provider-specific translation
+  or use custom converters, collection/union/struct object targets or cycles in projections.
 
 - For creation that can fail, opt in with `[MapFallible]` and a matching `Result<TTarget>` or `Result<TTarget,TError>` signature; fallible `[MapConverter]` methods must return the same error tier. Conversions complete before construction; nullable intermediates and conditional/update mapping are not supported by this plan.
 
@@ -43,7 +43,7 @@ Use this skill when a `[Mapper]` partial method is not generated, when resolving
 | `RESULTMAP005` | Fix target construction or map/ignore every target member |
 | `RESULTMAP006` | Fix invalid/ambiguous converter method signature |
 | `RESULTMAP007` | Disambiguate flattened source with `[MapProperty]` or skip with `[MapIgnoreTarget]` |
-| `RESULTMAP008` | Restrict projection to scalar structural paths, ignore the member or use conventional creation mapping |
+| `RESULTMAP008` | Restrict projection to scalar structural paths or acyclic nested reference DTOs, ignore the member or use conventional creation mapping |
 | `RESULTMAP009` | Map the unused root source member or explicitly exclude it with `[MapIgnoreSource]` |
 
 ## Execution Steps

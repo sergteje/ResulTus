@@ -62,6 +62,7 @@ internal static class MapperExtraction
         private int _collectionHelperCounter;
         private int _variableCounter;
         private readonly HashSet<string> _reservedVariables = new(StringComparer.Ordinal);
+        private List<(INamedTypeSymbol Source, INamedTypeSymbol Target)>? _projectionAncestors;
 
         internal MapperExtractor(
             INamedTypeSymbol mapper,
@@ -750,6 +751,11 @@ internal static class MapperExtraction
             var source = method.Parameters[0];
             var sourceType = NormalizeCore(source.Type);
             var targetType = resultType.TypeArguments[0];
+            if (TryBuildUnionBody(method, config, sourceType, targetType, resultType, location, out var unionBody))
+            {
+                return unionBody;
+            }
+
             if (IsNullableType(source.Type) || IsNullableType(targetType)
                 || !IsObjectType(sourceType, allowInterface: true)
                 || targetType is not INamedTypeSymbol targetNamed
@@ -1030,6 +1036,128 @@ internal static class MapperExtraction
             }
         }
 
+        // Generated Union wrappers are recognized only with an explicitly declared variant pair.
+        // Match's named arguments are stable even if variant declaration order changes.
+        private bool TryBuildUnionBody(
+            IMethodSymbol method,
+            MethodConfig config,
+            ITypeSymbol sourceType,
+            ITypeSymbol targetType,
+            INamedTypeSymbol? resultType,
+            Location location,
+            out TopLevelBody? body)
+        {
+            body = null;
+            if (sourceType is not INamedTypeSymbol sourceUnion
+                || targetType is not INamedTypeSymbol targetUnion
+                || !HasAttribute(sourceUnion, "ResulTus.Union.UnionAttribute")
+                || !HasAttribute(targetUnion, "ResulTus.Union.UnionAttribute"))
+            {
+                return false;
+            }
+
+            var sources = sourceUnion.GetTypeMembers().Where(variant => !variant.IsImplicitlyDeclared).ToArray();
+            var targets = targetUnion.GetTypeMembers().Where(variant => !variant.IsImplicitlyDeclared).ToArray();
+
+            bool Same(ITypeSymbol left, ITypeSymbol right)
+                => SymbolEqualityComparer.Default.Equals(StripNullability(left), StripNullability(right));
+
+            ITypeSymbol Payload(ConverterInfo converter)
+            {
+                if (converter.ReturnType is INamedTypeSymbol result
+                    && (SymbolEqualityComparer.Default.Equals(result.OriginalDefinition, _compilation.GetTypeByMetadataName("ResulTus.Result`1"))
+                        || SymbolEqualityComparer.Default.Equals(result.OriginalDefinition, _compilation.GetTypeByMetadataName("ResulTus.Result`2"))))
+                {
+                    return result.TypeArguments[0];
+                }
+
+                return converter.ReturnType;
+            }
+
+            if (!_converters.Any(converter => sources.Any(variant => Same(variant, converter.ParameterType))
+                && targets.Any(variant => Same(variant, Payload(converter)))))
+            {
+                return false;
+            }
+
+            if (!config.IsEmpty || config.StrictSource || config.StrictTarget
+                || IsNullableType(method.Parameters[0].Type) || IsNullableType(resultType is null ? method.ReturnType : targetType))
+            {
+                Report(MapperDiagnosticIds.Configuration,
+                    "Explicit union mapping requires non-nullable roots and variant converters without object mapping configuration.", location);
+                return true;
+            }
+
+            if (FindConverter(sourceUnion, method.ReturnType) is not null
+                || FindConverter(sourceUnion, targetUnion) is not null)
+            {
+                Report(MapperDiagnosticIds.Converter,
+                    "Explicit variant converters cannot be combined with a whole-union converter.", location);
+                return true;
+            }
+
+            var branches = new List<string>();
+            foreach (var sourceVariant in sources)
+            {
+                _cancellationToken.ThrowIfCancellationRequested();
+                var candidates = _converters.Where(converter => Same(converter.ParameterType, sourceVariant)).ToArray();
+                var compatible = candidates.Where(converter => targets.Any(variant => Same(variant, Payload(converter)))).ToArray();
+                if (compatible.Length != 1)
+                {
+                    Report(MapperDiagnosticIds.Converter,
+                        $"Union variant '{TypeName(sourceVariant)}' requires exactly one explicit converter to a destination variant.", location);
+                    return true;
+                }
+
+                var selected = compatible[0];
+                var destination = targets.Single(variant => Same(variant, Payload(selected)));
+                var fallible = !Same(selected.ReturnType, destination);
+                if (!_compilation.IsSymbolAccessibleWithin(sourceVariant, _mapper)
+                    || !_compilation.IsSymbolAccessibleWithin(destination, _mapper)
+                    || (fallible && (resultType is null
+                        || selected.ReturnType is not INamedTypeSymbol branchResult
+                        || !Same(branchResult.OriginalDefinition, resultType.OriginalDefinition)
+                        || (resultType.Arity == 2 && !Same(branchResult.TypeArguments[1], resultType.TypeArguments[1])))))
+                {
+                    Report(MapperDiagnosticIds.Converter,
+                        $"Union converter '{selected.Name}' has an inaccessible variant or an incompatible Result tier or error type.", location);
+                    return true;
+                }
+
+                var argument = NextVariable("variant");
+                var call = MemberAccess(selected.Name) + "(" + argument + ")";
+                var factory = TypeName(targetUnion) + ".From" + destination.Name;
+                string branch;
+                if (fallible)
+                {
+                    var value = NextVariable("variantValue");
+                    var error = NextVariable("variantError");
+                    var result = NextVariable("variantResult");
+                    branch = argument + " => { var " + result + " = " + call + "; if (!" + result
+                        + ".TryGetValue(out var " + value + ", out var " + error + ")) return "
+                        + TypeName(method.ReturnType) + ".Failure(" + error + "!); return "
+                        + TypeName(method.ReturnType) + ".Success(" + factory + "(" + value + "!)); }";
+                }
+                else
+                {
+                    var mapped = factory + "(" + call + "!)";
+                    branch = argument + " => " + (resultType is null
+                        ? mapped
+                        : TypeName(method.ReturnType) + ".Success(" + mapped + ")");
+                }
+
+                branches.Add("on" + sourceVariant.Name + ": " + branch);
+            }
+
+            var sourceName = MemberAccess(method.Parameters[0].Name);
+            body = new TopLevelBody(
+                "        global::System.ArgumentNullException.ThrowIfNull(" + sourceName + ");\n",
+                sourceName + ".Match<" + TypeName(method.ReturnType) + ">(" + string.Join(", ", branches) + ")",
+                null,
+                false);
+            return true;
+        }
+
         private TopLevelBody? BuildTopLevelBody(
             IMethodSymbol method,
             MethodConfig config,
@@ -1039,6 +1167,11 @@ internal static class MapperExtraction
             var parameterName = MemberAccess(parameter.Name);
             var sourceType = parameter.Type;
             var targetType = method.ReturnType;
+
+            if (TryBuildUnionBody(method, config, NormalizeCore(sourceType), NormalizeCore(targetType), null, location, out var unionBody))
+            {
+                return unionBody;
+            }
 
             var body = new StringBuilder();
             var effectiveSource = sourceType;
@@ -1115,10 +1248,41 @@ internal static class MapperExtraction
             }
 
             const string parameter = "__source";
-            var mapping = BuildObjectMapping(source, target, parameter, config, location, projection: true);
+            var mapping = BuildProjectionObjectMapping(sourceNamed, targetNamed, parameter, config, location);
             return mapping is null
                 ? null
                 : new TopLevelBody(string.Empty, parameter + " => " + mapping.Expression, null, false);
+        }
+
+        private ObjectMapping? BuildProjectionObjectMapping(
+            INamedTypeSymbol source,
+            INamedTypeSymbol target,
+            string sourceExpression,
+            MethodConfig config,
+            Location location)
+        {
+            _cancellationToken.ThrowIfCancellationRequested();
+            var ancestors = _projectionAncestors ??= new List<(INamedTypeSymbol Source, INamedTypeSymbol Target)>();
+            var pair = (Source: source.OriginalDefinition, Target: target.OriginalDefinition);
+            // Repeated original definitions also catch recursively expanding generic arguments.
+            if (ancestors.Any(ancestor => SymbolEqualityComparer.Default.Equals(ancestor.Source, pair.Source)
+                                         && SymbolEqualityComparer.Default.Equals(ancestor.Target, pair.Target)))
+            {
+                Report(MapperDiagnosticIds.Projection,
+                    $"Projection contains a recursive object pair '{TypeName(source)}' to '{TypeName(target)}'; cyclic nested construction is not supported.",
+                    location);
+                return null;
+            }
+
+            ancestors.Add(pair);
+            try
+            {
+                return BuildObjectMapping(source, target, sourceExpression, config, location, projection: true);
+            }
+            finally
+            {
+                ancestors.RemoveAt(ancestors.Count - 1);
+            }
         }
 
         private TopLevelBody? BuildUpdateBody(
@@ -2233,15 +2397,22 @@ internal static class MapperExtraction
         {
             var leafType = path.Leaf.Type;
             var conversion = _compilation.ClassifyConversion(leafType, targetType);
+            var scalar = IsProjectionScalar(leafType) && IsProjectionScalar(targetType);
+            var sourceCore = NormalizeCore(leafType) as INamedTypeSymbol;
+            var targetCore = NormalizeCore(targetType) as INamedTypeSymbol;
+            var nested = sourceCore is { TypeKind: TypeKind.Class or TypeKind.Interface }
+                && targetCore is { TypeKind: TypeKind.Class, IsAbstract: false }
+                && IsObjectType(sourceCore, allowInterface: true)
+                && IsObjectType(targetCore, allowInterface: false)
+                && !IsProjectionUnion(sourceCore) && !IsProjectionUnion(targetCore);
             if (FindConverter(leafType, targetType) is not null
-                || !IsProjectionScalar(leafType) || !IsProjectionScalar(targetType)
-                || !conversion.IsImplicit || conversion.IsUserDefined
+                || (!scalar && !nested) || (scalar && !conversion.IsImplicit) || conversion.IsUserDefined
                 || path.Segments.Any(segment => segment.UnsupportedInProjection
                     || segment.Type is INamedTypeSymbol named && named.IsRefLikeType
                     || segment.Type.TypeKind is TypeKind.Pointer or TypeKind.FunctionPointer))
             {
                 Report(MapperDiagnosticIds.Projection,
-                    $"Projection member '{path.DisplayName}' cannot map '{TypeName(leafType)}' to '{TypeName(targetType)}' using a structural scalar conversion. Custom converters, nested object mappings (including cycles), collections and other non-structural conversions are not supported.",
+                    $"Projection member '{path.DisplayName}' cannot map '{TypeName(leafType)}' to '{TypeName(targetType)}' using a structural scalar conversion or nested reference DTO construction. Custom converters, cycles, unions, collections and other non-structural conversions are not supported.",
                     location);
                 return null;
             }
@@ -2270,20 +2441,57 @@ internal static class MapperExtraction
                 }
             }
 
-            if (NeedsSuppression(leafType, targetType))
+            if (nested)
             {
-                expression += "!";
-            }
+                if (IsNullableReference(leafType))
+                {
+                    guard.Add("((global::System.Object?)" + expression + " != null)");
+                    expression += "!";
+                }
 
-            if (!SymbolEqualityComparer.Default.Equals(leafType, targetType))
+                // Like ordinary conventional child mapping, child members use their own
+                // names; unlike ordinary mapping, projection inlines the complete expression.
+                var child = BuildProjectionObjectMapping(sourceCore!, targetCore!, expression, new MethodConfig(), location);
+                if (child is null)
+                {
+                    return null;
+                }
+
+                expression = child.Expression;
+            }
+            else
             {
-                expression = "(" + TypeName(targetType) + ")(" + expression + ")";
+                if (NeedsSuppression(leafType, targetType))
+                {
+                    expression += "!";
+                }
+
+                if (!SymbolEqualityComparer.Default.Equals(leafType, targetType))
+                {
+                    expression = "(" + TypeName(targetType) + ")(" + expression + ")";
+                }
             }
 
             return guard.Count == 0
                 ? expression
                 : "(" + string.Join(" && ", guard) + " ? " + expression + " : "
                     + DefaultValueExpression(targetType) + ")";
+        }
+
+        private static bool IsProjectionUnion(INamedTypeSymbol type)
+        {
+            for (var current = type; current is not null; current = current.BaseType)
+            {
+                for (var containing = current; containing is not null; containing = containing.ContainingType)
+                {
+                    if (HasAttribute(containing, "ResulTus.Union.UnionAttribute"))
+                    {
+                        return true;
+                    }
+                }
+            }
+
+            return false;
         }
 
         private string DefaultValueExpression(ITypeSymbol type)

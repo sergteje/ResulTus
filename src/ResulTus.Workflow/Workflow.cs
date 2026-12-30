@@ -42,10 +42,11 @@ public sealed class Workflow<TState>
     /// the primary error and any compensation errors.
     /// </returns>
     /// <remarks>
-    /// Nodes run in registration order and update the state on success; the first failure
+    /// Sequential nodes run in registration order; explicit parallel nodes merge independent states.
+    /// Nodes update the state on success; the first failure
     /// short-circuits the remaining nodes. On failure, compensations of the steps that succeeded run
-    /// in reverse order with the last successful state; every compensation is attempted and the
-    /// failed ones are collected in execution order. When no compensation failed and a recovery
+    /// in reverse order with the last successful state (branch-local for parallel steps). Returned
+    /// compensation failures are collected in execution order; a thrown compensation propagates. When no compensation failed and a recovery
     /// handler is configured, the handler runs with the last successful state and the primary error.
     /// Non-cancellation exceptions and <see cref="OperationCanceledException"/> propagate unchanged
     /// and do not run compensations by default. When the workflow opts into exceptional
@@ -59,14 +60,15 @@ public sealed class Workflow<TState>
 
     /// <summary>Executes the workflow while observing operation boundaries without exposing application state.</summary>
     /// <param name="initialState">The state passed to the first step.</param>
-    /// <param name="observer">A synchronous, best-effort callback invoked in execution order.</param>
+    /// <param name="observer">A synchronous, best-effort callback serialized within the execution.</param>
     /// <param name="cancellationToken">The caller's cancellation token.</param>
     /// <returns>The same result or exception as <see cref="ExecuteAsync"/>.</returns>
     /// <exception cref="ArgumentNullException"><paramref name="observer"/> is null.</exception>
     /// <remarks>
     /// Observer exceptions are ignored, including observer-only cancellation. Callbacks should
     /// return promptly and must be safe to share if used concurrently across executions.
-    /// No state, error or exception payload is delivered to the observer.
+    /// Parallel branch events can interleave; structural paths remain stable. No state, error or
+    /// exception payload is delivered to the observer.
     /// </remarks>
     public ValueTask<Result<TState, WorkflowError>> ExecuteObservedAsync(
         TState initialState,
@@ -171,7 +173,7 @@ public sealed class Workflow<TState>
 
         if (compensationErrors is { Count: > 0 })
         {
-            return Result<TState, WorkflowError>.Failure(new WorkflowError(outcome.Error, compensationErrors));
+            return Result<TState, WorkflowError>.Failure(new WorkflowError(outcome.Error, compensationErrors, outcome.SecondaryErrors));
         }
 
         if (_recovery is not null)
@@ -185,9 +187,9 @@ public sealed class Workflow<TState>
                 return Result<TState, WorkflowError>.Success(recoveredState!);
             }
 
-            return Result<TState, WorkflowError>.Failure(new WorkflowError(recoveryError));
+            return Result<TState, WorkflowError>.Failure(new WorkflowError(recoveryError, compensationErrors: null, secondaryErrors: outcome.SecondaryErrors));
         }
 
-        return Result<TState, WorkflowError>.Failure(new WorkflowError(outcome.Error));
+        return Result<TState, WorkflowError>.Failure(new WorkflowError(outcome.Error, compensationErrors: null, secondaryErrors: outcome.SecondaryErrors));
     }
 }

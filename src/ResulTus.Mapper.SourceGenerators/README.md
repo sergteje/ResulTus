@@ -35,14 +35,19 @@ Declare `public partial Expression<Func<Source, Target>> Projection();` (with th
 `System.Linq.Expressions` and `System` namespaces in scope) and pass its result to
 `IQueryable<Source>.Select`. The generator emits a structural lambda, not a call to a
 mapper or compiled delegate. Constructor and member initialization, scalar identity/implicit
-built-in conversions, explicit paths, convention flattening, ignores and boolean conditions
-are supported. Null intermediate paths and false conditions produce the destination's
+built-in conversions, explicit paths, convention flattening, ignores, boolean conditions and
+acyclic conventional nested reference DTO construction are supported. Nullable nested child or
+intermediate paths and false conditions produce the destination's
 default value; reference root inputs must be non-null. Source getters in null guards
 may be evaluated more than once.
 
-Applicable custom converters, nested object-valued targets (including cycles), collections,
-unions and other unsupported conversions diagnose `RESULTMAP008`. Projection is independent
+Nested child DTO constructors and initializers are inlined without helpers. Nested child members
+follow convention; source getters must be pure. Applicable custom converters, cyclic object pairs
+(including expanding generic definitions), collection/union/struct object targets and other
+unsupported conversions diagnose `RESULTMAP008`. Projection is independent
 of creation and update mapping. No query-provider-specific translation is promised.
+For trimming/Native AOT construction, prefer constructor-only DTOs: property initializers may
+emit BCL Expression.Bind (IL2026), which is not supported in the tested trim path.
 See the [Mapper guide](https://github.com/sergteje/ResulTus/blob/main/docs/mapper.md#query-projections).
 
 ## Fallible creation mappings
@@ -109,7 +114,7 @@ Strict source coverage audits readable root source members on each object mappin
 | `RESULTMAP005` | Error | Target construction failure or unmapped target member. |
 | `RESULTMAP006` | Error | Invalid or ambiguous converter method. |
 | `RESULTMAP007` | Error | Ambiguous flattened source member; map it explicitly with `[MapProperty]` or skip it with `[MapIgnoreTarget]`. |
-| `RESULTMAP008` | Error | Unsupported structural projection; use a supported scalar path, ignore the member, or use ordinary creation mapping. |
+| `RESULTMAP008` | Error | Unsupported structural projection; use a supported scalar path or acyclic nested reference DTO, ignore the member, or use ordinary creation mapping. |
 | `RESULTMAP009` | Error | Opt-in strict source coverage found an unused readable root member; map it or use `[MapIgnoreSource]`. |
 
 A mapper with any diagnostic produces no generated source. The pipeline is incremental: the extracted
@@ -118,7 +123,7 @@ compilation changes.
 
 ## Limitations
 
-- `[Union]`-attributed hierarchies are not structurally mapped; use a `[MapConverter]`.
+- Generated `[Union]` wrappers can map through one explicit `[MapConverter]` per exact nested source variant and exact destination variant. No variant is inferred by name. A partial mapping method selects this path only when an explicit variant pair exists. Every source variant must have exactly one converter; conflicting whole-wrapper converters, nullable roots, and object configuration are rejected. `[MapFallible]` also accepts branch converters returning the same Result tier and error type; direct branch converters remain valid. Generated named `Match` arguments call only the active conversion, then the destination factory. No mandatory Union dependency is added.
 - Unsupported collection or dictionary target types report `RESULTMAP004`; supported collection
   targets are arrays, `List<T>`, `IList<T>`, `ICollection<T>`, `IEnumerable<T>`,
   `IReadOnlyList<T>`, `IReadOnlyCollection<T>`, `HashSet<T>`, `ISet<T>` and `IReadOnlySet<T>`,

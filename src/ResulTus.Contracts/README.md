@@ -101,8 +101,10 @@ code. The defaults are `Contract.Required`, `Contract.MinLength`, `Contract.MaxL
 A contract with at least one `IAsyncContractRule<T>` generates an `IContractAsyncValidator<T>`
 whose `ValidateAsync(instance, cancellationToken)` runs every built-in, synchronous and asynchronous
 rule and propagates cancellation. A rule marked `Inject = true` is resolved from dependency
-injection through the generated validator constructor; nested contracts that require injected rules
-report `RESULTCONTRACT008`.
+injection through the generated validator constructor. A parent composing injected child rules
+accepts the concrete generated child validator through its constructor as well. This is explicit
+composition without service registration, lifetime inference or reflection; unresolvable/cyclic
+constructor dependencies report `RESULTCONTRACT008`.
 
 ## Opt-in severity reports
 
@@ -113,6 +115,10 @@ context validation APIs. Only classified errors block the report; warnings and i
 remain visible. SelectionInvalid, SelectionNotFound and DependencyUnavailable remain errors.
 The ordinary Result, rule order, cascade and dependencies do not change; skipped rules are not
 re-evaluated. Keep the report to present advisory incidents.
+
+The report adapter requires a Validation package containing `ValidationReport.FromResult` and
+`ValidationSeverity.Information`. The existing public Validation 1.9.0 does not contain these
+additive APIs; the report adapter is not compatible with that minimum.
 
 ## Dependent fluent rules
 

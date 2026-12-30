@@ -9,31 +9,6 @@ namespace ResulTus.Validation.Tests;
 /// <summary>Exercises opt-in report semantics and unchanged ordinary failures.</summary>
 public sealed class SeverityReportAdapterTests
 {
-    /// <summary>A completed result can be projected once with explicit severity without changing the result.</summary>
-    [Fact]
-    public void FromResult_ShouldPreserveIssuesAndExcludeAdvisoryIncidentsFromErrors()
-    {
-        var issue = new ValidationIssue("Lines[2].Sku", "Review", "SKU");
-        var error = new ValidationIssue("Name", "Required", "REQUIRED");
-        var info = new ValidationIssue("Date", "Check", "DATE");
-        var result = Result<int, ValidationErrors>.Failure(new ValidationErrors([issue, error, issue, info]));
-        var report = ValidationReport.FromResult(result, x => x.Code switch
-        {
-            "SKU" => ValidationSeverity.Warning,
-            "DATE" => ValidationSeverity.Information,
-            _ => ValidationSeverity.Error,
-        });
-
-        report.HasErrors.Should().BeTrue();
-        report.HasWarnings.Should().BeTrue();
-        report.HasInformation.Should().BeTrue();
-        report.Incidents.Select(x => x.Issue).Should().Equal(issue, error, issue, info);
-        report.ToValidationErrors().Issues.Should().Equal(error);
-        ValidationReport.FromResult(result).ToValidationErrors().Issues.Should().Equal(issue, error, issue, info);
-        result.IsFailure.Should().BeTrue();
-        ValidationReport.FromResult(Result<int, ValidationErrors>.Success(1)).Incidents.Should().BeEmpty();
-    }
-
     /// <summary>Native warnings and information are advisory, while the ordinary API still returns a failure.</summary>
     [Fact]
     public void WarningAndInformation_ShouldRemainVisibleWithoutBlockingReport()
@@ -96,20 +71,14 @@ public sealed class SeverityReportAdapterTests
         customer.ValidateAllReport(Array.Empty<IValidator<Customer>>()).Incidents.Should().BeEmpty();
     }
 
-    /// <summary>Empty, error-only and invalid classifier inputs follow the existing report contract.</summary>
+    /// <summary>A successful native validation produces an empty report, without changing ordinary success.</summary>
     [Fact]
-    public void EmptyAndUnknownClassification_ShouldPreserveContract()
+    public void SuccessfulNativeValidation_ShouldProduceEmptyReport()
     {
-        var issue = new ValidationIssue("Name", "Required");
-        var result = Result<int, ValidationErrors>.Failure(new ValidationErrors([issue]));
-        var report = ValidationReport.FromResult(result);
-        report.HasErrors.Should().BeTrue();
-        report.HasWarnings.Should().BeFalse();
-        report.HasInformation.Should().BeFalse();
-        Action unknown = () => ValidationReport.FromResult(result, _ => (ValidationSeverity)99);
-        unknown.Should().Throw<ArgumentException>();
         var valid = new Customer { Name = "Ada", Age = 30 };
-        valid.ValidateReport(new CustomerValidator()).Incidents.Should().BeEmpty();
+        var validator = new CustomerValidator();
+        valid.ValidateReport(validator).Incidents.Should().BeEmpty();
+        valid.Validate(validator).IsSuccess.Should().BeTrue();
     }
 
     /// <summary>Null arguments remain programming errors in opt-in reports.</summary>

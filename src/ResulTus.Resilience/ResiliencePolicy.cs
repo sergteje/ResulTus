@@ -6,7 +6,7 @@ namespace ResulTus.Resilience;
 
 /// <summary>
 /// Applies the configured retry, per-attempt timeout, circuit breaker, hedging and rate limiting
-/// policy to operations that return a ResulTus <see cref="Result"/>. The policy is immutable apart
+/// policy (plus an optional total execution deadline) to operations that return a ResulTus <see cref="Result"/>. The policy is immutable apart
 /// from the thread-safe circuit breaker and rate limiter state, so one instance can be shared
 /// across calls.
 /// </summary>
@@ -24,7 +24,8 @@ namespace ResulTus.Resilience;
 /// copy is bounded by the per-attempt timeout. Operations are expected to return results rather
 /// than throw. Caller cancellation propagates as <see cref="OperationCanceledException"/> and is
 /// never converted to a failure or retried; only a timeout produced by the policy becomes
-/// <see cref="ResilienceErrors.Timeout"/>. Non-cancellation exceptions propagate unchanged and are
+/// <see cref="ResilienceErrors.Timeout"/>; the optional total deadline produces
+/// <see cref="ResilienceErrors.DeadlineExceeded"/>. Non-cancellation exceptions propagate unchanged and are
 /// not retried. A returned result is committed only after checking caller cancellation; a
 /// cancellation already requested at that boundary leaves the circuit outcome unrecorded.
 /// </para>
@@ -38,6 +39,7 @@ public sealed class ResiliencePolicy
     private readonly double _retryBackoffFactor;
     private readonly TimeSpan _retryMaxDelay;
     private readonly TimeSpan? _timeout;
+    private readonly TimeSpan? _deadline;
     private readonly CircuitBreaker? _circuitBreaker;
     private readonly int _hedgeMaxAttempts;
     private readonly TimeSpan _hedgeDelay;
@@ -55,6 +57,7 @@ public sealed class ResiliencePolicy
         double retryBackoffFactor,
         TimeSpan retryMaxDelay,
         TimeSpan? timeout,
+        TimeSpan? deadline,
         CircuitBreaker? circuitBreaker,
         int hedgeMaxAttempts,
         TimeSpan hedgeDelay,
@@ -71,6 +74,7 @@ public sealed class ResiliencePolicy
         _retryBackoffFactor = retryBackoffFactor;
         _retryMaxDelay = retryMaxDelay;
         _timeout = timeout;
+        _deadline = deadline;
         _circuitBreaker = circuitBreaker;
         _hedgeMaxAttempts = hedgeMaxAttempts;
         _hedgeDelay = hedgeDelay;
@@ -87,7 +91,7 @@ public sealed class ResiliencePolicy
     /// <typeparam name="T">The success payload type.</typeparam>
     /// <param name="operation">The operation to execute, receiving the attempt cancellation token.</param>
     /// <param name="cancellationToken">The caller's cancellation token.</param>
-    /// <returns>The operation's result, or a policy failure for timeout, rate limit or an open circuit.</returns>
+    /// <returns>The operation's result, or a policy failure for timeout, deadline, rate limit or an open circuit.</returns>
     /// <exception cref="ArgumentNullException"><paramref name="operation"/> is <c>null</c>.</exception>
     /// <exception cref="OperationCanceledException">The caller canceled the operation.</exception>
     public ValueTask<Result<T>> ExecuteAsync<T>(
@@ -104,7 +108,7 @@ public sealed class ResiliencePolicy
     /// <typeparam name="T">The success payload type.</typeparam>
     /// <param name="operation">The operation to execute, receiving the attempt cancellation token.</param>
     /// <param name="cancellationToken">The caller's cancellation token.</param>
-    /// <returns>The operation's result, or a policy failure for timeout, rate limit or an open circuit.</returns>
+    /// <returns>The operation's result, or a policy failure for timeout, deadline, rate limit or an open circuit.</returns>
     /// <exception cref="ArgumentNullException"><paramref name="operation"/> is <c>null</c>.</exception>
     /// <exception cref="OperationCanceledException">The caller canceled the operation.</exception>
     public ValueTask<Result<T>> ExecuteValueTaskAsync<T>(
@@ -120,7 +124,7 @@ public sealed class ResiliencePolicy
     /// </summary>
     /// <param name="operation">The operation to execute, receiving the attempt cancellation token.</param>
     /// <param name="cancellationToken">The caller's cancellation token.</param>
-    /// <returns>The operation's result, or a policy failure for timeout, rate limit or an open circuit.</returns>
+    /// <returns>The operation's result, or a policy failure for timeout, deadline, rate limit or an open circuit.</returns>
     /// <exception cref="ArgumentNullException"><paramref name="operation"/> is <c>null</c>.</exception>
     /// <exception cref="OperationCanceledException">The caller canceled the operation.</exception>
     public ValueTask<Result> ExecuteAsync(
@@ -136,7 +140,7 @@ public sealed class ResiliencePolicy
     /// </summary>
     /// <param name="operation">The operation to execute, receiving the attempt cancellation token.</param>
     /// <param name="cancellationToken">The caller's cancellation token.</param>
-    /// <returns>The operation's result, or a policy failure for timeout, rate limit or an open circuit.</returns>
+    /// <returns>The operation's result, or a policy failure for timeout, deadline, rate limit or an open circuit.</returns>
     /// <exception cref="ArgumentNullException"><paramref name="operation"/> is <c>null</c>.</exception>
     /// <exception cref="OperationCanceledException">The caller canceled the operation.</exception>
     public ValueTask<Result> ExecuteValueTaskAsync(
@@ -153,7 +157,7 @@ public sealed class ResiliencePolicy
     /// <typeparam name="TSuccess">The success payload type.</typeparam>
     /// <typeparam name="TError">The typed error type.</typeparam>
     /// <param name="operation">The operation to execute, receiving the attempt cancellation token.</param>
-    /// <param name="policyErrorFactory">Maps a policy error (timeout, rate limit or open circuit) to <typeparamref name="TError"/>.</param>
+    /// <param name="policyErrorFactory">Maps a policy error (timeout, deadline, rate limit or open circuit) to <typeparamref name="TError"/>.</param>
     /// <param name="isRetryable">
     /// Classifies typed failures as transient; when <c>null</c>, failures are never retried and never
     /// count against the circuit breaker.
@@ -183,7 +187,7 @@ public sealed class ResiliencePolicy
     /// <typeparam name="TSuccess">The success payload type.</typeparam>
     /// <typeparam name="TError">The typed error type.</typeparam>
     /// <param name="operation">The operation to execute, receiving the attempt cancellation token.</param>
-    /// <param name="policyErrorFactory">Maps a policy error (timeout, rate limit or open circuit) to <typeparamref name="TError"/>.</param>
+    /// <param name="policyErrorFactory">Maps a policy error (timeout, deadline, rate limit or open circuit) to <typeparamref name="TError"/>.</param>
     /// <param name="isRetryable">
     /// Classifies typed failures as transient; when <c>null</c>, failures are never retried and never
     /// count against the circuit breaker.
@@ -207,7 +211,7 @@ public sealed class ResiliencePolicy
         Func<CancellationToken, ValueTask<Result<T>>> operation,
         CancellationToken cancellationToken)
         => _telemetryName is null
-            ? ExecuteCoreLoopAsync(operation, cancellationToken, null)
+            ? ExecuteCoreWithDeadlineAsync(operation, cancellationToken, null)
             : ExecuteCoreTelemetryAsync(operation, cancellationToken);
 
     private async ValueTask<Result<T>> ExecuteCoreTelemetryAsync<T>(
@@ -217,7 +221,7 @@ public sealed class ResiliencePolicy
         var telemetry = new TelemetryScope(_telemetryName!, _timeProvider);
         try
         {
-            var result = await ExecuteCoreLoopAsync(operation, cancellationToken, telemetry)
+            var result = await ExecuteCoreWithDeadlineAsync(operation, cancellationToken, telemetry)
                 .ConfigureAwait(false);
             if (result.IsSuccess)
             {
@@ -242,20 +246,45 @@ public sealed class ResiliencePolicy
         }
     }
 
-    private async ValueTask<Result<T>> ExecuteCoreLoopAsync<T>(
+    private ValueTask<Result<T>> ExecuteCoreWithDeadlineAsync<T>(
         Func<CancellationToken, ValueTask<Result<T>>> operation,
         CancellationToken cancellationToken,
         TelemetryScope? telemetry)
+        => _deadline is { } duration
+            ? ExecuteCoreBoundedAsync(operation, cancellationToken, telemetry, duration)
+            : ExecuteCoreLoopAsync(operation, cancellationToken, telemetry);
+
+    // Keep captured state on the opt-in path only.
+    private ValueTask<Result<T>> ExecuteCoreBoundedAsync<T>(
+        Func<CancellationToken, ValueTask<Result<T>>> operation,
+        CancellationToken cancellationToken,
+        TelemetryScope? telemetry,
+        TimeSpan duration)
+        => ExecuteWithDeadlineAsync(
+            duration, cancellationToken,
+            deadline => ExecuteCoreLoopAsync(operation, deadline.Token, telemetry, deadline),
+            static () => Result<T>.Failure(ResilienceErrors.DeadlineExceeded()));
+
+    private async ValueTask<Result<T>> ExecuteCoreLoopAsync<T>(
+        Func<CancellationToken, ValueTask<Result<T>>> operation,
+        CancellationToken cancellationToken,
+        TelemetryScope? telemetry,
+        OperationDeadline? deadline = null)
     {
         var attempt = 0;
         while (true)
         {
             cancellationToken.ThrowIfCancellationRequested();
+            deadline?.Check();
 
-            if (_rateLimiter is not null
-                && !await _rateLimiter.TryAcquireAsync(cancellationToken).ConfigureAwait(false))
+            if (_rateLimiter is not null)
             {
-                return Result<T>.Failure(ResilienceErrors.RateLimited());
+                var acquired = await _rateLimiter.TryAcquireAsync(cancellationToken).ConfigureAwait(false);
+                deadline?.Check();
+                if (!acquired)
+                {
+                    return Result<T>.Failure(ResilienceErrors.RateLimited());
+                }
             }
 
             var lease = default(CircuitLease);
@@ -264,6 +293,7 @@ public sealed class ResiliencePolicy
                 lease = _circuitBreaker.TryEnter(_timeProvider);
                 if (!lease.Allowed)
                 {
+                    deadline?.Check();
                     return Result<T>.Failure(ResilienceErrors.CircuitOpen());
                 }
             }
@@ -275,9 +305,10 @@ public sealed class ResiliencePolicy
             bool transient;
             try
             {
-                result = await ExecuteAttemptAsync(operation, cancellationToken, telemetry, attempt)
+                result = await ExecuteAttemptAsync(operation, cancellationToken, telemetry, attempt, deadline)
                     .ConfigureAwait(false);
                 cancellationToken.ThrowIfCancellationRequested();
+                deadline?.Check();
 
                 if (result.IsSuccess)
                 {
@@ -287,6 +318,7 @@ public sealed class ResiliencePolicy
 
                 result.TryGetError(out error);
                 transient = _isTransient(error);
+                deadline?.Check();
                 if (transient)
                 {
                     _circuitBreaker?.RecordFailure(lease, _timeProvider);
@@ -308,10 +340,17 @@ public sealed class ResiliencePolicy
             }
 
             var delay = ComputeDelay(attempt);
-            _onRetry?.Invoke(new RetryAttempt(attempt, _retryMaxAttempts, delay, error));
-            if (delay > TimeSpan.Zero)
+            var wait = delay;
+            if (deadline is not null)
             {
-                await Task.Delay(delay, _timeProvider, cancellationToken).ConfigureAwait(false);
+                delay = deadline.CapDelay(delay, out wait);
+                deadline.Check();
+            }
+            _onRetry?.Invoke(new RetryAttempt(attempt, _retryMaxAttempts, delay, error));
+            deadline?.Check();
+            if (wait > TimeSpan.Zero)
+            {
+                await Task.Delay(wait, _timeProvider, cancellationToken).ConfigureAwait(false);
             }
         }
     }
@@ -349,7 +388,7 @@ public sealed class ResiliencePolicy
         Func<TError, bool>? isRetryable,
         CancellationToken cancellationToken)
         => _telemetryName is null
-            ? ExecuteTypedCoreLoopAsync(operation, policyErrorFactory, isRetryable, cancellationToken, null)
+            ? ExecuteTypedCoreWithDeadlineAsync(operation, policyErrorFactory, isRetryable, cancellationToken, null)
             : ExecuteTypedCoreTelemetryAsync(operation, policyErrorFactory, isRetryable, cancellationToken);
 
     private async ValueTask<Result<TSuccess, TError>> ExecuteTypedCoreTelemetryAsync<TSuccess, TError>(
@@ -361,7 +400,7 @@ public sealed class ResiliencePolicy
         var telemetry = new TelemetryScope(_telemetryName!, _timeProvider);
         try
         {
-            var result = await ExecuteTypedCoreLoopAsync(
+            var result = await ExecuteTypedCoreWithDeadlineAsync(
                 operation,
                 policyErrorFactory,
                 isRetryable,
@@ -381,23 +420,54 @@ public sealed class ResiliencePolicy
         }
     }
 
-    private async ValueTask<Result<TSuccess, TError>> ExecuteTypedCoreLoopAsync<TSuccess, TError>(
+    private ValueTask<Result<TSuccess, TError>> ExecuteTypedCoreWithDeadlineAsync<TSuccess, TError>(
         Func<CancellationToken, ValueTask<Result<TSuccess, TError>>> operation,
         Func<Error, TError> policyErrorFactory,
         Func<TError, bool>? isRetryable,
         CancellationToken cancellationToken,
         TelemetryScope? telemetry)
+        => _deadline is { } duration
+            ? ExecuteTypedCoreBoundedAsync(operation, policyErrorFactory, isRetryable, cancellationToken, telemetry, duration)
+            : ExecuteTypedCoreLoopAsync(operation, policyErrorFactory, isRetryable, cancellationToken, telemetry);
+
+    private ValueTask<Result<TSuccess, TError>> ExecuteTypedCoreBoundedAsync<TSuccess, TError>(
+        Func<CancellationToken, ValueTask<Result<TSuccess, TError>>> operation,
+        Func<Error, TError> policyErrorFactory,
+        Func<TError, bool>? isRetryable,
+        CancellationToken cancellationToken,
+        TelemetryScope? telemetry,
+        TimeSpan duration)
+        => ExecuteWithDeadlineAsync(
+            duration, cancellationToken,
+            deadline => ExecuteTypedCoreLoopAsync(
+                operation, policyErrorFactory, isRetryable, deadline.Token, telemetry, deadline),
+            () => Result<TSuccess, TError>.Failure(policyErrorFactory(ResilienceErrors.DeadlineExceeded())));
+
+    private async ValueTask<Result<TSuccess, TError>> ExecuteTypedCoreLoopAsync<TSuccess, TError>(
+        Func<CancellationToken, ValueTask<Result<TSuccess, TError>>> operation,
+        Func<Error, TError> policyErrorFactory,
+        Func<TError, bool>? isRetryable,
+        CancellationToken cancellationToken,
+        TelemetryScope? telemetry,
+        OperationDeadline? deadline = null)
     {
         var attempt = 0;
         while (true)
         {
             cancellationToken.ThrowIfCancellationRequested();
+            deadline?.Check();
 
-            if (_rateLimiter is not null
-                && !await _rateLimiter.TryAcquireAsync(cancellationToken).ConfigureAwait(false))
+            if (_rateLimiter is not null)
             {
-                return Result<TSuccess, TError>.Failure(
-                    policyErrorFactory(ResilienceErrors.RateLimited()));
+                var acquired = await _rateLimiter.TryAcquireAsync(cancellationToken).ConfigureAwait(false);
+                deadline?.Check();
+                if (!acquired)
+                {
+                    var rejection = Result<TSuccess, TError>.Failure(
+                        policyErrorFactory(ResilienceErrors.RateLimited()));
+                    deadline?.Check();
+                    return rejection;
+                }
             }
 
             var lease = default(CircuitLease);
@@ -406,8 +476,11 @@ public sealed class ResiliencePolicy
                 lease = _circuitBreaker.TryEnter(_timeProvider);
                 if (!lease.Allowed)
                 {
-                    return Result<TSuccess, TError>.Failure(
+                    deadline?.Check();
+                    var rejection = Result<TSuccess, TError>.Failure(
                         policyErrorFactory(ResilienceErrors.CircuitOpen()));
+                    deadline?.Check();
+                    return rejection;
                 }
             }
 
@@ -423,8 +496,10 @@ public sealed class ResiliencePolicy
                     policyErrorFactory,
                     cancellationToken,
                     telemetry,
-                    attempt).ConfigureAwait(false);
+                    attempt,
+                    deadline).ConfigureAwait(false);
                 cancellationToken.ThrowIfCancellationRequested();
+                deadline?.Check();
 
                 if (result.IsSuccess)
                 {
@@ -434,6 +509,7 @@ public sealed class ResiliencePolicy
 
                 result.TryGetError(out error);
                 transient = isRetryable is not null && isRetryable(error!);
+                deadline?.Check();
                 if (transient)
                 {
                     _circuitBreaker?.RecordFailure(lease, _timeProvider);
@@ -455,10 +531,17 @@ public sealed class ResiliencePolicy
             }
 
             var delay = ComputeDelay(attempt);
-            NotifyTypedRetry(attempt, delay, error!);
-            if (delay > TimeSpan.Zero)
+            var wait = delay;
+            if (deadline is not null)
             {
-                await Task.Delay(delay, _timeProvider, cancellationToken).ConfigureAwait(false);
+                delay = deadline.CapDelay(delay, out wait);
+                deadline.Check();
+            }
+            NotifyTypedRetry(attempt, delay, error!);
+            deadline?.Check();
+            if (wait > TimeSpan.Zero)
+            {
+                await Task.Delay(wait, _timeProvider, cancellationToken).ConfigureAwait(false);
             }
         }
     }
@@ -478,23 +561,26 @@ public sealed class ResiliencePolicy
         Func<CancellationToken, ValueTask<Result<T>>> operation,
         CancellationToken cancellationToken,
         TelemetryScope? telemetry,
-        int attempt)
+        int attempt,
+        OperationDeadline? deadline)
         => telemetry is null
-            ? ExecuteAttemptCoreAsync(operation, cancellationToken)
-            : ExecuteInstrumentedAttemptAsync(operation, cancellationToken, telemetry, attempt);
+            ? ExecuteAttemptCoreAsync(operation, cancellationToken, deadline)
+            : ExecuteInstrumentedAttemptAsync(operation, cancellationToken, telemetry, attempt, deadline);
 
     private async ValueTask<Result<T>> ExecuteInstrumentedAttemptAsync<T>(
         Func<CancellationToken, ValueTask<Result<T>>> operation,
         CancellationToken cancellationToken,
         TelemetryScope telemetry,
-        int attempt)
+        int attempt,
+        OperationDeadline? deadline)
     {
         using var activity = telemetry.StartAttempt(attempt);
         var outcome = "failure";
         try
         {
-            var result = await ExecuteAttemptCoreAsync(operation, cancellationToken).ConfigureAwait(false);
+            var result = await ExecuteAttemptCoreAsync(operation, cancellationToken, deadline).ConfigureAwait(false);
             cancellationToken.ThrowIfCancellationRequested();
+            deadline?.Check();
             outcome = result.IsSuccess ? "success" : "failure";
             return result;
         }
@@ -512,38 +598,43 @@ public sealed class ResiliencePolicy
 
     private ValueTask<Result<T>> ExecuteAttemptCoreAsync<T>(
         Func<CancellationToken, ValueTask<Result<T>>> operation,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken,
+        OperationDeadline? deadline)
         => _hedgeMaxAttempts <= 1
-            ? ExecuteTimedOperationAsync(operation, cancellationToken)
+            ? ExecuteTimedOperationAsync(operation, cancellationToken, deadline)
             : ExecuteHedgedAsync(
-                token => ExecuteTimedOperationAsync(operation, token),
+                token => ExecuteTimedOperationAsync(operation, token, deadline),
                 static result => result.IsSuccess,
-                cancellationToken);
+                cancellationToken,
+                deadline);
 
     private ValueTask<Result<TSuccess, TError>> ExecuteAttemptAsync<TSuccess, TError>(
         Func<CancellationToken, ValueTask<Result<TSuccess, TError>>> operation,
         Func<Error, TError> policyErrorFactory,
         CancellationToken cancellationToken,
         TelemetryScope? telemetry,
-        int attempt)
+        int attempt,
+        OperationDeadline? deadline)
         => telemetry is null
-            ? ExecuteAttemptCoreAsync(operation, policyErrorFactory, cancellationToken)
-            : ExecuteInstrumentedAttemptAsync(operation, policyErrorFactory, cancellationToken, telemetry, attempt);
+            ? ExecuteAttemptCoreAsync(operation, policyErrorFactory, cancellationToken, deadline)
+            : ExecuteInstrumentedAttemptAsync(operation, policyErrorFactory, cancellationToken, telemetry, attempt, deadline);
 
     private async ValueTask<Result<TSuccess, TError>> ExecuteInstrumentedAttemptAsync<TSuccess, TError>(
         Func<CancellationToken, ValueTask<Result<TSuccess, TError>>> operation,
         Func<Error, TError> policyErrorFactory,
         CancellationToken cancellationToken,
         TelemetryScope telemetry,
-        int attempt)
+        int attempt,
+        OperationDeadline? deadline)
     {
         using var activity = telemetry.StartAttempt(attempt);
         var outcome = "failure";
         try
         {
-            var result = await ExecuteAttemptCoreAsync(operation, policyErrorFactory, cancellationToken)
+            var result = await ExecuteAttemptCoreAsync(operation, policyErrorFactory, cancellationToken, deadline)
                 .ConfigureAwait(false);
             cancellationToken.ThrowIfCancellationRequested();
+            deadline?.Check();
             outcome = result.IsSuccess ? "success" : "failure";
             return result;
         }
@@ -562,18 +653,21 @@ public sealed class ResiliencePolicy
     private ValueTask<Result<TSuccess, TError>> ExecuteAttemptCoreAsync<TSuccess, TError>(
         Func<CancellationToken, ValueTask<Result<TSuccess, TError>>> operation,
         Func<Error, TError> policyErrorFactory,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken,
+        OperationDeadline? deadline)
         => _hedgeMaxAttempts <= 1
-            ? ExecuteTimedOperationAsync(operation, policyErrorFactory, cancellationToken)
+            ? ExecuteTimedOperationAsync(operation, policyErrorFactory, cancellationToken, deadline)
             : ExecuteHedgedAsync(
-                token => ExecuteTimedOperationAsync(operation, policyErrorFactory, token),
+                token => ExecuteTimedOperationAsync(operation, policyErrorFactory, token, deadline),
                 static result => result.IsSuccess,
-                cancellationToken);
+                cancellationToken,
+                deadline);
 
     private async ValueTask<TResponse> ExecuteHedgedAsync<TResponse>(
         Func<CancellationToken, ValueTask<TResponse>> operation,
         Func<TResponse, bool> isSuccess,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken,
+        OperationDeadline? deadline)
     {
         using var hedgeSource = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
         var pending = new List<Task<TResponse>>(Math.Min(4, _hedgeMaxAttempts));
@@ -583,6 +677,7 @@ public sealed class ResiliencePolicy
 
         void StartCopy()
         {
+            deadline?.Check();
             launched++;
             pending.Add(operation(hedgeSource.Token).AsTask());
         }
@@ -593,6 +688,7 @@ public sealed class ResiliencePolicy
             while (true)
             {
                 cancellationToken.ThrowIfCancellationRequested();
+                deadline?.Check();
 
                 if (pending.Count == 0)
                 {
@@ -626,7 +722,14 @@ public sealed class ResiliencePolicy
                 {
                     using var delaySource = CancellationTokenSource.CreateLinkedTokenSource(hedgeSource.Token);
                     var anyPending = Task.WhenAny(pending);
-                    var delayTask = Task.Delay(_hedgeDelay, _timeProvider, delaySource.Token);
+                    var hedgeWait = _hedgeDelay;
+                    if (deadline is not null)
+                    {
+                        deadline.CapDelay(_hedgeDelay, out hedgeWait);
+                        deadline.Check();
+                    }
+
+                    var delayTask = Task.Delay(hedgeWait, _timeProvider, delaySource.Token);
                     var winner = await Task.WhenAny(anyPending, delayTask).ConfigureAwait(false);
                     if (winner == delayTask)
                     {
@@ -644,6 +747,7 @@ public sealed class ResiliencePolicy
                 }
 
                 cancellationToken.ThrowIfCancellationRequested();
+                deadline?.Check();
                 pending.Remove(completed);
                 var outcome = await completed.ConfigureAwait(false);
                 if (isSuccess(outcome))
@@ -701,11 +805,15 @@ public sealed class ResiliencePolicy
 
     private async ValueTask<Result<T>> ExecuteTimedOperationAsync<T>(
         Func<CancellationToken, ValueTask<Result<T>>> operation,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken,
+        OperationDeadline? deadline)
     {
+        deadline?.Check();
         if (_timeout is not { } timeout)
         {
-            return await operation(cancellationToken).ConfigureAwait(false);
+            return deadline is null
+                ? await operation(cancellationToken).ConfigureAwait(false)
+                : await AwaitDeadlineOperationAsync(operation, cancellationToken, deadline).ConfigureAwait(false);
         }
 
         using var timeoutSource = new CancellationTokenSource();
@@ -719,10 +827,12 @@ public sealed class ResiliencePolicy
         Task<Result<T>>? operationTask = null;
         try
         {
+            deadline?.Check();
             operationTask = operation(linked.Token).AsTask();
             var result = await operationTask.WaitAsync(linked.Token).ConfigureAwait(false);
             // WaitAsync accepts an already completed task even if its token has expired.
             cancellationToken.ThrowIfCancellationRequested();
+            deadline?.Check();
             timeoutSource.Token.ThrowIfCancellationRequested();
             return result;
         }
@@ -734,6 +844,7 @@ public sealed class ResiliencePolicy
                 Observe(operationTask);
             }
 
+            deadline?.Check();
             if (!cancellationToken.IsCancellationRequested && timeoutSource.IsCancellationRequested)
             {
                 return Result<T>.Failure(ResilienceErrors.Timeout());
@@ -746,11 +857,15 @@ public sealed class ResiliencePolicy
     private async ValueTask<Result<TSuccess, TError>> ExecuteTimedOperationAsync<TSuccess, TError>(
         Func<CancellationToken, ValueTask<Result<TSuccess, TError>>> operation,
         Func<Error, TError> policyErrorFactory,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken,
+        OperationDeadline? deadline)
     {
+        deadline?.Check();
         if (_timeout is not { } timeout)
         {
-            return await operation(cancellationToken).ConfigureAwait(false);
+            return deadline is null
+                ? await operation(cancellationToken).ConfigureAwait(false)
+                : await AwaitDeadlineOperationAsync(operation, cancellationToken, deadline).ConfigureAwait(false);
         }
 
         using var timeoutSource = new CancellationTokenSource();
@@ -764,10 +879,12 @@ public sealed class ResiliencePolicy
         Task<Result<TSuccess, TError>>? operationTask = null;
         try
         {
+            deadline?.Check();
             operationTask = operation(linked.Token).AsTask();
             var result = await operationTask.WaitAsync(linked.Token).ConfigureAwait(false);
             // WaitAsync accepts an already completed task even if its token has expired.
             cancellationToken.ThrowIfCancellationRequested();
+            deadline?.Check();
             timeoutSource.Token.ThrowIfCancellationRequested();
             return result;
         }
@@ -779,6 +896,7 @@ public sealed class ResiliencePolicy
                 Observe(operationTask);
             }
 
+            deadline?.Check();
             if (!cancellationToken.IsCancellationRequested && timeoutSource.IsCancellationRequested)
             {
                 return Result<TSuccess, TError>.Failure(
@@ -786,6 +904,168 @@ public sealed class ResiliencePolicy
             }
 
             throw;
+        }
+    }
+
+    // The total budget encloses the same existing loop; only this boundary translates its
+    // own cancellation into a terminal result, so retry classifiers never see the deadline.
+    private async ValueTask<TResponse> ExecuteWithDeadlineAsync<TResponse>(
+        TimeSpan duration,
+        CancellationToken caller,
+        Func<OperationDeadline, ValueTask<TResponse>> execute,
+        Func<TResponse> deadlineFailure)
+    {
+        caller.ThrowIfCancellationRequested();
+        using var deadline = new OperationDeadline(_timeProvider, duration, caller);
+        try
+        {
+            deadline.Check();
+            // The loop checks the budget before committing any outcome. Do not undo a result
+            // whose commitment (including breaker bookkeeping) already passed that boundary.
+            return await execute(deadline).ConfigureAwait(false);
+        }
+        catch (OperationCanceledException)
+        {
+            caller.ThrowIfCancellationRequested();
+            if (!deadline.IsExpired)
+            {
+                throw;
+            }
+
+            // Cancellation may be observed at the monotonic boundary before the timer callback.
+            deadline.Cancel();
+            caller.ThrowIfCancellationRequested();
+            var failure = deadlineFailure();
+            caller.ThrowIfCancellationRequested();
+            return failure;
+        }
+    }
+
+    private static async ValueTask<TResponse> AwaitDeadlineOperationAsync<TResponse>(
+        Func<CancellationToken, ValueTask<TResponse>> operation,
+        CancellationToken cancellationToken,
+        OperationDeadline deadline)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        deadline.Check();
+        var task = operation(cancellationToken).AsTask();
+        try
+        {
+            var result = await task.WaitAsync(cancellationToken).ConfigureAwait(false);
+            deadline.Check();
+            cancellationToken.ThrowIfCancellationRequested();
+            return result;
+        }
+        catch (OperationCanceledException)
+        {
+            Observe(task);
+            throw;
+        }
+    }
+
+    private sealed class OperationDeadline : IDisposable
+    {
+        private readonly TimeProvider _clock;
+        private readonly long _started;
+        private readonly TimeSpan _duration;
+        private readonly CancellationToken _caller;
+        private readonly CancellationTokenSource _source;
+        private readonly CancellationToken _deadlineToken;
+        private readonly CancellationTokenSource _linked;
+        private readonly CancellationToken _linkedToken;
+        private readonly ITimer _timer;
+
+        internal OperationDeadline(TimeProvider clock, TimeSpan duration, CancellationToken caller)
+        {
+            _clock = clock;
+            _duration = duration;
+            _caller = caller;
+            _started = clock.GetTimestamp();
+            _source = new CancellationTokenSource();
+            _deadlineToken = _source.Token;
+            try
+            {
+                _linked = CancellationTokenSource.CreateLinkedTokenSource(caller, _deadlineToken);
+                _linkedToken = _linked.Token;
+            }
+            catch
+            {
+                _source.Dispose();
+                throw;
+            }
+
+            try
+            {
+                var remaining = duration - clock.GetElapsedTime(_started);
+                // Platform timers truncate fractional milliseconds; rounding up prevents an early
+                // deadline while monotonic admission/completion checks enforce its exact boundary.
+                _timer = clock.CreateTimer(CancelTimedAttempt, _source, RoundTimerDelay(remaining), Timeout.InfiniteTimeSpan);
+            }
+            catch
+            {
+                _linked.Dispose();
+                _source.Dispose();
+                throw;
+            }
+        }
+
+        internal CancellationToken Token => _linkedToken;
+
+        internal bool IsExpired => _deadlineToken.IsCancellationRequested || _clock.GetElapsedTime(_started) >= _duration;
+
+        internal void Check()
+        {
+            _caller.ThrowIfCancellationRequested();
+            if (IsExpired)
+            {
+                Cancel();
+                _caller.ThrowIfCancellationRequested();
+                throw new OperationCanceledException(_deadlineToken);
+            }
+        }
+
+        internal void Cancel() => CancelTimedAttempt(_source);
+
+        internal TimeSpan CapDelay(TimeSpan delay, out TimeSpan wait)
+        {
+            Check();
+            var remaining = _duration - _clock.GetElapsedTime(_started);
+            if (remaining <= TimeSpan.Zero)
+            {
+                Check();
+                wait = TimeSpan.Zero;
+                return TimeSpan.Zero;
+            }
+
+            // Keep the exact planned delay for observers. Only the capped timer needs rounding:
+            // Task.Delay truncates fractional milliseconds, which could wake before the budget.
+            // The global token still cancels the wait and admission checks monotonic time again.
+            if (delay < remaining)
+            {
+                wait = delay;
+                return delay;
+            }
+
+            wait = RoundTimerDelay(remaining);
+            return remaining;
+        }
+
+        private static TimeSpan RoundTimerDelay(TimeSpan duration)
+            => duration <= TimeSpan.Zero
+                ? TimeSpan.Zero
+                : TimeSpan.FromMilliseconds((duration.Ticks + TimeSpan.TicksPerMillisecond - 1) / TimeSpan.TicksPerMillisecond);
+
+        public void Dispose()
+        {
+            try
+            {
+                _timer.Dispose();
+            }
+            finally
+            {
+                _linked.Dispose();
+                _source.Dispose();
+            }
         }
     }
 

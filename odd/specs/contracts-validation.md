@@ -201,3 +201,11 @@ follow-up documented in `docs/contracts-migration.md`.
 | CV-88 | A contract nested in accessible partial class/struct/record containing declarations generates a validator sibling in the same scope. The contract itself need not be partial. |
 | CV-89 | Every containing type retains its kind, accessibility, generic parameters and constraints. The nested contract retains its own arity and constraints. Collision diagnostics and source hints include all containing scopes and arities; top-level identities are unchanged. |
 | CV-90 | Non-generic nested contracts support existing automatic object/collection composition. Generic child composition, including a type in a generic containing scope, remains explicit and diagnostic; automatic injected child composition remains unsupported. Inaccessible nested declarations, non-partial containers, file-local and ref-like shapes produce RESULTCONTRACT001. |
+
+## Explicit injected child generation (EVO-303c)
+
+| ID | Requirement |
+|----|-------------|
+| CV-91 | For a DI-bearing child generated in the same compilation, the parent constructor accepts its concrete generated validator once per constructed symbol across direct and collection edges. Direct injected-rule parameter order and existing dependency-free source snapshots remain unchanged. |
+| CV-92 | Closed generic injected child types preserve their constructed type and containing arguments. Dependency-free generic automatic composition retains the existing diagnostic. |
+| CV-93 | Inaccessible or unresolvable injected constructor dependencies and DI constructor cycles produce RESULTCONTRACT008 without emitting invalid parent source. No DI registration, service location, inferred lifetime, runtime reflection or new runtime interface is introduced. Existing child order, paths and async cancellation remain unchanged. |

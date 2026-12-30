@@ -97,6 +97,32 @@ across differently named factories is `RESULTGEN003`, and overloads of one metho
 different codes are `RESULTGEN004`. Valid factories generate a `<MethodName>Code` constant per
 method name (for example `UserErrors.NotFoundCode`), usable without repeating string literals.
 
+## Optional error metadata catalog
+
+Use `[GenerateErrorCatalog]` from the generator's own namespace alongside `[ResultErrors]`.
+Each opted-in factory type gets its own immutable, ordinally ordered `ErrorCatalog.Entries`
+and `ErrorCatalog.TryGet(code, out metadata)` lookup. The generated marker is internal to the
+consumer compilation; no new Core version or runtime dependency is needed. The catalog does
+not call the factory, create an Error, scan assemblies or read runtime values.
+
+```csharp
+using ResulTus;
+using ResulTus.SourceGenerators;
+
+[ResultErrors, GenerateErrorCatalog]
+public static partial class CatalogErrors
+{
+    [ErrorFactory("CATALOG_MISSING", ErrorType.NotFound, "Missing {id}")]
+    public static partial Error Missing(int id);
+}
+```
+
+The generated `CatalogErrors.ErrorCatalog` exposes the declared code and `ErrorType` only.
+It deliberately omits message templates and parameters. Codes can recur in other opted-in
+factory types; within a factory, same-name overloads with the same code and category contribute
+one entry. Conflicting categories or a reserved `ErrorCatalog` name report a compile-time
+diagnostic. Existing factories and their generated constants remain unchanged unless opted in.
+
 ## Diagnostics
 
 | Id | Severity | Meaning |
@@ -105,6 +131,8 @@ method name (for example `UserErrors.NotFoundCode`), usable without repeating st
 | `RESULTGEN002` | Error | Error factory message template is invalid (unknown placeholder or unbalanced braces). |
 | `RESULTGEN003` | Error | Error code is declared more than once on the same `[ResultErrors]` type. |
 | `RESULTGEN004` | Error | Overloaded factories with the same name declare different codes. |
+| `RESULTGEN005` | Error | Opted-in catalog overloads for one code declare different error categories. |
+| `RESULTGEN006` | Error | An opted-in catalog cannot be emitted (invalid opt-in or reserved name collision). |
 
 ## Related packages
 

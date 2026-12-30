@@ -37,6 +37,17 @@ if (parallel.ProcessedCount != 3 || parallel.SuccessCount != 2 || parallel.Failu
     || !parallel.Results[1].TryGetError(out var parallelError) || parallelError is not null)
     throw new InvalidOperationException("Parallel collecting traversal failed.");
 
+var stopped = await Rows().TraverseParallelFailFastAsync(static (value, _) => Task.FromResult(
+    value == 0 ? Result<int, string?>.Failure(null) : Result<int, string?>.Success(value)), 2);
+if (!stopped.TryGetError(out var stoppedError) || stoppedError is not null)
+    throw new InvalidOperationException("Parallel fail-fast traversal failed.");
+
+var completed = await Rows().TraverseParallelFailFastAsync(static (value, _) =>
+    Task.FromResult(Result<int>.Success(value)), 2);
+if (!completed.TryGetValue(out var completedValues) || completedValues is null
+    || !completedValues.SequenceEqual(new[] { 21, 0, 21 }))
+    throw new InvalidOperationException("Parallel fail-fast success ordering failed.");
+
 var batches = new List<(long Offset, TraversalReport<int, Error> Report)>();
 await foreach (var item in Rows().TraverseBatchesAsync(static (value, _) => Task.FromResult(
     value == 0 ? Result<int>.Failure(Error.Validation("BAD_ROW")) : Result<int>.Success(value)), 2, 2))

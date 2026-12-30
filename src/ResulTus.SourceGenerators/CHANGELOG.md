@@ -4,6 +4,12 @@ All notable changes to `ResulTus.SourceGenerators` are documented in this file.
 
 ## [Unreleased]
 
+## [1.10.0] - 2026-12-30
+
+### Added
+
+- Opt-in factory-scoped error metadata catalogs: code and category, ordinal lookup, immutable entries, and diagnostics for category conflicts or reserved names. No Core changes.
+
 ## [1.9.3] - 2026-12-25
 
 ### Fixed
