@@ -453,9 +453,10 @@ if (workflowFailure.IsSuccess
     Fail("workflow failure path");
 }
 
-// Structural projection expression construction (not compilation or query execution).
+// Constructor-only structural projection expression construction (not compilation or query execution).
+// Expression.Bind for property/member initialization is not trim-safe on this SDK.
 var structuralProjection = new SmokeProjectionMapper().Projection();
-if (structuralProjection.Body.NodeType != System.Linq.Expressions.ExpressionType.MemberInit)
+if (structuralProjection.Body.NodeType != System.Linq.Expressions.ExpressionType.New)
 {
     Fail("nested structural projection expression construction");
 }
@@ -1072,15 +1073,21 @@ public sealed class SmokeProjectionSource
 /// <summary>Nested target DTO for a structural projection expression.</summary>
 public sealed class SmokeProjectionChildDto
 {
+    /// <summary>Initializes the constructor-only projection child.</summary>
+    public SmokeProjectionChildDto(long Value) => this.Value = Value;
+
     /// <summary>The converted value.</summary>
-    public long Value { get; init; }
+    public long Value { get; }
 }
 
 /// <summary>Target root for a nested structural projection expression.</summary>
 public sealed class SmokeProjectionTarget
 {
+    /// <summary>Initializes the constructor-only projection root.</summary>
+    public SmokeProjectionTarget(SmokeProjectionChildDto? Child) => this.Child = Child;
+
     /// <summary>Optional nested mapped child.</summary>
-    public SmokeProjectionChildDto? Child { get; init; }
+    public SmokeProjectionChildDto? Child { get; }
 }
 
 /// <summary>Generates a nested expression without executing it under Native AOT.</summary>
