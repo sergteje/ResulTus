@@ -72,7 +72,7 @@ public sealed class WorkflowParallelTests
         Assert.Equal(new[] { 0, 1 }, starts);
         Assert.False(running.IsCompleted);
         gates[1].SetResult(true);
-        await admittedThird.Task.WaitAsync(TestContext.Current.CancellationToken);
+        await admittedThird.Task.WaitAsync(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken);
         Assert.Equal(new[] { 0, 1, 2 }, starts);
         gates[2].SetResult(true);
         gates[0].SetResult(true);
@@ -296,6 +296,82 @@ public sealed class WorkflowParallelTests
         Assert.Same(fault, thrown);
         Assert.Equal(exceptional ? new[] { 11 } : Array.Empty<int>(), undo);
         Assert.Equal(exceptional ? new[] { "UNDO" } : Array.Empty<string>(), reports.Select(x => x!.Value.Code));
+    }
+
+    /// <summary>Two thrown branch exceptions select the lowest registered one, even when it faults last.</summary>
+    [Fact]
+    public async Task Parallel_ShouldRethrowLowestRegisteredBranchException()
+    {
+        var release = Gate();
+        var primary = new InvalidOperationException("first registered");
+        var secondary = new ArgumentException("second registered");
+        var workflow = WorkflowBuilder<int>.Create()
+            .Parallel(2, Input, Merge,
+                first => first.Then(async (_, _) =>
+                {
+                    await release.Task;
+                    throw primary;
+                }),
+                second => second.Then(_ => throw secondary))
+            .Build();
+
+        var running = workflow.ExecuteAsync(10, TestContext.Current.CancellationToken).AsTask();
+        Assert.False(running.IsCompleted);
+        release.SetResult(true);
+        var thrown = await Assert.ThrowsAsync<InvalidOperationException>(async () => await running);
+        Assert.Same(primary, thrown);
+    }
+
+    /// <summary>Branch-local cancellation is a genuine exception and preserves its own token when the caller is not canceled.</summary>
+    [Fact]
+    public async Task Parallel_ShouldPreserveBranchLocalCancellation()
+    {
+        using var source = new CancellationTokenSource();
+        source.Cancel();
+        var original = new OperationCanceledException(source.Token);
+        var caller = TestContext.Current.CancellationToken;
+        var events = new List<WorkflowObservation>();
+        var workflow = WorkflowBuilder<int>.Create()
+            .Parallel(2, Input, Merge,
+                child => child.Then(_ => throw original),
+                never => never.Then(_ => throw new InvalidOperationException("unadmitted")))
+            .Build();
+
+        var thrown = await Assert.ThrowsAnyAsync<OperationCanceledException>(async () =>
+            await workflow.ExecuteObservedAsync(10, events.Add, caller));
+        Assert.Same(original, thrown);
+        Assert.Equal(source.Token, thrown.CancellationToken);
+        Assert.False(caller.IsCancellationRequested);
+        Assert.Contains(events, value => value.Path == "0/parallel/0/0"
+            && value.Kind == WorkflowObservationKind.Cancelled);
+        Assert.DoesNotContain(events, value => value.Path.Contains("/parallel/1/", StringComparison.Ordinal));
+    }
+
+    /// <summary>A synchronous merge callback throwing during caller cancellation retains the existing callback propagation policy.</summary>
+    [Fact]
+    public async Task Parallel_ShouldPreserveThrownMergeWhileCallerCancels()
+    {
+        using var caller = CancellationTokenSource.CreateLinkedTokenSource(TestContext.Current.CancellationToken);
+        var original = new InvalidOperationException("merge callback");
+        var undo = new List<int>();
+        var workflow = WorkflowBuilder<int>.Create()
+            .Parallel(2, Input, (_, _) =>
+            {
+                caller.Cancel();
+                throw original;
+            }, branch => branch.ThenCompensated(x => Result<int>.Success(x + 1), x =>
+            {
+                undo.Add(x);
+                return Result.Success();
+            }))
+            .CompensateOnExceptionalTermination(TimeSpan.FromMinutes(1))
+            .Build();
+
+        var thrown = await Assert.ThrowsAsync<InvalidOperationException>(async () =>
+            await workflow.ExecuteAsync(10, caller.Token));
+        Assert.Same(original, thrown);
+        Assert.True(caller.IsCancellationRequested);
+        Assert.Equal(new[] { 11 }, undo);
     }
 
     /// <summary>External cancellation wins a concurrent exception and drains noncooperative work before exceptional cleanup.</summary>

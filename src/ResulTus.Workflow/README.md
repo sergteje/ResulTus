@@ -132,11 +132,16 @@ own last successful state, even if a later step in that branch fails. The journa
 appended to the enclosing journal in registration order, so unwind runs in reverse branch
 and step order, including after a later enclosing failure. Nested branch states remain
 bound to their own journals. Other enclosing compensations retain their existing state
-semantics. No transactional rollback, durable replay or immediate interruption is promised.
+semantics. Binding retains the supplied state value or reference, not a deep copy; the merge
+must not mutate branch states relied upon by compensation. No transactional rollback,
+durable replay or immediate interruption is promised.
 
-Caller cancellation wins at fan-in; otherwise the lowest registration-index thrown
+After draining branches and before invoking merge, caller cancellation wins; otherwise the lowest registration-index thrown
 exception is rethrown unchanged, taking precedence over returned failures. All started
-tasks are observed; no secondary exception is converted into a Result. When there is no
+tasks are observed; no secondary exception is converted into a Result. A synchronous merge
+callback that throws propagates its original exception (even if it also cancels the caller),
+as an ordinary workflow callback would. A returned merge Result is checked for cancellation.
+When there is no
 exception or cancellation, the lowest registration-index returned error is primary, and
 `WorkflowError.SecondaryErrors` contains every other observed returned branch error in
 structural registration order (including nested failures and equal errors from different
