@@ -17,7 +17,7 @@ namespace ResulTus.AspNetCore.Tests;
 public class ResultHttpPolicyTests
 {
     private static ResultHttpPolicy GlobalPolicy() => new(
-        codeStatuses: new Dictionary<string, int> { ["same"] = 418, ["global-only"] = 410, ["server"] = 503 },
+        codeStatuses: new Dictionary<string, int> { ["same"] = 418, ["global-only"] = 410, ["server"] = 503, ["client"] = 409 },
         typeStatuses: new Dictionary<ErrorType, int> { [ErrorType.NotFound] = 411, [ErrorType.Validation] = 422 });
 
     private static ResultHttpPolicy EndpointPolicy() => new(
@@ -112,10 +112,16 @@ public class ResultHttpPolicyTests
                 .WithResultHttpPolicy(endpointPolicy).WithResultMapping<int, string>(code => Error.NotFound(code, "detail"));
             routes.MapGet("/redacted", () => Result.Failure(Error.Conflict("server", "diagnostic detail")))
                 .WithProblemDetailsPolicy().WithResultMapping();
-            routes.MapGet("/success", () => Result<int>.Success(42)).WithResultMapping<int>();
-            routes.MapGet("/created", (HttpContext context) => Result<int>.Success(42).ToCreatedHttpResult("/items/42", context.GetResultStatusSelector()));
-            routes.MapGet("/accepted", (HttpContext context) => Result<int>.Success(42).ToAcceptedHttpResult(context.GetResultStatusSelector()));
-            routes.MapGet("/no-content", (HttpContext context) => Result.Success().ToNoContentHttpResult(context.GetResultStatusSelector()));
+            routes.MapGet("/final-client", () => Result.Failure(Error.Failure("client", "detail")))
+                .WithProblemDetailsPolicy().WithResultMapping();
+            routes.MapGet("/success", () => Result<int, string>.Success(42))
+                .WithResultMapping<int, string>(UnexpectedProjection);
+            routes.MapGet("/created", (HttpContext context) => Result<int, string>.Success(42)
+                .ToCreatedHttpResult("/items/42", UnexpectedProjection, context.GetResultStatusSelector()));
+            routes.MapGet("/accepted", (HttpContext context) => Result<int, string>.Success(42)
+                .ToAcceptedHttpResult(UnexpectedProjection, context.GetResultStatusSelector()));
+            routes.MapGet("/no-content", (HttpContext context) => Result<int, string>.Success(42)
+                .ToNoContentHttpResult(UnexpectedProjection, context.GetResultStatusSelector()));
             routes.MapGet("/validation", (HttpContext context) => Result<int, AppError>.Failure(
                     new AppError("same", "detail", new ValidationErrors([new ValidationIssue("Name", "required")])))
                 .ToHttpResult(error => error.ToError(), error => error.Errors, context.GetResultStatusSelector()));
@@ -144,8 +150,12 @@ public class ResultHttpPolicyTests
         Assert.False(redactedJson.RootElement.TryGetProperty("detail", out _));
         Assert.False(string.IsNullOrWhiteSpace(redactedJson.RootElement.GetProperty("traceId").GetString()));
 
+        var finalClient = await app.InvokeAsync("/final-client");
+        Assert.Equal(409, finalClient.Status);
+        AssertClientProblem(finalClient.Body, 409, "client");
+
         Assert.Equal(new EndpointResponse(200, "42"), await app.InvokeAsync("/success"));
-        Assert.Equal(new EndpointResponse(201, "42"), await app.InvokeAsync("/created"));
+        Assert.Equal(new EndpointResponse(201, "42", "/items/42"), await app.InvokeAsync("/created"));
         Assert.Equal(new EndpointResponse(202, "42"), await app.InvokeAsync("/accepted"));
         Assert.Equal(new EndpointResponse(204, ""), await app.InvokeAsync("/no-content"));
 
@@ -227,6 +237,10 @@ public class ResultHttpPolicyTests
         Assert.Equal(expectedType, byType.Status);
         Assert.Equal(451, perCall.Status);
         Assert.Equal(403, fallback.Status);
+        AssertClientProblem(byCode.Body, expectedCode, "same");
+        AssertClientProblem(byType.Body, expectedType, "other");
+        AssertClientProblem(perCall.Body, 451, "same");
+        AssertClientProblem(fallback.Body, 403, "none");
         var redacted = await InvokeMvcAsync(app, "/policy-mvc/redacted");
         Assert.Equal(503, redacted.Status);
         using var body = JsonDocument.Parse(redacted.Body);
@@ -234,16 +248,39 @@ public class ResultHttpPolicyTests
         Assert.False(body.RootElement.TryGetProperty("detail", out _));
         Assert.False(string.IsNullOrWhiteSpace(body.RootElement.GetProperty("traceId").GetString()));
 
+        var finalClient = await InvokeMvcAsync(app, "/policy-mvc/final-client");
+        Assert.Equal(409, finalClient.Status);
+        AssertClientProblem(finalClient.Body, 409, "client");
+
+        var ok = await InvokeMvcAsync(app, "/policy-mvc/ok");
+        Assert.Equal(200, ok.Status);
+        Assert.Equal("42", ok.Body);
         var created = await InvokeMvcAsync(app, "/policy-mvc/created");
         Assert.Equal(201, created.Status);
         Assert.Equal("/items/42", created.Location);
         Assert.Equal("42", created.Body);
-        Assert.Equal(204, (await InvokeMvcAsync(app, "/policy-mvc/no-content")).Status);
+        var accepted = await InvokeMvcAsync(app, "/policy-mvc/accepted");
+        Assert.Equal(202, accepted.Status);
+        Assert.Equal("42", accepted.Body);
+        var noContent = await InvokeMvcAsync(app, "/policy-mvc/no-content");
+        Assert.Equal(204, noContent.Status);
+        Assert.Empty(noContent.Body);
 
         var validation = await InvokeMvcAsync(app, "/policy-mvc/validation");
         Assert.Equal(400, validation.Status);
         using var validationJson = JsonDocument.Parse(validation.Body);
         Assert.Equal("required", validationJson.RootElement.GetProperty("errors").GetProperty("Name")[0].GetString());
+    }
+
+    private static Error UnexpectedProjection(string _) => throw new InvalidOperationException("Success must not project an error.");
+
+    private static void AssertClientProblem(string body, int expectedStatus, string code)
+    {
+        using var json = JsonDocument.Parse(body);
+        Assert.Equal(expectedStatus, json.RootElement.GetProperty("status").GetInt32());
+        Assert.Equal(code, json.RootElement.GetProperty("code").GetString());
+        Assert.Equal("detail", json.RootElement.GetProperty("detail").GetString());
+        Assert.False(json.RootElement.TryGetProperty("traceId", out _));
     }
 
     private static async Task<(int Status, string Body, string Location)> InvokeMvcAsync(WebApplication app, string path)
@@ -299,17 +336,36 @@ public sealed class PolicyMvcController : ControllerBase
     public ActionResult<int> Redacted() => Result<int>.Failure(Error.Conflict("server", "diagnostic detail"))
         .ToActionResult(HttpContext.GetResultStatusSelector()).WithProblemDetailsPolicy(HttpContext);
 
-    /// <summary>Preserves the success response and Location header.</summary>
-    [HttpGet("created")]
-    public ActionResult<int> CreatedItem() => Result<int>.Success(42).ToCreatedActionResult("/items/42", HttpContext.GetResultStatusSelector());
+    /// <summary>Redaction follows the final HTTP status, not the original error category.</summary>
+    [HttpGet("final-client")]
+    public IActionResult FinalClient() => Result.Failure(Error.Failure("client", "detail"))
+        .ToActionResult(HttpContext.GetResultStatusSelector()).WithProblemDetailsPolicy(HttpContext);
 
-    /// <summary>Preserves a bodyless success.</summary>
+    /// <summary>Preserves the typed OK payload without invoking the error projector.</summary>
+    [HttpGet("ok")]
+    public ActionResult<int> OkItem() => Result<int, string>.Success(42)
+        .ToActionResult(UnexpectedProjection, HttpContext.GetResultStatusSelector());
+
+    /// <summary>Preserves the typed created response and Location header.</summary>
+    [HttpGet("created")]
+    public ActionResult<int> CreatedItem() => Result<int, string>.Success(42)
+        .ToCreatedActionResult("/items/42", UnexpectedProjection, HttpContext.GetResultStatusSelector());
+
+    /// <summary>Preserves the typed accepted response.</summary>
+    [HttpGet("accepted")]
+    public ActionResult<int> AcceptedItem() => Result<int, string>.Success(42)
+        .ToAcceptedActionResult(UnexpectedProjection, HttpContext.GetResultStatusSelector());
+
+    /// <summary>Preserves a bodyless typed success.</summary>
     [HttpGet("no-content")]
-    public IActionResult Empty() => Result.Success().ToNoContentActionResult(HttpContext.GetResultStatusSelector());
+    public ActionResult<int> Empty() => Result<int, string>.Success(42)
+        .ToNoContentActionResult(UnexpectedProjection, HttpContext.GetResultStatusSelector());
 
     /// <summary>Preserves the explicit structured validation response.</summary>
     [HttpGet("validation")]
     public ActionResult<int> Validation() => Result<int, AppError>.Failure(
             new AppError("same", "detail", new ValidationErrors([new ValidationIssue("Name", "required")])))
         .ToActionResult(error => error.ToError(), error => error.Errors, HttpContext.GetResultStatusSelector());
+
+    private static Error UnexpectedProjection(string _) => throw new InvalidOperationException("Success must not project an error.");
 }

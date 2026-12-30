@@ -236,11 +236,13 @@ internal sealed class MappedApp : IAsyncDisposable
 
         return new EndpointResponse(
             context.Response.StatusCode,
-            await reader.ReadToEndAsync(TestContext.Current.CancellationToken));
+            await reader.ReadToEndAsync(TestContext.Current.CancellationToken),
+            context.Response.Headers.Location.ToString());
     }
 }
 
 /// <summary>What a request wrote to the response.</summary>
 /// <param name="Status">The status code.</param>
 /// <param name="Body">The body, read as UTF-8 text.</param>
-internal readonly record struct EndpointResponse(int Status, string Body);
+/// <param name="Location">The response Location header when present.</param>
+internal readonly record struct EndpointResponse(int Status, string Body, string Location = "");
