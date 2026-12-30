@@ -1,6 +1,8 @@
 // Copyright (c) ResulTus. All rights reserved.
 
 using ResulTus.Mapper;
+using System.Linq;
+using System.Linq.Expressions;
 
 if (new CustomerMapper().ToDto(new Customer { Id = 42 }).Id != 42)
     throw new InvalidOperationException("Generated mapper failed.");
@@ -21,6 +23,13 @@ if (settings.ImportEnabled is not null)
 settingsMapper.Update(new SettingsPatch { HasImportEnabled = true, ImportEnabled = false }, settings);
 if (settings.ImportEnabled != false)
     throw new InvalidOperationException("Present value was not assigned.");
+
+var projection = new PackedProjectionMapper().Projection();
+var projected = new[] { new PackedProjectionSource { Child = new() { Value = 9 } }, new PackedProjectionSource() }
+    .AsQueryable().Select(projection).ToArray();
+if (projected[0].Child?.Value != 9 || projected[1].Child is not null
+    || projection.Body.NodeType != ExpressionType.MemberInit)
+    throw new InvalidOperationException("Nested structural mapper projection failed.");
 
 public sealed class SettingsPatch
 {
@@ -44,4 +53,14 @@ public partial class CustomerMapper
     public partial CustomerDto ToDto(Customer source);
     [MapStrictTarget(false), MapIgnoreSource("Local")]
     public partial void Update(Customer source, CustomerDto target);
+}
+
+public sealed class PackedProjectionChild { public int Value { get; set; } }
+public sealed class PackedProjectionSource { public PackedProjectionChild? Child { get; set; } }
+public sealed class PackedProjectionChildDto { public long Value { get; init; } }
+public sealed class PackedProjectionTarget { public PackedProjectionChildDto? Child { get; init; } }
+[Mapper]
+public partial class PackedProjectionMapper
+{
+    public partial Expression<Func<PackedProjectionSource, PackedProjectionTarget>> Projection();
 }
