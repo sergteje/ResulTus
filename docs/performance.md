@@ -825,7 +825,11 @@ rows, sequential traversal measured 5.08/4.95 ms, parallel 5.13/5.27 ms and
 batches 5.55/5.31 ms; parallel and batch jobs allocated about 2.1 times the sequential
 total. This is not a general I/O parallelism benchmark or a peak-memory measurement.
 The original `Combine` pass 2 has a multimodal warning; there is no per-parameter attribution
-in the warning text.
+in the warning text. The 1,000-element array indexed `Traverse` versus `TraverseEnumerable`
+comparison repeats the earlier documented time disadvantage: 5.936/5.880 µs vs
+1.617/1.528 µs, with the same input, selector and result count, and a 32 B allocation
+saving (4,024 vs 4,056 B/op). The owner previously deferred profiling; these measurements
+contain no disassembly or demonstrated cause and warrant no inferred implementation change.
 
 **Serialization.** Strict and compatible successful reads used the same UTF-8 data and
 metadata path. The strict/compatible mean ratio ranges were 1.227–1.834 in pass 1 and
