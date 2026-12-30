@@ -28,6 +28,7 @@ public sealed class ContractValidationBehavior<TRequest, TResponse> : IPipelineB
 {
     private readonly IContractValidator<TRequest>? _validator;
     private readonly IContractAsyncValidator<TRequest>? _asyncValidator;
+    private readonly IContractValidationSelector<TRequest, TResponse>? _selector;
     private readonly IContractValidationFailureMapper<TRequest, TResponse>? _mapper;
 
     /// <summary>
@@ -57,10 +58,20 @@ public sealed class ContractValidationBehavior<TRequest, TResponse> : IPipelineB
             throw new InvalidOperationException(
                 $"A contract validator is registered for '{typeof(TRequest).FullName}' but no failure mapper is registered for response '{typeof(TResponse).FullName}'. Register the pair with AddContractValidation, AddContractResultValidation or AddContractTypedResultValidation.");
         }
+
+        _selector = services.GetService<IContractValidationSelector<TRequest, TResponse>>();
     }
 
     /// <inheritdoc />
     public ValueTask<TResponse> Handle(
+        TRequest request,
+        RequestHandlerDelegate<TRequest, TResponse> next,
+        CancellationToken cancellationToken)
+        => _selector is not null && _mapper is not null
+            ? HandleSelectedAsync(_selector, _mapper, request, next, cancellationToken)
+            : HandleDefault(request, next, cancellationToken);
+
+    private ValueTask<TResponse> HandleDefault(
         TRequest request,
         RequestHandlerDelegate<TRequest, TResponse> next,
         CancellationToken cancellationToken)
@@ -80,6 +91,37 @@ public sealed class ContractValidationBehavior<TRequest, TResponse> : IPipelineB
         }
 
         return next(request, cancellationToken);
+    }
+
+    private async ValueTask<TResponse> HandleSelectedAsync(
+        IContractValidationSelector<TRequest, TResponse> selector,
+        IContractValidationFailureMapper<TRequest, TResponse> mapper,
+        TRequest request,
+        RequestHandlerDelegate<TRequest, TResponse> next,
+        CancellationToken cancellationToken)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        var selection = await selector.SelectAsync(request, cancellationToken).ConfigureAwait(false);
+        cancellationToken.ThrowIfCancellationRequested();
+        if (selection is null)
+        {
+            return await HandleDefault(request, next, cancellationToken).ConfigureAwait(false);
+        }
+
+        object? winner = (object?)_asyncValidator ?? _validator;
+        var result = winner switch
+        {
+            ContractValidator<TRequest> fluent => await selection.ValidateAsync(fluent, request, cancellationToken).ConfigureAwait(false),
+            CompositeContractValidator<TRequest> composite => await composite.ValidateSelectedAsync(request, selection, cancellationToken).ConfigureAwait(false),
+            _ => throw new InvalidOperationException("The selected contract validator does not support request validation selection. Use a fluent validator, a selected composite, or return null from the selector."),
+        };
+        cancellationToken.ThrowIfCancellationRequested();
+        if (result.TryGetError(out var errors))
+        {
+            return mapper.Map(RequireIssues(errors));
+        }
+
+        return await next(request, cancellationToken).ConfigureAwait(false);
     }
 
     private static ValidationErrors RequireIssues(ValidationErrors? errors)

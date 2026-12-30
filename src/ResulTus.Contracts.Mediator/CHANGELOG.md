@@ -4,6 +4,10 @@ All notable changes to `ResulTus.Contracts.Mediator` are documented in this file
 
 ## [Unreleased]
 
+### Added
+
+- Opt-in request-scoped validation selection of fluent RuleSets, property paths, typed context and culture, including ordered selected composites. The unconfigured and legacy validation paths remain unchanged.
+
 ## [1.2.1] - 2026-12-28
 
 ### Fixed
