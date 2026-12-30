@@ -375,6 +375,21 @@ public sealed class ParallelFailFastTraversalTests
         Assert.Equal(0, source.DisposeCount);
     }
 
+    /// <summary>A synthetic import stops reading after its first synchronous malformed row.</summary>
+    [Fact]
+    public async Task Import_ShouldNotReadRemainingRowsAfterFunctionalFailure()
+    {
+        var token = TestContext.Current.CancellationToken;
+        var source = new TestRows(100_000);
+        var result = await source.Read().TraverseParallelFailFastAsync(static (row, _) => Task.FromResult(
+            row == 4_096 ? Result<int>.Failure(Error.Validation("INVALID_ROW")) : Result<int>.Success(row)), 16, token);
+
+        Assert.False(result.TryGetValue(out _, out var error));
+        Assert.Equal(Error.Validation("INVALID_ROW"), error);
+        Assert.Equal(4_097, source.ReadCount);
+        Assert.Equal(1, source.DisposeCount);
+    }
+
     private static TaskCompletionSource[] Gates(int count) => Enumerable.Range(0, count)
         .Select(_ => new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously)).ToArray();
 
