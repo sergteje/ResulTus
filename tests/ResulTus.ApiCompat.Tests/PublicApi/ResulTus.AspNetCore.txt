@@ -3,6 +3,9 @@ M: ResulTus.AspNetCore.CursorPageResponse<T>.ctor(System.Collections.Generic.IRe
 P: System.Collections.Generic.IReadOnlyList<T> ResulTus.AspNetCore.CursorPageResponse<T>.Items { get; }
 P: System.Int32 ResulTus.AspNetCore.CursorPageResponse<T>.Size { get; }
 P: System.String ResulTus.AspNetCore.CursorPageResponse<T>.NextCursor { get; }
+T: interface ResulTus.AspNetCore.IResultProblemDetailsLocalizer
+M: ResulTus.AspNetCore.IResultProblemDetailsLocalizer.LocalizeProblem(System.String code, ResulTus.ErrorType errorType, System.Int32 statusCode, System.Globalization.CultureInfo culture) -> ResulTus.AspNetCore.ResultProblemText
+M: ResulTus.AspNetCore.IResultProblemDetailsLocalizer.LocalizeValidationMessage(System.String code, System.Globalization.CultureInfo culture) -> System.String
 T: sealed class ResulTus.AspNetCore.PagedResponse<T> : System.Object
 M: ResulTus.AspNetCore.PagedResponse<T>.ctor(System.Collections.Generic.IReadOnlyList<T> items, System.Int32 page, System.Int32 size, System.Nullable<System.Int64> total = default)
 P: System.Collections.Generic.IReadOnlyList<T> ResulTus.AspNetCore.PagedResponse<T>.Items { get; }
@@ -112,11 +115,28 @@ M: static ResulTus.AspNetCore.ResultHttpResultExtensions.ToProblemHttpResult(Res
 T: static class ResulTus.AspNetCore.ResultHttpStatus : System.Object
 M: static ResulTus.AspNetCore.ResultHttpStatus.GetStatusCode(ResulTus.Error error) -> System.Int32
 M: static ResulTus.AspNetCore.ResultHttpStatus.GetStatusCode(ResulTus.ErrorType type) -> System.Int32
+T: static class ResulTus.AspNetCore.ResultProblemDetailsLocalizationExtensions : System.Object
+M: static ResulTus.AspNetCore.ResultProblemDetailsLocalizationExtensions.WithResultProblemDetailsLocalizer<TBuilder>(TBuilder builder, ResulTus.AspNetCore.IResultProblemDetailsLocalizer localizer) -> TBuilder where TBuilder : Microsoft.AspNetCore.Builder.IEndpointConventionBuilder
+M: static ResulTus.AspNetCore.ResultProblemDetailsLocalizationExtensions.ToLocalizedProblemHttpResult(ResulTus.Error error, Microsoft.AspNetCore.Http.HttpContext context, ResulTus.AspNetCore.IResultProblemDetailsLocalizer localizer = default, System.Func<ResulTus.Error, System.Int32> statusSelector = default) -> Microsoft.AspNetCore.Http.IResult
+M: static ResulTus.AspNetCore.ResultProblemDetailsLocalizationExtensions.ToLocalizedProblemActionResult(ResulTus.Error error, Microsoft.AspNetCore.Http.HttpContext context, ResulTus.AspNetCore.IResultProblemDetailsLocalizer localizer = default, System.Func<ResulTus.Error, System.Int32> statusSelector = default) -> Microsoft.AspNetCore.Mvc.ObjectResult
+M: static ResulTus.AspNetCore.ResultProblemDetailsLocalizationExtensions.ToLocalizedProblemHttpResult(ResulTus.Validation.ValidationErrors validationErrors, Microsoft.AspNetCore.Http.HttpContext context, ResulTus.AspNetCore.IResultProblemDetailsLocalizer localizer = default) -> Microsoft.AspNetCore.Http.IResult
+M: static ResulTus.AspNetCore.ResultProblemDetailsLocalizationExtensions.ToLocalizedProblemActionResult(ResulTus.Validation.ValidationErrors validationErrors, Microsoft.AspNetCore.Http.HttpContext context, ResulTus.AspNetCore.IResultProblemDetailsLocalizer localizer = default) -> Microsoft.AspNetCore.Mvc.ObjectResult
 T: static class ResulTus.AspNetCore.ResultProblemDetailsPolicyExtensions : System.Object
 M: static ResulTus.AspNetCore.ResultProblemDetailsPolicyExtensions.WithProblemDetailsPolicy(Microsoft.AspNetCore.Http.IResult result, Microsoft.AspNetCore.Http.HttpContext context, System.Boolean includeServerErrorDetails = False) -> Microsoft.AspNetCore.Http.IResult
 M: static ResulTus.AspNetCore.ResultProblemDetailsPolicyExtensions.WithProblemDetailsPolicy(Microsoft.AspNetCore.Mvc.IActionResult result, Microsoft.AspNetCore.Http.HttpContext context, System.Boolean includeServerErrorDetails = False) -> Microsoft.AspNetCore.Mvc.IActionResult
 M: static ResulTus.AspNetCore.ResultProblemDetailsPolicyExtensions.WithProblemDetailsPolicy<T>(Microsoft.AspNetCore.Mvc.ActionResult<T> result, Microsoft.AspNetCore.Http.HttpContext context, System.Boolean includeServerErrorDetails = False) -> Microsoft.AspNetCore.Mvc.ActionResult<T>
 M: static ResulTus.AspNetCore.ResultProblemDetailsPolicyExtensions.WithProblemDetailsPolicy(Microsoft.AspNetCore.Builder.RouteHandlerBuilder builder, System.Boolean includeServerErrorDetails = False) -> Microsoft.AspNetCore.Builder.RouteHandlerBuilder
+T: struct ResulTus.AspNetCore.ResultProblemText : System.ValueType, System.IEquatable<ResulTus.AspNetCore.ResultProblemText>
+M: ResulTus.AspNetCore.ResultProblemText.ctor(System.String Title, System.String Detail)
+P: System.String ResulTus.AspNetCore.ResultProblemText.Title { get; init; }
+P: System.String ResulTus.AspNetCore.ResultProblemText.Detail { get; init; }
+M: ResulTus.AspNetCore.ResultProblemText.ToString() -> System.String
+O: ResulTus.AspNetCore.ResultProblemText.op_Inequality(ResulTus.AspNetCore.ResultProblemText left, ResulTus.AspNetCore.ResultProblemText right) -> System.Boolean
+O: ResulTus.AspNetCore.ResultProblemText.op_Equality(ResulTus.AspNetCore.ResultProblemText left, ResulTus.AspNetCore.ResultProblemText right) -> System.Boolean
+M: ResulTus.AspNetCore.ResultProblemText.GetHashCode() -> System.Int32
+M: ResulTus.AspNetCore.ResultProblemText.Equals(System.Object obj) -> System.Boolean
+M: ResulTus.AspNetCore.ResultProblemText.Equals(ResulTus.AspNetCore.ResultProblemText other) -> System.Boolean
+M: ResulTus.AspNetCore.ResultProblemText.Deconstruct(out System.String Title, out System.String Detail) -> System.Void
 T: static class ResulTus.AspNetCore.ValidationResultHttpExtensions : System.Object
 M: static ResulTus.AspNetCore.ValidationResultHttpExtensions.ToHttpResult<T>(ResulTus.Result<T, ResulTus.Validation.ValidationErrors> result) -> Microsoft.AspNetCore.Http.IResult
 M: static ResulTus.AspNetCore.ValidationResultHttpExtensions.ToActionResult<T>(ResulTus.Result<T, ResulTus.Validation.ValidationErrors> result) -> Microsoft.AspNetCore.Mvc.ActionResult<T>

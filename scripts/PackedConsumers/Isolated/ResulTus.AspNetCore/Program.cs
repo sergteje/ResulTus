@@ -1,9 +1,11 @@
 // Copyright (c) ResulTus. All rights reserved.
 
+using System.Globalization;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
+using Microsoft.AspNetCore.Http.HttpResults;
 using Microsoft.AspNetCore.Http.Metadata;
 using Microsoft.AspNetCore.Routing;
 using Microsoft.Extensions.DependencyInjection;
@@ -58,6 +60,7 @@ if (globalResult is not IStatusCodeHttpResult { StatusCode: 418 }
     || endpointResult is not IStatusCodeHttpResult { StatusCode: 422 })
     throw new InvalidOperationException("HTTP policy precedence failed.");
 
+
 var catalogRoute = ((IEndpointRouteBuilder)app).DataSources.SelectMany(source => source.Endpoints)
     .OfType<RouteEndpoint>().Single(route => route.RoutePattern.RawText == "/catalog");
 var errorMetadata = catalogRoute.Metadata.GetOrderedMetadata<ResultErrorResponseMetadata>();
@@ -65,6 +68,20 @@ if (errorMetadata.Count != 2
     || errorMetadata.Single(item => item.StatusCode == 404).ErrorCodes.Single() != "AlsoMissing"
     || errorMetadata.Single(item => item.StatusCode == 418).ErrorCodes.Single() != "Missing")
     throw new InvalidOperationException("Explicit catalog metadata failed without OpenAPI.");
+
+var localizedError = Error.NotFound("Missing", "raw message").ToLocalizedProblemHttpResult(
+    new DefaultHttpContext(), new PackedProblemLocalizer());
+if (localizedError is not ProblemHttpResult { StatusCode: 404, ProblemDetails.Title: "safe missing", ProblemDetails.Detail: null } localized
+    || !object.Equals(localized.ProblemDetails.Extensions["code"], "Missing"))
+    throw new InvalidOperationException("Packed localization failed.");
+
+file sealed class PackedProblemLocalizer : IResultProblemDetailsLocalizer
+{
+    public ResultProblemText LocalizeProblem(string code, ErrorType errorType, int statusCode, CultureInfo culture)
+        => code == "Missing" && culture.IsReadOnly ? new("safe missing", null) : default;
+
+    public string? LocalizeValidationMessage(string code, CultureInfo culture) => null;
+}
 
 [JsonSerializable(typeof(PagedResponse<int>), TypeInfoPropertyName = "IntPage")]
 [JsonSerializable(typeof(CursorPageResponse<int>), TypeInfoPropertyName = "IntCursorPage")]

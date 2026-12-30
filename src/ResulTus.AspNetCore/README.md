@@ -543,6 +543,45 @@ pass `includeServerErrorDetails: true` in a trusted diagnostic environment, for 
 ProblemDetails extensions, or other response fields: this policy redacts only `detail`.
 It is per-response or per-route, not global exception-handling middleware.
 
+### Client problem localization (opt-in)
+
+Implement `IResultProblemDetailsLocalizer` to translate stable identifiers into safe display
+text. Register it explicitly with normal ASP.NET Core DI, or attach a shared, thread-safe
+instance to endpoint conventions with `WithResultProblemDetailsLocalizer(localizer)`.
+`WithResultMapping()` uses the selected localizer for failures only; unrelated values and success
+responses keep their existing behavior.
+
+For explicit failure branches, call `error.ToLocalizedProblemHttpResult(HttpContext)` in
+Minimal APIs or `error.ToLocalizedProblemActionResult(HttpContext)` in MVC. The latter returns
+an `ObjectResult` suitable for typed MVC actions. The optional per-call localizer takes precedence
+over the last endpoint localizer metadata, then the application's registered service (which may
+be scoped). The optional per-call status selector is independent and uses the existing contextual
+mapping when omitted. Context-free adapters, including explicit 201/202/204 success-shape helpers,
+remain unchanged. Use the existing Result match/projection to select the success adapter and
+the explicit localized failure adapter when combining a custom success shape with localization.
+
+The provider's `LocalizeProblem` receives only the error code, original error category, final
+client-error HTTP status and read-only request UI culture. Request localization's culture feature
+is used when available; otherwise the current UI culture is read without modification. A provider
+can implement culture fallback itself (for example via existing resource services and an explicit
+culture); this package bundles no localization resources or new runtime dependency. A null/blank
+title retains the canonical title; a null/blank detail is omitted rather than falling back to
+`Error.Message`. Codes, type, status and extensions remain unchanged. Provider exceptions,
+including cancellation, propagate unchanged.
+
+Final non-client statuses, including any error mapped to 5xx, bypass the provider. Keep applying
+the existing production server-detail policy to redact server details and attach trace IDs;
+localization does not replace it or enable diagnostic server details.
+
+For explicit structured validation errors, use the same two localized problem helpers on the
+existing `ValidationErrors`. The provider's `LocalizeValidationMessage` receives only an existing
+nonblank issue code and culture. Uncoded issues or missing translations retain their already-public
+validation messages. Field paths, issue order, code objects and the existing 400 JSON errors map
+remain unchanged; no new wire field is introduced.
+
+Without a configured localizer the original conversion is used. No request culture or
+global culture is changed, and no arbitrary error or problem payload is given to the provider.
+
 ## Related packages
 
 - [`ResulTus`](https://github.com/sergteje/ResulTus/blob/main/src/ResulTus/README.md) — required

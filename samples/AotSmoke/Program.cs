@@ -128,8 +128,36 @@ var services = new ServiceCollection();
 services.AddContractResultValidation<SmokeValidatedRequest, string>(SmokeValidatedRequestValidator.Instance);
 services.AddResiliencePolicy("smoke", builder => builder
     .Retry(maxAttempts: 2, baseDelay: TimeSpan.FromMilliseconds(1), maxDelay: TimeSpan.FromMilliseconds(2)));
+var namedResilienceInvalid = services.TryAddNamedResiliencePolicies(new Dictionary<string, ResilienceOptions>
+{
+    ["batch-invalid-survivor"] = new(),
+    ["batch-invalid"] = new() { CircuitBreakerFailureThreshold = 2 },
+});
+if (!namedResilienceInvalid.TryGetError(out var namedResilienceIssues)
+    || namedResilienceIssues is null || namedResilienceIssues.Count != 1
+    || namedResilienceIssues[0] != new ResiliencePolicyConfigurationIssue("batch-invalid", nameof(ResilienceOptions.CircuitBreakerOpenDuration)))
+{
+    Fail("named resilience batch invalid result");
+}
+
+var namedResilienceValid = services.TryAddNamedResiliencePolicies(new Dictionary<string, ResilienceOptions>
+{
+    ["batch-valid"] = new() { RetryMaxAttempts = 2 },
+});
+if (!namedResilienceValid.TryGetValue(out var namedResilienceServices) || !ReferenceEquals(services, namedResilienceServices))
+{
+    Fail("named resilience batch valid result");
+}
+
 services.AddResulTusMediator();
 using var provider = services.BuildServiceProvider();
+var namedResiliencePolicy = provider.GetRequiredKeyedService<ResiliencePolicy>("batch-valid");
+if (provider.GetKeyedService<ResiliencePolicy>("batch-invalid-survivor") is not null
+    || !ReferenceEquals(namedResiliencePolicy, provider.GetRequiredKeyedService<ResiliencePolicy>("batch-valid")))
+{
+    Fail("named resilience batch service resolution");
+}
+
 using var scope = provider.CreateScope();
 var mediator = scope.ServiceProvider.GetRequiredService<IMediator>();
 var greeting = await mediator.Send(new Greet("dev"));
@@ -478,6 +506,46 @@ if (!boundOutcome.TryGetError(out var boundError) || boundError is null
 {
     Fail("bounded workflow limit and compensation");
 }
+
+var fanOut = WorkflowBuilder<int>.Create()
+    .Parallel(2, (state, index) => state + index,
+        (_, values) => Result<int>.Success(values[0] * 10 + values[1]),
+        first => first.Then(value => Result<int>.Success(value + 1)),
+        second => second.Then(value => Result<int>.Success(value + 2)))
+    .Build();
+var fanOutOutcome = await fanOut.ExecuteAsync(10);
+if (!fanOutOutcome.TryGetValue(out var fanOutValue) || fanOutValue != 123)
+    Fail("Parallel ordered merge failed.");
+
+var fanOutGate = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+var fanOutCompensations = new List<int>();
+var failingFanOut = WorkflowBuilder<int>.Create()
+    .Parallel(2, (state, index) => state + index * 10,
+        (_, _) => throw new InvalidOperationException("Failed fan-out must not merge."),
+        first => first.ThenCompensated(async (value, _) =>
+        {
+            await fanOutGate.Task;
+            return Result<int>.Success(value + 1);
+        }, (value, _) =>
+        {
+            fanOutCompensations.Add(value);
+            return Task.FromResult(Result.Success());
+        }).Then(_ => Result<int>.Failure(Error.Failure("FIRST"))),
+        second => second.ThenCompensated(value => Result<int>.Success(value + 2), value =>
+        {
+            fanOutCompensations.Add(value);
+            return Result.Success();
+        }).Then(_ => Result<int>.Failure(Error.Failure("SECOND"))))
+    .Build();
+var runningFanOut = failingFanOut.ExecuteObservedAsync(10, _ => { }).AsTask();
+fanOutGate.SetResult(true);
+var failedFanOut = await runningFanOut;
+if (!failedFanOut.TryGetError(out var fanOutError) || fanOutError is null
+    || fanOutError.Error.Code != "FIRST" || fanOutError.SecondaryErrors.Count != 1
+    || fanOutError.SecondaryErrors[0].Code != "SECOND"
+    || !fanOutCompensations.SequenceEqual(new[] { 22, 11 }))
+    Fail("Parallel compensation and secondary failures failed.");
+
 
 // Constructor-only structural projection expression construction (not compilation or query execution).
 // Expression.Bind for property/member initialization is not trim-safe on this SDK.

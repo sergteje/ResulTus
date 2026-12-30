@@ -22,7 +22,8 @@ namespace ResulTus.AspNetCore;
 /// Every other value — an <see cref="IResult"/>, a DTO, a string, <c>null</c> — is returned
 /// untouched, so adding the filter never changes a handler that returns something else. The failure
 /// path uses the contextual endpoint, global and default status mapping. Without an opt-in
-/// policy it matches the parameterless <c>ToHttpResult()</c>; a handler needing a per-call selector keeps calling
+/// policy it matches the parameterless <c>ToHttpResult()</c>; an opted-in localizer can translate
+/// client-problem text. A handler needing a per-call selector keeps calling
 /// <c>ToHttpResult(statusSelector)</c> itself.
 /// </para>
 /// <para>
@@ -60,9 +61,9 @@ public sealed class ResultEndpointFilter : IEndpointFilter
             return value;
         }
 
-        return result.IsSuccess
-            ? result.ToHttpResult()
-            : result.ToHttpResult(context.HttpContext.GetResultStatusSelector());
+        return result.TryGetError(out var error)
+            ? error.ToLocalizedProblemHttpResult(context.HttpContext)
+            : result.ToHttpResult();
     }
 }
 
@@ -82,7 +83,7 @@ public sealed class ResultEndpointFilter : IEndpointFilter
 /// <see cref="IResult"/>, a DTO, a string or <c>null</c> is returned untouched, so a handler that
 /// returns something else behaves exactly as it did without the filter. The failure path uses the
 /// contextual endpoint, global and default status mapping. Without an opt-in policy it matches
-/// the parameterless <c>ToHttpResult()</c>.
+/// the parameterless <c>ToHttpResult()</c>. An opted-in localizer can translate client-problem text.
 /// </para>
 /// <para>
 /// <see cref="Result{TSuccess,TError}"/> is converted by its own closed filter,
@@ -116,9 +117,9 @@ public sealed class ResultEndpointFilter<TSuccess> : IEndpointFilter
             return value;
         }
 
-        return result.IsSuccess
-            ? result.ToHttpResult()
-            : result.ToHttpResult(context.HttpContext.GetResultStatusSelector());
+        return result.TryGetError(out var error)
+            ? error.ToLocalizedProblemHttpResult(context.HttpContext)
+            : result.ToHttpResult();
     }
 }
 
@@ -142,7 +143,8 @@ public sealed class ResultEndpointFilter<TSuccess> : IEndpointFilter
 /// type, an <see cref="IResult"/>, a DTO, a string or <c>null</c> is returned untouched, so a
 /// handler that returns something else behaves exactly as it did without the filter. The failure
 /// path uses the contextual endpoint, global and default status mapping. Without a policy it
-/// matches the parameterless typed conversion; a handler needing a per-call selector or the validation bridge
+/// matches the parameterless typed conversion; an opted-in localizer can translate client-problem text.
+/// A handler needing a per-call selector or the validation bridge
 /// keeps calling the conversion itself.
 /// </para>
 /// </remarks>
@@ -186,8 +188,12 @@ public sealed class ResultEndpointFilter<TSuccess, TError> : IEndpointFilter
             return value;
         }
 
-        return result.IsSuccess
-            ? result.ToHttpResult(_errorSelector)
-            : result.ToHttpResult(_errorSelector, context.HttpContext.GetResultStatusSelector());
+        if (!result.TryGetError(out var error))
+        {
+            return result.ToHttpResult(_errorSelector);
+        }
+
+        var selector = context.HttpContext.GetResultStatusSelector();
+        return _errorSelector(error!).ToLocalizedProblemHttpResult(context.HttpContext, statusSelector: selector);
     }
 }
