@@ -1,0 +1,62 @@
+name: Core observable creation fixture proof 393
+
+on:
+  push:
+    branches: ['proof/bench393-core-observable-fixture-v1']
+
+permissions:
+  contents: read
+
+env:
+  SOURCE_SHA: '5d879c04b2b3ddad696f6f1fdd4d32ef4c042e53'
+  DOTNET_CLI_TELEMETRY_OPTOUT: '1'
+  DOTNET_NOLOGO: '1'
+  LC_ALL: C.UTF-8
+
+jobs:
+  verify-fixtures:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          ref: ${{ env.SOURCE_SHA }}
+          persist-credentials: false
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6
+        with:
+          dotnet-version: |
+            11.0.x
+            10.0.x
+      - name: Build exact candidate and verify observable core fixture (untimed)
+        shell: bash
+        run: |
+          set -euo pipefail
+          out="$RUNNER_TEMP/core-fixture-proof"
+          mkdir -p "$out"
+          project=tests/ResulTus.Benchmarks/ResulTus.Benchmarks.csproj
+          test "$(git rev-parse HEAD)" = "$SOURCE_SHA"
+          test "$(git rev-parse 'HEAD^{tree}')" = 'f385872b25e8ef288c977c7aa436949075a23909'
+          test -z "$(git status --porcelain --untracked-files=no)"
+          {
+            git rev-parse HEAD
+            git rev-parse 'HEAD^{tree}'
+            dotnet --info
+          } > "$out/environment.txt"
+          dotnet restore "$project" 2>&1 | tee "$out/restore.log"
+          dotnet build "$project" -c Release --no-restore 2>&1 | tee "$out/build.log"
+          test ! -e BenchmarkDotNet.Artifacts
+          test ! -e tests/ResulTus.Benchmarks/BenchmarkDotNet.Artifacts
+          dotnet run --project "$project" -c Release --no-build -- --verify-core-creation-fixtures 2>&1 | tee "$out/core-fixtures.log"
+          grep -Fxq 'Observable core creation and allocation fixtures passed.' "$out/core-fixtures.log"
+          test ! -e BenchmarkDotNet.Artifacts
+          test ! -e tests/ResulTus.Benchmarks/BenchmarkDotNet.Artifacts
+          test -z "$(git status --porcelain --untracked-files=no)"
+          cp tests/ResulTus.Benchmarks/obj/project.assets.json "$out/"
+      - name: Retain untimed fixture provenance
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: core-observable-fixtures-393-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/core-fixture-proof/
+          if-no-files-found: error
+          retention-days: 7
