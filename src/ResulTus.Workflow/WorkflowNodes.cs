@@ -1,5 +1,7 @@
 // Copyright (c) ResulTus. All rights reserved.
 
+using System.Globalization;
+
 namespace ResulTus.Workflow;
 
 /// <summary>A synchronous step node with an optional synchronous compensation.</summary>
@@ -132,5 +134,63 @@ internal sealed class BranchNode<TState> : WorkflowNode<TState>
         var selected = condition ? _onTrue : _onFalse;
         return WorkflowExecution<TState>.RunNodesAsync(selected, state, cancellationToken, compensations, progress,
             observation, path is null ? null : path + (condition ? "/true/" : "/false/"));
+    }
+}
+
+/// <summary>A bounded sequential loop using the enclosing node runner and compensation journal.</summary>
+internal sealed class RepeatWhileNode<TState> : WorkflowNode<TState>
+{
+    private readonly Func<TState, bool> _condition;
+    private readonly int _maxIterations;
+    private readonly WorkflowNode<TState>[] _body;
+
+    internal RepeatWhileNode(Func<TState, bool> condition, int maxIterations, WorkflowNode<TState>[] body)
+    {
+        _condition = condition;
+        _maxIterations = maxIterations;
+        _body = body;
+    }
+
+    internal override WorkflowObservationOperation ObservationOperation => WorkflowObservationOperation.Loop;
+
+    internal override async ValueTask<NodeOutcome<TState>> ExecuteAsync(
+        TState state,
+        CancellationToken cancellationToken,
+        List<CompensationEntry<TState>> compensations,
+        WorkflowExecutionProgress<TState>? progress,
+        WorkflowObservationContext? observation,
+        string? path)
+    {
+        var current = state;
+        for (var iteration = 0; ; iteration++)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            var shouldContinue = _condition(current);
+            cancellationToken.ThrowIfCancellationRequested();
+
+            if (!shouldContinue)
+            {
+                return NodeOutcome<TState>.Success(current);
+            }
+
+            // Test the predicate at the bound, but never start an extra body.
+            if (iteration == _maxIterations)
+            {
+                return NodeOutcome<TState>.Failure(current, Error.Failure(
+                    "Workflow.IterationLimitExceeded", "The workflow iteration limit was reached while the condition remained true."));
+            }
+
+            var outcome = await WorkflowExecution<TState>.RunNodesAsync(
+                _body, current, cancellationToken, compensations, progress, observation,
+                path is null ? null : path + "/iteration/" + iteration.ToString(CultureInfo.InvariantCulture) + "/")
+                .ConfigureAwait(false);
+            cancellationToken.ThrowIfCancellationRequested();
+            if (!outcome.IsSuccess)
+            {
+                return outcome;
+            }
+
+            current = outcome.State;
+        }
     }
 }
