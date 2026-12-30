@@ -154,11 +154,15 @@ Exceptions from the caller's own `CancellationTokenSource.Cancel()` remain with 
 A read operation can use `new ResiliencePolicyBuilder().Retry(3).Timeout(TimeSpan.FromSeconds(5)).Deadline(TimeSpan.FromSeconds(8)).Build()`
 to bound the entire operation to an eight-second budget. The remaining deadline caps
 retry and stagger delays; expiration during a rate-limit wait removes the waiter. A retry
-observer may see a capped planned delay even when no further attempt is admitted.
+observer may see a capped planned delay even when no further attempt is admitted. Capped retry
+and hedge timers round a fractional remainder up to timer precision to prevent early admission;
+the observer still sees the exact planned remainder.
 Each physical copy checks the remaining budget before invocation, and a result whose commitment check is at or
 after expiration is not accepted. Expiration after commitment does not undo the result. Earlier per-attempt timeouts keep their existing error
 and retry behavior; the total deadline is terminal and is never classified or retried by
-the same execution. Caller cancellation takes precedence when already observed. The
+the same execution. Caller cancellation takes precedence when already observed. An unrelated cancellation propagates
+before expiry; once the deadline is observed as expired and the caller has not canceled, the
+deadline is terminal. Non-cancellation exceptions propagate unchanged. The
 deadline is per execution, not shared between policy instances or requests. A half-open
 probe interrupted by the deadline releases its slot without recording that interruption as a transient attempt.
 

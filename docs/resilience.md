@@ -122,9 +122,13 @@ be classified and retried if the total budget remains. A result whose commitment
 not accepted; expiry after commitment does not undo the result. the terminal `ResilienceErrors.DeadlineExceeded()` uses `ErrorType.Timeout` and the
 stable code `Resilience.DeadlineExceeded`. The current execution does not pass that error through
 its retry classifier or breaker as an attempt failure. External cancellation observed at the
-boundary wins and propagates `OperationCanceledException`; an interrupted half-open probe is
+boundary wins and propagates `OperationCanceledException`. An unrelated cancellation propagates before
+expiry; once the deadline is observed as expired (and caller cancellation is absent), that terminal
+outcome takes precedence. Non-cancellation exceptions propagate unchanged. An interrupted half-open probe is
 released. The typed policy error factory maps the terminal deadline once. A retry observer may
-receive a capped planned delay that uses up the remaining time without another attempt.
+receive a capped planned delay that uses up the remaining time without another attempt. Capped retry
+and hedge timers round a fractional remainder up to timer precision so a truncated timer cannot
+admit a physical attempt earlier than the planned delay; the observer sees the exact planned remainder.
 
 ```csharp
 using ResulTus;

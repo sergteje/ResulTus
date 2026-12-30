@@ -340,12 +340,17 @@ public sealed class ResiliencePolicy
             }
 
             var delay = ComputeDelay(attempt);
-            delay = deadline?.CapDelay(delay) ?? delay;
+            var wait = delay;
+            if (deadline is not null)
+            {
+                delay = deadline.CapDelay(delay, out wait);
+                deadline.Check();
+            }
             _onRetry?.Invoke(new RetryAttempt(attempt, _retryMaxAttempts, delay, error));
             deadline?.Check();
-            if (delay > TimeSpan.Zero)
+            if (wait > TimeSpan.Zero)
             {
-                await Task.Delay(delay, _timeProvider, cancellationToken).ConfigureAwait(false);
+                await Task.Delay(wait, _timeProvider, cancellationToken).ConfigureAwait(false);
             }
         }
     }
@@ -526,12 +531,17 @@ public sealed class ResiliencePolicy
             }
 
             var delay = ComputeDelay(attempt);
-            delay = deadline?.CapDelay(delay) ?? delay;
+            var wait = delay;
+            if (deadline is not null)
+            {
+                delay = deadline.CapDelay(delay, out wait);
+                deadline.Check();
+            }
             NotifyTypedRetry(attempt, delay, error!);
             deadline?.Check();
-            if (delay > TimeSpan.Zero)
+            if (wait > TimeSpan.Zero)
             {
-                await Task.Delay(delay, _timeProvider, cancellationToken).ConfigureAwait(false);
+                await Task.Delay(wait, _timeProvider, cancellationToken).ConfigureAwait(false);
             }
         }
     }
@@ -712,7 +722,14 @@ public sealed class ResiliencePolicy
                 {
                     using var delaySource = CancellationTokenSource.CreateLinkedTokenSource(hedgeSource.Token);
                     var anyPending = Task.WhenAny(pending);
-                    var delayTask = Task.Delay(deadline?.CapDelay(_hedgeDelay) ?? _hedgeDelay, _timeProvider, delaySource.Token);
+                    var hedgeWait = _hedgeDelay;
+                    if (deadline is not null)
+                    {
+                        deadline.CapDelay(_hedgeDelay, out hedgeWait);
+                        deadline.Check();
+                    }
+
+                    var delayTask = Task.Delay(hedgeWait, _timeProvider, delaySource.Token);
                     var winner = await Task.WhenAny(anyPending, delayTask).ConfigureAwait(false);
                     if (winner == delayTask)
                     {
@@ -982,10 +999,7 @@ public sealed class ResiliencePolicy
                 var remaining = duration - clock.GetElapsedTime(_started);
                 // Platform timers truncate fractional milliseconds; rounding up prevents an early
                 // deadline while monotonic admission/completion checks enforce its exact boundary.
-                var due = remaining <= TimeSpan.Zero
-                    ? TimeSpan.Zero
-                    : TimeSpan.FromMilliseconds((remaining.Ticks + TimeSpan.TicksPerMillisecond - 1) / TimeSpan.TicksPerMillisecond);
-                _timer = clock.CreateTimer(CancelTimedAttempt, _source, due, Timeout.InfiniteTimeSpan);
+                _timer = clock.CreateTimer(CancelTimedAttempt, _source, RoundTimerDelay(remaining), Timeout.InfiniteTimeSpan);
             }
             catch
             {
@@ -1012,12 +1026,34 @@ public sealed class ResiliencePolicy
 
         internal void Cancel() => CancelTimedAttempt(_source);
 
-        internal TimeSpan CapDelay(TimeSpan delay)
+        internal TimeSpan CapDelay(TimeSpan delay, out TimeSpan wait)
         {
             Check();
             var remaining = _duration - _clock.GetElapsedTime(_started);
-            return remaining <= TimeSpan.Zero ? TimeSpan.Zero : delay <= remaining ? delay : remaining;
+            if (remaining <= TimeSpan.Zero)
+            {
+                Check();
+                wait = TimeSpan.Zero;
+                return TimeSpan.Zero;
+            }
+
+            // Keep the exact planned delay for observers. Only the capped timer needs rounding:
+            // Task.Delay truncates fractional milliseconds, which could wake before the budget.
+            // The global token still cancels the wait and admission checks monotonic time again.
+            if (delay < remaining)
+            {
+                wait = delay;
+                return delay;
+            }
+
+            wait = RoundTimerDelay(remaining);
+            return remaining;
         }
+
+        private static TimeSpan RoundTimerDelay(TimeSpan duration)
+            => duration <= TimeSpan.Zero
+                ? TimeSpan.Zero
+                : TimeSpan.FromMilliseconds((duration.Ticks + TimeSpan.TicksPerMillisecond - 1) / TimeSpan.TicksPerMillisecond);
 
         public void Dispose()
         {

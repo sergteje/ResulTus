@@ -133,6 +133,37 @@ public class ResilienceDeadlineTests
         Assert.Equal(0, clock.ActiveTimerCount);
     }
 
+    /// <summary>A fractional remaining budget cannot round down into an early retry.</summary>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Deadline_ShouldNotAdmitRetryAtTruncatedFractionalCap(bool equalToRemainder)
+    {
+        var clock = new TestTimeProvider();
+        var budget = TimeSpan.FromTicks(25_000); // 2.5 ms; 1.5 ms remains after the first attempt.
+        var calls = 0;
+        var retries = new List<RetryAttempt>();
+        var policy = new ResiliencePolicyBuilder().WithTimeProvider(clock)
+            .Deadline(budget).Retry(3, equalToRemainder ? TimeSpan.FromTicks(15_000) : Long).OnRetry(retries.Add).Build();
+        var running = policy.ExecuteValueTaskAsync(_ =>
+        {
+            calls++;
+            clock.AdvanceTimestamp(TimeSpan.FromMilliseconds(1));
+            return ValueTask.FromResult(Result<int>.Failure(Error.Timeout("local")));
+        }).AsTask();
+
+        Assert.Equal(1, calls);
+        Assert.Equal(TimeSpan.FromTicks(15_000), Assert.Single(retries).Delay);
+        Assert.Equal(new[] { TimeSpan.FromMilliseconds(3), TimeSpan.FromMilliseconds(2) }, clock.RecordedDueTimes);
+        clock.Advance(TimeSpan.FromMilliseconds(1));
+        Assert.False(running.IsCompleted);
+        Assert.Equal(1, calls);
+        clock.Advance(TimeSpan.FromMilliseconds(1));
+        AssertDeadline(await Guard(running));
+        Assert.Equal(1, calls);
+        Assert.Equal(0, clock.ActiveTimerCount);
+    }
+
     /// <summary>Expiration while queued releases the waiter and consumes no physical execution.</summary>
     [Fact]
     public async Task Deadline_ShouldCancelRateLimitQueueAndFreeSlot()
@@ -186,6 +217,44 @@ public class ResilienceDeadlineTests
             Assert.Equal(1, calls);
             Assert.False(pending.Task.IsCompleted);
             pending.SetException(new InvalidOperationException("late copy failure"));
+        }
+        finally
+        {
+            pending.TrySetResult(Result<int>.Success(0));
+        }
+
+        Assert.Equal(0, clock.ActiveTimerCount);
+    }
+
+    /// <summary>A fractional remaining budget cannot round down into early hedged copy admission.</summary>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Deadline_ShouldNotAdmitHedgeAtTruncatedFractionalCap(bool equalToRemainder)
+    {
+        var clock = new TestTimeProvider();
+        var budget = TimeSpan.FromTicks(25_000);
+        var pending = new TaskCompletionSource<Result<int>>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var calls = 0;
+        var policy = new ResiliencePolicyBuilder().WithTimeProvider(clock)
+            .Deadline(budget).Hedge(3, equalToRemainder ? TimeSpan.FromTicks(15_000) : Long).Build();
+        var running = policy.ExecuteAsync<int>(_ =>
+        {
+            calls++;
+            clock.AdvanceTimestamp(TimeSpan.FromMilliseconds(1));
+            return pending.Task;
+        }).AsTask();
+        try
+        {
+            Assert.Equal(1, calls);
+            Assert.Equal(new[] { TimeSpan.FromMilliseconds(3), TimeSpan.FromMilliseconds(2) }, clock.RecordedDueTimes);
+            clock.Advance(TimeSpan.FromMilliseconds(1));
+            Assert.False(running.IsCompleted);
+            Assert.Equal(1, calls);
+            clock.Advance(TimeSpan.FromMilliseconds(1));
+            AssertDeadline(await Guard(running));
+            Assert.Equal(1, calls);
+            Assert.False(pending.Task.IsCompleted);
         }
         finally
         {
