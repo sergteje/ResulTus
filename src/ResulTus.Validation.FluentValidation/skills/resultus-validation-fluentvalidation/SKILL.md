@@ -47,3 +47,5 @@ Return code that picks the sync or async extension correctly, preserves all issu
 ## References
 
 No additional local files; this skill is self-contained.
+
+Use `ValidateReport` / `ValidateAllReport` and async forms for native advisory severity. Unknown native severity is blocking, CustomState is not copied, and ordinary validation results are unchanged.

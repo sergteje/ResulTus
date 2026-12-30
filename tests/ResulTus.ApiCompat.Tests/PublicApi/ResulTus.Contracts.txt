@@ -145,6 +145,8 @@ T: sealed class ResulTus.Contracts.ContractValidationContext<TData> : System.Obj
 M: ResulTus.Contracts.ContractValidationContext<TData>.ctor(TData data, System.Globalization.CultureInfo culture = default)
 P: TData ResulTus.Contracts.ContractValidationContext<TData>.Data { get; }
 P: System.Globalization.CultureInfo ResulTus.Contracts.ContractValidationContext<TData>.Culture { get; }
+T: static class ResulTus.Contracts.ContractValidationReportExtensions : System.Object
+M: static ResulTus.Contracts.ContractValidationReportExtensions.ToContractValidationReport<T>(ResulTus.Result<T, ResulTus.Validation.ValidationErrors> result, System.Func<ResulTus.Validation.ValidationIssue, ResulTus.Validation.ValidationSeverity> severitySelector = default) -> ResulTus.Validation.ValidationReport
 T: abstract class ResulTus.Contracts.ContractValidator<T> : System.Object, ResulTus.Contracts.IContractAsyncValidator<T>, ResulTus.Contracts.IContractValidator<T>
 M: ResulTus.Contracts.ContractValidator<T>.Validate(T instance) -> ResulTus.Result<T, ResulTus.Validation.ValidationErrors>
 M: ResulTus.Contracts.ContractValidator<T>.Validate(T instance, System.String[] ruleSets) -> ResulTus.Result<T, ResulTus.Validation.ValidationErrors>

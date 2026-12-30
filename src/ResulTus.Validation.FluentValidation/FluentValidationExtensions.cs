@@ -417,6 +417,119 @@ public static class FluentValidationExtensions
         }
     }
 
+    /// <summary>Runs a validator once and reports native error, warning and information severity.</summary>
+    /// <remarks>Options and root data are call-local; CustomState is not copied into the report.</remarks>
+    public static ValidationReport ValidateReport<T>(
+        this T instance, IValidator<T> validator,
+        Action<ValidationStrategy<T>>? options = null,
+        IReadOnlyDictionary<string, object>? rootContextData = null)
+    {
+        ArgumentNullException.ThrowIfNull(validator);
+        return instance.ValidateAllReport([validator], options, rootContextData);
+    }
+
+    /// <summary>Runs validators in order and reports all native incidents, including duplicates.</summary>
+    /// <remarks>Each validator receives a fresh context when options or root data are supplied.</remarks>
+    public static ValidationReport ValidateAllReport<T>(
+        this T instance, IEnumerable<IValidator<T>> validators,
+        Action<ValidationStrategy<T>>? options = null,
+        IReadOnlyDictionary<string, object>? rootContextData = null)
+    {
+        ArgumentNullException.ThrowIfNull(instance);
+        ArgumentNullException.ThrowIfNull(validators);
+
+        var data = SnapshotData(rootContextData);
+        var incidents = new List<ValidationIncident>();
+        foreach (var validator in validators)
+        {
+            ThrowIfNullValidator(validator);
+            var outcome = options is null && data is null
+                ? validator.Validate(instance)
+                : validator.Validate(CreateContext(instance, options ?? (static _ => { }), data));
+            AppendIncidents(incidents, outcome.Errors);
+        }
+
+        return new ValidationReport(incidents);
+    }
+
+    /// <summary>Runs a validator once asynchronously and reports native severities.</summary>
+    /// <remarks>Cancellation is propagated rather than returned as an incident.</remarks>
+    public static ValueTask<ValidationReport> ValidateReportAsync<T>(
+        this T instance, IValidator<T> validator,
+        Action<ValidationStrategy<T>>? options = null,
+        IReadOnlyDictionary<string, object>? rootContextData = null,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(validator);
+        return instance.ValidateAllReportAsync([validator], options, rootContextData, cancellationToken);
+    }
+
+    /// <summary>Runs validators sequentially and reports all native incidents asynchronously.</summary>
+    /// <remarks>Cancellation is observed before and after each validator, even if it ignores the token.</remarks>
+    public static async ValueTask<ValidationReport> ValidateAllReportAsync<T>(
+        this T instance, IEnumerable<IValidator<T>> validators,
+        Action<ValidationStrategy<T>>? options = null,
+        IReadOnlyDictionary<string, object>? rootContextData = null,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(instance);
+        ArgumentNullException.ThrowIfNull(validators);
+
+        cancellationToken.ThrowIfCancellationRequested();
+        var data = SnapshotData(rootContextData);
+        cancellationToken.ThrowIfCancellationRequested();
+        var incidents = new List<ValidationIncident>();
+        using (var enumerator = validators.GetEnumerator())
+        {
+            while (true)
+            {
+                cancellationToken.ThrowIfCancellationRequested();
+                if (!enumerator.MoveNext())
+                {
+                    break;
+                }
+
+                cancellationToken.ThrowIfCancellationRequested();
+                var validator = enumerator.Current;
+                cancellationToken.ThrowIfCancellationRequested();
+                ThrowIfNullValidator(validator);
+
+                ValidationResult outcome;
+                if (options is null && data is null)
+                {
+                    outcome = await validator.ValidateAsync(instance, cancellationToken).ConfigureAwait(false);
+                }
+                else
+                {
+                    var context = CreateContext(instance, options ?? (static _ => { }), data);
+                    cancellationToken.ThrowIfCancellationRequested();
+                    outcome = await validator.ValidateAsync(context, cancellationToken).ConfigureAwait(false);
+                }
+
+                cancellationToken.ThrowIfCancellationRequested();
+                AppendIncidents(incidents, outcome.Errors);
+            }
+        }
+
+        cancellationToken.ThrowIfCancellationRequested();
+        return new ValidationReport(incidents);
+    }
+
+    private static void AppendIncidents(List<ValidationIncident> incidents, IReadOnlyList<ValidationFailure> failures)
+    {
+        foreach (var failure in failures)
+        {
+            var severity = failure.Severity switch
+            {
+                Severity.Warning => ValidationSeverity.Warning,
+                Severity.Info => ValidationSeverity.Information,
+                _ => ValidationSeverity.Error,
+            };
+            incidents.Add(new ValidationIncident(
+                new ValidationIssue(failure.PropertyName ?? string.Empty, failure.ErrorMessage, failure.ErrorCode), severity));
+        }
+    }
+
     private static void ThrowIfNullValidator<T>(IValidator<T>? validator)
     {
         if (validator is null)
