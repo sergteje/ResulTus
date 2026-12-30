@@ -393,6 +393,15 @@ if (fluentInvalid.IsSuccess
     Fail("fluent contract failure path");
 }
 
+var fluentAdvisoryReport = fluentInvalid.ToContractValidationReport(_ => ValidationSeverity.Information);
+if (!fluentInvalid.IsFailure || fluentAdvisoryReport.HasErrors || !fluentAdvisoryReport.HasInformation
+    || fluentAdvisoryReport.Incidents.Count != 1
+    || fluentAdvisoryReport.Incidents[0].Issue.Field != "Name"
+    || fluentAdvisoryReport.Incidents[0].Severity != ValidationSeverity.Information)
+{
+    Fail("fluent contract information report path");
+}
+
 // Contracts + Mediator: the generated open generic behavior validates the request through the
 // generated validator registered in DI, short-circuiting invalid input before the handler.
 var validatedPass = await mediator.Send(new SmokeValidatedRequest { Name = "ok" });
@@ -686,6 +695,9 @@ if (!imported.TryGetValue(out var importedRows) || importedRows is null || !impo
 {
     Fail("parallel fail-fast successful ordering");
 }
+
+// Run the extra generated mediator dispatches after the original global trace assertions.
+await SelectedContractSmoke.RunAsync();
 
 Console.WriteLine("aot-smoke: all assertions passed");
 return 0;

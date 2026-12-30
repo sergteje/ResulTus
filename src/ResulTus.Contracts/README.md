@@ -106,6 +106,20 @@ accepts the concrete generated child validator through its constructor as well. 
 composition without service registration, lifetime inference or reflection; unresolvable/cyclic
 constructor dependencies report `RESULTCONTRACT008`.
 
+## Opt-in severity reports
+
+Project a completed fluent validation result using
+`result.ToContractValidationReport(issue => issue.Code == "REVIEW" ? ValidationSeverity.Warning : ValidationSeverity.Error)`
+(with `using ResulTus.Validation;`). This works after the existing sync, async, selected and
+context validation APIs. Only classified errors block the report; warnings and information
+remain visible. SelectionInvalid, SelectionNotFound and DependencyUnavailable remain errors.
+The ordinary Result, rule order, cascade and dependencies do not change; skipped rules are not
+re-evaluated. Keep the report to present advisory incidents.
+
+The report adapter requires a Validation package containing `ValidationReport.FromResult` and
+`ValidationSeverity.Information`. The existing public Validation 1.9.0 does not contain these
+additive APIs; the report adapter is not compatible with that minimum.
+
 ## Dependent fluent rules
 
 Use `WithRuleId("start")` on a prerequisite and `DependsOn("start")` on a later
