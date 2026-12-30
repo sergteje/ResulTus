@@ -20,13 +20,15 @@ Test runner: existing xUnit generator tests, SDK/TFM matrix and packed consumer,
 | Task | Specs | Route | Status | Commit |
 |---|---|---|---|---|
 | T1 | S1–S7 | Freeze API and generator-only surface | Specified | — |
-| T2 | S1–S5 | Optional generated marker, scoped metadata and diagnostics | Pending | — |
-| T3 | S2–S6 | Compile/runtime, collision, stability and legacy output tests | Pending | — |
+| T2 | S1–S5 | Optional generated marker, scoped metadata and diagnostics | Candidate, proof pending | — |
+| T3 | S2–S6 | Compile/runtime, collision, stability and legacy output tests | Candidate, proof pending | — |
 | T4 | S4,S6,S7 | Isolated packed old Core, supported compiler/TFMs, AOT/trimmed proof | Pending | — |
-| T5 | S1–S7 | Package README, skill, changelog, diagnostics and ordinary CI | Pending | — |
+| T5 | S1–S7 | Package README, skill, changelog, diagnostics and ordinary CI | Candidate, proof pending | — |
 
 ## Log
 
 - L1 — Owner: “Sí, catálogo opt-in”.
 - L2 — Frozen additive API: internal generated `ResulTus.SourceGenerators.GenerateErrorCatalogAttribute`, applied together with `[ResultErrors]`. Nested fixed-name `ErrorCatalog` contains immutable `ErrorMetadata` exposing Code and Type, read-only Entries ordered by ordinal code, TryGet ordinal lookup with false for missing/null. Scope is the individual opted-in factory type. Same-code/same-category overloads deduplicate; differing category in the same code and generated member collisions are diagnosed only within opt-in. No templates, parameter metadata, or values in this catalog version. Existing factories/constants and Core remain unchanged. No new runtime or dependency, release, migration, production or other project edits.
 - L3 — Exact read-only base f4fc3c23f14a9cd765e96e1fb27c0515e7d3b836; existing extraction and constants behavior reviewed. Existing compiler compatibility is SDK 11 with targets net8–11; unsupported stock older SDK compilers remain unsupported. Proof branch is isolated, no ordinary PR until independently verified and coordinated.
+
+- L4 — ODD committed before product edits at a4298b65d1d22975eaedeb6d3e7eb3d791ff9f34. The legacy extraction path and candidate equality are preserved; catalog generation is separate. The existing packed isolated consumer now uses the catalog; the temporary standalone proof additionally checks old published Core. No shared compiler/AOT sample edits.

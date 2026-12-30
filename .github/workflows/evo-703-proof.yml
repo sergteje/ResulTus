@@ -1,0 +1,88 @@
+name: EVO-703 scoped catalog proof
+
+on:
+  push:
+    branches: [ proof/evo-703-error-catalog ]
+
+permissions:
+  contents: read
+
+jobs:
+  ordinary:
+    uses: ./.github/workflows/ci.yml
+
+  packed-old-core:
+    name: Packed catalog / old Core / ${{ matrix.tfm }}
+    runs-on: ubuntu-24.04
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - tfm: net8.0
+            runtime: 8.0.x
+          - tfm: net9.0
+            runtime: 9.0.x
+          - tfm: net10.0
+            runtime: 10.0.x
+          - tfm: net11.0
+            runtime: 11.0.x
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73
+        with:
+          dotnet-version: |
+            11.0.x
+            ${{ matrix.runtime }}
+      - name: Pack exact candidate and run with published Core 1.9.0
+        env:
+          TFM: ${{ matrix.tfm }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          feed="$RUNNER_TEMP/feed"
+          work="$RUNNER_TEMP/catalog-consumer"
+          mkdir -p "$feed" "$work"
+          dotnet pack src/ResulTus.SourceGenerators/ResulTus.SourceGenerators.csproj -c Release -o "$feed" -p:PackageVersion=1.9.4-evo703-proof
+          cp scripts/PackedConsumers/Isolated/ResulTus.SourceGenerators/Program.cs "$work/Program.cs"
+          cat > "$work/Consumer.csproj" <<EOF
+          <Project Sdk="Microsoft.NET.Sdk">
+            <PropertyGroup>
+              <OutputType>Exe</OutputType>
+              <TargetFramework>$TFM</TargetFramework>
+              <ImplicitUsings>enable</ImplicitUsings>
+              <Nullable>enable</Nullable>
+              <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+              <NuGetAudit>true</NuGetAudit>
+              <NuGetAuditMode>all</NuGetAuditMode>
+            </PropertyGroup>
+            <ItemGroup>
+              <PackageReference Include="ResulTus" Version="1.9.0" />
+              <PackageReference Include="ResulTus.SourceGenerators" Version="1.9.4-evo703-proof" />
+            </ItemGroup>
+          </Project>
+          EOF
+          dotnet restore "$work/Consumer.csproj" --source "$feed" --source https://api.nuget.org/v3/index.json
+          jq -e '(.libraries | keys | sort) == ["ResulTus.SourceGenerators/1.9.4-evo703-proof","ResulTus/1.9.0"]' "$work/obj/project.assets.json"
+          dotnet run --project "$work/Consumer.csproj" -c Release --no-restore
+          sha256sum "$feed"/*.nupkg
+          echo "Catalog old-Core consumer passed: $TFM"
+      - name: Install existing Native AOT prerequisites
+        if: matrix.tfm == 'net10.0'
+        run: sudo apt-get update && sudo apt-get install -y clang zlib1g-dev
+      - name: Publish and run trimmed and Native AOT old-Core consumer
+        if: matrix.tfm == 'net10.0'
+        shell: bash
+        run: |
+          set -euo pipefail
+          feed="$RUNNER_TEMP/feed"
+          work="$RUNNER_TEMP/catalog-consumer"
+          dotnet restore "$work/Consumer.csproj" --source "$feed" --source https://api.nuget.org/v3/index.json -r linux-x64 -p:PublishTrimmed=true -p:SelfContained=true
+          dotnet publish "$work/Consumer.csproj" -c Release -r linux-x64 -p:PublishTrimmed=true -p:SelfContained=true --no-restore -o "$work/trimmed"
+          "$work/trimmed/Consumer"
+          echo "Catalog trimmed consumer passed"
+          dotnet restore "$work/Consumer.csproj" --source "$feed" --source https://api.nuget.org/v3/index.json -r linux-x64 -p:PublishAot=true
+          dotnet publish "$work/Consumer.csproj" -c Release -r linux-x64 -p:PublishAot=true --no-restore -o "$work/native"
+          "$work/native/Consumer"
+          echo "Catalog Native AOT consumer passed"

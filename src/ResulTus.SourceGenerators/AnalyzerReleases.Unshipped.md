@@ -9,3 +9,5 @@ RESULTGEN001 | ResulTus.SourceGenerators | Error | Error factory declaration can
 RESULTGEN002 | ResulTus.SourceGenerators | Error | Error factory message template is invalid
 RESULTGEN003 | ResulTus.SourceGenerators | Error | Error code is declared more than once
 RESULTGEN004 | ResulTus.SourceGenerators | Error | Overloaded error factories declare different codes
+RESULTGEN005 | ResulTus.SourceGenerators | Error | Conflicting catalog error types
+RESULTGEN006 | ResulTus.SourceGenerators | Error | Error catalog cannot be generated
