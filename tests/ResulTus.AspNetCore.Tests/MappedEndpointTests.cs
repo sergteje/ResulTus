@@ -162,8 +162,10 @@ internal sealed class MappedApp : IAsyncDisposable
     /// </summary>
     /// <param name="map">Maps the routes the test exercises.</param>
     /// <param name="addProblemDetails">Whether to register the framework ProblemDetails service.</param>
+    /// <param name="configure">Optional application services used by the mapped routes.</param>
     /// <returns>The application, ready to be invoked.</returns>
-    internal static MappedApp Create(Action<WebApplication> map, bool addProblemDetails = false)
+    internal static MappedApp Create(Action<WebApplication> map, bool addProblemDetails = false,
+        Action<IServiceCollection>? configure = null)
     {
         var builder = WebApplication.CreateSlimBuilder();
         builder.Logging.ClearProviders();
@@ -173,6 +175,7 @@ internal sealed class MappedApp : IAsyncDisposable
             builder.Services.AddProblemDetails();
         }
 
+        configure?.Invoke(builder.Services);
         var app = builder.Build();
         map(app);
 

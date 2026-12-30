@@ -107,7 +107,9 @@ internal static class ConsumerMatrix
                 .Select(reference => Path.GetFileNameWithoutExtension(((string?)reference.Attribute("Include")
                     ?? throw new InvalidDataException("Sample ProjectReference is missing Include")).Replace('\\', '/')))
                 .ToArray();
-            aspnet = false;
+            aspnet = sample.Descendants("FrameworkReference")
+                .Any(reference => string.Equals((string?)reference.Attribute("Include"),
+                    "Microsoft.AspNetCore.App", StringComparison.Ordinal));
         }
 
         var project = ConsumerProject.Prepare(root, feed, work, tfm, fixture, packageNames, aspnet,

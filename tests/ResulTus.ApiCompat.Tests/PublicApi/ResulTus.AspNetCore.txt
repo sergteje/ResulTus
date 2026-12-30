@@ -61,6 +61,13 @@ M: static ResulTus.AspNetCore.ResultEndpointFilterExtensions.WithResultMapping<T
 T: static class ResulTus.AspNetCore.ResultEndpointMetadataExtensions : System.Object
 M: static ResulTus.AspNetCore.ResultEndpointMetadataExtensions.ProducesResult<TSuccess>(Microsoft.AspNetCore.Builder.RouteHandlerBuilder builder, System.Int32 successStatusCode, System.Int32[] problemStatusCodes) -> Microsoft.AspNetCore.Builder.RouteHandlerBuilder
 M: static ResulTus.AspNetCore.ResultEndpointMetadataExtensions.ProducesResult(Microsoft.AspNetCore.Builder.RouteHandlerBuilder builder, System.Int32 successStatusCode, System.Int32[] problemStatusCodes) -> Microsoft.AspNetCore.Builder.RouteHandlerBuilder
+T: sealed class ResulTus.AspNetCore.ResultHttpPolicy : System.Object
+M: ResulTus.AspNetCore.ResultHttpPolicy.ctor(System.Collections.Generic.IEnumerable<System.Collections.Generic.KeyValuePair<System.String, System.Int32>> codeStatuses = default, System.Collections.Generic.IEnumerable<System.Collections.Generic.KeyValuePair<ResulTus.ErrorType, System.Int32>> typeStatuses = default)
+M: ResulTus.AspNetCore.ResultHttpPolicy.TryGetStatusCode(ResulTus.Error error, out System.Int32 statusCode) -> System.Boolean
+T: static class ResulTus.AspNetCore.ResultHttpPolicyExtensions : System.Object
+M: static ResulTus.AspNetCore.ResultHttpPolicyExtensions.AddResultHttpPolicy(Microsoft.Extensions.DependencyInjection.IServiceCollection services, ResulTus.AspNetCore.ResultHttpPolicy policy) -> Microsoft.Extensions.DependencyInjection.IServiceCollection
+M: static ResulTus.AspNetCore.ResultHttpPolicyExtensions.WithResultHttpPolicy<TBuilder>(TBuilder builder, ResulTus.AspNetCore.ResultHttpPolicy policy) -> TBuilder where TBuilder : Microsoft.AspNetCore.Builder.IEndpointConventionBuilder
+M: static ResulTus.AspNetCore.ResultHttpPolicyExtensions.GetResultStatusSelector(Microsoft.AspNetCore.Http.HttpContext context) -> System.Func<ResulTus.Error, System.Int32>
 T: static class ResulTus.AspNetCore.ResultHttpResultExtensions : System.Object
 M: static ResulTus.AspNetCore.ResultHttpResultExtensions.ToHttpResult(ResulTus.Result result) -> Microsoft.AspNetCore.Http.IResult
 M: static ResulTus.AspNetCore.ResultHttpResultExtensions.ToHttpResult(ResulTus.Result result, System.Func<ResulTus.Error, System.Int32> statusSelector) -> Microsoft.AspNetCore.Http.IResult

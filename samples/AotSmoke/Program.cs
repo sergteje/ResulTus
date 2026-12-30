@@ -13,8 +13,10 @@ using System.IO;
 using System.Text;
 using System.Text.Json;
 using System.Text.Json.Serialization;
+using Microsoft.AspNetCore.Http;
 using Microsoft.Extensions.DependencyInjection;
 using ResulTus;
+using ResulTus.AspNetCore;
 using ResulTus.Collections;
 using ResulTus.Contracts;
 using ResulTus.Contracts.Mediator;
@@ -37,6 +39,28 @@ var compositeValidator = new CompositeContractValidator<int>(
 if (!(await compositeValidator.ValidateAsync(41, CancellationToken.None)).IsSuccess)
 {
     Fail("composite validation");
+}
+
+// Verify contextual HTTP conversion through compiled filters without hosting a socket or serializing.
+using var httpMappingProvider = new ServiceCollection()
+    .AddResultHttpPolicy(new ResultHttpPolicy(codeStatuses: [new("SMOKE_HTTP", 418)]))
+    .BuildServiceProvider();
+var httpMappingContext = new DefaultHttpContext { RequestServices = httpMappingProvider };
+var httpMappingFilter = new ResultEndpointFilter();
+var httpMappingInvocation = new DefaultEndpointFilterInvocationContext(httpMappingContext, []);
+var httpMappingFailure = Result.Failure(Error.NotFound("SMOKE_HTTP"));
+if (await httpMappingFilter.InvokeAsync(httpMappingInvocation, _ => ValueTask.FromResult<object?>(httpMappingFailure))
+    is not IStatusCodeHttpResult { StatusCode: 418 })
+{
+    Fail("global HTTP mapping");
+}
+httpMappingContext.SetEndpoint(new Endpoint(null,
+    new EndpointMetadataCollection(new ResultHttpPolicy(typeStatuses: [new(ErrorType.NotFound, 422)])),
+    "HTTP mapping smoke"));
+if (await httpMappingFilter.InvokeAsync(httpMappingInvocation, _ => ValueTask.FromResult<object?>(httpMappingFailure))
+    is not IStatusCodeHttpResult { StatusCode: 422 })
+{
+    Fail("endpoint HTTP mapping");
 }
 
 var successResult = Result<int>.Success(41);
