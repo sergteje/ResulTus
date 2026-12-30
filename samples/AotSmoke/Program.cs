@@ -327,6 +327,23 @@ if (!nestedValid.IsSuccess || !nestedInvalid.TryGetError(out var nestedErrors)
     Fail("nested generated contract path");
 }
 
+// The generated injected child validator is supplied explicitly to its parent, with no
+// additional runtime interfaces or reflection even under Native AOT.
+var injectedChild = new SmokeNestedContracts<string>.InjectedLineValidator<int>(new SmokeScopedRule());
+var injectedParent = new SmokeInjectedOrderValidator(injectedChild);
+var injectedFailure = injectedParent.Validate(new SmokeInjectedOrder { Lines = [null, new()] });
+if (!injectedFailure.TryGetError(out var injectedErrors) || injectedErrors is null
+    || injectedErrors.Issues.Count != 1 || injectedErrors.Issues[0].Field != "Lines[1].Sku"
+    || injectedErrors.Issues[0].Code != "SKU")
+{
+    Fail("generated injected child contract path");
+}
+
+if (!injectedParent.Validate(new SmokeInjectedOrder { Lines = [new() { Sku = "ok" }] }).IsSuccess)
+{
+    Fail("generated injected child contract success");
+}
+
 // Fluent contracts: the constructor-built rule chain runs after trimming and Native AOT without
 // expression trees, reflection or dynamic code generation.
 var fluentSuccess = new SmokeFluentValidator().Validate(new SmokeFluentForm { Name = "ok" });
@@ -686,6 +703,30 @@ internal static partial class SmokeNestedContracts<T> where T : class
         [ContractRequired]
         public T? Name { get; set; }
     }
+
+    [Contract]
+    internal sealed class InjectedLine<TTag> where TTag : struct
+    {
+        [ContractRule(typeof(SmokeScopedRule), Inject = true, Code = "SKU")]
+        public string Sku { get; set; } = "";
+    }
+}
+
+/// <summary>An explicitly injected rule in the generated AOT contract.</summary>
+internal sealed class SmokeScopedRule : IContractRule<string>
+{
+    public bool TryValidate(string value, out string? errorMessage)
+    {
+        errorMessage = "Required";
+        return value.Length > 0;
+    }
+}
+
+/// <summary>Generated order validator with a concrete injected generic collection child.</summary>
+[Contract]
+internal sealed class SmokeInjectedOrder
+{
+    public SmokeNestedContracts<string>.InjectedLine<int>?[] Lines { get; set; } = [];
 }
 
 /// <summary>A fluent contract form exercised under trimming and Native AOT.</summary>
