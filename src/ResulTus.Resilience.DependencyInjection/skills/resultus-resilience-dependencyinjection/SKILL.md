@@ -19,7 +19,7 @@ Use this skill when registering `ResulTus.Resilience` policies in `Microsoft.Ext
 - Factories `AddResiliencePolicy(factory)` build lazily on first resolution; configure/options overloads build eagerly. Use a singleton/long-lived scope for policies holding state (circuit breaker, rate limiter).
 - `IOptions<ResilienceOptions>` passes `options.Value` to `ResiliencePolicyBuilder.Configure`; `IConfigurationSection` binds options and is annotated for trimming/Native AOT because binding uses reflection and dynamic code.
 - For opt-in typed startup validation across named policies, `TryAddNamedResiliencePolicies` reports the first recognized invalid field per policy and adds no descriptors on validation failure. Use non-secret keys: diagnostics contain policy key and fixed field name only, not option values or exception text. Existing keys still win, and no reload occurs.
-- This package references only DI abstractions and `ResulTus.Resilience`; do not introduce Polly or Microsoft.Extensions.Resilience.
+- This package directly declares `ResulTus` Core (minimum 1.9.0 for the typed Result contract), `ResulTus.Resilience`, and the existing Microsoft DI/configuration/options dependencies; do not introduce Polly or Microsoft.Extensions.Resilience.
 
 ## Decision Gates
 

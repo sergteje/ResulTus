@@ -104,6 +104,10 @@ batch still preserves first-registration-wins semantics. Unexpected exceptions p
 Call at startup with typed options that are not being changed concurrently. No reflection-based
 binding or reload occurs.
 
+The typed result is part of the DI package's public API. The package now explicitly declares its
+existing Core runtime dependency with a minimum version of `ResulTus` 1.9.0, rather than relying on
+a potentially older transitive version through `ResulTus.Resilience`.
+
 ## Registering from your own factory or options
 
 The factory overloads receive the resolving `IServiceProvider`, so the composition root can read
