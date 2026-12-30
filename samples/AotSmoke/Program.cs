@@ -505,6 +505,21 @@ if (variantMapper.Map(new SmokeUnionInput.Number(41)).Match(onLabel: _ => -1, on
     Fail("generated union variant mapping");
 }
 
+
+var reverseMapper = new SmokeReverseMapper();
+var reverseDto = reverseMapper.ToDto(new SmokeReverseCustomer
+{
+    Number = new(int.MinValue), Note = null, Local = "original",
+});
+var reverseCustomer = reverseMapper.ToCustomer(reverseDto);
+if (reverseDto.Id != int.MinValue || reverseDto.Note is not null
+    || reverseCustomer.Number.Value != int.MinValue || reverseCustomer.Note is not null
+    || reverseCustomer.Local != "default"
+    || reverseMapper.ToCustomer(new SmokeReverseDto(int.MaxValue, "memo")).Note != "memo")
+{
+    Fail("explicit reverse mapping");
+}
+
 var smokeMapper = new SmokeOrderMapper();
 var mappedOrder = smokeMapper.ToDto(new SmokeOrder
 {
@@ -1178,4 +1193,31 @@ internal partial class SmokeUnionMapper
 
     [MapConverter]
     private static SmokeUnionOutput.Label ToLabel(SmokeUnionInput.Text source) => new(source.Value);
+}
+
+internal readonly record struct SmokeReverseNumber(int Value);
+
+internal sealed class SmokeReverseCustomer
+{
+    public SmokeReverseNumber Number { get; init; }
+    public string? Note { get; init; }
+    public string Local { get; init; } = "default";
+}
+
+internal sealed record SmokeReverseDto(int Id, string? Note);
+
+[Mapper, MapStrictSource(true), MapStrictTarget(true)]
+internal partial class SmokeReverseMapper
+{
+    [MapProperty("Number", "Id"), MapIgnoreSource("Local")]
+    internal partial SmokeReverseDto ToDto(SmokeReverseCustomer source);
+
+    [MapProperty("Id", "Number"), MapIgnoreTarget("Local")]
+    internal partial SmokeReverseCustomer ToCustomer(SmokeReverseDto source);
+
+    [MapConverter]
+    private static int Encode(SmokeReverseNumber source) => source.Value;
+
+    [MapConverter]
+    private static SmokeReverseNumber Decode(int source) => new(source);
 }

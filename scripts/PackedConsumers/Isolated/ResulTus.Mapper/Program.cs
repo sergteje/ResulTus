@@ -31,6 +31,21 @@ if (projected[0].Child?.Value != 9 || projected[1].Child is not null
     || projection.Body.NodeType != ExpressionType.MemberInit)
     throw new InvalidOperationException("Nested structural mapper projection failed.");
 
+
+var reverseMapper = new PackedReverseMapper();
+var reverseDto = reverseMapper.ToDto(new PackedReverseCustomer
+{
+    Number = new(int.MinValue), Note = null, Local = "original",
+});
+var reverseCustomer = reverseMapper.ToCustomer(reverseDto);
+if (reverseDto.Id != int.MinValue || reverseDto.Note is not null
+    || reverseCustomer.Number.Value != int.MinValue || reverseCustomer.Note is not null
+    || reverseCustomer.Local != "default"
+    || reverseMapper.ToCustomer(new PackedReverseDto(int.MaxValue, "memo")).Note != "memo")
+{
+    throw new InvalidOperationException("Explicit reverse mapping failed.");
+}
+
 public sealed class SettingsPatch
 {
     public bool HasImportEnabled { get; init; }
@@ -63,4 +78,31 @@ public sealed class PackedProjectionTarget { public PackedProjectionChildDto? Ch
 public partial class PackedProjectionMapper
 {
     public partial Expression<Func<PackedProjectionSource, PackedProjectionTarget>> Projection();
+}
+
+internal readonly record struct PackedReverseNumber(int Value);
+
+internal sealed class PackedReverseCustomer
+{
+    public PackedReverseNumber Number { get; init; }
+    public string? Note { get; init; }
+    public string Local { get; init; } = "default";
+}
+
+internal sealed record PackedReverseDto(int Id, string? Note);
+
+[Mapper, MapStrictSource(true), MapStrictTarget(true)]
+internal partial class PackedReverseMapper
+{
+    [MapProperty("Number", "Id"), MapIgnoreSource("Local")]
+    internal partial PackedReverseDto ToDto(PackedReverseCustomer source);
+
+    [MapProperty("Id", "Number"), MapIgnoreTarget("Local")]
+    internal partial PackedReverseCustomer ToCustomer(PackedReverseDto source);
+
+    [MapConverter]
+    private static int Encode(PackedReverseNumber source) => source.Value;
+
+    [MapConverter]
+    private static PackedReverseNumber Decode(int source) => new(source);
 }

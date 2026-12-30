@@ -452,6 +452,42 @@ var productDto = new ProductMapper().ToDto(new ProductEntity { Id = 3, Title = "
 var productEntity = new ProductMapper().ToEntity(productDto);
 ```
 
+
+## Explicit reverse mapping
+
+The two `ProductMapper` declarations above are the forward and reverse directions.
+Each is a separate generated creation mapping with its own signature, configuration,
+constructor selection and conversion plan. No additional reverse attribute is needed.
+A rename is declared twice because the source and destination roles change.
+
+For a custom bijection, declare both type-pair converters with `[MapConverter]`: for
+example, `CustomerNumber → int` reads the value of a strongly typed number and
+`int → CustomerNumber` constructs that number. The generator selects the converter
+for the exact direction; it never reverses or proves the semantics of the forward
+helper. The explicit-pair tests and packed/AOT consumers exercise this example with
+nullable notes. This proves that particular pair, not every custom converter.
+
+Use `[MapStrictSource(true)]` and `[MapStrictTarget(true)]` to require explicit
+accounting for the supported source/target coverage rules. An unconsumed source root
+is diagnosed by RESULTMAP009, an ambiguous flattening path by RESULTMAP007, and an
+ambiguous conversion type pair by RESULTMAP006. These are ordinary mapping
+diagnostics, not proofs of invertibility. Nested descendants are not audited
+individually by strict source coverage.
+
+A round trip is only promised for the represented values of a deliberately bijective
+pair. Omitted members cannot be reconstructed: explicitly exclude them on the
+appropriate direction, and a newly created destination retains its own default for
+the excluded member. A many-to-one formatting or enum conversion, a conditional
+assignment that omits a value, a flattening that discards other nested information, or
+a nullable/default conversion can lose information even when both generated methods
+compile. Supply a separate reverse mapping and explicit converters for the values
+that can be recovered; otherwise keep the transformation one-way. Nullable values
+are preserved only where both directions support the same null policy. Existing
+constructor, required/init-member and creation/update constraints still apply. An
+update is not an inverse creation, does not restore prior state, and is not atomic.
+No automatic inversion, reflection, tracking or new runtime API is introduced.
+
+
 ## Union interoperability
 
 `Option<T>` and `Either<TLeft, TRight>` from `ResulTus.Union` are mapped structurally without a
