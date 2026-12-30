@@ -358,7 +358,7 @@ public sealed class PolicyMvcController : ControllerBase
 
     /// <summary>Preserves a bodyless typed success.</summary>
     [HttpGet("no-content")]
-    public ActionResult<int> Empty() => Result<int, string>.Success(42)
+    public ActionResult<int> NoContentItem() => Result<int, string>.Success(42)
         .ToNoContentActionResult(UnexpectedProjection, HttpContext.GetResultStatusSelector());
 
     /// <summary>Preserves the explicit structured validation response.</summary>
