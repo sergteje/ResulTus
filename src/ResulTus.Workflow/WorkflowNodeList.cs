@@ -74,5 +74,19 @@ internal sealed class WorkflowNodeList<TState>
         _nodes.Add(new BranchNode<TState>(condition, trueBuilder.Snapshot(), falseBuilder.Snapshot()));
     }
 
+    internal void AddRepeatWhile(
+        Func<TState, bool> condition,
+        int maxIterations,
+        Action<WorkflowBranchBuilder<TState>> body)
+    {
+        ArgumentNullException.ThrowIfNull(condition);
+        ArgumentOutOfRangeException.ThrowIfNegative(maxIterations);
+        ArgumentNullException.ThrowIfNull(body);
+
+        var bodyBuilder = new WorkflowBranchBuilder<TState>();
+        body(bodyBuilder);
+        _nodes.Add(new RepeatWhileNode<TState>(condition, maxIterations, bodyBuilder.Snapshot()));
+    }
+
     internal WorkflowNode<TState>[] Snapshot() => _nodes.ToArray();
 }
