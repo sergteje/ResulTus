@@ -1,0 +1,22 @@
+name: EVO-402b focused test witness
+on:
+  push:
+    branches: [proof/evo-402b-test-witness-v3]
+    paths: ['.github/workflows/evo-402b-test-witness.yml']
+permissions:
+  contents: read
+jobs:
+  focused:
+    if: github.repository == 'sergteje/ResulTus' && github.event_name == 'push' && github.ref == 'refs/heads/proof/evo-402b-test-witness-v3'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73
+        with:
+          dotnet-version: |
+            11.0.x
+            10.0.x
+      - name: Run exact traversal tests with hang detection
+        shell: bash
+        run: dotnet test tests/ResulTus.Collections.Tests/ResulTus.Collections.Tests.csproj -c Release -f net10.0 --filter 'FullyQualifiedName~ParallelFailFastTraversalTests' --logger 'console;verbosity=detailed' --blame-hang --blame-hang-timeout 90s --blame-hang-dump-type none
