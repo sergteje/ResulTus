@@ -6,6 +6,7 @@ All notable changes to `ResulTus.Workflow` are documented in this file.
 
 ### Added
 
+- Explicit bounded parallel fan-out/fan-in with independent branch state, ordered merge, deterministic reverse compensation and secondary returned failures.
 - Explicit bounded sequential `RepeatWhile` on workflow and branch builders, with functional limit failure, shared compensation semantics and stable iteration observation paths.
 
 ## [0.5.0] - 2026-12-28

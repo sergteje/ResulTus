@@ -20,9 +20,9 @@ Test runner: Release Workflow tests across net8–11, API snapshots, existing pa
 | Task | Specs | Route | Status | Commit |
 |---|---|---|---|---|
 | T1 | S1,S2,S3,S4,S5 | Freeze owner-approved API and failure semantics | Complete | This ODD |
-| T2 | S2,S3,S4,S5 | Implement explicit parallel node and branch-local journals | Pending | — |
-| T3 | S2,S3,S4,S5,S6 | Deterministic public-interface tests, sequential regressions | Pending | — |
-| T4 | S5,S7 | Docs, API, packed and AOT witnesses | Pending | — |
+| T2 | S2,S3,S4,S5 | Implement explicit parallel node and branch-local journals | Implemented; CI pending | This candidate |
+| T3 | S2,S3,S4,S5,S6 | Deterministic public-interface tests, sequential regressions | Implemented; CI pending | This candidate |
+| T4 | S5,S7 | Docs, API, packed and AOT witnesses | Implemented; CI pending | This candidate |
 | T5 | S6,S7 | Full existing Release verification and evidence | Pending | — |
 
 ## Log
@@ -33,3 +33,5 @@ Test runner: Release Workflow tests across net8–11, API snapshots, existing pa
 - L4 — Stop admitting new branches when a failure or cancellation is observed; drain started branches before committing their journals/compensating. Caller cancellation takes precedence, then lowest registration-index thrown exception (rethrow original using EDI), then lowest-index returned functional error. Distinct secondary functional errors (including duplicate values from distinct branches) remain in immutable `WorkflowError.SecondaryErrors` in structural registration order. Preserve existing constructor, Error and CompensationErrors. Recovery success is still success; failed recovery sets Error to its terminal error, retains secondary branch errors. No branch cancellation invented on ordinary Result failure.
 - L5 — A successful step's compensation belongs to that branch's journal; bind to the branch's last successful state before appending journals in registration order. Nested bound compensations retain their own state. Existing outer compensation uses its own last successful state; reverse unwind order across all entries, including successful steps in failed branches. Returned-compensation failures are collected as before; thrown compensations on ordinary failure still propagate as before. Exceptional opt-in independent cooperative cleanup deadline and reporting remain unchanged; default exceptions/OCE do not compensate. No atomic rollback or interruption promise.
 - L6 — Stable metadata-only paths `.../parallel/i/j` and additive enum value; serialize observation callbacks within one execution, maintain branch-local paths and registration-order journal assembly. Completion event interleaving is not deterministic. Reusing the immutable plan is isolated; caller-supplied callbacks and state factory must be safe to share across concurrent executions.
+
+- L7 — Implemented the opt-in scheduler with one branch task per admitted branch; a task observes its own thrown exception and is drained by the scheduler. No new runtime dependency, no release/version changes. Added public-interface tests and packed/AOT witnesses. CI evidence pending; no performance or compatibility claim before measured runs.

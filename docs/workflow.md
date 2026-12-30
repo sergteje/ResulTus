@@ -216,6 +216,59 @@ cancellation is checked on both sides of the condition and after the body; genui
 and cancellation propagate. No atomic rollback or immediate interruption of noncooperative
 callbacks is promised.
 
+## Explicit bounded parallel branches
+
+Use `Parallel(maxConcurrency, createBranchState, merge, branches)` on either builder to opt
+into asynchronous fan-out/fan-in. Supply a positive per-node bound, a factory taking
+the enclosing state and zero-based branch index, and a merge that receives the enclosing
+state and a read-only list of successful branch states in registration order.
+
+```csharp
+using ResulTus;
+using ResulTus.Workflow;
+
+var parallelWorkflow = WorkflowBuilder<int>.Create()
+    .Parallel(2, (state, index) => state + index,
+        (state, branches) => Result<int>.Success(branches[0] + branches[1]),
+        first => first.Then(value => Result<int>.Success(value + 1)),
+        second => second.Then(value => Result<int>.Success(value + 2)))
+    .Build();
+
+var parallelOutcome = await parallelWorkflow.ExecuteAsync(10); // success: 24
+```
+
+The example uses immutable integers; real asynchronous, independent operations can overlap.
+The factory must produce isolated state or immutable values. The workflow does not clone
+objects, enforce thread safety, automatically create DI scopes or parallelize synchronous
+CPU work. Branch definitions are snapshotted. Each node has its own bound, so nested
+parallel nodes can multiply concurrency; there is no global limit. Avoid sharing mutable
+state, transactions or other non-thread-safe resources across branches.
+
+Once a failure or cancellation is observed, no new branch is admitted. Already started
+branches are drained without signaling sibling cancellation solely because a branch failed;
+the caller's token is still passed to async operations. Noncooperative work can delay the
+result. If all branches succeed, merge runs exactly once in registration order. A failed
+branch or failed merge leaves the enclosing state at the pre-fan-out value for recovery.
+
+Each started branch journals only its successful compensated steps and binds them to its
+own last successful state, even if a later step in that branch fails. The journals are
+appended to the enclosing journal in registration order, so unwind runs in reverse branch
+and step order, including after a later enclosing failure. Nested branch states remain
+bound to their own journals. Other enclosing compensations retain their existing state
+semantics. No transactional rollback, durable replay or immediate interruption is promised.
+
+Caller cancellation wins at fan-in; otherwise the lowest registration-index thrown
+exception is rethrown unchanged, taking precedence over returned failures. All started
+tasks are observed; no secondary exception is converted into a Result. When there is no
+exception or cancellation, the lowest registration-index returned error is primary, and
+`WorkflowError.SecondaryErrors` contains every other observed returned branch error in
+structural registration order (including nested failures and equal errors from different
+branches). This list is immutable and distinct from compensation failures. Successful
+recovery still produces success; failed recovery returns its own error and retains the
+secondary branch errors. The existing default exceptional policy does not compensate
+on thrown exceptions or cancellation; opt-in exceptional cleanup retains its cooperative
+deadline and reporting. An ordinary compensation exception still propagates unchanged.
+
 ## Errors
 
 `WorkflowError` is a sealed class with:
@@ -224,7 +277,9 @@ callbacks is promised.
   and failed.
 - `CompensationErrors`: the errors reported by failed compensations in execution order, copied at
   construction and empty when none failed.
-- `HasCompensationErrors`: whether the list is non-empty.
+- `SecondaryErrors`: immutable other returned parallel branch failures in structural registration
+  order, empty for an ordinary sequential failure.
+- `HasCompensationErrors`: whether the compensation list is non-empty.
 
 ## Cancellation, exceptions and reuse
 
@@ -237,13 +292,14 @@ callbacks is promised.
 - Pass the caller's token to asynchronous steps, compensations and recovery handlers; synchronous
   delegates do not receive it. The optional exceptional-termination policy uses a separate cleanup token.
 - A built workflow is immutable and can be reused sequentially or concurrently; each execution
-  creates its own compensation list. Each compensation receives the last successful state; if a
-  compensation needs the state produced by its own step, capture it in the delegate closure.
+  creates its own compensation list. Each compensation receives the last successful state, bound
+  to its branch when executing parallel branches. A compensation needing its own step's state
+  should preserve it in its branch state, rather than assuming it receives its immediate output.
 
 ### Exceptional termination (opt-in)
 
-The default remains unchanged: a thrown exception or cancellation propagates immediately and
-does not compensate. Call `CompensateOnExceptionalTermination(cleanupTimeout, reportFailure)`
+The default remains unchanged: a thrown exception or cancellation propagates, after draining
+started parallel branches if applicable, and does not compensate. Call `CompensateOnExceptionalTermination(cleanupTimeout, reportFailure)`
 on the builder to compensate completed steps if a forward step or predicate throws, or caller
 cancellation is observed (including after a successful final step). The cleanup timeout must be
 positive and finite; a separate token, not linked to the caller's token, is shared by the cleanup.
@@ -309,7 +365,7 @@ var reservationOutcome = await reservationWorkflow.ExecuteAsync("order-1");
 ## Limitations
 
 - The package covers sequential pipelines over one state type, compensations, recovery, conditions,
-  branching, bounded iterations, errors and cancellation; parallel fan-out, persistence, scheduling and distributed
+  branching, bounded iterations, explicit fan-out, errors and cancellation; persistence, scheduling and distributed
   coordination are out of scope.
 - Retry, backoff, timeouts and circuit breaking stay in `ResulTus.Resilience` and compose inside a
   step.
@@ -322,13 +378,13 @@ MIT licensed. Source: [`sergteje/ResulTus`](https://github.com/sergteje/ResulTus
 
 Call `ExecuteObservedAsync(initialState, observer, cancellationToken)` to receive
 `WorkflowObservation` values before and after each started operation. The callback receives only
-the structural `Path`, `Operation` (workflow, step, branch, compensation, recovery or loop) and `Kind`
+the structural `Path`, `Operation` (workflow, step, branch, compensation, recovery, loop or parallel) and `Kind`
 (started, succeeded, failed, cancelled or faulted). State, error values and exception details
 are not exposed.
 
 Paths are stable for the same built structure: top-level zero-based indexes, with
 `/true/` or `/false/` and child indexes for branches, and `/iteration/0/` (zero-based)
-for loop body paths. Composed sequences are flattened;
+for loop body paths; parallel branches use `/parallel/0/` and child indexes. Composed sequences are flattened;
 repeated uses have distinct positions. Compensations reuse their forward paths and execute
 in reverse order; recovery and the enclosing workflow have the paths `recovery` and `workflow`.
 A skipped node or unattempted compensation does not emit events. A returned failure emits
@@ -336,7 +392,8 @@ A skipped node or unattempted compensation does not emit events. A returned fail
 The enclosing operation reports the final outcome after cleanup/recovery, including pre-cancellation.
 
 The observer executes inline; it should be fast and safe to share across concurrent executions.
-Callbacks run in operation order within one execution. Observer exceptions, including cancellation
+Callbacks are serialized within one execution; events of parallel branches can interleave.
+Structural path identities and compensation order are stable. Observer exceptions, including cancellation
 exceptions thrown solely by the callback, are ignored and never become workflow errors.
 The unchanged `ExecuteAsync` route does not create an observation context or path strings.
 
