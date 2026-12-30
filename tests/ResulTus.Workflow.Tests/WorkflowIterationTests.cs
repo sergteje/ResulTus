@@ -20,6 +20,7 @@ public sealed class WorkflowIterationTests
         var conditions = 0;
         var bodyCalls = 0;
         var bodyConfigurations = 0;
+        var after = 0;
         var workflow = WorkflowBuilder<int>.Create()
             .RepeatWhile(state =>
             {
@@ -33,6 +34,11 @@ public sealed class WorkflowIterationTests
                     bodyCalls++;
                     return Result<int>.Success(state + 1);
                 });
+            })
+            .Then(state =>
+            {
+                after++;
+                return Result<int>.Success(state);
             })
             .Build();
 
@@ -52,6 +58,7 @@ public sealed class WorkflowIterationTests
         Assert.Equal(expectedIterations + 1, conditions);
         Assert.Equal(expectedIterations, bodyCalls);
         Assert.Equal(1, bodyConfigurations);
+        Assert.Equal(exhausted ? 0 : 1, after);
     }
 
     /// <summary>Invalid configuration is rejected before the body is configured.</summary>
@@ -259,6 +266,37 @@ public sealed class WorkflowIterationTests
             await builder.Build().ExecuteAsync(0, TestContext.Current.CancellationToken));
         Assert.Same(original, observed);
         Assert.Equal(exceptional ? new[] { 1 } : Array.Empty<int>(), undo);
+    }
+
+    /// <summary>A genuine asynchronous body exception only unwinds completed nodes under exceptional opt-in.</summary>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task BodyFault_ShouldRespectExceptionalPolicy(bool exceptional)
+    {
+        var original = new InvalidOperationException("body fault");
+        var undo = new List<int>();
+        var events = new List<string>();
+        var builder = WorkflowBuilder<int>.Create()
+            .RepeatWhile(_ => true, 3, body => body
+                .ThenCompensated(state => Result<int>.Success(state + 1), state =>
+                {
+                    undo.Add(state);
+                    return Result.Success();
+                })
+                .Then((_, _) => Task.FromException<Result<int>>(original)));
+        if (exceptional)
+            builder.CompensateOnExceptionalTermination(TimeSpan.FromSeconds(1));
+
+        var observed = await Assert.ThrowsAsync<InvalidOperationException>(async () =>
+            await builder.Build().ExecuteObservedAsync(0, observation => events.Add(Format(observation)),
+                TestContext.Current.CancellationToken));
+        Assert.Same(original, observed);
+        Assert.Equal(exceptional ? new[] { 1 } : Array.Empty<int>(), undo);
+        Assert.Contains("0/iteration/0/1:Step:Faulted", events);
+        Assert.Contains("0:Loop:Faulted", events);
+        Assert.DoesNotContain("0/iteration/1/0:Step:Started", events);
+        Assert.Equal("workflow:Workflow:Faulted", events[^1]);
     }
 
     /// <summary>A nested immutable loop can execute concurrently with independent input and observer state.</summary>
