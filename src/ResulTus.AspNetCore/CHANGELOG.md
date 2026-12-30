@@ -15,6 +15,10 @@ All notable changes to `ResulTus.AspNetCore` are documented in this file.
   HTTP/MVC/validation adapters preserve the original machine-readable contract; server-detail
   redaction remains independent.
 
+- Opt-in `ProducesResultErrors` documents explicitly selected catalog codes using the
+  configured contextual status policy, with immutable per-status metadata and native/manual
+  response precedence. Optional OpenAPI transformer example; no shipped OpenAPI dependency.
+
 ## [1.13.0] - 2026-12-26
 
 ### Added

@@ -406,6 +406,53 @@ For non-JSON responses or to override existing handler metadata, use the framewo
 `Produces` conventions instead. Metadata is consumed by API Explorer/OpenAPI tooling already
 installed by the application; the package does not add an OpenAPI generator or dependency.
 
+### Explicit error catalog metadata
+
+When a factory opts in to `[GenerateErrorCatalog]`, select only the codes a route is
+known to emit. Project the selected entries' `Code` and `Type` into
+`ProducesResultErrors`; no runtime dependency on the source generator is needed.
+For example, after selecting from the generated catalog:
+
+```text
+app.MapGet("/orders", () => Result<int>.Failure(OrderErrors.Missing()))
+    .WithResultMapping<int>()
+    .ProducesResult<int>(200)
+    .ProducesResultErrors(OrderErrors.ErrorCatalog.Entries
+        .Where(entry => entry.Code == "ORDERS_MISSING")
+        .Select(entry => (entry.Code, entry.Type)));
+```
+
+The same endpoint, application and default precedence used by the contextual converter
+determines each selected code's status at endpoint construction. Repeated selections
+produce a deterministic union of ordinally sorted codes per status; contradictory categories
+for the same code, blank codes and invalid error types fail configuration. A selected
+status documented explicitly elsewhere (including native inferred metadata,
+`ProducesResult`, `ProducesProblem` or `ProducesValidationProblem`) remains untouched,
+regardless of convention order. Use the existing explicit metadata for a custom per-call
+status selector or another runtime response shape. A generated catalog is only a list of
+possibilities; neither it nor the helper proves that every failure is declared.
+
+The helper contributes standard ProblemDetails response metadata for undeclared statuses,
+and `ResultErrorResponseMetadata` carrying the status and immutable known-code list.
+The runtime JSON code remains the top-level `code` extension. No message templates,
+error detail values, instance values or examples are copied to the documentation.
+
+A consumer can optionally enrich the real OpenAPI document with an operation transformer.
+The [tested .NET 10 example](https://github.com/sergteje/ResulTus/blob/main/tests/ResulTus.AspNetCore.Tests/ResultErrorOpenApiDocumentTests.cs)
+uses `Microsoft.AspNetCore.OpenApi` 10.0.16 and `Microsoft.OpenApi` 2.13.1 (both MIT);
+register its `ResultErrorCodesTransformer.TransformAsync` through
+`AddOpenApi(options => options.AddOperationTransformer(...))`. It reads metadata from
+`context.Description.ActionDescriptor.EndpointMetadata`, adds a response extension
+`x-result-error-codes` containing a JSON string array only to helper-owned ProblemDetails
+responses, and leaves manually supplied extensions untouched. Do not model this list as
+an enum restriction: additional dynamic codes can still occur at runtime. Keep standard
+ProblemDetails schema properties but never supply sensitive examples or raw values.
+
+Framework metadata and status mapping are supported on .NET 8–11. The optional document
+transformer example is tested on .NET 10; other OpenAPI library versions can have differing
+object model APIs. .NET 8 requires the application's own OpenAPI document generator.
+Neither OpenAPI package is a dependency of ResulTus.AspNetCore or Core.
+
 ## Status mapping
 
 `ResultHttpStatus.GetStatusCode` is the default, total mapping:

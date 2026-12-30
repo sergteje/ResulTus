@@ -40,13 +40,18 @@ app.MapGet("/documented", () => Result<int>.Success(1).ToCreatedHttpResult("/1")
     .ProducesResult<int>(201, 400, 404, 404)
     .ProducesValidationProblem()
     .WithResultHttpPolicy(new ResultHttpPolicy(typeStatuses: [new(ErrorType.NotFound, 422)]));
+app.MapGet("/catalog", (HttpContext context) => Result.Failure(Error.NotFound("Missing"))
+        .ToHttpResult(context.GetResultStatusSelector()))
+    .ProducesResultErrors([("Missing", ErrorType.NotFound), ("AlsoMissing", ErrorType.NotFound)]);
 var responses = ((IEndpointRouteBuilder)app).DataSources.SelectMany(source => source.Endpoints)
-    .Single().Metadata.GetOrderedMetadata<IProducesResponseTypeMetadata>();
+    .OfType<RouteEndpoint>().Single(route => route.RoutePattern.RawText == "/documented")
+    .Metadata.GetOrderedMetadata<IProducesResponseTypeMetadata>();
 if (responses.Count != 3 || responses.Single(response => response.StatusCode == 201).Type != typeof(int)
     || responses.Single(response => response.StatusCode == 400).Type != typeof(HttpValidationProblemDetails))
     throw new InvalidOperationException("Result endpoint metadata failed.");
 
-var documented = ((IEndpointRouteBuilder)app).DataSources.SelectMany(source => source.Endpoints).Single();
+var documented = ((IEndpointRouteBuilder)app).DataSources.SelectMany(source => source.Endpoints)
+    .OfType<RouteEndpoint>().Single(route => route.RoutePattern.RawText == "/documented");
 var request = new DefaultHttpContext { RequestServices = app.Services };
 var globalResult = Result.Failure(Error.NotFound("Missing")).ToHttpResult(request.GetResultStatusSelector());
 request.SetEndpoint(documented);
@@ -55,6 +60,14 @@ if (globalResult is not IStatusCodeHttpResult { StatusCode: 418 }
     || endpointResult is not IStatusCodeHttpResult { StatusCode: 422 })
     throw new InvalidOperationException("HTTP policy precedence failed.");
 
+
+var catalogRoute = ((IEndpointRouteBuilder)app).DataSources.SelectMany(source => source.Endpoints)
+    .OfType<RouteEndpoint>().Single(route => route.RoutePattern.RawText == "/catalog");
+var errorMetadata = catalogRoute.Metadata.GetOrderedMetadata<ResultErrorResponseMetadata>();
+if (errorMetadata.Count != 2
+    || errorMetadata.Single(item => item.StatusCode == 404).ErrorCodes.Single() != "AlsoMissing"
+    || errorMetadata.Single(item => item.StatusCode == 418).ErrorCodes.Single() != "Missing")
+    throw new InvalidOperationException("Explicit catalog metadata failed without OpenAPI.");
 
 var localizedError = Error.NotFound("Missing", "raw message").ToLocalizedProblemHttpResult(
     new DefaultHttpContext(), new PackedProblemLocalizer());
