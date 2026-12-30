@@ -18,8 +18,8 @@ Test runner: dotnet test ResulTus.slnx -c Release; packed consumers and AOT CI.
 |---|---|---|---|---|
 | Freeze contract | S1–S4 | Inline | Done | this document |
 | Generate exhaustive branch mapping | S1–S3 | Mapper generator | Implemented | d20e14a8 |
-| Exercise generated code, diagnostics and compatibility | S1–S4 | Tests and packed fixtures | V1 verified; V2 pending | a2789cd3 |
-| Document feature and validate gates | S1–S4 | Documentation and CI | V1 verified; final integrated proof pending | a2789cd3 |
+| Exercise generated code, diagnostics and compatibility | S1–S4 | Tests and packed fixtures | V2 verified | 7a25eb32 |
+| Document feature and validate gates | S1–S4 | Documentation and CI | V2 verified; ordinary PR CI pending | 7a25eb32 |
 
 ## Log
 
@@ -31,3 +31,5 @@ Test runner: dotnet test ResulTus.slnx -c Release; packed consumers and AOT CI.
 - L5: Independent review found overly broad ambiguity counting across unrelated destination types. Count only compatible explicit variants in the selected destination Union (missing or wrong-target selection remains zero; multiple compatible selections remain ambiguous). Add a two-destination plus unrelated converter regression. Whole-union conflict remains exact source-to-selected destination (including selected Result wrapper for fallible mapping). Revalidate all gates on the final integrated candidate.
 
 - L6: Integrate exact current main bfbdd8dd0d1223911b05d1929239d358e086d269 before final proof. Preserve all intervening upstream changes, including AotSmoke workflow assertions; insert only this feature's distinct check and declarations. The final reusable CI run must verify this resulting tree before PR creation.
+
+- L7: Integrated V2 candidate 7a25eb32136afa4be0154e2935b279b8bff57258, isolated proof head 73c2e607d90e0ae86d0cc31f79b25fd7f412fa33 (only the proof workflow differs), run 52680526466: 12/12 jobs passed. Mapper suite 168/168 on each net8, net9, net10 and net11, with zero failures or skips; net10 coverage run also 168/168. All 19 measured runtime packages met 90%; Mapper runtime 40/40 lines (not generator coverage). The dual-destination regression is included. Packed local consumers restored exactly two packages each for Mapper and Mapper.SourceGenerators without Union; the explicit aggregate consumer and packed trimmed/Native AOT assertions passed. Local feed artifact 18210673868 SHA256 c2859b66c7a8736a70f73dbf5948b92998c0e326c99f1882f0d3e774bb4f2ded. Windows trimmed and Native AOT, Linux Native AOT, all seven compiler host/target jobs, documentation, 25 package skills and 42 documents/256 snippets passed. No package published; ordinary PR CI remains required.
