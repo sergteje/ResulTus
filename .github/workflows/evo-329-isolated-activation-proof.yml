@@ -1,0 +1,153 @@
+name: EVO-329 isolated benign activation proof
+on:
+  push:
+    branches: [ proof/evo-329-isolated-activation-v1 ]
+permissions:
+  contents: read
+
+jobs:
+  activation:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        lane: [core, extensions]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+          fetch-depth: 2
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6
+        env:
+          DOTNET_INSTALL_DIR: ${{ runner.temp }}/activation-sdk
+        with:
+          dotnet-version: |
+            11.0.101
+            10.0.405
+      - name: Acquire trusted packages, audit actual graph, run offline witness
+        shell: bash
+        env:
+          LANE: ${{ matrix.lane }}
+        run: |
+          set -euo pipefail
+          release=462d559e08478f72fb16265897c6b9d48df2fac1
+          stage="$RUNNER_TEMP/activation-$LANE"
+          work="$stage/workspace"
+          host="$stage/host-evidence"
+          image=mcr.microsoft.com/dotnet/sdk@sha256:18f02aea0d72255a99c7477c33cd4455edc1aa2bc610ac60278fe56d0880d9ca
+          helper="$GITHUB_WORKSPACE/scripts/proof-329-isolated-activation.py"
+          mkdir -p "$work"/{evidence,home} "$stage"/{packages,feed,tool-extract,host-evidence}
+          cid=''
+          cleanup() {
+            rc=$?
+            if [[ -n "$cid" ]]; then docker rm -f "$cid" >/dev/null 2>&1 || true; fi
+            if ! python3 "$helper" collect "$work" "$LANE"; then rc=1; fi
+            exit "$rc"
+          }
+          trap cleanup EXIT
+          git clone --quiet --local --no-hardlinks --no-checkout "$GITHUB_WORKSPACE" "$work/repo"
+          git -C "$work/repo" checkout --quiet --detach "$release"
+          git -C "$work/repo" remote remove origin
+          test -z "$(git -C "$work/repo" remote)"
+          set +e
+          git -C "$work/repo" config --local --get-regexp 'http\..*\.extraheader|credential\.' >/dev/null 2>&1
+          credential_check=$?
+          set -e
+          test "$credential_check" -eq 1 || { echo "Unexpected clone credential configuration; refusing to run" >&2; exit 1; }
+          test ! -e "$work/repo/NuGet.Config"
+          test -z "$(git -C "$work/repo" ls-files ':(icase)nuget.config')"
+          python3 "$helper" prepare "$work" "$LANE"
+          case "$LANE" in
+            core) testproject=ResulTus.Tests ;;
+            extensions) testproject=ResulTus.Extensions.Tests ;;
+            *) exit 1 ;;
+          esac
+          sdk="$(readlink -f "$RUNNER_TEMP/activation-sdk")"
+          test -x "$sdk/dotnet"
+          docker pull "$image"
+          docker image inspect "$image" --format '{{json .RepoDigests}}' | tee "$host/image-digest.json"
+          # The host-side audit and hashes are outside the mounted workspace.
+          common=(--read-only --cap-drop ALL --security-opt no-new-privileges
+            --user "$(id -u):$(id -g)" --pids-limit 512 --memory 6g --cpus 2
+            --tmpfs /tmp:rw,nosuid,nodev,size=2g --mount "type=bind,src=$work,dst=/work"
+            --mount "type=bind,src=$sdk,dst=/usr/share/dotnet,readonly"
+            --env HOME=/work/home --env DOTNET_CLI_HOME=/work/home --env DOTNET_ROOT=/usr/share/dotnet
+            --env NUGET_PACKAGES=/packages --env NUGET_HTTP_CACHE_PATH=/work/home/http-cache
+            --env DOTNET_CLI_TELEMETRY_OPTOUT=1 --env DOTNET_NOLOGO=1
+            --env DOTNET_CLI_DO_NOT_USE_MSBUILD_SERVER=1 --env MSBUILDDISABLENODEREUSE=1
+            --env DOTNET_EnableDiagnostics=1 --env NUGET_XMLDOC_MODE=skip)
+          # Acquisition: trusted project metadata and official NuGet only. No tests or tool execution.
+          docker run --rm "${common[@]}" --mount "type=bind,src=$stage/packages,dst=/packages" --workdir /work/repo "$image" /bin/bash -eu -o pipefail -c '
+            dotnet --info
+            dotnet --list-sdks
+            dotnet --list-runtimes
+            test "$(dotnet --version)" = 11.0.101
+            dotnet --list-sdks | grep "^10\.0\.405 "
+            dotnet --list-runtimes | grep "^Microsoft.NETCore.App 10\.0\.16 "
+            test "$(dotnet --list-runtimes | grep -c "^Microsoft.NETCore.App 10\.")" -eq 1
+            dotnet restore "tests/'"$testproject"'/'"$testproject"'.csproj" --configfile /work/online.config --packages /packages --no-http-cache --force-evaluate -p:NuGetAudit=true -p:NuGetAuditMode=all
+          ' | tee "$host/acquisition.log"
+          python3 "$helper" audit "$work" "$LANE"
+          # No tracked file is replaced by the offline config.
+          cp "$work/offline.config" "$work/repo/NuGet.Config"
+          git -C "$work/repo" diff HEAD --binary | cmp "$host/clone-only.patch" -
+          offline_run() {
+            local label="$1"; shift
+            cid="$(docker create "${common[@]}" --network none --mount "type=bind,src=$stage/packages,dst=/packages,readonly" --mount "type=bind,src=$stage/feed,dst=/feed,readonly" --mount "type=bind,src=$stage/tool-extract,dst=/tool,readonly" --workdir "/work/repo/tests/$testproject" "$image" /bin/bash -eu -o pipefail -c "$1")"
+            docker inspect "$cid" --format '{{json .HostConfig}}' > "$host/$label-hostconfig.json"
+            docker inspect "$cid" --format '{{json .Mounts}}' > "$host/$label-mounts.json"
+            test "$(docker inspect "$cid" --format '{{.Config.User}}')" = "$(id -u):$(id -g)"
+            python3 - "$host" "$label" "$work" "$sdk" "$stage" <<'PY'
+          import json, sys, pathlib
+          root,label,work,sdk,stage=sys.argv[1:]
+          conf=json.load(open(pathlib.Path(root)/(label+"-hostconfig.json")))
+          assert conf["NetworkMode"]=="none" and conf["ReadonlyRootfs"] and not conf["Privileged"]
+          assert conf["CapDrop"]==["ALL"] and any("no-new-privileges" in s for s in conf["SecurityOpt"])
+          assert conf["Memory"]==6*1024**3 and conf["NanoCpus"]==2*10**9 and conf["PidsLimit"]==512
+          assert conf["Tmpfs"]=={"/tmp":"rw,nosuid,nodev,size=2g"}
+          mounts=json.load(open(pathlib.Path(root)/(label+"-mounts.json")))
+          assert {(m["Type"],m["Source"],m["Destination"],m["RW"]) for m in mounts}=={
+              ("bind",work,"/work",True),("bind",sdk,"/usr/share/dotnet",False),
+              ("bind",stage+"/packages","/packages",False),("bind",stage+"/feed","/feed",False),
+              ("bind",stage+"/tool-extract","/tool",False)}
+          PY
+            docker start -a "$cid" 2>&1 | tee "$work/evidence/$label.log"
+            test "$(docker inspect "$cid" --format '{{.State.ExitCode}}')" = 0
+            docker rm "$cid" >/dev/null
+            cid=''
+          }
+          # Native MTP baseline in the same no-network configuration, exact selected methods only.
+          offline_run baseline '
+            test "$(id -u)" -ne 0
+            test ! -e /var/run/docker.sock
+            test "$(ls /sys/class/net)" = lo
+            test "$(dotnet --version)" = 11.0.101
+            dotnet --list-runtimes | grep "^Microsoft.NETCore.App 10\.0\.16 "
+            test "$(dotnet --list-runtimes | grep -c "^Microsoft.NETCore.App 10\.")" -eq 1
+            dotnet build -c Release --no-restore
+            mapfile -t methods < /work/selected-tests.txt
+            mkdir -p /work/evidence/baseline
+            dotnet "bin/Release/net10.0/'"$testproject"'.dll" --filter-method "${methods[@]}" --report-xunit --report-xunit-filename baseline.xml --results-directory /work/evidence/baseline
+          '
+          python3 "$helper" baseline "$work" "$LANE"
+          # Only after exact native baseline, run the signed-off package in the audited offline graph.
+          offline_run run '
+            test "$(id -u)" -ne 0
+            test ! -e /var/run/docker.sock
+            test "$(ls /sys/class/net)" = lo
+            test "$(dotnet --version)" = 11.0.101
+            dotnet --list-runtimes | grep "^Microsoft.NETCore.App 10\.0\.16 "
+            test "$(dotnet --list-runtimes | grep -c "^Microsoft.NETCore.App 10\.")" -eq 1
+            export NuGetAudit=false
+            dotnet /tool/tools/net10.0/any/Stryker.CLI.dll --config-file /work/stryker-config.json --output /work/evidence/stryker --break-on-initial-test-failure --skip-version-check --verbosity debug --diag --log-to-file
+          '
+          python3 "$helper" verify "$work" "$LANE"
+      - name: Retain evidence even on failure
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: isolated-activation-${{ matrix.lane }}-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/activation-${{ matrix.lane }}/upload/
+          if-no-files-found: warn
+          retention-days: 7
