@@ -15,6 +15,7 @@ using System.Text.Json;
 using System.Text.Json.Serialization;
 using Microsoft.Extensions.DependencyInjection;
 using ResulTus;
+using ResulTus.Collections;
 using ResulTus.Contracts;
 using ResulTus.Contracts.Mediator;
 using ResulTus.Mapper;
@@ -541,11 +542,33 @@ if (!ReferenceEquals(updateTarget, sameUpdateTarget) || updateTarget.Name != "ne
     Fail("mapper existing target update");
 }
 
+var import = await SmokeImport().TraverseParallelFailFastAsync(static (value, _) => Task.FromResult(
+    value == 0 ? Result<int, string?>.Failure(null) : Result<int, string?>.Success(value)), 2);
+if (!import.TryGetError(out var importError) || importError is not null)
+{
+    Fail("parallel fail-fast typed null error");
+}
+
+var imported = await SmokeImport().TraverseParallelFailFastAsync(static (value, _) =>
+    Task.FromResult(Result<int>.Success(value)), 2);
+if (!imported.TryGetValue(out var importedRows) || !importedRows.SequenceEqual(new[] { 41, 0, 42 }))
+{
+    Fail("parallel fail-fast successful ordering");
+}
+
 Console.WriteLine("aot-smoke: all assertions passed");
 return 0;
 
 // Sends a union value through its converter's write/read cycle and returns exactly what the write
 // produced. The converter is bound to source-generated metadata, so no reflection runs under AOT.
+static async IAsyncEnumerable<int> SmokeImport()
+{
+    await Task.CompletedTask;
+    yield return 41;
+    yield return 0;
+    yield return 42;
+}
+
 static string RoundTripUnionJson<T>(JsonConverter<T> converter, T value, JsonSerializerOptions options)
 {
     using var stream = new MemoryStream();
