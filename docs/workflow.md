@@ -184,6 +184,38 @@ var branched = WorkflowBuilder<int>.Create()
 var branchedOutcome = await branched.ExecuteAsync(5);
 ```
 
+## Bounded sequential iterations
+
+Use `RepeatWhile(condition, maxIterations, body)` on the workflow or a branch builder to
+repeat a configured body over the current state. The body is configured once, snapshotted
+and executed sequentially; no implicit retry or parallelism is introduced.
+
+```csharp
+using ResulTus;
+using ResulTus.Workflow;
+
+var repeatedWorkflow = WorkflowBuilder<int>.Create()
+    .RepeatWhile(state => state < 3, maxIterations: 4,
+        body: body => body.Then(state => Result<int>.Success(state + 1)))
+    .Build();
+
+var repeatedOutcome = await repeatedWorkflow.ExecuteAsync(0); // success: 3
+```
+
+The synchronous condition is evaluated before every possible body execution, including a final
+check at the maximum. If false, the loop succeeds with the current state, including zero
+iterations. If still true at the nonnegative maximum (including zero), it returns a functional
+failure with code `Workflow.IterationLimitExceeded`; it never starts an extra iteration or
+silently reports truncated work as success. A body failure preserves its original error.
+
+Each completed step participates in the same enclosing compensation stack. On functional
+failure, compensations run in reverse execution order with the last successful state, exactly
+as with existing branches and composed workflows. Recovery and exceptional cleanup retain the
+enclosing policy; no child recovery or independent transaction is introduced. Caller
+cancellation is checked on both sides of the condition and after the body; genuine exceptions
+and cancellation propagate. No atomic rollback or immediate interruption of noncooperative
+callbacks is promised.
+
 ## Errors
 
 `WorkflowError` is a sealed class with:
@@ -277,7 +309,7 @@ var reservationOutcome = await reservationWorkflow.ExecuteAsync("order-1");
 ## Limitations
 
 - The package covers sequential pipelines over one state type, compensations, recovery, conditions,
-  branching, errors and cancellation; parallel fan-out, persistence, scheduling and distributed
+  branching, bounded iterations, errors and cancellation; parallel fan-out, persistence, scheduling and distributed
   coordination are out of scope.
 - Retry, backoff, timeouts and circuit breaking stay in `ResulTus.Resilience` and compose inside a
   step.
@@ -290,12 +322,13 @@ MIT licensed. Source: [`sergteje/ResulTus`](https://github.com/sergteje/ResulTus
 
 Call `ExecuteObservedAsync(initialState, observer, cancellationToken)` to receive
 `WorkflowObservation` values before and after each started operation. The callback receives only
-the structural `Path`, `Operation` (workflow, step, branch, compensation or recovery) and `Kind`
+the structural `Path`, `Operation` (workflow, step, branch, compensation, recovery or loop) and `Kind`
 (started, succeeded, failed, cancelled or faulted). State, error values and exception details
 are not exposed.
 
 Paths are stable for the same built structure: top-level zero-based indexes, with
-`/true/` or `/false/` and child indexes for branches. Composed sequences are flattened;
+`/true/` or `/false/` and child indexes for branches, and `/iteration/0/` (zero-based)
+for loop body paths. Composed sequences are flattened;
 repeated uses have distinct positions. Compensations reuse their forward paths and execute
 in reverse order; recovery and the enclosing workflow have the paths `recovery` and `workflow`.
 A skipped node or unattempted compensation does not emit events. A returned failure emits
