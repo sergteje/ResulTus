@@ -542,7 +542,7 @@ public static class ResultTraversalExtensions
                 var result = convert(await selector(element, stop.Token).ConfigureAwait(false));
                 if (result.TryGetValue(out var value))
                 {
-                    return (index, value);
+                    return (index, value!);
                 }
 
                 result.TryGetError(out var error);
