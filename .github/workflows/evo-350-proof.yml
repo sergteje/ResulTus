@@ -1,0 +1,9 @@
+name: EVO-350 isolated ordinary CI proof
+on:
+  push:
+    branches: [ proof/evo-350-deadline-v1 ]
+permissions:
+  contents: read
+jobs:
+  exact:
+    uses: ./.github/workflows/ci.yml
