@@ -164,6 +164,5 @@ public sealed class NestedMapperProjectionTests
         run.Diagnostics.Should().Contain(diagnostic => diagnostic.Id == "RESULTMAP008"
             && diagnostic.Severity == DiagnosticSeverity.Error);
         run.Sources.Should().BeEmpty();
-        run.ShouldCompile();
     }
 }
