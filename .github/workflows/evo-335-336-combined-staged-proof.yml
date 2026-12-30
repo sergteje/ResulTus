@@ -1,0 +1,210 @@
+name: EVO-335 and EVO-336 combined staged graph proof
+
+on:
+  push:
+    branches: [ proof/evo-335-336-combined-staged-v1 ]
+
+permissions:
+  contents: read
+
+jobs:
+  ordinary:
+    uses: ./.github/workflows/ci.yml
+
+  combined-staged-graph:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6
+        with:
+          dotnet-version: |
+            11.0.x
+            10.0.x
+      - name: Pack four unpublished candidates and verify independent consumer graphs
+        shell: bash
+        run: |
+          set -euo pipefail
+          temp="$(mktemp -d "$RUNNER_TEMP/evo-335-336.XXXXXXXX")"
+          validation_version="1.10.0-evo335336.$GITHUB_RUN_ID.$GITHUB_RUN_ATTEMPT"
+          contracts_version="1.4.0-evo335336.$GITHUB_RUN_ID.$GITHUB_RUN_ATTEMPT"
+          fv_version="1.11.0-evo335336.$GITHUB_RUN_ID.$GITHUB_RUN_ATTEMPT"
+          mediator_version="1.3.0-evo335336.$GITHUB_RUN_ID.$GITHUB_RUN_ATTEMPT"
+          packages=(ResulTus.Validation ResulTus.Contracts ResulTus.Validation.FluentValidation ResulTus.Contracts.Mediator)
+          for package in "${packages[@]}"; do
+            cp "$GITHUB_WORKSPACE/src/$package/$package.csproj" "$temp/$package.csproj"
+          done
+          cleanup() {
+            for package in "${packages[@]}"; do
+              cp "$temp/$package.csproj" "$GITHUB_WORKSPACE/src/$package/$package.csproj"
+            done
+            rm -rf "$temp"
+          }
+          trap cleanup EXIT
+          python3 - "$validation_version" "$contracts_version" "$fv_version" "$mediator_version" <<'PY'
+          from pathlib import Path
+          import sys
+          versions = {
+              "ResulTus.Validation": ("1.9.0", sys.argv[1]),
+              "ResulTus.Contracts": ("1.3.2", sys.argv[2]),
+              "ResulTus.Validation.FluentValidation": ("1.10.1", sys.argv[3]),
+              "ResulTus.Contracts.Mediator": ("1.2.1", sys.argv[4]),
+          }
+          for package, (old, new) in versions.items():
+              p = Path("src") / package / f"{package}.csproj"
+              text = p.read_text(encoding="utf-8")
+              tag = f"<Version>{old}</Version>"
+              assert text.count(tag) == 1
+              p.write_text(text.replace(tag, f"<Version>{new}</Version>"), encoding="utf-8")
+          PY
+          mkdir -p "$temp/feed"
+          for package in "${packages[@]}"; do
+            dotnet pack "src/$package/$package.csproj" -c Release -o "$temp/feed"
+          done
+          python3 - "$temp/feed" "$validation_version" "$contracts_version" "$fv_version" "$mediator_version" <<'PY'
+          import pathlib, sys, zipfile, xml.etree.ElementTree as ET
+          feed, validation, contracts, fluent, mediator = pathlib.Path(sys.argv[1]), *sys.argv[2:]
+          expected = {
+              "ResulTus.Validation": (validation, {"ResulTus": "1.9.0"}),
+              "ResulTus.Contracts": (contracts, {"ResulTus": "1.9.0", "ResulTus.Validation": validation}),
+              "ResulTus.Validation.FluentValidation": (fluent, {"ResulTus": "1.9.0", "ResulTus.Validation": validation, "FluentValidation": "12.2.0"}),
+              "ResulTus.Contracts.Mediator": (mediator, {"ResulTus.Contracts": contracts, "ResulTus.Mediator": "1.11.0"}),
+          }
+          assert {p.name for p in feed.glob("*.nupkg")} == {
+              f"{package}.{version}.nupkg" for package, (version, _) in expected.items()
+          }
+          for package, (version, deps) in expected.items():
+              with zipfile.ZipFile(feed / f"{package}.{version}.nupkg") as archive:
+                  assert archive.testzip() is None
+                  root = ET.fromstring(archive.read(next(n for n in archive.namelist() if n.endswith(".nuspec"))))
+                  groups = root.findall(".//{*}dependencies/{*}group")
+                  assert {g.attrib["targetFramework"] for g in groups} == {"net8.0", "net9.0", "net10.0", "net11.0"}
+                  assert len(groups) == 4
+                  for group in groups:
+                      framework = group.attrib["targetFramework"]
+                      wanted = deps.copy()
+                      if package == "ResulTus.Contracts.Mediator" and framework != "net11.0":
+                          wanted["Microsoft.Extensions.DependencyInjection.Abstractions"] = "10.0.16"
+                      actual = {d.attrib["id"]: d.attrib["version"] for d in group.findall("{*}dependency")}
+                      print("Declared group:", package, framework, actual)
+                      assert set(actual) == set(wanted), (package, actual, wanted)
+                      for dep, minimum in wanted.items():
+                          assert actual[dep] in (minimum, f"[{minimum}, )"), (package, dep, actual[dep], minimum)
+          PY
+          mkdir -p "$temp/official"
+          python3 - "$temp/official" <<'PY'
+          import hashlib, pathlib, sys, urllib.request, zipfile
+          root = pathlib.Path(sys.argv[1])
+          for name, version in (
+              ("ResulTus", "1.9.0"),
+              ("FluentValidation", "12.2.0"),
+              ("ResulTus.Mediator", "1.11.0"),
+              ("ResulTus.Mediator.SourceGenerators", "1.12.0"),
+              ("Microsoft.Extensions.DependencyInjection", "10.0.16"),
+              ("Microsoft.Extensions.DependencyInjection.Abstractions", "10.0.16"),
+          ):
+              lower = name.lower()
+              archive = root / f"{name}.{version}.nupkg"
+              url = f"https://api.nuget.org/v3-flatcontainer/{lower}/{version}/{lower}.{version}.nupkg"
+              urllib.request.urlretrieve(url, archive)
+              with zipfile.ZipFile(archive) as z:
+                  assert z.testzip() is None
+              print("Official public archive:", name, version, hashlib.sha256(archive.read_bytes()).hexdigest())
+          PY
+          sha256sum "$temp/feed/"*.nupkg
+          for package in "${packages[@]}"; do
+            target="net10.0"
+            extra_refs=""
+            case "$package" in
+              ResulTus.Validation) version="$validation_version" ;;
+              ResulTus.Contracts) version="$contracts_version" ;;
+              ResulTus.Validation.FluentValidation) version="$fv_version" ;;
+              ResulTus.Contracts.Mediator)
+                version="$mediator_version"
+                target="net11.0"
+                extra_refs='<PackageReference Include="ResulTus.Mediator.SourceGenerators" Version="[1.12.0]" /><PackageReference Include="Microsoft.Extensions.DependencyInjection" Version="[10.0.16]" />'
+                ;;
+              *) exit 1 ;;
+            esac
+            work="$temp/consumer-$package"
+            mkdir -p "$work/packages"
+            if [[ "$package" == "ResulTus.Contracts.Mediator" ]]; then
+              cp "scripts/PackedConsumers/Isolated/$package/"*.cs "$work/"
+            else
+              cp "scripts/PackedConsumers/Isolated/$package/Program.cs" "$work/Program.cs"
+            fi
+            cat >"$work/Consumer.csproj" <<EOF
+          <Project Sdk="Microsoft.NET.Sdk">
+            <PropertyGroup>
+              <OutputType>Exe</OutputType>
+              <TargetFramework>$target</TargetFramework>
+              <ImplicitUsings>enable</ImplicitUsings>
+              <Nullable>enable</Nullable>
+              <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+            </PropertyGroup>
+            <ItemGroup>
+              <PackageReference Include="$package" Version="[$version]" />
+              $extra_refs
+            </ItemGroup>
+          </Project>
+          EOF
+            cat >"$work/NuGet.Config" <<EOF
+          <configuration>
+            <packageSources>
+              <clear />
+              <add key="nuget.org" value="https://api.nuget.org/v3/index.json" />
+              <add key="candidate" value="$temp/feed" />
+            </packageSources>
+            <fallbackPackageFolders><clear /></fallbackPackageFolders>
+          </configuration>
+          EOF
+            export NUGET_PACKAGES="$work/packages"
+            export NUGET_HTTP_CACHE_PATH="$work/http-cache"
+            export NUGET_PLUGINS_CACHE_PATH="$work/plugin-cache"
+            dotnet restore "$work/Consumer.csproj" --configfile "$work/NuGet.Config" --packages "$NUGET_PACKAGES" --no-http-cache --force-evaluate
+            python3 - "$package" "$version" "$validation_version" "$contracts_version" "$target" "$work" "$temp" <<'PY'
+          import json, pathlib, sys
+          package, version, validation, contracts, target = sys.argv[1:6]
+          work, temp = pathlib.Path(sys.argv[6]), pathlib.Path(sys.argv[7])
+          assets = json.loads((work / "obj/project.assets.json").read_text())
+          assert {pathlib.Path(p).resolve() for p in assets["packageFolders"]} == {(work/"packages").resolve()}
+          libraries = assets["libraries"]
+          assert all(v["type"] == "package" for v in libraries.values())
+          direct = set(assets["project"]["frameworks"][target]["dependencies"])
+          required_direct = {package}
+          if package == "ResulTus.Contracts.Mediator":
+              required_direct.update({"ResulTus.Mediator.SourceGenerators", "Microsoft.Extensions.DependencyInjection"})
+          assert direct == required_direct, (package, direct, required_direct)
+          expected = {f"{package}/{version}", "ResulTus/1.9.0"}
+          allowed_optional = set()
+          if package != "ResulTus.Validation":
+              expected.add(f"ResulTus.Validation/{validation}")
+          if package == "ResulTus.Validation.FluentValidation":
+              expected.add("FluentValidation/12.2.0")
+          if package == "ResulTus.Contracts.Mediator":
+              expected.update({f"ResulTus.Contracts/{contracts}", "ResulTus.Mediator/1.11.0",
+                               "ResulTus.Mediator.SourceGenerators/1.12.0"})
+              # The .NET 11 SDK may prune Microsoft DI assemblies from the resolved library set.
+              # Verify the exact observed set; permit no other identities or version.
+              allowed_optional.update({"Microsoft.Extensions.DependencyInjection/10.0.16",
+                                       "Microsoft.Extensions.DependencyInjection.Abstractions/10.0.16"})
+          actual = set(libraries)
+          assert expected <= actual <= expected | allowed_optional, (package, actual, expected, allowed_optional)
+          print("Exact combined staged graph:", package, *sorted(actual), sep="\n")
+          print("Exact direct references:", package, sorted(direct))
+          for identity in actual:
+              name, resolved = identity.split("/")
+              lower = name.lower()
+              installed = work / "packages" / lower / resolved.lower() / f"{lower}.{resolved.lower()}.nupkg"
+              if name in ("ResulTus", "FluentValidation", "ResulTus.Mediator", "ResulTus.Mediator.SourceGenerators",
+                          "Microsoft.Extensions.DependencyInjection", "Microsoft.Extensions.DependencyInjection.Abstractions"):
+                  origin = temp / "official" / f"{name}.{resolved}.nupkg"
+              else:
+                  origin = temp / "feed" / f"{name}.{resolved}.nupkg"
+              assert installed.read_bytes() == origin.read_bytes(), identity
+          PY
+            dotnet build "$work/Consumer.csproj" -c Release --no-restore
+            dotnet run --project "$work/Consumer.csproj" -c Release --no-build --no-restore
+            echo "Combined staged independent consumer passed: $package (unpublished candidate prerequisites only)."
+          done
+          echo 'Combined staged local candidate compatibility verified; this does not prove that the current public Validation or Contracts minimum is compatible.'
