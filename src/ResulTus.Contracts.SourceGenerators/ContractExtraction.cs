@@ -99,10 +99,13 @@ internal static class ContractExtraction
             + ", global::ResulTus.Validation.ValidationErrors>";
         var requirements = AnalyzeContract(contract, compilation, new HashSet<INamedTypeSymbol>(SymbolEqualityComparer.Default));
         var hasAsyncRules = requirements.RequiresAsync;
-        var hasDiRules = HasInjectedRules(contract, compilation);
+        var hasDiRules = requirements.RequiresInjection;
         var fields = new StringBuilder();
         var ctorParameters = new StringBuilder();
         var ctorAssignments = new StringBuilder();
+        var childParameters = new StringBuilder();
+        var childAssignments = new StringBuilder();
+        var childDependencies = new Dictionary<INamedTypeSymbol, string>(SymbolEqualityComparer.Default);
         var body = new StringBuilder();
         var nextId = 0;
         var nextRule = 0;
@@ -122,9 +125,38 @@ internal static class ContractExtraction
             => Emit(indent, "__issues.Add(new global::ResulTus.Validation.ValidationIssue("
                 + Literal(field) + ", " + Literal(message) + ", " + Literal(code) + "));");
 
+        string ChildReceiver(INamedTypeSymbol child, bool requiresInjection)
+        {
+            var validatorTypeName = ValidatorTypeName(child);
+            if (!requiresInjection)
+            {
+                return validatorTypeName + ".Instance";
+            }
+
+            if (childDependencies.TryGetValue(child, out var existing))
+            {
+                return existing;
+            }
+
+            var suffix = childDependencies.Count.ToString(CultureInfo.InvariantCulture);
+            var field = "__child" + suffix;
+            var parameter = "__childDependency" + suffix;
+            childDependencies.Add(child, field);
+            fields.Append("    private readonly ").Append(validatorTypeName).Append(' ').Append(field).Append(";\n");
+            if (childParameters.Length > 0)
+            {
+                childParameters.Append(", ");
+            }
+
+            childParameters.Append(validatorTypeName).Append(' ').Append(parameter);
+            childAssignments.Append("        global::System.ArgumentNullException.ThrowIfNull(").Append(parameter).Append(");\n");
+            childAssignments.Append("        ").Append(field).Append(" = ").Append(parameter).Append(";\n");
+            return field;
+        }
+
         void EmitNestedValidation(
             int indent,
-            string validatorTypeName,
+            string validatorReceiver,
             string innerExpression,
             string prefixExpression,
             int id,
@@ -138,13 +170,13 @@ internal static class ContractExtraction
             EmitCancellationCheck(indent);
             if (awaitNested)
             {
-                Emit(indent, "var " + resultVariable + " = await " + validatorTypeName
-                    + ".Instance.ValidateAsync(" + innerExpression
+                Emit(indent, "var " + resultVariable + " = await " + validatorReceiver
+                    + ".ValidateAsync(" + innerExpression
                     + ", cancellationToken).ConfigureAwait(false);");
             }
             else
             {
-                Emit(indent, "var " + resultVariable + " = " + validatorTypeName + ".Instance.Validate("
+                Emit(indent, "var " + resultVariable + " = " + validatorReceiver + ".Validate("
                     + innerExpression + ");");
             }
 
@@ -221,7 +253,10 @@ internal static class ContractExtraction
             var directContract = IsContractType(unwrappedPropertyType)
                 ? unwrappedPropertyType as INamedTypeSymbol
                 : null;
-            if (directContract is not null && HasGenericScope(directContract))
+            var directRequirements = directContract is null
+                ? default((bool RequiresAsync, bool RequiresInjection))
+                : AnalyzeContract(directContract, compilation, new HashSet<INamedTypeSymbol>(SymbolEqualityComparer.Default));
+            if (directContract is not null && HasGenericScope(directContract) && !directRequirements.RequiresInjection)
             {
                 diagnostics.Add(CreateDiagnostic(
                     "RESULTCONTRACT001",
@@ -230,7 +265,7 @@ internal static class ContractExtraction
                 continue;
             }
 
-            if (directContract is not null && !IsValidContractShape(directContract))
+            if (directContract is not null && !IsValidContractShape(directContract) && !directRequirements.RequiresInjection)
             {
                 directContract = null;
             }
@@ -240,7 +275,10 @@ internal static class ContractExtraction
             var elementContract = unwrappedElementType is not null && IsContractType(unwrappedElementType)
                 ? unwrappedElementType as INamedTypeSymbol
                 : null;
-            if (elementContract is not null && HasGenericScope(elementContract))
+            var elementRequirements = elementContract is null
+                ? default((bool RequiresAsync, bool RequiresInjection))
+                : AnalyzeContract(elementContract, compilation, new HashSet<INamedTypeSymbol>(SymbolEqualityComparer.Default));
+            if (elementContract is not null && HasGenericScope(elementContract) && !elementRequirements.RequiresInjection)
             {
                 diagnostics.Add(CreateDiagnostic(
                     "RESULTCONTRACT001",
@@ -249,7 +287,7 @@ internal static class ContractExtraction
                 continue;
             }
 
-            if (elementContract is not null && !IsValidContractShape(elementContract))
+            if (elementContract is not null && !IsValidContractShape(elementContract) && !elementRequirements.RequiresInjection)
             {
                 elementContract = null;
             }
@@ -259,26 +297,19 @@ internal static class ContractExtraction
                 continue;
             }
 
-            var directRequirements = directContract is null
-                ? default((bool RequiresAsync, bool RequiresInjection))
-                : AnalyzeContract(directContract, compilation, new HashSet<INamedTypeSymbol>(SymbolEqualityComparer.Default));
-            if (directContract is not null && directRequirements.RequiresInjection)
+            var injectedChild = directRequirements.RequiresInjection ? directContract
+                : elementRequirements.RequiresInjection ? elementContract : null;
+            if (injectedChild is not null)
             {
-                diagnostics.Add(CreateDiagnostic(
-                    "RESULTCONTRACT008",
-                    $"The nested contract '{directContract.ToDisplayString()}' on '{contract.ToDisplayString()}.{property.Name}' requires dependency-injected rules, which are not supported in nested contracts.",
-                    propertyLocation));
-            }
-
-            var elementRequirements = elementContract is null
-                ? default((bool RequiresAsync, bool RequiresInjection))
-                : AnalyzeContract(elementContract, compilation, new HashSet<INamedTypeSymbol>(SymbolEqualityComparer.Default));
-            if (elementContract is not null && elementRequirements.RequiresInjection)
-            {
-                diagnostics.Add(CreateDiagnostic(
-                    "RESULTCONTRACT008",
-                    $"The nested contract '{elementContract.ToDisplayString()}' on '{contract.ToDisplayString()}.{property.Name}' requires dependency-injected rules, which are not supported in nested contracts.",
-                    propertyLocation));
+                var reason = InjectedChildConstructionError(contract, injectedChild, compilation);
+                if (reason is not null)
+                {
+                    diagnostics.Add(CreateDiagnostic(
+                        "RESULTCONTRACT008",
+                        $"The injected child contract '{injectedChild.ToDisplayString()}' on '{contract.ToDisplayString()}.{property.Name}' cannot be composed: {reason}",
+                        propertyLocation));
+                    continue;
+                }
             }
 
             var propertyId = nextId++;
@@ -653,7 +684,7 @@ internal static class ContractExtraction
 
             if (directContract is not null)
             {
-                var validatorTypeName = ValidatorTypeName(directContract);
+                var validatorReceiver = ChildReceiver(directContract, directRequirements.RequiresInjection);
                 var nestedId = nextId++;
                 var nestedSuffix = nestedId.ToString(CultureInfo.InvariantCulture);
                 if (MayBeReferenceType(property.Type) || IsNullableValueType(property.Type))
@@ -663,7 +694,7 @@ internal static class ContractExtraction
                     Emit(16, "{");
                     EmitNestedValidation(
                         20,
-                        validatorTypeName,
+                        validatorReceiver,
                         "__inner" + nestedSuffix,
                         Literal(property.Name),
                         nestedId,
@@ -676,7 +707,7 @@ internal static class ContractExtraction
                     Emit(12, "{");
                     EmitNestedValidation(
                         16,
-                        validatorTypeName,
+                        validatorReceiver,
                         valueVariable,
                         Literal(property.Name),
                         nestedId,
@@ -686,7 +717,7 @@ internal static class ContractExtraction
             }
             else if (elementContract is not null)
             {
-                var validatorTypeName = ValidatorTypeName(elementContract);
+                var validatorReceiver = ChildReceiver(elementContract, elementRequirements.RequiresInjection);
                 var collectionId = nextId++;
                 var collectionSuffix = collectionId.ToString(CultureInfo.InvariantCulture);
                 var collectionVariable = "__collection" + collectionSuffix;
@@ -721,7 +752,7 @@ internal static class ContractExtraction
                     Emit(baseIndent + 4, "{");
                     EmitNestedValidation(
                         baseIndent + 8,
-                        validatorTypeName,
+                        validatorReceiver,
                         "__inner" + collectionSuffix,
                         prefixVariable,
                         collectionId,
@@ -732,7 +763,7 @@ internal static class ContractExtraction
                 {
                     EmitNestedValidation(
                         baseIndent + 4,
-                        validatorTypeName,
+                        validatorReceiver,
                         elementVariable,
                         prefixVariable,
                         collectionId,
@@ -803,6 +834,17 @@ internal static class ContractExtraction
 
         if (hasDiRules)
         {
+            if (childParameters.Length > 0)
+            {
+                if (ctorParameters.Length > 0)
+                {
+                    ctorParameters.Append(", ");
+                }
+
+                ctorParameters.Append(childParameters);
+                ctorAssignments.Append(childAssignments);
+            }
+
             source.Append("    public ").Append(validatorName).Append('(').Append(ctorParameters)
                 .Append(")\n    {\n").Append(ctorAssignments).Append("    }\n\n");
         }
@@ -939,7 +981,7 @@ internal static class ContractExtraction
         Compilation compilation,
         HashSet<INamedTypeSymbol> visiting)
     {
-        if (!visiting.Add(contract))
+        if (!visiting.Add(contract.OriginalDefinition))
         {
             return (false, false);
         }
@@ -976,59 +1018,138 @@ internal static class ContractExtraction
                     }
                 }
 
-                var unwrappedPropertyType = UnwrapNullable(property.Type);
-                var directContract = IsContractType(unwrappedPropertyType)
-                    && IsValidContractShape((INamedTypeSymbol)unwrappedPropertyType)
-                    && !HasGenericScope((INamedTypeSymbol)unwrappedPropertyType)
-                    ? (INamedTypeSymbol)unwrappedPropertyType
-                    : null;
-
-                var elementType = directContract is null ? GetEnumerableElementType(property.Type) : null;
-                var unwrappedElementType = elementType is null ? null : UnwrapNullable(elementType);
-                var elementContract = unwrappedElementType is not null
-                    && IsContractType(unwrappedElementType)
-                    && IsValidContractShape((INamedTypeSymbol)unwrappedElementType)
-                    && !HasGenericScope((INamedTypeSymbol)unwrappedElementType)
-                    ? (INamedTypeSymbol)unwrappedElementType
-                    : null;
-
-                var nestedContract = directContract ?? elementContract;
+                var nestedContract = NestedContract(property.Type);
                 if (nestedContract is not null)
                 {
                     var nested = AnalyzeContract(nestedContract, compilation, visiting);
-                    requiresAsync |= nested.RequiresAsync;
-                    requiresInjection |= nested.RequiresInjection;
+                    if (nested.RequiresInjection || (IsValidContractShape(nestedContract) && !HasGenericScope(nestedContract)))
+                    {
+                        requiresAsync |= nested.RequiresAsync;
+                        requiresInjection |= nested.RequiresInjection;
+                    }
                 }
             }
         }
         finally
         {
-            visiting.Remove(contract);
+            visiting.Remove(contract.OriginalDefinition);
         }
 
         return (requiresAsync, requiresInjection);
     }
 
-    private static bool HasInjectedRules(INamedTypeSymbol contract, Compilation compilation)
+    private static INamedTypeSymbol? NestedContract(ITypeSymbol propertyType)
     {
-        foreach (var property in GetContractProperties(contract))
+        if (UnwrapNullable(propertyType) is INamedTypeSymbol direct && IsContractType(direct))
         {
-            if (!CanReadProperty(property, compilation, contract.ContainingAssembly))
-            {
-                continue;
-            }
-
-            foreach (var (ruleAttribute, _) in GetValidationRules(property).Where(rule => IsAttribute(rule.Attribute, RuleAttributeName)))
-            {
-                if (ReadInject(ruleAttribute))
-                {
-                    return true;
-                }
-            }
+            return direct;
         }
 
-        return false;
+        return GetEnumerableElementType(propertyType) is { } element
+            && UnwrapNullable(element) is INamedTypeSymbol nested && IsContractType(nested)
+            ? nested
+            : null;
     }
+
+    private static string? InjectedChildConstructionError(
+        INamedTypeSymbol parent,
+        INamedTypeSymbol child,
+        Compilation compilation)
+    {
+        var visiting = new HashSet<INamedTypeSymbol>(SymbolEqualityComparer.Default) { parent.OriginalDefinition };
+        return CheckChild(parent, child);
+
+        string? CheckChild(INamedTypeSymbol owner, INamedTypeSymbol dependency)
+        {
+            if (!visiting.Add(dependency.OriginalDefinition))
+            {
+                return "the generated child validator constructor dependencies contain a cycle.";
+            }
+
+            try
+            {
+                if (!SymbolEqualityComparer.Default.Equals(dependency.ContainingAssembly, compilation.Assembly)
+                    || !IsValidContractShape(dependency)
+                    || !compilation.IsSymbolAccessibleWithin(dependency, compilation.Assembly)
+                    || (IsPublicType(owner) && !IsPublicType(dependency)))
+                {
+                    return "the child must be an accessible contract generated in the same compilation, with a compatible constructor parameter accessibility.";
+                }
+
+                var definition = dependency.OriginalDefinition;
+                var validatorName = definition.Name + "Validator";
+                var containers = ContainingTypes(definition).ToArray();
+                var metadataName = NamespaceMetadataName(definition.ContainingNamespace)
+                    + (containers.Length == 0 ? string.Empty : string.Join("+", containers.Select(static type => type.MetadataName)) + "+")
+                    + validatorName + MetadataArity(definition);
+                if (compilation.Assembly.GetTypeByMetadataName(metadataName) is not null
+                    || compilation.GetTypeByMetadataName(metadataName) is not null
+                    || definition.ContainingType is { } container
+                        && (container.Name == validatorName || container.GetMembers(validatorName).Any(member =>
+                            member is not INamedTypeSymbol named || named.Arity == definition.Arity))
+                    || containers.Append(definition).Any(type => type.TypeParameters.Any(parameter =>
+                        IsReservedTypeParameter(parameter.Name, validatorName))))
+                {
+                    return "the generated child validator name or type parameter is unavailable.";
+                }
+
+                foreach (var property in GetContractProperties(dependency))
+                {
+                    var injectedRules = GetValidationRules(property)
+                        .Where(rule => IsAttribute(rule.Attribute, RuleAttributeName) && ReadInject(rule.Attribute));
+                    if (!CanReadProperty(property, compilation, dependency.ContainingAssembly))
+                    {
+                        if (injectedRules.Any())
+                        {
+                            return "an injected child rule is declared on an inaccessible property.";
+                        }
+
+                        continue;
+                    }
+
+                    foreach (var (attribute, _) in injectedRules)
+                    {
+                        var rule = attribute.ConstructorArguments.Length > 0
+                            ? attribute.ConstructorArguments[0].Value as INamedTypeSymbol
+                            : null;
+                        var invalid = ValidateRuleType(rule, property.Type, compilation, inject: true);
+                        if (invalid is not null || (rule is not null && IsPublicType(dependency) && !IsPublicType(rule)))
+                        {
+                            return invalid ?? "an injected child rule is not accessible in its generated constructor signature.";
+                        }
+                    }
+
+                    var nested = NestedContract(property.Type);
+                    if (nested is not null && AnalyzeContract(nested, compilation,
+                            new HashSet<INamedTypeSymbol>(SymbolEqualityComparer.Default)).RequiresInjection)
+                    {
+                        var error = CheckChild(dependency, nested);
+                        if (error is not null)
+                        {
+                            return error;
+                        }
+                    }
+                }
+
+                return null;
+            }
+            finally
+            {
+                visiting.Remove(dependency.OriginalDefinition);
+            }
+        }
+    }
+
+    private static bool IsPublicType(ITypeSymbol type)
+        => type switch
+        {
+            ITypeParameterSymbol => true,
+            IArrayTypeSymbol array => IsPublicType(array.ElementType),
+            INamedTypeSymbol named => named.DeclaredAccessibility == Accessibility.Public
+                && (named.ContainingType is null || IsPublicType(named.ContainingType))
+                && named.TypeArguments.All(IsPublicType),
+            _ => false,
+        };
 
     private static IEnumerable<IPropertySymbol> EnumerateProperties(INamedTypeSymbol contract)
     {
@@ -1526,6 +1647,11 @@ internal static class ContractExtraction
     private static string ValidatorTypeName(INamedTypeSymbol contract)
     {
         var name = contract.Name + "Validator";
+        if (contract.Arity > 0)
+        {
+            name += "<" + string.Join(", ", contract.TypeArguments.Select(argument => argument.ToDisplayString(TypeFormat))) + ">";
+        }
+
         if (contract.ContainingType is { } container)
         {
             return container.ToDisplayString(TypeFormat) + "." + name;
