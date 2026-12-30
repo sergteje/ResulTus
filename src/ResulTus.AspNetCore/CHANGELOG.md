@@ -4,6 +4,8 @@ All notable changes to `ResulTus.AspNetCore` are documented in this file.
 
 ## [Unreleased]
 
+## [1.14.0] - 2026-12-30
+
 ### Added
 
 - Opt-in immutable `ResultHttpPolicy`, application and endpoint registrations, and contextual
