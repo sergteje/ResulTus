@@ -132,6 +132,7 @@ public sealed class ParallelFailFastTraversalTests
         var gates = ResultGates(3);
         var signaled = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         var drained = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var stopWitness = default(CancellationTokenRegistration);
         async Task<Result<int, string?>> Select(int index, CancellationToken ct)
         {
             started[index].SetResult();
@@ -139,7 +140,7 @@ public sealed class ParallelFailFastTraversalTests
             {
                 try
                 {
-                    using var registration = ct.Register(() => signaled.TrySetResult());
+                    stopWitness = ct.Register(() => signaled.TrySetResult());
                     return await gates[index].Task.WaitAsync(ct);
                 }
                 finally
@@ -179,6 +180,7 @@ public sealed class ParallelFailFastTraversalTests
             }
             try { await traversal; }
             catch (OperationCanceledException) { }
+            finally { stopWitness.Dispose(); }
         }
     }
 
@@ -195,12 +197,13 @@ public sealed class ParallelFailFastTraversalTests
         var signaled = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         var starts = 0;
         var disposed = 0;
+        var stopWitness = default(CancellationTokenRegistration);
         async IAsyncEnumerable<int> Input([EnumeratorCancellation] CancellationToken ct = default)
         {
             try
             {
                 yield return 0;
-                using var registration = ct.Register(() => signaled.TrySetResult());
+                stopWitness = ct.Register(() => signaled.TrySetResult());
                 enteredRead.SetResult();
                 if (cooperative)
                 {
@@ -245,6 +248,7 @@ public sealed class ParallelFailFastTraversalTests
             failed.TrySetCanceled(cancel.Token);
             try { await traversal; }
             catch (OperationCanceledException) { }
+            finally { stopWitness.Dispose(); }
         }
     }
 
