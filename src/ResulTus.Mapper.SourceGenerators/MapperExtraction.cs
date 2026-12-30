@@ -62,6 +62,7 @@ internal static class MapperExtraction
         private int _collectionHelperCounter;
         private int _variableCounter;
         private readonly HashSet<string> _reservedVariables = new(StringComparer.Ordinal);
+        private List<(INamedTypeSymbol Source, INamedTypeSymbol Target)>? _projectionAncestors;
 
         internal MapperExtractor(
             INamedTypeSymbol mapper,
@@ -1115,10 +1116,41 @@ internal static class MapperExtraction
             }
 
             const string parameter = "__source";
-            var mapping = BuildObjectMapping(source, target, parameter, config, location, projection: true);
+            var mapping = BuildProjectionObjectMapping(sourceNamed, targetNamed, parameter, config, location);
             return mapping is null
                 ? null
                 : new TopLevelBody(string.Empty, parameter + " => " + mapping.Expression, null, false);
+        }
+
+        private ObjectMapping? BuildProjectionObjectMapping(
+            INamedTypeSymbol source,
+            INamedTypeSymbol target,
+            string sourceExpression,
+            MethodConfig config,
+            Location location)
+        {
+            _cancellationToken.ThrowIfCancellationRequested();
+            var ancestors = _projectionAncestors ??= new List<(INamedTypeSymbol Source, INamedTypeSymbol Target)>();
+            var pair = (Source: source.OriginalDefinition, Target: target.OriginalDefinition);
+            // Repeated original definitions also catch recursively expanding generic arguments.
+            if (ancestors.Any(ancestor => SymbolEqualityComparer.Default.Equals(ancestor.Source, pair.Source)
+                                         && SymbolEqualityComparer.Default.Equals(ancestor.Target, pair.Target)))
+            {
+                Report(MapperDiagnosticIds.Projection,
+                    $"Projection contains a recursive object pair '{TypeName(source)}' to '{TypeName(target)}'; cyclic nested construction is not supported.",
+                    location);
+                return null;
+            }
+
+            ancestors.Add(pair);
+            try
+            {
+                return BuildObjectMapping(source, target, sourceExpression, config, location, projection: true);
+            }
+            finally
+            {
+                ancestors.RemoveAt(ancestors.Count - 1);
+            }
         }
 
         private TopLevelBody? BuildUpdateBody(
@@ -2233,15 +2265,22 @@ internal static class MapperExtraction
         {
             var leafType = path.Leaf.Type;
             var conversion = _compilation.ClassifyConversion(leafType, targetType);
+            var scalar = IsProjectionScalar(leafType) && IsProjectionScalar(targetType);
+            var sourceCore = NormalizeCore(leafType) as INamedTypeSymbol;
+            var targetCore = NormalizeCore(targetType) as INamedTypeSymbol;
+            var nested = sourceCore is { TypeKind: TypeKind.Class or TypeKind.Interface }
+                && targetCore is { TypeKind: TypeKind.Class, IsAbstract: false }
+                && IsObjectType(sourceCore, allowInterface: true)
+                && IsObjectType(targetCore, allowInterface: false)
+                && !IsProjectionUnion(sourceCore) && !IsProjectionUnion(targetCore);
             if (FindConverter(leafType, targetType) is not null
-                || !IsProjectionScalar(leafType) || !IsProjectionScalar(targetType)
-                || !conversion.IsImplicit || conversion.IsUserDefined
+                || (!scalar && !nested) || (scalar && !conversion.IsImplicit) || conversion.IsUserDefined
                 || path.Segments.Any(segment => segment.UnsupportedInProjection
                     || segment.Type is INamedTypeSymbol named && named.IsRefLikeType
                     || segment.Type.TypeKind is TypeKind.Pointer or TypeKind.FunctionPointer))
             {
                 Report(MapperDiagnosticIds.Projection,
-                    $"Projection member '{path.DisplayName}' cannot map '{TypeName(leafType)}' to '{TypeName(targetType)}' using a structural scalar conversion. Custom converters, nested object mappings (including cycles), collections and other non-structural conversions are not supported.",
+                    $"Projection member '{path.DisplayName}' cannot map '{TypeName(leafType)}' to '{TypeName(targetType)}' using a structural scalar conversion or nested reference DTO construction. Custom converters, cycles, unions, collections and other non-structural conversions are not supported.",
                     location);
                 return null;
             }
@@ -2270,20 +2309,57 @@ internal static class MapperExtraction
                 }
             }
 
-            if (NeedsSuppression(leafType, targetType))
+            if (nested)
             {
-                expression += "!";
-            }
+                if (IsNullableReference(leafType))
+                {
+                    guard.Add("((global::System.Object?)" + expression + " != null)");
+                    expression += "!";
+                }
 
-            if (!SymbolEqualityComparer.Default.Equals(leafType, targetType))
+                // Like ordinary conventional child mapping, child members use their own
+                // names; unlike ordinary mapping, projection inlines the complete expression.
+                var child = BuildProjectionObjectMapping(sourceCore!, targetCore!, expression, new MethodConfig(), location);
+                if (child is null)
+                {
+                    return null;
+                }
+
+                expression = child.Expression;
+            }
+            else
             {
-                expression = "(" + TypeName(targetType) + ")(" + expression + ")";
+                if (NeedsSuppression(leafType, targetType))
+                {
+                    expression += "!";
+                }
+
+                if (!SymbolEqualityComparer.Default.Equals(leafType, targetType))
+                {
+                    expression = "(" + TypeName(targetType) + ")(" + expression + ")";
+                }
             }
 
             return guard.Count == 0
                 ? expression
                 : "(" + string.Join(" && ", guard) + " ? " + expression + " : "
                     + DefaultValueExpression(targetType) + ")";
+        }
+
+        private static bool IsProjectionUnion(INamedTypeSymbol type)
+        {
+            for (var current = type; current is not null; current = current.BaseType)
+            {
+                for (var containing = current; containing is not null; containing = containing.ContainingType)
+                {
+                    if (HasAttribute(containing, "ResulTus.Union.UnionAttribute"))
+                    {
+                        return true;
+                    }
+                }
+            }
+
+            return false;
         }
 
         private string DefaultValueExpression(ITypeSymbol type)
