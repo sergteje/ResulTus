@@ -37,6 +37,11 @@ internal static class ConsumerMatrix
         RunConsumer(root, feed, Path.Combine(work, "analyzer"), diagnostics, "net10.0", "analyzer", runtime);
         foreach (var kind in new[] { "trimmed", "native" })
             RunConsumer(root, feed, Path.Combine(work, kind), diagnostics, "net10.0", kind, runtime);
+        // Separate native ASP.NET fixture: do not alter the original trimmed/native sample graph.
+        RunConsumer(root, feed, Path.Combine(work, "aspnet-native"), diagnostics, "net10.0",
+            "aspnet-native", runtime,
+            new IsolatedCase("ResulTus.AspNetCore", [], Fixture: "ResulTus.AspNetCore.NativeAot", AspNet: true),
+            versions);
         RunIsolated(root, feed, Path.Combine(work, "isolated"), diagnostics, "net8.0", versions);
     }
 
@@ -98,8 +103,8 @@ internal static class ConsumerMatrix
             aspnet = false;
         }
 
-        var publishing = kind is "trimmed" or "native";
-        if (publishing)
+        var publishing = kind is "trimmed" or "native" or "aspnet-native";
+        if (kind is "trimmed" or "native")
         {
             fixture = Path.Combine(root, "samples/AotSmoke");
             var sample = XDocument.Load(Path.Combine(fixture, "ResulTus.AotSmoke.csproj"));
@@ -131,7 +136,7 @@ internal static class ConsumerMatrix
         {
             restore.AddRange(new[] { "--runtime", runtime, "-p:SelfContained=true", "-p:PublishTrimmed=true" });
             publishOptions.AddRange(new[] { "--runtime", runtime, "--self-contained", "true", "-p:PublishTrimmed=true" });
-            if (kind == "native")
+            if (kind is "native" or "aspnet-native")
             {
                 restore.Add("-p:PublishAot=true");
                 publishOptions.Add("-p:PublishAot=true");
