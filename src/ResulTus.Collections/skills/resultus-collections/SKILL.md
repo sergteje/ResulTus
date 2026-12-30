@@ -1,6 +1,6 @@
 ---
 name: resultus-collections
-description: "ResulTus.Collections, Sequence, Traverse, Fold, Partition, TraverseAll, TraverseAllAsync, TraverseParallelAsync, TraverseParallelFailFastAsync, BatchAsync, TraverseBatchesAsync, Flatten, WhenAllAsync, WhenAnyAsync, async streams"
+description: "Trigger: ResulTus.Collections, Sequence, Traverse, Fold, Partition, TraverseAll, TraverseAllAsync, TraverseParallelAsync, TraverseParallelFailFastAsync, BatchAsync, TraverseBatchesAsync, Flatten, WhenAllAsync, WhenAnyAsync, async streams"
 license: MIT
 metadata:
   author: "sergteje"
