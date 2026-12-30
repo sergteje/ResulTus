@@ -17,9 +17,9 @@ Delivery: separate additive candidate with exact Release CI, xUnit net8–11, pa
 | Task | Specs | Route | Status | Commit |
 |---|---|---|---|---|
 | T1 | S1–S5 | Freeze independent additive public provider, precedence and boundary | Complete | This ODD |
-| T2 | S2–S4 | Failure-only HTTP/MVC adapters; existing closed filters | Pending | — |
-| T3 | S2–S5 | Public tests, actual mapped request serialization and concurrency | Pending | — |
-| T4 | S1–S5 | Docs, API, packed and Native AOT witnesses | Pending | — |
+| T2 | S2–S4 | Failure-only HTTP/MVC adapters; existing closed filters | Implemented, proof pending | This candidate |
+| T3 | S2–S5 | Public tests, actual mapped request serialization and concurrency | Implemented, proof pending | This candidate |
+| T4 | S1–S5 | Docs, API, packed and Native AOT witnesses | Implemented, proof pending | This candidate |
 | T5 | S2–S5 | Full Release verification, compatibility and evidence | Pending | — |
 
 ## Log
@@ -28,3 +28,5 @@ Delivery: separate additive candidate with exact Release CI, xUnit net8–11, pa
 - L2 — Root decision: keep localizer independent of #341 mapping, use normal DI registration, endpoint metadata and optional per-call provider, in that precedence. Context-aware failure-only Error/ValidationErrors adapters; closed Result filters localize failures without changing success. Context-free existing adapters unchanged.
 - L3 — Provider receives only code, error type, final 4xx status and read-only request UI culture (request feature, otherwise current UI culture read-only); validation explicitly passes only the existing optional issue code and culture. No Error object, raw message, request, field path or extensions in provider input. Null/blank translations indicate missing; ordinary fallback retains reason phrase and omits raw detail, validation fallback retains its already-public original field message. No wire fields added; no change to diagnostic server redaction opt-in. Non-4xx including mapped 5xx bypasses provider even if a localizer is registered. Exceptions from provider propagate unchanged. No global culture mutation, no built-in resources.
 - L4 — Reuse current framework request pipeline / serialization, existing ProblemDetails factories, validation grouping and #341 status selector. Request-specific state only; no reflection or implicit resources lookup. Existing direct adapters/production redaction remain unchanged.
+
+- L5 — Candidate implements the explicit provider and four failure-only adapters, plus the three existing filters' failure path. Standard ASP.NET in-process mapped request delegates run concurrently with distinct request features, and real MVC endpoint delegates serialize the response; no listener or external network needed. Public interface tests and isolated ordinary/Native AOT package witnesses prepared. Attached read-only environment has no .NET SDK; proof must verify build, test, snippets, API, packaging and AOT against exact candidate. No performance claim.

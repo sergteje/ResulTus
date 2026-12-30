@@ -10,6 +10,11 @@ All notable changes to `ResulTus.AspNetCore` are documented in this file.
   status selectors for the existing Minimal API and MVC converters. Exact code rules precede
   type rules; explicit per-call selectors and existing defaults remain intact.
 
+- Opt-in client ProblemDetails localization using an explicit provider, per-call/endpoint/DI
+  selection, request UI culture and safe fallback. Closed result filters and failure-only
+  HTTP/MVC/validation adapters preserve the original machine-readable contract; server-detail
+  redaction remains independent.
+
 ## [1.13.0] - 2026-12-26
 
 ### Added
