@@ -751,6 +751,11 @@ internal static class MapperExtraction
             var source = method.Parameters[0];
             var sourceType = NormalizeCore(source.Type);
             var targetType = resultType.TypeArguments[0];
+            if (TryBuildUnionBody(method, config, sourceType, targetType, resultType, location, out var unionBody))
+            {
+                return unionBody;
+            }
+
             if (IsNullableType(source.Type) || IsNullableType(targetType)
                 || !IsObjectType(sourceType, allowInterface: true)
                 || targetType is not INamedTypeSymbol targetNamed
@@ -1031,6 +1036,128 @@ internal static class MapperExtraction
             }
         }
 
+        // Generated Union wrappers are recognized only with an explicitly declared variant pair.
+        // Match's named arguments are stable even if variant declaration order changes.
+        private bool TryBuildUnionBody(
+            IMethodSymbol method,
+            MethodConfig config,
+            ITypeSymbol sourceType,
+            ITypeSymbol targetType,
+            INamedTypeSymbol? resultType,
+            Location location,
+            out TopLevelBody? body)
+        {
+            body = null;
+            if (sourceType is not INamedTypeSymbol sourceUnion
+                || targetType is not INamedTypeSymbol targetUnion
+                || !HasAttribute(sourceUnion, "ResulTus.Union.UnionAttribute")
+                || !HasAttribute(targetUnion, "ResulTus.Union.UnionAttribute"))
+            {
+                return false;
+            }
+
+            var sources = sourceUnion.GetTypeMembers().Where(variant => !variant.IsImplicitlyDeclared).ToArray();
+            var targets = targetUnion.GetTypeMembers().Where(variant => !variant.IsImplicitlyDeclared).ToArray();
+
+            bool Same(ITypeSymbol left, ITypeSymbol right)
+                => SymbolEqualityComparer.Default.Equals(StripNullability(left), StripNullability(right));
+
+            ITypeSymbol Payload(ConverterInfo converter)
+            {
+                if (converter.ReturnType is INamedTypeSymbol result
+                    && (SymbolEqualityComparer.Default.Equals(result.OriginalDefinition, _compilation.GetTypeByMetadataName("ResulTus.Result`1"))
+                        || SymbolEqualityComparer.Default.Equals(result.OriginalDefinition, _compilation.GetTypeByMetadataName("ResulTus.Result`2"))))
+                {
+                    return result.TypeArguments[0];
+                }
+
+                return converter.ReturnType;
+            }
+
+            if (!_converters.Any(converter => sources.Any(variant => Same(variant, converter.ParameterType))
+                && targets.Any(variant => Same(variant, Payload(converter)))))
+            {
+                return false;
+            }
+
+            if (!config.IsEmpty || config.StrictSource || config.StrictTarget
+                || IsNullableType(method.Parameters[0].Type) || IsNullableType(resultType is null ? method.ReturnType : targetType))
+            {
+                Report(MapperDiagnosticIds.Configuration,
+                    "Explicit union mapping requires non-nullable roots and variant converters without object mapping configuration.", location);
+                return true;
+            }
+
+            if (FindConverter(sourceUnion, method.ReturnType) is not null
+                || FindConverter(sourceUnion, targetUnion) is not null)
+            {
+                Report(MapperDiagnosticIds.Converter,
+                    "Explicit variant converters cannot be combined with a whole-union converter.", location);
+                return true;
+            }
+
+            var branches = new List<string>();
+            foreach (var sourceVariant in sources)
+            {
+                _cancellationToken.ThrowIfCancellationRequested();
+                var candidates = _converters.Where(converter => Same(converter.ParameterType, sourceVariant)).ToArray();
+                var compatible = candidates.Where(converter => targets.Any(variant => Same(variant, Payload(converter)))).ToArray();
+                if (compatible.Length != 1)
+                {
+                    Report(MapperDiagnosticIds.Converter,
+                        $"Union variant '{TypeName(sourceVariant)}' requires exactly one explicit converter to a destination variant.", location);
+                    return true;
+                }
+
+                var selected = compatible[0];
+                var destination = targets.Single(variant => Same(variant, Payload(selected)));
+                var fallible = !Same(selected.ReturnType, destination);
+                if (!_compilation.IsSymbolAccessibleWithin(sourceVariant, _mapper)
+                    || !_compilation.IsSymbolAccessibleWithin(destination, _mapper)
+                    || (fallible && (resultType is null
+                        || selected.ReturnType is not INamedTypeSymbol branchResult
+                        || !Same(branchResult.OriginalDefinition, resultType.OriginalDefinition)
+                        || (resultType.Arity == 2 && !Same(branchResult.TypeArguments[1], resultType.TypeArguments[1])))))
+                {
+                    Report(MapperDiagnosticIds.Converter,
+                        $"Union converter '{selected.Name}' has an inaccessible variant or an incompatible Result tier or error type.", location);
+                    return true;
+                }
+
+                var argument = NextVariable("variant");
+                var call = MemberAccess(selected.Name) + "(" + argument + ")";
+                var factory = TypeName(targetUnion) + ".From" + destination.Name;
+                string branch;
+                if (fallible)
+                {
+                    var value = NextVariable("variantValue");
+                    var error = NextVariable("variantError");
+                    var result = NextVariable("variantResult");
+                    branch = argument + " => { var " + result + " = " + call + "; if (!" + result
+                        + ".TryGetValue(out var " + value + ", out var " + error + ")) return "
+                        + TypeName(method.ReturnType) + ".Failure(" + error + "!); return "
+                        + TypeName(method.ReturnType) + ".Success(" + factory + "(" + value + "!)); }";
+                }
+                else
+                {
+                    var mapped = factory + "(" + call + "!)";
+                    branch = argument + " => " + (resultType is null
+                        ? mapped
+                        : TypeName(method.ReturnType) + ".Success(" + mapped + ")");
+                }
+
+                branches.Add("on" + sourceVariant.Name + ": " + branch);
+            }
+
+            var sourceName = MemberAccess(method.Parameters[0].Name);
+            body = new TopLevelBody(
+                "        global::System.ArgumentNullException.ThrowIfNull(" + sourceName + ");\n",
+                sourceName + ".Match<" + TypeName(method.ReturnType) + ">(" + string.Join(", ", branches) + ")",
+                null,
+                false);
+            return true;
+        }
+
         private TopLevelBody? BuildTopLevelBody(
             IMethodSymbol method,
             MethodConfig config,
@@ -1040,6 +1167,11 @@ internal static class MapperExtraction
             var parameterName = MemberAccess(parameter.Name);
             var sourceType = parameter.Type;
             var targetType = method.ReturnType;
+
+            if (TryBuildUnionBody(method, config, NormalizeCore(sourceType), NormalizeCore(targetType), null, location, out var unionBody))
+            {
+                return unionBody;
+            }
 
             var body = new StringBuilder();
             var effectiveSource = sourceType;

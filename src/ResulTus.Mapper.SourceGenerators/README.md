@@ -123,7 +123,7 @@ compilation changes.
 
 ## Limitations
 
-- `[Union]`-attributed hierarchies are not structurally mapped; use a `[MapConverter]`.
+- Generated `[Union]` wrappers can map through one explicit `[MapConverter]` per exact nested source variant and exact destination variant. No variant is inferred by name. A partial mapping method selects this path only when an explicit variant pair exists. Every source variant must have exactly one converter; conflicting whole-wrapper converters, nullable roots, and object configuration are rejected. `[MapFallible]` also accepts branch converters returning the same Result tier and error type; direct branch converters remain valid. Generated named `Match` arguments call only the active conversion, then the destination factory. No mandatory Union dependency is added.
 - Unsupported collection or dictionary target types report `RESULTMAP004`; supported collection
   targets are arrays, `List<T>`, `IList<T>`, `ICollection<T>`, `IEnumerable<T>`,
   `IReadOnlyList<T>`, `IReadOnlyCollection<T>`, `HashSet<T>`, `ISet<T>` and `IReadOnlySet<T>`,

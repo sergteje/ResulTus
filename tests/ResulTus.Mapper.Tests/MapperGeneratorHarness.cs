@@ -92,10 +92,18 @@ internal static class MapperGeneratorHarness
                 IncrementalGeneratorOutputKind.None,
                 trackIncrementalGeneratorSteps: trackSteps));
 
-    public static GeneratorRun Run(string source)
+    public static GeneratorRun Run(string source, bool withUnion = false)
     {
         var compilation = CreateCompilation(source);
-        var driver = CreateDriver();
+        var driver = withUnion
+            ? CSharpGeneratorDriver.Create(
+                new ISourceGenerator[]
+                {
+                    new ResulTus.Mapper.SourceGenerators.MapperGenerator().AsSourceGenerator(),
+                    new ResulTus.Union.SourceGenerators.UnionGenerator().AsSourceGenerator(),
+                },
+                parseOptions: ParseOptions)
+            : CreateDriver();
 
         driver = driver.RunGeneratorsAndUpdateCompilation(
             compilation,

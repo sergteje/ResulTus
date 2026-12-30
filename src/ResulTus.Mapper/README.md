@@ -97,7 +97,7 @@ query provider decides whether it can evaluate it. See the [projection guide](ht
 - `ResulTus.Mapper` has no package dependencies; `ResulTus.Mapper.SourceGenerators` carries the
   Roslyn component.
 - `Option<T>` and `Either<TLeft, TRight>` mapping works when the consumer references
-  `ResulTus.Union`; attributed `[Union]` hierarchies use a converter or manual code.
+  `ResulTus.Union`; generated `[Union]` wrappers support exhaustive explicit nested-variant converters in the source generator, without introducing a runtime mapping API.
 - Supported collections: arrays, `List<T>`, `IList<T>`, `ICollection<T>`, `IEnumerable<T>`,
   `IReadOnlyList<T>`, `IReadOnlyCollection<T>`, `HashSet<T>`, `ISet<T>` and `IReadOnlySet<T>`;
   dictionary targets are `Dictionary<TKey, TValue>`, `IDictionary<TKey, TValue>` and
