@@ -1,0 +1,152 @@
+name: EVO-304b actual public minimum proof
+
+on:
+  push:
+    branches: [ proof/evo-304b-selection-public-v1 ]
+
+permissions:
+  contents: read
+
+jobs:
+  exact-ci:
+    uses: ./.github/workflows/ci.yml
+
+  actual-public-contract-floor:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6
+        with:
+          dotnet-version: 11.0.x
+      - name: Pack only unpublished adapter and verify actual public dependencies
+        shell: bash
+        run: |
+          set -euo pipefail
+          work="$(mktemp -d "$RUNNER_TEMP/selection-public.XXXXXXXX")"
+          project="src/ResulTus.Contracts.Mediator/ResulTus.Contracts.Mediator.csproj"
+          cp "$project" "$work/original.csproj"
+          cleanup() {
+            cp "$work/original.csproj" "$GITHUB_WORKSPACE/$project"
+            rm -rf "$work"
+          }
+          trap cleanup EXIT
+          mkdir -p "$work/feed" "$work/consumer/packages" "$work/official"
+          export ADAPTER_VERSION="1.3.0-evo336-public.$GITHUB_RUN_ID.$GITHUB_RUN_ATTEMPT"
+          python3 - "$project" <<'PY'
+          from pathlib import Path
+          import os, sys
+          path = Path(sys.argv[1])
+          original = path.read_text()
+          old = '<Version>1.2.1</Version>'
+          assert original.count(old) == 1
+          assert '<PackageValidationBaselineVersion>1.2.1</PackageValidationBaselineVersion>' in original
+          path.write_text(original.replace(old, f'<Version>{os.environ["ADAPTER_VERSION"]}</Version>'))
+          PY
+          dotnet pack "$project" -c Release -o "$work/feed"
+          python3 - "$work/feed" <<'PY'
+          import hashlib, os, pathlib, sys, xml.etree.ElementTree as ET, zipfile
+          feed = pathlib.Path(sys.argv[1])
+          version = os.environ['ADAPTER_VERSION']
+          archive = feed / f'ResulTus.Contracts.Mediator.{version}.nupkg'
+          assert list(feed.glob('*.nupkg')) == [archive]
+          with zipfile.ZipFile(archive) as z:
+              assert z.testzip() is None
+              root = ET.fromstring(z.read(next(n for n in z.namelist() if n.endswith('.nuspec'))))
+              groups = root.findall('.//{*}dependencies/{*}group')
+              assert len(groups) == 4
+              assert {g.attrib['targetFramework'] for g in groups} == {'net8.0','net9.0','net10.0','net11.0'}
+              for group in groups:
+                  framework = group.attrib['targetFramework']
+                  expected = {'ResulTus.Contracts':'1.4.0','ResulTus.Validation':'1.10.0','ResulTus.Mediator':'1.11.0'}
+                  if framework != 'net11.0':
+                      expected['Microsoft.Extensions.DependencyInjection.Abstractions'] = '10.0.16'
+                  actual = {d.attrib['id']:d.attrib['version'] for d in group.findall('{*}dependency')}
+                  assert set(actual) == set(expected), (framework, actual)
+                  for name, minimum in expected.items():
+                      assert actual[name] in (minimum, f'[{minimum}, )'), (framework, actual)
+                  print('Exact adapter public floor:', framework, actual)
+          print('Unpublished adapter SHA256:', hashlib.sha256(archive.read_bytes()).hexdigest())
+          PY
+          python3 - "$work/official" <<'PY'
+          import hashlib, pathlib, sys, urllib.request, zipfile
+          root = pathlib.Path(sys.argv[1])
+          for name, version in (
+              ('ResulTus.Contracts', '1.4.0'),
+              ('ResulTus.Validation', '1.10.0'),
+              ('ResulTus', '1.9.0'),
+              ('ResulTus.Mediator', '1.11.0'),
+              ('ResulTus.Mediator.SourceGenerators', '1.12.0'),
+              ('Microsoft.Extensions.DependencyInjection', '10.0.16'),
+              ('Microsoft.Extensions.DependencyInjection.Abstractions', '10.0.16'),
+          ):
+              lower = name.lower()
+              archive = root / f'{name}.{version}.nupkg'
+              url = f'https://api.nuget.org/v3-flatcontainer/{lower}/{version}/{lower}.{version}.nupkg'
+              urllib.request.urlretrieve(url, archive)
+              with zipfile.ZipFile(archive) as z:
+                  assert z.testzip() is None
+              print('Official public archive:', name, version, hashlib.sha256(archive.read_bytes()).hexdigest())
+          PY
+          cp scripts/PackedConsumers/Isolated/ResulTus.Contracts.Mediator/*.cs "$work/consumer/"
+          cat >"$work/consumer/Consumer.csproj" <<EOF
+          <Project Sdk="Microsoft.NET.Sdk">
+            <PropertyGroup>
+              <OutputType>Exe</OutputType>
+              <TargetFramework>net11.0</TargetFramework>
+              <ImplicitUsings>enable</ImplicitUsings>
+              <Nullable>enable</Nullable>
+              <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+            </PropertyGroup>
+            <ItemGroup>
+              <PackageReference Include="ResulTus.Contracts.Mediator" Version="[$ADAPTER_VERSION]" />
+              <PackageReference Include="ResulTus.Mediator.SourceGenerators" Version="[1.12.0]" />
+              <PackageReference Include="Microsoft.Extensions.DependencyInjection" Version="[10.0.16]" />
+            </ItemGroup>
+          </Project>
+          EOF
+          cat >"$work/consumer/NuGet.Config" <<EOF
+          <configuration>
+            <packageSources>
+              <clear />
+              <add key="nuget.org" value="https://api.nuget.org/v3/index.json" />
+              <add key="candidate" value="$work/feed" />
+            </packageSources>
+            <fallbackPackageFolders><clear /></fallbackPackageFolders>
+          </configuration>
+          EOF
+          export NUGET_PACKAGES="$work/consumer/packages"
+          export NUGET_HTTP_CACHE_PATH="$work/consumer/http-cache"
+          export NUGET_PLUGINS_CACHE_PATH="$work/consumer/plugin-cache"
+          dotnet restore "$work/consumer/Consumer.csproj" --configfile "$work/consumer/NuGet.Config" --packages "$NUGET_PACKAGES" --no-http-cache --force-evaluate
+          python3 - "$work" <<'PY'
+          import json, os, pathlib, sys
+          work = pathlib.Path(sys.argv[1])
+          consumer = work / 'consumer'
+          assets = json.loads((consumer / 'obj/project.assets.json').read_text())
+          assert {pathlib.Path(p).resolve() for p in assets['packageFolders']} == {(consumer/'packages').resolve()}
+          libs = assets['libraries']
+          assert all(v['type'] == 'package' for v in libs.values())
+          direct = set(assets['project']['frameworks']['net11.0']['dependencies'])
+          assert direct == {'ResulTus.Contracts.Mediator','ResulTus.Mediator.SourceGenerators','Microsoft.Extensions.DependencyInjection'}, direct
+          expected = {
+              f'ResulTus.Contracts.Mediator/{os.environ["ADAPTER_VERSION"]}',
+              'ResulTus.Contracts/1.4.0', 'ResulTus.Validation/1.10.0', 'ResulTus/1.9.0',
+              'ResulTus.Mediator/1.11.0', 'ResulTus.Mediator.SourceGenerators/1.12.0',
+          }
+          optional = {'Microsoft.Extensions.DependencyInjection/10.0.16','Microsoft.Extensions.DependencyInjection.Abstractions/10.0.16'}
+          actual = set(libs)
+          assert expected <= actual <= expected | optional, actual
+          print('Exact mixed public graph:', *sorted(actual), sep='\n')
+          print('Exact direct references:', sorted(direct))
+          for identity in actual:
+              name, version = identity.split('/')
+              lower = name.lower()
+              installed = consumer / 'packages' / lower / version.lower() / f'{lower}.{version.lower()}.nupkg'
+              source = work / ('feed' if name == 'ResulTus.Contracts.Mediator' else 'official') / f'{name}.{version}.nupkg'
+              assert installed.read_bytes() == source.read_bytes(), identity
+          print('Every installed archive matched its exact candidate or official NuGet bytes.')
+          PY
+          dotnet build "$work/consumer/Consumer.csproj" -c Release --no-restore
+          dotnet run --project "$work/consumer/Consumer.csproj" -c Release --no-build --no-restore
+          echo 'Selected generated mediator and legacy behavior passed with actual published Contracts 1.4.0 and Validation 1.10.0, without direct prerequisite pins.'
