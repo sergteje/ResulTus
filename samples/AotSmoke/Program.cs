@@ -507,6 +507,46 @@ if (!boundOutcome.TryGetError(out var boundError) || boundError is null
     Fail("bounded workflow limit and compensation");
 }
 
+var fanOut = WorkflowBuilder<int>.Create()
+    .Parallel(2, (state, index) => state + index,
+        (_, values) => Result<int>.Success(values[0] * 10 + values[1]),
+        first => first.Then(value => Result<int>.Success(value + 1)),
+        second => second.Then(value => Result<int>.Success(value + 2)))
+    .Build();
+var fanOutOutcome = await fanOut.ExecuteAsync(10);
+if (!fanOutOutcome.TryGetValue(out var fanOutValue) || fanOutValue != 123)
+    Fail("Parallel ordered merge failed.");
+
+var fanOutGate = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+var fanOutCompensations = new List<int>();
+var failingFanOut = WorkflowBuilder<int>.Create()
+    .Parallel(2, (state, index) => state + index * 10,
+        (_, _) => throw new InvalidOperationException("Failed fan-out must not merge."),
+        first => first.ThenCompensated(async (value, _) =>
+        {
+            await fanOutGate.Task;
+            return Result<int>.Success(value + 1);
+        }, (value, _) =>
+        {
+            fanOutCompensations.Add(value);
+            return Task.FromResult(Result.Success());
+        }).Then(_ => Result<int>.Failure(Error.Failure("FIRST"))),
+        second => second.ThenCompensated(value => Result<int>.Success(value + 2), value =>
+        {
+            fanOutCompensations.Add(value);
+            return Result.Success();
+        }).Then(_ => Result<int>.Failure(Error.Failure("SECOND"))))
+    .Build();
+var runningFanOut = failingFanOut.ExecuteObservedAsync(10, _ => { }).AsTask();
+fanOutGate.SetResult(true);
+var failedFanOut = await runningFanOut;
+if (!failedFanOut.TryGetError(out var fanOutError) || fanOutError is null
+    || fanOutError.Error.Code != "FIRST" || fanOutError.SecondaryErrors.Count != 1
+    || fanOutError.SecondaryErrors[0].Code != "SECOND"
+    || !fanOutCompensations.SequenceEqual(new[] { 22, 11 }))
+    Fail("Parallel compensation and secondary failures failed.");
+
+
 // Constructor-only structural projection expression construction (not compilation or query execution).
 // Expression.Bind for property/member initialization is not trim-safe on this SDK.
 var structuralProjection = new SmokeProjectionMapper().Projection();

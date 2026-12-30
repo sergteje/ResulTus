@@ -3,8 +3,8 @@
 namespace ResulTus.Workflow;
 
 /// <summary>
-/// Describes why a workflow failed: the final <see cref="Error"/> and the errors reported by the
-/// compensations that failed while unwinding.
+/// Describes why a workflow failed: the final <see cref="Error"/>, other observed parallel branch
+/// failures and errors reported by compensations that failed while unwinding.
 /// </summary>
 /// <remarks>
 /// <see cref="Error"/> is the primary step error, or the recovery error when a recovery handler ran
@@ -23,21 +23,32 @@ public sealed class WorkflowError
     /// is stored as an empty list.
     /// </param>
     public WorkflowError(Error error, IReadOnlyList<Error>? compensationErrors = null)
+        : this(error, compensationErrors, secondaryErrors: null)
+    {
+    }
+
+    internal WorkflowError(
+        Error error, IReadOnlyList<Error>? compensationErrors, IReadOnlyList<Error>? secondaryErrors)
     {
         Error = error;
-        if (compensationErrors is null || compensationErrors.Count == 0)
+        CompensationErrors = Snapshot(compensationErrors);
+        SecondaryErrors = Snapshot(secondaryErrors);
+    }
+
+    private static IReadOnlyList<Error> Snapshot(IReadOnlyList<Error>? errors)
+    {
+        if (errors is null || errors.Count == 0)
         {
-            CompensationErrors = Array.Empty<Error>();
-            return;
+            return Array.Empty<Error>();
         }
 
-        var copy = new Error[compensationErrors.Count];
+        var copy = new Error[errors.Count];
         for (var index = 0; index < copy.Length; index++)
         {
-            copy[index] = compensationErrors[index];
+            copy[index] = errors[index];
         }
 
-        CompensationErrors = Array.AsReadOnly(copy);
+        return Array.AsReadOnly(copy);
     }
 
     /// <summary>
@@ -49,6 +60,13 @@ public sealed class WorkflowError
     /// Gets the errors reported by failed compensations, in execution order.
     /// </summary>
     public IReadOnlyList<Error> CompensationErrors { get; }
+
+    /// <summary>
+    /// Gets other returned failures observed in parallel branches, in structural registration order.
+    /// Empty for ordinary sequential failures. Compensation failures are separate. If recovery fails,
+    /// <see cref="Error"/> contains the recovery error and this list retains the secondary branch failures.
+    /// </summary>
+    public IReadOnlyList<Error> SecondaryErrors { get; }
 
     /// <summary>
     /// Gets a value indicating whether at least one compensation failed.
