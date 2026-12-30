@@ -107,7 +107,7 @@ Its asynchronous `SelectAsync(request, cancellationToken)` returns a `ContractVa
 Create selections with `ContractValidationSelection<TRequest>.Create(ruleSets, propertyPaths)` or
 `CreateWithContext(context, ruleSets, propertyPaths)`, using a typed `ContractValidationContext<TData>`.
 Rule set names and property paths are snapshotted. Null/empty rule sets mean the ordinary default chains;
-null paths select all paths in those chains. The Contracts API owns path resolution and validation semantics.
+null paths select all paths in those chains. The Contracts API owns path resolution and validation semantics; an unknown nonblank RuleSet selects no matching chains, and malformed or unresolved paths are structured validation failures. Select only application-defined RuleSets.
 Explicit culture is per execution; it never changes ambient culture. Context data must be immutable or safe
 for concurrent calls.
 

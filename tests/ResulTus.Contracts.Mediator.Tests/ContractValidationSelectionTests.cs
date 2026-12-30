@@ -94,6 +94,54 @@ public sealed class ContractValidationSelectionTests
         Codes(await behavior.Handle(new Request("", 0), Next, TestContext.Current.CancellationToken)).Should().Equal("DEFAULT.NAME");
     }
 
+    /// <summary>A legacy validator can explicitly retain its ordinary behavior.</summary>
+    [Fact]
+    public async Task LegacyValidatorWithNullSelectionRunsNormally()
+    {
+        var calls = 0;
+        var selector = new Selector((_, _) => new((ContractValidationSelection<Request>?)null));
+        using var provider = Services(new LegacyAsync(() => calls++), selector).BuildServiceProvider();
+        using var scope = provider.CreateScope();
+        var behavior = new ContractValidationBehavior<Request, Response>(scope.ServiceProvider);
+        (await behavior.Handle(new Request("", 0), Next, TestContext.Current.CancellationToken)).IsSuccess.Should().BeTrue();
+        calls.Should().Be(1);
+    }
+
+    /// <summary>Malformed and unresolved selected paths remain structured validation failures.</summary>
+    [Theory]
+    [InlineData("Amount[", "Contract.SelectionInvalid")]
+    [InlineData("Missing", "Contract.SelectionNotFound")]
+    public async Task InvalidSelectedPathsAreMappedWithoutHandling(string path, string code)
+    {
+        var maps = 0;
+        var handlers = 0;
+        using var provider = Services(new Rules(), new Selector((_, _) =>
+            new(ContractValidationSelection<Request>.Create(["Create"], [path]))), () => maps++).BuildServiceProvider();
+        using var scope = provider.CreateScope();
+        var behavior = new ContractValidationBehavior<Request, Response>(scope.ServiceProvider);
+        var result = await behavior.Handle(new Request("ok", 1), (_, _) =>
+        {
+            handlers++;
+            return new(Response.Success(1));
+        }, TestContext.Current.CancellationToken);
+        result.TryGetError(out var errors).Should().BeTrue();
+        errors!.Issues.Should().ContainSingle().Which.Code.Should().Be(code);
+        errors.Issues[0].Field.Should().Be(path);
+        maps.Should().Be(1);
+        handlers.Should().Be(0);
+    }
+
+    /// <summary>Unknown nonblank RuleSets follow fluent Contracts semantics, selecting no chains.</summary>
+    [Fact]
+    public async Task UnknownRuleSetRetainsFluentSemantics()
+    {
+        using var provider = Services(new Rules(), new Selector((_, _) =>
+            new(ContractValidationSelection<Request>.Create(["Unknown"])))).BuildServiceProvider();
+        using var scope = provider.CreateScope();
+        var behavior = new ContractValidationBehavior<Request, Response>(scope.ServiceProvider);
+        (await behavior.Handle(new Request("", 0), Next, TestContext.Current.CancellationToken)).IsSuccess.Should().BeTrue();
+    }
+
     /// <summary>Async winner has precedence and unsupported selection never falls back to another validator.</summary>
     [Theory]
     [InlineData(false)]

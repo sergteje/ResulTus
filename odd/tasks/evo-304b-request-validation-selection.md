@@ -20,3 +20,8 @@ Base: 7e1aa44635e512ec9b9910df35456e361a4c2bd8. Scope: Contracts.Mediator only, 
 1. Real scoped DI and generated packed consumer: create/edit RuleSets, concurrent distinct contexts, missing/null selector and legacy winner.
 2. Context + path selection, immutable lists, composite ordering/mapper once, stop/collect and no handler after failure, cancellation before/after scope selector and validators, exceptions propagate.
 3. Build/test net8–11, API snapshot, compiler and Native AOT/trim proof, full candidate packed consumer; canonical mixed-public minimum separately remains required. No merge on failed proof; report any unverified evidence.
+
+## V1 correction
+
+- Exact source V1 build/tests green in proof run 52718849387: 9,847 ordinary tests, 41 Contracts.Mediator per net8–11, 0 failures/skips, 183/183 unique lines; staged future graph and docs green; native AOT source fixture failed RESULTMED001 because its private smoke request had no handler. A separate public smoke request/handler pair now executes the actual generated mediator; no analyzer suppression or product change.
+- Added explicit legacy null selector, malformed/unresolved path and unknown nonblank RuleSet tests. RuleSet semantics remain upstream: unknown names select no matching chains. No reported warning success channel.
