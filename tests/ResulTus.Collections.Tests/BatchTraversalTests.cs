@@ -188,6 +188,169 @@ public sealed class BatchTraversalTests
         }
     }
 
+    /// <summary>Parallel collecting reports retain all failed rows, nullable errors, duplicate successes and global offsets.</summary>
+    [Fact]
+    public async Task Parallel_ShouldPreserveAllFailedBatchAndDuplicateRowsAcrossOffsets()
+    {
+        var token = TestContext.Current.CancellationToken;
+        using var stop = CancellationTokenSource.CreateLinkedTokenSource(token);
+        var started = Enumerable.Range(0, 5).Select(_ => new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously)).ToArray();
+        var gates = Enumerable.Range(0, 5).Select(_ => new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously)).ToArray();
+        var finished = Enumerable.Range(0, 5).Select(_ => new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously)).ToArray();
+        int reads = 0, enumerations = 0, disposed = 0, active = 0, peak = 0;
+        var rows = new[] { 7, 7, 9, 11, 11 };
+
+        async IAsyncEnumerable<(int Ordinal, int Payload)> Input([EnumeratorCancellation] CancellationToken ct = default)
+        {
+            enumerations++;
+            try
+            {
+                await Task.CompletedTask;
+                for (var index = 0; index < rows.Length; index++)
+                {
+                    ct.ThrowIfCancellationRequested();
+                    reads++;
+                    yield return (index, rows[index]);
+                }
+            }
+            finally
+            {
+                disposed++;
+            }
+        }
+
+        async Task<Result<int, string?>> Select((int Ordinal, int Payload) row, CancellationToken ct)
+        {
+            peak = Math.Max(peak, Interlocked.Increment(ref active));
+            started[row.Ordinal].SetResult();
+            try
+            {
+                await gates[row.Ordinal].Task.WaitAsync(ct);
+                return row.Ordinal < 3
+                    ? Result<int, string?>.Failure(row.Payload == 7 ? null : "invalid")
+                    : Result<int, string?>.Success(row.Payload);
+            }
+            finally
+            {
+                Interlocked.Decrement(ref active);
+                finished[row.Ordinal].SetResult();
+            }
+        }
+
+        await using var cursor = Input().TraverseBatchesAsync(Select, 3, 2, stop.Token)
+            .GetAsyncEnumerator(stop.Token);
+        var pending = cursor.MoveNextAsync().AsTask();
+        try
+        {
+            await started[1].Task.WaitAsync(token);
+            Assert.Equal(3, reads);
+            Assert.Equal(1, enumerations);
+            Assert.False(started[2].Task.IsCompleted);
+            gates[1].SetResult();
+            await started[2].Task.WaitAsync(token);
+            gates[2].SetResult();
+            await finished[2].Task.WaitAsync(token);
+            gates[0].SetResult();
+            Assert.True(await pending.WaitAsync(token));
+
+            var first = cursor.Current;
+            Assert.Equal(0L, first.Offset);
+            Assert.Equal(3, first.Report.ProcessedCount);
+            Assert.Equal(3, first.Report.FailureCount);
+            Assert.Equal(0, first.Report.SuccessCount);
+            Assert.Equal(new string?[] { null, null, "invalid" }, first.Report.Results.Select(row =>
+                row.TryGetError(out var error) ? error : "unexpected success"));
+            Assert.Equal(3, reads);
+            Assert.Equal(0, active);
+            Assert.False(started[3].Task.IsCompleted);
+
+            pending = cursor.MoveNextAsync().AsTask();
+            await started[4].Task.WaitAsync(token);
+            Assert.Equal(5, reads);
+            gates[4].SetResult();
+            await finished[4].Task.WaitAsync(token);
+            gates[3].SetResult();
+            Assert.True(await pending.WaitAsync(token));
+
+            var second = cursor.Current;
+            Assert.Equal(3L, second.Offset);
+            Assert.Equal(2, second.Report.ProcessedCount);
+            Assert.Equal(2, second.Report.SuccessCount);
+            Assert.Equal(new[] { 11, 11 }, second.Report.Results.Select(row =>
+                row.TryGetValue(out var value) ? value : -1));
+            Assert.NotSame(first.Report, second.Report);
+            Assert.Equal(3, first.Report.FailureCount);
+            Assert.Equal(new string?[] { null, null, "invalid" }, first.Report.Results.Select(row =>
+                row.TryGetError(out var error) ? error : "unexpected success"));
+            Assert.Equal(2, peak);
+            Assert.Equal(0, active);
+            Assert.False(await cursor.MoveNextAsync());
+            Assert.Equal(1, enumerations);
+            Assert.Equal(1, disposed);
+        }
+        finally
+        {
+            stop.Cancel();
+            foreach (var gate in gates)
+                gate.TrySetCanceled(stop.Token);
+            try { await pending; }
+            catch (OperationCanceledException) { }
+        }
+    }
+
+    /// <summary>Source faults after one report discard a partial next batch and preserve the emitted snapshot.</summary>
+    [Fact]
+    public async Task SourceFault_ShouldPreserveEarlierReportAndDiscardPartialNextBatch()
+    {
+        var token = TestContext.Current.CancellationToken;
+        var expected = new InvalidOperationException("source fault");
+        int reads = 0, enumerations = 0, disposed = 0, starts = 0;
+        async IAsyncEnumerable<int> Input([EnumeratorCancellation] CancellationToken ct = default)
+        {
+            enumerations++;
+            try
+            {
+                await Task.CompletedTask;
+                for (var index = 0; index < 5; index++)
+                {
+                    ct.ThrowIfCancellationRequested();
+                    if (index == 3)
+                        throw expected;
+                    reads++;
+                    yield return index;
+                }
+            }
+            finally
+            {
+                disposed++;
+            }
+        }
+
+        Task<Result<int>> Select(int row, CancellationToken _)
+        {
+            starts++;
+            return Task.FromResult(Result<int>.Success(row));
+        }
+
+        await using var cursor = Input().TraverseBatchesAsync(Select, 2, 2, token).GetAsyncEnumerator(token);
+        Assert.True(await cursor.MoveNextAsync());
+        var first = cursor.Current;
+        Assert.Equal(0L, first.Offset);
+        Assert.Equal(2, reads);
+        Assert.Equal(2, starts);
+        Assert.Equal(0, disposed);
+
+        var fault = await Assert.ThrowsAsync<InvalidOperationException>(() => cursor.MoveNextAsync().AsTask());
+        Assert.Same(expected, fault);
+        Assert.Equal(3, reads);
+        Assert.Equal(2, starts);
+        Assert.Equal(1, enumerations);
+        Assert.Equal(1, disposed);
+        Assert.Equal(2, first.Report.SuccessCount);
+        Assert.Equal(new[] { 0, 1 }, first.Report.Results.Select(row =>
+            row.TryGetValue(out var value) ? value : -1));
+    }
+
     /// <summary>Invalid input is rejected before advancing the source.</summary>
     [Fact]
     public async Task InvalidArguments_ShouldFailWithoutReading()
