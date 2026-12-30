@@ -1,0 +1,99 @@
+name: EVO-304b request validation selection proof V1
+
+on:
+  push:
+    branches: [ proof/evo-304b-selection-v1 ]
+
+permissions:
+  contents: read
+
+jobs:
+  exact-ci:
+    uses: ./.github/workflows/ci.yml
+
+  staged-future-contract-floor:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6
+        with:
+          dotnet-version: 11.0.x
+      - name: Pack temporary future Contracts and adapter with package validation retained
+        run: |
+          set -euo pipefail
+          work="$RUNNER_TEMP/selection-graph"
+          mkdir -p "$work/feed" "$work/consumer"
+          export CONTRACT_VERSION="1.4.0-evo336.$GITHUB_RUN_ID.$GITHUB_RUN_ATTEMPT"
+          export ADAPTER_VERSION="1.3.0-evo336.$GITHUB_RUN_ID.$GITHUB_RUN_ATTEMPT"
+          python3 - <<'PY'
+          from pathlib import Path
+          import os
+          for package, previous, version in (
+              ('ResulTus.Contracts', '1.3.2', os.environ['CONTRACT_VERSION']),
+              ('ResulTus.Contracts.Mediator', '1.2.1', os.environ['ADAPTER_VERSION'])):
+              path = Path(f'src/{package}/{package}.csproj')
+              original = path.read_text()
+              old = f'<Version>{previous}</Version>'
+              assert original.count(old) == 1
+              path.write_text(original.replace(old, f'<Version>{version}</Version>'))
+          PY
+          dotnet pack src/ResulTus.Contracts/ResulTus.Contracts.csproj -c Release -o "$work/feed"
+          dotnet pack src/ResulTus.Contracts.Mediator/ResulTus.Contracts.Mediator.csproj -c Release -o "$work/feed"
+          python3 - <<'PY'
+          import os, pathlib, xml.etree.ElementTree as ET, zipfile
+          feed = pathlib.Path(os.environ['RUNNER_TEMP']) / 'selection-graph' / 'feed'
+          expected = {'ResulTus.Contracts': os.environ['CONTRACT_VERSION'],
+                      'ResulTus.Contracts.Mediator': os.environ['ADAPTER_VERSION']}
+          archives = list(feed.glob('*.nupkg'))
+          assert len(archives) == 2, archives
+          for package, version in expected.items():
+              archive = feed / f'{package}.{version}.nupkg'
+              with zipfile.ZipFile(archive) as z:
+                  assert z.testzip() is None
+                  root = ET.fromstring(z.read(next(n for n in z.namelist() if n.endswith('.nuspec'))))
+                  groups = root.findall('.//{*}group')
+                  assert len(groups) == 4, groups
+                  for group in groups:
+                      deps = {d.attrib['id']: d.attrib['version'] for d in group.findall('{*}dependency')}
+                      print(package, group.attrib, deps)
+                      if package == 'ResulTus.Contracts.Mediator':
+                          assert deps['ResulTus.Contracts'].strip('[]') == expected['ResulTus.Contracts'], deps
+                          assert deps['ResulTus.Mediator'].strip('[]') == '1.11.0', deps
+                      else:
+                          assert deps['ResulTus.Validation'].strip('[]') == '1.9.0', deps
+                          assert deps['ResulTus'].strip('[]') == '1.9.0', deps
+          PY
+          cp scripts/PackedConsumers/Isolated/ResulTus.Contracts.Mediator/*.cs "$work/consumer/"
+          cat > "$work/consumer/Consumer.csproj" <<EOF
+          <Project Sdk="Microsoft.NET.Sdk">
+            <PropertyGroup><OutputType>Exe</OutputType><TargetFramework>net11.0</TargetFramework><ImplicitUsings>enable</ImplicitUsings><Nullable>enable</Nullable><TreatWarningsAsErrors>true</TreatWarningsAsErrors></PropertyGroup>
+            <ItemGroup>
+              <PackageReference Include="ResulTus.Contracts.Mediator" Version="[$ADAPTER_VERSION]" />
+              <PackageReference Include="ResulTus.Mediator.SourceGenerators" Version="[1.12.0]" />
+              <PackageReference Include="Microsoft.Extensions.DependencyInjection" Version="[10.0.16]" />
+            </ItemGroup>
+          </Project>
+          EOF
+          cd "$work/consumer"
+          dotnet restore --packages "$work/packages" --source "$work/feed" --source https://api.nuget.org/v3/index.json
+          python3 - <<'PY'
+          import json, os, pathlib, hashlib, base64
+          root = json.loads(pathlib.Path('obj/project.assets.json').read_text())
+          deps = root['project']['frameworks']['net11.0']['dependencies']
+          assert set(deps) == {'ResulTus.Contracts.Mediator','ResulTus.Mediator.SourceGenerators','Microsoft.Extensions.DependencyInjection'}, deps
+          versions = {key.split('/')[0]: key.split('/')[1] for key in root['libraries']}
+          wanted = {'ResulTus.Contracts': os.environ['CONTRACT_VERSION'], 'ResulTus.Contracts.Mediator': os.environ['ADAPTER_VERSION'],
+                    'ResulTus.Mediator': '1.11.0', 'ResulTus.Mediator.SourceGenerators': '1.12.0',
+                    'ResulTus.Validation': '1.9.0', 'ResulTus': '1.9.0'}
+          for package, version in wanted.items():
+              assert versions[package] == version, (package, versions)
+              assert root['libraries'][f'{package}/{version}']['type'] == 'package'
+              if package in ('ResulTus.Contracts','ResulTus.Contracts.Mediator'):
+                  archive = pathlib.Path(os.environ['RUNNER_TEMP']) / 'selection-graph' / 'feed' / f'{package}.{version}.nupkg'
+                  expected = base64.b64encode(hashlib.sha512(archive.read_bytes()).digest()).decode()
+                  assert root['libraries'][f'{package}/{version}']['sha512'] == expected
+          print('Exact staged transitive future floor, public prerequisites, consumer refs and candidate package hashes verified:', wanted)
+          PY
+          dotnet run --no-restore -c Release
+          echo "Selected request validation passed against staged future transitive Contracts floor and published remaining prerequisites."
