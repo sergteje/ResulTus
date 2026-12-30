@@ -25,6 +25,19 @@ internal readonly struct CompensationEntry<TState>
     internal static CompensationEntry<TState> FromAsync(
         Func<TState, CancellationToken, Task<Result>> compensation) => new(compensation);
 
+    // Bind only on the opt-in parallel path; nested bindings retain their own local state.
+    internal CompensationEntry<TState> BindState(TState state)
+    {
+        var sync = _sync;
+        if (sync is not null)
+        {
+            return FromSync(_ => sync(state));
+        }
+
+        var asyncCompensation = _async!;
+        return FromAsync((_, token) => asyncCompensation(state, token));
+    }
+
     internal ValueTask<Result> InvokeAsync(TState state, CancellationToken cancellationToken)
     {
         if (_sync is not null)

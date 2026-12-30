@@ -11,6 +11,7 @@ M: ResulTus.Workflow.WorkflowBranchBuilder<TState>.ThenCompensated(System.Func<T
 M: ResulTus.Workflow.WorkflowBranchBuilder<TState>.When(System.Func<TState, System.Boolean> condition, System.Action<ResulTus.Workflow.WorkflowBranchBuilder<TState>> branch) -> ResulTus.Workflow.WorkflowBranchBuilder<TState>
 M: ResulTus.Workflow.WorkflowBranchBuilder<TState>.Branch(System.Func<TState, System.Boolean> condition, System.Action<ResulTus.Workflow.WorkflowBranchBuilder<TState>> onTrue, System.Action<ResulTus.Workflow.WorkflowBranchBuilder<TState>> onFalse) -> ResulTus.Workflow.WorkflowBranchBuilder<TState>
 M: ResulTus.Workflow.WorkflowBranchBuilder<TState>.RepeatWhile(System.Func<TState, System.Boolean> condition, System.Int32 maxIterations, System.Action<ResulTus.Workflow.WorkflowBranchBuilder<TState>> body) -> ResulTus.Workflow.WorkflowBranchBuilder<TState>
+M: ResulTus.Workflow.WorkflowBranchBuilder<TState>.Parallel(System.Int32 maxConcurrency, System.Func<TState, System.Int32, TState> createBranchState, System.Func<TState, System.Collections.Generic.IReadOnlyList<TState>, ResulTus.Result<TState>> merge, System.Action<ResulTus.Workflow.WorkflowBranchBuilder<TState>>[] branches) -> ResulTus.Workflow.WorkflowBranchBuilder<TState>
 T: sealed class ResulTus.Workflow.WorkflowBuilder<TState> : System.Object
 M: static ResulTus.Workflow.WorkflowBuilder<TState>.Create() -> ResulTus.Workflow.WorkflowBuilder<TState>
 M: ResulTus.Workflow.WorkflowBuilder<TState>.Then(System.Func<TState, ResulTus.Result<TState>> step) -> ResulTus.Workflow.WorkflowBuilder<TState>
@@ -21,6 +22,7 @@ M: ResulTus.Workflow.WorkflowBuilder<TState>.ThenCompensated(System.Func<TState,
 M: ResulTus.Workflow.WorkflowBuilder<TState>.When(System.Func<TState, System.Boolean> condition, System.Action<ResulTus.Workflow.WorkflowBranchBuilder<TState>> branch) -> ResulTus.Workflow.WorkflowBuilder<TState>
 M: ResulTus.Workflow.WorkflowBuilder<TState>.Branch(System.Func<TState, System.Boolean> condition, System.Action<ResulTus.Workflow.WorkflowBranchBuilder<TState>> onTrue, System.Action<ResulTus.Workflow.WorkflowBranchBuilder<TState>> onFalse) -> ResulTus.Workflow.WorkflowBuilder<TState>
 M: ResulTus.Workflow.WorkflowBuilder<TState>.RepeatWhile(System.Func<TState, System.Boolean> condition, System.Int32 maxIterations, System.Action<ResulTus.Workflow.WorkflowBranchBuilder<TState>> body) -> ResulTus.Workflow.WorkflowBuilder<TState>
+M: ResulTus.Workflow.WorkflowBuilder<TState>.Parallel(System.Int32 maxConcurrency, System.Func<TState, System.Int32, TState> createBranchState, System.Func<TState, System.Collections.Generic.IReadOnlyList<TState>, ResulTus.Result<TState>> merge, System.Action<ResulTus.Workflow.WorkflowBranchBuilder<TState>>[] branches) -> ResulTus.Workflow.WorkflowBuilder<TState>
 M: ResulTus.Workflow.WorkflowBuilder<TState>.Recover(System.Func<TState, ResulTus.Error, ResulTus.Result<TState>> handler) -> ResulTus.Workflow.WorkflowBuilder<TState>
 M: ResulTus.Workflow.WorkflowBuilder<TState>.Recover(System.Func<TState, ResulTus.Error, System.Threading.CancellationToken, System.Threading.Tasks.Task<ResulTus.Result<TState>>> handler) -> ResulTus.Workflow.WorkflowBuilder<TState>
 M: ResulTus.Workflow.WorkflowBuilder<TState>.CompensateOnExceptionalTermination(System.TimeSpan cleanupTimeout, System.Action<System.Exception, System.Nullable<ResulTus.Error>, System.Exception> reportFailure = default, System.TimeProvider timeProvider = default) -> ResulTus.Workflow.WorkflowBuilder<TState>
@@ -29,6 +31,7 @@ T: sealed class ResulTus.Workflow.WorkflowError : System.Object
 M: ResulTus.Workflow.WorkflowError.ctor(ResulTus.Error error, System.Collections.Generic.IReadOnlyList<ResulTus.Error> compensationErrors = default)
 P: ResulTus.Error ResulTus.Workflow.WorkflowError.Error { get; }
 P: System.Collections.Generic.IReadOnlyList<ResulTus.Error> ResulTus.Workflow.WorkflowError.CompensationErrors { get; }
+P: System.Collections.Generic.IReadOnlyList<ResulTus.Error> ResulTus.Workflow.WorkflowError.SecondaryErrors { get; }
 P: System.Boolean ResulTus.Workflow.WorkflowError.HasCompensationErrors { get; }
 T: struct ResulTus.Workflow.WorkflowObservation : System.ValueType
 P: System.String ResulTus.Workflow.WorkflowObservation.Path { get; }
@@ -49,3 +52,4 @@ F: static ResulTus.Workflow.WorkflowObservationOperation ResulTus.Workflow.Workf
 F: static ResulTus.Workflow.WorkflowObservationOperation ResulTus.Workflow.WorkflowObservationOperation.Compensation = 3
 F: static ResulTus.Workflow.WorkflowObservationOperation ResulTus.Workflow.WorkflowObservationOperation.Recovery = 4
 F: static ResulTus.Workflow.WorkflowObservationOperation ResulTus.Workflow.WorkflowObservationOperation.Loop = 5
+F: static ResulTus.Workflow.WorkflowObservationOperation ResulTus.Workflow.WorkflowObservationOperation.Parallel = 6

@@ -88,5 +88,33 @@ internal sealed class WorkflowNodeList<TState>
         _nodes.Add(new RepeatWhileNode<TState>(condition, maxIterations, bodyBuilder.Snapshot()));
     }
 
+    internal void AddParallel(
+        int maxConcurrency,
+        Func<TState, int, TState> createBranchState,
+        Func<TState, IReadOnlyList<TState>, Result<TState>> merge,
+        Action<WorkflowBranchBuilder<TState>>[] branches)
+    {
+        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(maxConcurrency);
+        ArgumentNullException.ThrowIfNull(createBranchState);
+        ArgumentNullException.ThrowIfNull(merge);
+        ArgumentNullException.ThrowIfNull(branches);
+        if (branches.Length == 0 || Array.Exists(branches, branch => branch is null))
+        {
+            throw new ArgumentException("At least one non-null branch is required.", nameof(branches));
+        }
+
+        // Snapshot the definitions before invoking any configuration callbacks.
+        var definitions = (Action<WorkflowBranchBuilder<TState>>[])branches.Clone();
+        var plans = new WorkflowNode<TState>[definitions.Length][];
+        for (var index = 0; index < plans.Length; index++)
+        {
+            var builder = new WorkflowBranchBuilder<TState>();
+            definitions[index](builder);
+            plans[index] = builder.Snapshot();
+        }
+
+        _nodes.Add(new ParallelNode<TState>(maxConcurrency, createBranchState, merge, plans));
+    }
+
     internal WorkflowNode<TState>[] Snapshot() => _nodes.ToArray();
 }
