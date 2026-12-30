@@ -98,4 +98,44 @@ public class PropertyTests
         Assert.Equal(first, first.MapSecond(static value => value + 2));
         Assert.Equal(Union<int, int>.Second(13), second.MapSecond(static value => value + 2));
     }
+
+    /// <summary>GIVEN both either alternatives WHEN reading and matching THEN only the active alternative is observed.</summary>
+    [Fact]
+    public void Either_AccessorsAndMatch_PreserveActiveCase()
+    {
+        var left = Either<int, int>.Left(7);
+        var right = Either<int, int>.Right(11);
+
+        Assert.True(left.IsLeft);
+        Assert.False(left.IsRight);
+        Assert.True(left.TryGetLeft(out var leftValue));
+        Assert.Equal(7, leftValue);
+        Assert.False(left.TryGetRight(out _));
+
+        Assert.False(right.IsLeft);
+        Assert.True(right.IsRight);
+        Assert.False(right.TryGetLeft(out _));
+        Assert.True(right.TryGetRight(out var rightValue));
+        Assert.Equal(11, rightValue);
+
+        Assert.Equal(8, left.Match(static value => value + 1, static value => value + 2));
+        Assert.Equal(13, right.Match(static value => value + 1, static value => value + 2));
+    }
+
+    /// <summary>GIVEN both either alternatives WHEN mapping and binding THEN the selected side transforms and the other stays intact.</summary>
+    [Fact]
+    public void Either_MapAndBind_PreserveOtherAlternative()
+    {
+        var left = Either<int, int>.Left(7);
+        var right = Either<int, int>.Right(11);
+
+        Assert.Equal(left, left.Map(static value => value + 2));
+        Assert.Equal(Either<int, int>.Right(13), right.Map(static value => value + 2));
+
+        Assert.Equal(Either<int, int>.Left(8), left.MapLeft(static value => value + 1));
+        Assert.Equal(right, right.MapLeft(static value => value + 1));
+
+        Assert.Equal(left, left.Bind(static value => Either<int, int>.Right(value + 2)));
+        Assert.Equal(Either<int, int>.Right(13), right.Bind(static value => Either<int, int>.Right(value + 2)));
+    }
 }
