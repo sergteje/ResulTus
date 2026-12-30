@@ -1,0 +1,110 @@
+name: Post-EVO baseline public restore proof 403
+
+on:
+  push:
+    branches: ['proof/post-evo-baselines-403-public-v1']
+
+permissions:
+  contents: read
+
+env:
+  SOURCE_SHA: '2db9a75d4e2488c910112639f608acd145c4e4dc'
+  DOTNET_CLI_TELEMETRY_OPTOUT: '1'
+  DOTNET_NOLOGO: '1'
+
+jobs:
+  public-restore:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          ref: ${{ env.SOURCE_SHA }}
+          persist-credentials: false
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6
+        with:
+          dotnet-version: |
+            11.0.x
+            10.0.x
+      - name: Restore each exact baseline from NuGet.org alone in a fresh cache
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$SOURCE_SHA"
+          test "$(git rev-parse 'HEAD^{tree}')" = '0a0826d427e62fa3e7fd8b9725a279553fde77e2'
+          out="$RUNNER_TEMP/baseline-proof"
+          mkdir -p "$out"
+          dotnet --info > "$out/environment.txt"
+          git rev-parse HEAD >> "$out/environment.txt"
+          git rev-parse 'HEAD^{tree}' >> "$out/environment.txt"
+          cat >"$out/targets.tsv" <<'EOF'
+          ResulTus.AspNetCore	1.14.0
+          ResulTus.Collections	1.11.0
+          ResulTus.Contracts.Mediator	1.3.0
+          ResulTus.Contracts	1.4.0
+          ResulTus.Resilience.DependencyInjection	1.2.0
+          ResulTus.Resilience	1.2.0
+          ResulTus.SourceGenerators	1.10.0
+          ResulTus.Validation.FluentValidation	1.11.0
+          ResulTus.Validation	1.10.0
+          ResulTus.Workflow	0.6.0
+          EOF
+          work="$(mktemp -d "$RUNNER_TEMP/baseline-restore.XXXXXXXX")"
+          trap 'rm -rf "$work"' EXIT
+          cat >"$work/NuGet.Config" <<'EOF'
+          <configuration>
+            <packageSources><clear /><add key="nuget.org" value="https://api.nuget.org/v3/index.json" /></packageSources>
+            <fallbackPackageFolders><clear /></fallbackPackageFolders>
+          </configuration>
+          EOF
+          printf 'package\tversion\tarchiveSHA256\n' >"$out/verified.tsv"
+          while IFS=$'\t' read -r package version; do
+            p="$work/$package"
+            mkdir -p "$p/packages"
+            test -z "$(ls -A "$p/packages")"
+            cat >"$p/Consumer.csproj" <<EOF
+          <Project Sdk="Microsoft.NET.Sdk">
+            <PropertyGroup><TargetFramework>net10.0</TargetFramework><TreatWarningsAsErrors>true</TreatWarningsAsErrors></PropertyGroup>
+            <ItemGroup><PackageReference Include="$package" Version="[$version]" /></ItemGroup>
+          </Project>
+          EOF
+            NUGET_PACKAGES="$p/packages" NUGET_HTTP_CACHE_PATH="$p/http-cache" NUGET_PLUGINS_CACHE_PATH="$p/plugin-cache" \
+              dotnet restore "$p/Consumer.csproj" --configfile "$work/NuGet.Config" --packages "$p/packages" --no-http-cache --force-evaluate \
+              -p:NuGetAudit=true -p:NuGetAuditMode=all -p:NuGetAuditLevel=high -warnaserror:NU1900,NU1903,NU1904,NU1905 2>&1 | tee "$out/$package.restore.log"
+            python3 - "$p" "$package" "$version" "$out" <<'PY'
+          import hashlib, io, json, pathlib, sys, urllib.request, zipfile
+          root, name, version, out = pathlib.Path(sys.argv[1]), sys.argv[2], sys.argv[3], pathlib.Path(sys.argv[4])
+          assets_path = root / 'obj/project.assets.json'
+          assets = json.loads(assets_path.read_text())
+          assert {pathlib.Path(p).resolve() for p in assets['packageFolders']} == {(root/'packages').resolve()}
+          assert set(assets['project']['frameworks']['net10.0']['dependencies']) == {name}
+          libraries = assets['libraries']
+          assert all(lib['type'] == 'package' for lib in libraries.values())
+          assert name + '/' + version in libraries
+          lower = name.lower()
+          installed = root / 'packages' / lower / version / f'{lower}.{version}.nupkg'
+          request = urllib.request.Request(f'https://api.nuget.org/v3-flatcontainer/{lower}/{version}/{lower}.{version}.nupkg',headers={'Cache-Control':'no-cache'})
+          with urllib.request.urlopen(request,timeout=30) as response:
+              assert response.status == 200
+              public = response.read()
+          with zipfile.ZipFile(io.BytesIO(public)) as archive:
+              assert archive.testzip() is None
+          assert installed.read_bytes() == public
+          h = hashlib.sha256(public).hexdigest()
+          with (out / 'verified.tsv').open('a') as report:
+              report.write(f'{name}\t{version}\t{h}\n')
+          (out / (name + '.assets.json')).write_text(assets_path.read_text())
+          print('Public-only fresh restore and byte identity verified:', name, version, h)
+          PY
+          done <"$out/targets.tsv"
+          test "$(wc -l < "$out/verified.tsv")" -eq 11
+          test -z "$(git status --porcelain --untracked-files=no)"
+          cat "$out/verified.tsv"
+      - name: Retain public restore and exact package provenance
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: baseline-public-restore-403-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/baseline-proof/
+          if-no-files-found: error
+          retention-days: 7
