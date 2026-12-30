@@ -1,0 +1,199 @@
+name: Mutato Either nominal value exact temporary proof
+on:
+  push:
+    branches: [proof/mutato-either-value]
+permissions:
+  contents: read
+concurrency:
+  group: mutato-collections-pilot
+  cancel-in-progress: false
+jobs:
+  preflight:
+    if: github.event_name == 'push' && github.repository == 'sergteje/ResulTus' && github.ref == 'refs/heads/proof/mutato-either-value' && github.event.repository.default_branch == 'main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+          fetch-depth: 3
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6
+        env:
+          DOTNET_INSTALL_DIR: ${{ runner.temp }}/mutato-either-value-sdk
+        with:
+          dotnet-version: |
+            11.0.101
+            10.0.405
+      - name: Fresh audit and native baseline, exact one-file scoring pilot
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$GITHUB_EVENT_NAME" = push
+          test "$GITHUB_REPOSITORY" = sergteje/ResulTus
+          test "$GITHUB_REF" = refs/heads/proof/mutato-either-value
+          test "$GITHUB_REF_TYPE" = branch
+          test "$(git -C "$GITHUB_WORKSPACE" rev-parse HEAD)" = "$GITHUB_SHA"
+          reviewed_candidate=6ff179578141e5d6b0a5547720d5ec8fcba141a2
+          test "$(git -C "$GITHUB_WORKSPACE" rev-parse HEAD^)" = "$reviewed_candidate"
+          test "$(git -C "$GITHUB_WORKSPACE" rev-parse "$reviewed_candidate^{tree}")" = 44a326249307b871b08b8e3b56380c25a04951be
+          release=3c210f11209fcd29ba8558553c65e510131072c3
+          test "$(git -C "$GITHUB_WORKSPACE" rev-parse "$release^{tree}")" = 9bd96e031c38e7be1bb4d8f721a8fd7e8d3a8a54
+          test "$(git -C "$GITHUB_WORKSPACE" hash-object scripts/mutato_pilot_common.py)" = 372d0dceccad7d79127b9d76eef7e2af024b0c91
+          test "$(git -C "$GITHUB_WORKSPACE" hash-object scripts/proof-mutato-either-pilot.py)" = 428caa9e58a06d9b839ea22d3d1f04fdad041110
+          test "$(git -C "$GITHUB_WORKSPACE" hash-object .github/workflows/mutato-union-pilot.yml)" = a6337cad17ae9902cc680ca4f17739e066c3053a
+          stage="$RUNNER_TEMP/mutato-either-value"
+          work="$stage/workspace"
+          host="$stage/host-evidence"
+          image=mcr.microsoft.com/dotnet/sdk@sha256:18f02aea0d72255a99c7477c33cd4455edc1aa2bc610ac60278fe56d0880d9ca
+          helper="$GITHUB_WORKSPACE/scripts/proof-mutato-either-pilot.py"
+          mkdir -p "$work"/{evidence,home} "$stage"/{packages,feed,tool-extract,host-evidence}
+          cid=''
+          cleanup() {
+            rc=$?
+            if [[ -n "$cid" ]]; then docker rm -f "$cid" >/dev/null 2>&1 || true; fi
+            if ! python3 "$helper" collect "$work" "$release"; then rc=1; fi
+            exit "$rc"
+          }
+          trap cleanup EXIT
+          test "$(id -u)" -ne 0
+          git clone --quiet --local --no-hardlinks --no-checkout "$GITHUB_WORKSPACE" "$work/repo"
+          git -C "$work/repo" checkout --quiet --detach "$release"
+          git -C "$work/repo" remote remove origin
+          test -z "$(git -C "$work/repo" remote)"
+          set +e
+          git -C "$work/repo" config --local --get-regexp 'http\..*\.extraheader|credential\.' >/dev/null 2>&1
+          credential_check=$?
+          set -e
+          test "$credential_check" -eq 1
+          test ! -e "$work/repo/NuGet.Config"
+          test -z "$(git -C "$work/repo" ls-files ':(icase)nuget.config')"
+          python3 "$helper" prepare "$work" "$release"
+          sdk="$(readlink -f "$RUNNER_TEMP/mutato-either-value-sdk")"
+          test -x "$sdk/dotnet"
+          docker pull "$image"
+          docker image inspect "$image" --format '{{json .RepoDigests}}' > "$host/image-digest.json"
+          common=(--read-only --cap-drop ALL --security-opt no-new-privileges
+            --user "$(id -u):$(id -g)" --pids-limit 512 --memory 6g --cpus 2
+            --tmpfs /tmp:rw,nosuid,nodev,size=2g --mount "type=bind,src=$work,dst=/work"
+            --mount "type=bind,src=$sdk,dst=/usr/share/dotnet,readonly"
+            --env HOME=/work/home --env DOTNET_CLI_HOME=/work/home --env DOTNET_ROOT=/usr/share/dotnet
+            --env NUGET_PACKAGES=/packages --env NUGET_HTTP_CACHE_PATH=/work/home/http-cache
+            --env DOTNET_CLI_TELEMETRY_OPTOUT=1 --env DOTNET_NOLOGO=1
+            --env DOTNET_CLI_DO_NOT_USE_MSBUILD_SERVER=1 --env MSBUILDDISABLENODEREUSE=1
+            --env NUGET_XMLDOC_MODE=skip)
+          # Only ordinary trusted restore, no tool or test code runs with network access.
+          docker run --rm "${common[@]}" --mount "type=bind,src=$stage/packages,dst=/packages" --workdir /work/repo "$image" /bin/bash -eu -o pipefail -c '
+            test "$(dotnet --version)" = 11.0.101
+            dotnet --list-sdks | grep "^10\.0\.405 "
+            dotnet --list-runtimes | grep "^Microsoft.NETCore.App 10\.0\.16 "
+            test "$(dotnet --list-runtimes | grep -c "^Microsoft.NETCore.App 10\.")" -eq 1
+            dotnet restore tests/ResulTus.Union.Tests/ResulTus.Union.Tests.csproj --configfile /work/online.config --packages /packages --no-http-cache --force-evaluate -p:NuGetAudit=true -p:NuGetAuditMode=all
+          '
+          python3 "$helper" audit "$work" "$release"
+          cp "$work/offline.config" "$work/repo/NuGet.Config"
+          # A new container for each phase, exact mount list and resource/network constraints checked before start.
+          offline_run() {
+            local label="$1"; shift
+            cid="$(docker create "${common[@]}" --network none --mount "type=bind,src=$stage/packages,dst=/packages,readonly" --mount "type=bind,src=$stage/feed,dst=/feed,readonly" --mount "type=bind,src=$stage/tool-extract,dst=/tool,readonly" --workdir /work/repo "$image" /bin/bash -eu -o pipefail -c "$1")"
+            docker inspect "$cid" --format '{{json .HostConfig}}' > "$host/$label-hostconfig.json"
+            docker inspect "$cid" --format '{{json .Mounts}}' > "$host/$label-mounts.json"
+            test "$(docker inspect "$cid" --format '{{.Config.User}}')" = "$(id -u):$(id -g)"
+            python3 - "$host" "$label" "$work" "$sdk" "$stage" <<'PY'
+          import json, sys, pathlib
+          root,label,work,sdk,stage=sys.argv[1:]
+          conf=json.load(open(pathlib.Path(root)/(label+"-hostconfig.json")))
+          assert conf["NetworkMode"]=="none" and conf["ReadonlyRootfs"] and not conf["Privileged"]
+          assert conf["CapDrop"]==["ALL"] and any("no-new-privileges" in s for s in conf["SecurityOpt"])
+          assert conf["Memory"]==6*1024**3 and conf["NanoCpus"]==2*10**9 and conf["PidsLimit"]==512
+          assert conf["Tmpfs"]=={"/tmp":"rw,nosuid,nodev,size=2g"}
+          mounts=json.load(open(pathlib.Path(root)/(label+"-mounts.json")))
+          assert {(m["Type"],m["Source"],m["Destination"],m["RW"]) for m in mounts}=={
+              ("bind",work,"/work",True),("bind",sdk,"/usr/share/dotnet",False),
+              ("bind",stage+"/packages","/packages",False),("bind",stage+"/feed","/feed",False),
+              ("bind",stage+"/tool-extract","/tool",False)}
+          PY
+            local exit_code
+            set +e
+            docker start -a "$cid"
+            exit_code=$?
+            set -e
+            local container_exit="$(docker inspect "$cid" --format '{{.State.ExitCode}}')"
+            if [[ "$label" = score ]]; then
+              printf '{"dockerExit":%d,"containerExit":%d}\n' "$exit_code" "$container_exit" > "$host/score-exit.json"
+            fi
+            test "$exit_code" = 0
+            test "$container_exit" = 0
+            docker rm "$cid" >/dev/null
+            cid=''
+          }
+          offline_run baseline '
+            test "$(id -u)" -ne 0
+            test ! -e /var/run/docker.sock
+            test "$(ls /sys/class/net)" = lo
+            test "$(dotnet --version)" = 11.0.101
+            dotnet --list-runtimes | grep "^Microsoft.NETCore.App 10\.0\.16 "
+            test "$(dotnet --list-runtimes | grep -c "^Microsoft.NETCore.App 10\.")" -eq 1
+            dotnet msbuild src/ResulTus.Union/ResulTus.Union.csproj -getItem:Compile -p:TargetFramework=net10.0 -p:Configuration=Release -nologo > /work/evidence/compile.json
+            dotnet msbuild tests/ResulTus.Union.Tests/ResulTus.Union.Tests.csproj -getItem:Compile -p:TargetFramework=net10.0 -p:Configuration=Release -nologo > /work/evidence/test-compile.json
+            dotnet build tests/ResulTus.Union.Tests/ResulTus.Union.Tests.csproj -c Release --no-restore
+            expected_selection="$(printf "%s\n" "ResulTus.Union.Tests.PropertyTests.EitherAndUnion_PreserveActiveCase" | sha256sum | cut -d" " -f1)"
+            test "$(sha256sum /work/selected-tests.txt | cut -d" " -f1)" = "$expected_selection"
+            mapfile -t methods < /work/selected-tests.txt
+            test "${#methods[@]}" = 1
+            mkdir -p /work/evidence/baseline
+            runner="tests/ResulTus.Union.Tests/bin/Release/net10.0/ResulTus.Union.Tests.dll"
+            dotnet "$runner" --help > /work/evidence/baseline/runner-help.txt
+            for flag in --filter --report-xunit-xml --report-xunit-xml-filename; do
+              grep -Eq -- "(^|[[:space:]])${flag}([[:space:]]|$)" /work/evidence/baseline/runner-help.txt
+            done
+            filter=""
+            for method in "${methods[@]}"; do
+              filter="${filter:+$filter|}FullyQualifiedName=$method"
+            done
+            export RESULTUS_PROPERTY_SEED=0N0XIzNsQ0O2 RESULTUS_PROPERTY_ITERATIONS=256
+            dotnet "$runner" --filter "$filter" --report-xunit-xml --report-xunit-xml-filename baseline.xml --results-directory /work/evidence/baseline
+          '
+          python3 "$helper" baseline "$work" "$release"
+          # Exact audited v0.9.15 apphost, setup query only. No build, mutation, instrumentation, scoring or hooks.
+          offline_run setup '
+            test "$(id -u)" -ne 0
+            test ! -e /var/run/docker.sock
+            test "$(ls /sys/class/net)" = lo
+            test "$(dotnet --version)" = 11.0.101
+            dotnet --list-runtimes | grep "^Microsoft.NETCore.App 10\.0\.16 "
+            test "$(dotnet --list-runtimes | grep -c "^Microsoft.NETCore.App 10\.")" -eq 1
+            /tool/tools/net10.0/linux-x64/Mutato.Cli setup --json > /work/evidence/setup.json
+          '
+          python3 "$helper" setup "$work" "$release"
+          # Only after all fresh host preflight gates have passed. A single foreground worker,
+          # exact one-file scope from the verified clone-only config, fresh cache, no history,
+          # no reuse, no precompile, no CI integration. The raw report stays on this disposable runner.
+          python3 "$helper" score-preflight "$work" "$release"
+          offline_run score '
+            test "$(id -u)" -ne 0
+            test ! -e /var/run/docker.sock
+            test "$(ls /sys/class/net)" = lo
+            test "$(dotnet --version)" = 11.0.101
+            dotnet --list-runtimes | grep "^Microsoft.NETCore.App 10\.0\.16 "
+            test "$(dotnet --list-runtimes | grep -c "^Microsoft.NETCore.App 10\.")" -eq 1
+            test -z "$(env | cut -d= -f1 | grep -Ei "^(GITHUB_|ACTIONS_|CI$|.*TOKEN$|.*SECRET$|.*PASSWORD$|.*CREDENTIAL$)" || true)"
+            test ! -e /work/fresh-mutato-cache
+            export RESULTUS_PROPERTY_SEED=0N0XIzNsQ0O2 RESULTUS_PROPERTY_ITERATIONS=256
+            export MUTATO_CACHE_DIR=/work/fresh-mutato-cache
+            export MUTATO_NO_ARTIFACT_UPLOAD=1
+            export MUTATO_LOG=/work/evidence/wrapper.log
+            timeout --signal=TERM --kill-after=10s 600s /tool/tools/net10.0/linux-x64/Mutato.Cli run \
+              --config /work/repo/.mutato/config.json --workers 1 --plain \
+              --no-history --no-reuse --no-precompile --no-html \
+              --json /work/evidence/mutation.json > /work/evidence/mutation.log 2>&1
+          '
+          python3 "$helper" score "$work" "$release"
+      - name: Retain validated structured scoring evidence only
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: mutato-either-value-proof-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/mutato-either-value/upload
+          if-no-files-found: warn
+          retention-days: 7
