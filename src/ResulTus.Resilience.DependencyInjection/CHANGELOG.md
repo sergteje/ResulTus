@@ -4,6 +4,8 @@ All notable changes to `ResulTus.Resilience.DependencyInjection` are documented 
 
 ## [Unreleased]
 
+## [1.2.0] - 2026-12-30
+
 ### Added
 
 - Opt-in typed named startup batch registration with first-field diagnostics for each invalid

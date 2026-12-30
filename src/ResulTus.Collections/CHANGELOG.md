@@ -4,6 +4,8 @@ All notable changes to `ResulTus.Collections` are documented in this file.
 
 ## [Unreleased]
 
+## [1.11.0] - 2026-12-30
+
 ### Added
 
 - Opt-in typed and value-tier bounded parallel fail-fast traversal with deterministic lowest-index failure selection, cooperative stop and complete drain.
