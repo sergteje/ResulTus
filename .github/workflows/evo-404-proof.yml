@@ -1,0 +1,12 @@
+name: EVO-404 bounded parallel proof V2
+
+on:
+  push:
+    branches: [ proof/evo-404-bounded-parallel-v2 ]
+
+permissions:
+  contents: read
+
+jobs:
+  exact-ci:
+    uses: ./.github/workflows/ci.yml
