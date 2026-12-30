@@ -138,4 +138,44 @@ public class PropertyTests
         Assert.Equal(left, left.Bind(static value => Either<int, int>.Right(value + 2)));
         Assert.Equal(Either<int, int>.Right(13), right.Bind(static value => Either<int, int>.Right(value + 2)));
     }
+
+    /// <summary>GIVEN both option states WHEN reading and selecting a fallback THEN only the present value is observed.</summary>
+    [Fact]
+    public void Option_AccessorsAndFallbacks_PreserveActiveCase()
+    {
+        var some = Option<int>.Some(7);
+        var none = Option<int>.None;
+
+        Assert.True(some.IsSome);
+        Assert.False(some.IsNone);
+        Assert.True(some.TryGetValue(out var value));
+        Assert.Equal(7, value);
+        Assert.False(none.IsSome);
+        Assert.True(none.IsNone);
+        Assert.False(none.TryGetValue(out _));
+
+        Assert.Equal(7, some.GetValueOrDefault());
+        Assert.Equal(0, none.GetValueOrDefault());
+        Assert.Equal(7, some.GetValueOr(13));
+        Assert.Equal(13, none.GetValueOr(13));
+    }
+
+    /// <summary>GIVEN both option states WHEN binding, filtering and selecting alternatives THEN only the appropriate value is returned.</summary>
+    [Fact]
+    public void Option_BindFilterAndAlternatives_PreserveActiveCase()
+    {
+        var some = Option<int>.Some(7);
+        var none = Option<int>.None;
+
+        Assert.Equal(Option<int>.Some(8), some.Bind(static value => Option<int>.Some(value + 1)));
+        Assert.Equal(none, none.Bind(static value => Option<int>.Some(value + 1)));
+        Assert.Equal(some, some.Filter(static value => value > 0));
+        Assert.Equal(none, none.Filter(static value => value > 0));
+        Assert.Equal(none, some.Filter(static value => value < 0));
+
+        Assert.Equal(7, some.GetValueOrElse(static () => 13));
+        Assert.Equal(13, none.GetValueOrElse(static () => 13));
+        Assert.Equal(some, some.OrElse(static () => Option<int>.Some(13)));
+        Assert.Equal(Option<int>.Some(13), none.OrElse(static () => Option<int>.Some(13)));
+    }
 }
