@@ -195,7 +195,8 @@ public sealed class BatchTraversalTests
         var token = TestContext.Current.CancellationToken;
         using var stop = CancellationTokenSource.CreateLinkedTokenSource(token);
         var started = Enumerable.Range(0, 5).Select(_ => new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously)).ToArray();
-        var gates = Enumerable.Range(0, 5).Select(_ => new TaskCompletionSource<Result<int, string?>>(TaskCreationOptions.RunContinuationsAsynchronously)).ToArray();
+        var gates = Enumerable.Range(0, 5).Select(_ => new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously)).ToArray();
+        var finished = Enumerable.Range(0, 5).Select(_ => new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously)).ToArray();
         int reads = 0, enumerations = 0, disposed = 0, active = 0, peak = 0;
         var rows = new[] { 7, 7, 9, 11, 11 };
 
@@ -224,11 +225,15 @@ public sealed class BatchTraversalTests
             started[row.Ordinal].SetResult();
             try
             {
-                return await gates[row.Ordinal].Task.WaitAsync(ct);
+                await gates[row.Ordinal].Task.WaitAsync(ct);
+                return row.Ordinal < 3
+                    ? Result<int, string?>.Failure(row.Payload == 7 ? null : "invalid")
+                    : Result<int, string?>.Success(row.Payload);
             }
             finally
             {
                 Interlocked.Decrement(ref active);
+                finished[row.Ordinal].SetResult();
             }
         }
 
@@ -241,10 +246,11 @@ public sealed class BatchTraversalTests
             Assert.Equal(3, reads);
             Assert.Equal(1, enumerations);
             Assert.False(started[2].Task.IsCompleted);
-            gates[1].SetResult(Result<int, string?>.Failure(null));
+            gates[1].SetResult();
             await started[2].Task.WaitAsync(token);
-            gates[2].SetResult(Result<int, string?>.Failure("invalid"));
-            gates[0].SetResult(Result<int, string?>.Failure(null));
+            gates[2].SetResult();
+            await finished[2].Task.WaitAsync(token);
+            gates[0].SetResult();
             Assert.True(await pending.WaitAsync(token));
 
             var first = cursor.Current;
@@ -261,8 +267,9 @@ public sealed class BatchTraversalTests
             pending = cursor.MoveNextAsync().AsTask();
             await started[4].Task.WaitAsync(token);
             Assert.Equal(5, reads);
-            gates[4].SetResult(Result<int, string?>.Success(rows[4]));
-            gates[3].SetResult(Result<int, string?>.Success(rows[3]));
+            gates[4].SetResult();
+            await finished[4].Task.WaitAsync(token);
+            gates[3].SetResult();
             Assert.True(await pending.WaitAsync(token));
 
             var second = cursor.Current;
