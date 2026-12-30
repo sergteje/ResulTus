@@ -191,6 +191,31 @@ and retained artifact SHA-256 is
 `5b07200c0f89b8d35f2255f42b276f05d1e153c30c35d51528c07b89fb64e4ca`.
 The newly added nominal facts target the previously uncovered flags, access,
 fallback, Bind, Filter and lazy alternatives. The actual catalog contained
-no Zip mutation; there is no mutation-coverage claim for Zip. A fresh exact
-three-fact proof and both separate Union/Either regressions are required
-before claiming a new result. No package-wide percentage or automatic gate.
+no Zip mutation; there is no mutation-coverage claim for Zip.
+
+The independent three-fact proof [run 52863048361](https://github.com/sergteje/ResulTus/actions/runs/52863048361)
+on the frozen test source retained the identical 19-mutant catalog:
+**18 directly killed, 1 survived, 0 no coverage, 0 timeout, 0 compile error,
+0 ignored** (restricted score 94.74%). Its retained artifact SHA-256 is
+`7d54b2684c0a9b0c5288bef01e17dc95eed5712c34d45321c29ddae8d5358247`.
+The sole surviving row (ID 7, line 62, GetValueOrDefault) forces the
+condition `_isSome` true. It is likely equivalent for valid public states:
+Some already returns its payload; None is the default struct with a default
+payload, so the two branches return the same value. This is a public-invariant
+rationale, not a proof of equivalence or a reason to fabricate invalid
+internal states. The tool's Survived status remains unchanged, and the score
+includes that survivor.
+
+The independent [Union regression 52863269395](https://github.com/sergteje/ResulTus/actions/runs/52863269395)
+retained 14/14 direct kills with the same three selected facts, identical
+catalog and byte-identical prior raw report. Artifact SHA-256:
+`1fe46fbeaa0de4a1dc71534532173fe0f0ed195d5b9f75d1937f5a193ea30c1f`.
+The [Either regression 52863519515](https://github.com/sergteje/ResulTus/actions/runs/52863519515)
+retained 16/16 direct kills with its same three selected facts, identical
+catalog and per-row coverage sets. Raw report bytes differ: for the two
+factory rows (IDs 1 and 2), another already-selected fact supplied the
+direct kill and the order of the identical covered-test set changed. No
+other sanitized mutant fields changed. Artifact SHA-256:
+`9dce5817f8f2009e3544363be0c5a8b815fb67ac6ae47b75ebe1ec228be5af47`.
+All three artifacts passed independent ZIP CRC and manifest verification;
+no package-wide percentage or automatic gate.
