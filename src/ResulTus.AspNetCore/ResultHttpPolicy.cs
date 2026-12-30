@@ -53,8 +53,11 @@ public sealed class ResultHttpPolicy
     /// <param name="statusCode">The configured status when a rule matches; otherwise zero.</param>
     /// <returns>Whether a rule matched.</returns>
     public bool TryGetStatusCode(Error error, out int statusCode)
-        => _codeStatuses.TryGetValue(error.Code, out statusCode)
-            || _typeStatuses.TryGetValue(error.Type, out statusCode);
+        => TryGetStatusCode(error.Code, error.Type, out statusCode);
+
+    internal bool TryGetStatusCode(string code, ErrorType type, out int statusCode)
+        => _codeStatuses.TryGetValue(code, out statusCode)
+            || _typeStatuses.TryGetValue(type, out statusCode);
 
     private static void ValidateStatus(int status, string parameter)
     {
