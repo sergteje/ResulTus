@@ -80,7 +80,7 @@ A loss in *as-used* with a win in *fair* is a documentation task, not an enginee
 
 > Current example: ResulTus `Result<int>` is **32 B** — a 24-byte `Error` inline (code, message, type) plus the payload and a flag. ZeroResult's `Result<int, SingleError>` is **16 B**, but those 16 bytes hold a **reference to a class**, not an inline error: `SingleError` is a class. ErrorOr's 16 B holds a `List<Error>`, and `ErrorOr.Error` itself is 32 B. These are not the same type. The comparison is still valid, but the reason for a gap must be stated, never hand-waved.
 
-### Strict JSON envelope comparison (measurements pending)
+### Strict JSON envelope comparison
 
 The paired `StrictEnvelopeReadBenchmark.Compatible` / `StrictEnvelopeReadBenchmark.Strict`
 rows measure equivalent successful **reads** (including deserialization of an ordinary failure
@@ -130,7 +130,8 @@ dotnet run --project tests/ResulTus.Benchmarks -c Release -- --filter "*StrictEn
 Record commit, machine, OS, SDK/runtime, exact invocation, scenario/byte size, nesting,
 metadata path, mean, error, standard deviation, paired ratio (ordinary reads only) and allocated
 bytes/op from the BenchmarkDotNet reports. Reproduce differences under §2 before claiming a
-regression. Numeric performance measurements remain pending; no optimization is inferred.
+regression. The 2026-12-30 measured observations and their limitations are recorded in the
+[post-EVO campaign](#post-evo-campaign--measured-2026-12-30); no optimization is inferred.
 
 ## 4. Baseline
 
@@ -645,7 +646,7 @@ less** per operation (456 B vs 648 B). No row carries a multimodal warning.
 
 Issue #330 adds Release/net10.0 BenchmarkDotNet fixture definitions. Each case checks observable
 outputs in `GlobalSetup` before BenchmarkDotNet collects data. The rows below distinguish completed
-scoped historical measurements from scenarios still awaiting measurement. The previously existing
+scoped historical measurements from scenarios awaiting measurement at the time. The previously existing
 destination update methods are not part of the measured Mapper table above. Follow each measurement
 link for two-run results, hardware, runtime, allocation figures and the limitations of that specific host.
 
@@ -663,7 +664,7 @@ link for two-run results, hardware, runtime, allocation figures and the limitati
 | `WorkflowCompositionBenchmark.Inline` | Three synchronous transformations; failure step 0 (none), 1 or 3 | [Measured: workflow](benchmarks-workflow-2026-12-29.md) |
 | `WorkflowCompositionBenchmark.Composed` | Same transformations and result, first two via reusable workflow | [Measured: workflow](benchmarks-workflow-2026-12-29.md) |
 | `WorkflowCompositionBenchmark.Observed` | Same composed workflow with synchronous counting observer | [Measured: workflow](benchmarks-workflow-2026-12-29.md) |
-| `ResilienceDeadlineBenchmark.WithoutDeadline` / `WithDeadline` | Same completed `ValueTask<Result<int>>` success, with and without the optional total deadline | UNMEASURED — [fixture verified without timing](https://github.com/sergteje/ResulTus/actions/runs/52716068087) |
+| `ResilienceDeadlineBenchmark.WithoutDeadline` / `WithDeadline` | Same completed `ValueTask<Result<int>>` success, with and without the optional total deadline | [Measured: post-EVO campaign](#post-evo-campaign--measured-2026-12-30) (earlier [untimed fixture proof](https://github.com/sergteje/ResulTus/actions/runs/52716068087)) |
 | Workflow `Parallel` (#348) | Explicit bounded fan-out, independent branch state and ordered merge | UNMEASURED — no retained BDN fixture; functional and packed/AOT evidence only |
 
 Historical provenance for the five repeated measurements (all on 2026-12-29):
@@ -742,6 +743,151 @@ Record the actual machine, SDK, runtime, configuration, per-case means, allocate
 columns and both repeated runs before making a comparison. Flag distribution and noise warnings;
 retain unsupported comparisons as unmeasured. No Core allocation floor changes.
 
+### Post-EVO campaign — measured 2026-12-30
+
+Issue [#393](https://github.com/sergteje/ResulTus/issues/393) repeats the complete **registered**
+benchmark suite after the coordinated public NuGet release and Arquitectura adoption. The
+original [run 52783130178](https://github.com/sergteje/ResulTus/actions/runs/52783130178)
+built the exact released source `462d559e08478f72fb16265897c6b9d48df2fac1`, not downloaded
+ResulTus NuGet binaries. Its temporary measurement workflow commit was
+`c9fa70f71f8a0ad498adfdb7f28808d9a1c997f4`. Six separate GitHub-hosted Ubuntu 24.04 runners
+(one per group, four logical / two physical cores each) performed two consecutive passes on the
+same host per group, using Release, BenchmarkDotNet 0.15.8, DefaultJob, MemoryDiagnoser, SDK
+11.0.101 and .NET 10.0.16. Both untimed Wave 4 and strict-envelope fixture gates passed.
+Each group's exact expected method/parameter keys were checked against its CSV in each pass:
+21 classes, 209 rows per pass, 418 observations originally, no missing or duplicate keys.
+The comparator pins are ZeroResult 1.0.0, ErrorOr 2.1.1, CSharpFunctionalExtensions 3.7.0,
+FluentResults 4.0.0, Mapster 10.0.16, MediatR 12.5.0 (Apache-2.0) and Wolverine 7.4.3
+(MIT), both Wolverine packages at 7.4.3; Microsoft.Extensions.DependencyInjection is
+10.0.16. The historical Wolverine 7.2.0 result above is a different comparator version.
+
+| Group | Classes | Rows/pass | CPU model | Actions artifact | SHA-256 |
+| --- | ---: | ---: | --- | --- | --- |
+| Core | 4 | 34 | AMD EPYC 9V74 | [18256144839](https://github.com/sergteje/ResulTus/actions/runs/52783130178/artifacts/18256144839) | `66bdb6b36f18b83d6588e37f721daf18999d642e17d56b4bb009fb1c8675ff13` |
+| Collections | 4 | 54 | AMD EPYC 9V45 | [18255979755](https://github.com/sergteje/ResulTus/actions/runs/52783130178/artifacts/18255979755) | `aaa6fc648f733cfac2c6d02a9ff3326619f5bc91ea6af2c5143e72c2886d86c0` |
+| Serialization | 3 | 66 | AMD EPYC 9V45 | [18258845465](https://github.com/sergteje/ResulTus/actions/runs/52783130178/artifacts/18258845465) | `0d3cae4555e4667aada06d857fe01887c322cde3f88216fa397f3c0661638568` |
+| Adapters | 7 | 27 | AMD EPYC 9V74 | [18257135295](https://github.com/sergteje/ResulTus/actions/runs/52783130178/artifacts/18257135295) | `4d7c75dcb8c1de190b86acdc9fb619b2db26f237516e0ab6d5ed0a13ade630e7` |
+| Mapper | 2 | 20 | AMD EPYC 7763 | [18255289855](https://github.com/sergteje/ResulTus/actions/runs/52783130178/artifacts/18255289855) | `a8b91d05e9e60fc2c590bdcb881b69a53a3f1a99a39516d49b9c7a3f6a337389` |
+| Mediator | 1 | 8 | AMD EPYC 7763 | [18254028935](https://github.com/sergteje/ResulTus/actions/runs/52783130178/artifacts/18254028935) | `72dafefbb04107a3d6f10f160a9713d9f55fcc4726319175559728d84b9a8218` |
+
+Raw per-pass CSV/HTML, logs, environment and dependency information are in the artifacts
+(standard 30-day retention). BenchmarkDotNet reports arithmetic mean, half-width of its
+99.9% confidence interval (Error), standard deviation and managed allocated bytes per operation.
+`-` in the allocation column indicates no reported allocation; it is not a timing verdict.
+The consolidated readable HTML and normalized evidence were separately delivered to the owner.
+
+#### Corrective measurements
+
+The original observations remain preserved; two fixture-only corrections were independently
+reviewed, verified untimed and rerun twice on their own isolated hosts. No shipped implementation,
+dependency pin or package version changed. There are **472 retained observations** including
+the original 418, 16 corrective Mediator observations and 38 corrective Core observations,
+not 472 distinct scenarios or equally valid comparisons.
+
+| Correction | Measured source SHA | Proof workflow SHA | Runner / rows | Raw artifact / SHA-256 |
+| --- | --- | --- | --- | --- |
+| [#400](https://github.com/sergteje/ResulTus/pull/400) — Mediator behavior | `d247d3570a52538f20d1fac44964a8e6671a3bcc` | `a5e8e1760a78e97014bea22934f27720b97a5470` | Intel Xeon 6975P-C, 8 × 2 | [18259630441](https://github.com/sergteje/ResulTus/actions/runs/52792306914/artifacts/18259630441) / `78551a46c141aad64cd3927bbae29f56541c3523310430daea558c8f605c04fb` |
+| [#401](https://github.com/sergteje/ResulTus/pull/401) — observable Core creation/allocation | `5d879c04b2b3ddad696f6f1fdd4d32ef4c042e53` | `b67b8724e085161299eab1de5be974a6cc46e4e0` | Intel Xeon 6973P-C, 19 × 2 | [18259673811](https://github.com/sergteje/ResulTus/actions/runs/52792078625/artifacts/18259673811) / `2eb8ba221fe13f777f6c5d8fd80766a27b16b365dae138db5638678a10210c85` |
+
+Both use the same OS, SDK, runtime and BDN version as the original campaign. The corrected
+source fixtures are now integrated; their main-branch CI runs are
+[52794355802](https://github.com/sergteje/ResulTus/actions/runs/52794355802) and
+[52798951946](https://github.com/sergteje/ResulTus/actions/runs/52798951946).
+Do not compare the absolute times of these Intel hosts to the original AMD hosts or infer a
+product optimization from changing the fixture.
+
+**Core.** The original creation/allocation rows used non-escaping results: 27 original
+observations carried `ZeroMeasurement`. #401 stores each concrete result in a typed field
+and checks its value outside measurement. It aligns the ResulTus failure allocation row to
+the generic result shape. The corrected ResulTus rows have no zero-measurement warning;
+eight peer observations still do. Their latency is unresolved, not zero-duration work.
+
+| Observable creation | Mean pass 1 | Mean pass 2 | Allocated/op |
+| --- | ---: | ---: | ---: |
+| ResulTus success | 3.8987 ns | 3.9092 ns | 0 B reported |
+| ResulTus failure | 2.4318 ns | 2.4136 ns | 0 B reported |
+| ErrorOr failure | 15.3743 ns | 14.0607 ns | 88 B |
+| ZeroResult failure | 7.4803 ns | 6.9381 ns | 32 B |
+| FluentResults failure | 44.4833 ns | 46.1886 ns | 272 B |
+| CSharpFunctionalExtensions failure | 1.5462 ns | 1.5995 ns | 0 B reported |
+
+The latter uses a string error; the measured as-used advantage is not evidence that an
+equally rich error would be cheaper. Typed-field storage is included in these timings.
+The original Match success means are sub-nanosecond ties by §2; original failure
+means are 1.0091/1.0103 ns (ResulTus), 0.7322/0.7347 ns (ErrorOr) and
+0.8572/0.8542 ns (ZeroResult), a small as-used disadvantage, not an equivalent-rich-payload
+comparison. Original unique-message failure retained the zero reported allocation for
+ResulTus and CSharpFunctionalExtensions; their timing rows had multimodal warnings in
+pass 1 and pass 2 respectively, and their means do not support a formal verdict.
+
+**Collections.** For the synthetic collect-all CPU-bound workload of 16,384 successful
+rows, sequential traversal measured 5.08/4.95 ms, parallel 5.13/5.27 ms and
+batches 5.55/5.31 ms; parallel and batch jobs allocated about 2.1 times the sequential
+total. This is not a general I/O parallelism benchmark or a peak-memory measurement.
+The original `Combine` pass 2 has a multimodal warning; there is no per-parameter attribution
+in the warning text.
+
+**Serialization.** Strict and compatible successful reads used the same UTF-8 data and
+metadata path. The strict/compatible mean ratio ranges were 1.227–1.834 in pass 1 and
+1.267–1.860 in pass 2; allocated bytes were identical in every one of the 44 paired
+successful-read observations. This measures the cost of extra validation, not a pure
+same-semantics speed comparison. For the ambient GenericLarge input (17,436 bytes),
+strict measured 28.87/28.03 µs vs compatible 21.62/20.42 µs, both 82,160 B/op.
+Compatible read pass 1 and compatible acceptance of the invalid fixture pass 2 carry
+multimodal warnings without per-parameter attribution. The invalid accept/reject rows
+have intentionally different outcomes and no speed ratio is valid.
+
+**Adapters.** The synthetic fake-HTTP success pipeline measured 1041.5/1032.7 ns
+vs raw 794.5/796.3 ns; failure-as-Result measured 378.8/381.4 ns vs the raw
+throw/catch path at 2310.1/2328.6 ns, with different failure handling (not real network
+latency). Deadline is now timed: optional total-deadline overhead on the already-completed
+success fixture measured 629.8/650.4 ns and 704 B/op vs 163.1/168.7 ns and 40 B/op
+without it. The observation path in Workflow adds 40 B/op and expected overhead relative to
+the unobserved composed/inline path. Contract context and fixed thresholds have the same
+allocations with no consistent timing winner across both passes. Disabled logging reported no
+allocation, enabled logging 56 B/op; Validation conversions reported 31,624 B/op
+(`ToDictionary`) and 80 B/op (`ToError`), different semantics.
+
+**Mapper.** Generated flat mapping measured 9.552/9.490 ns vs Mapster 18.197/18.643 ns;
+the dictionary case measured 98.730/94.752 ns and 456 B/op vs 214.772/213.371 ns
+and 648 B/op. Hand-written ordinary mapping remains competitive; Update is near parity
+without reported allocation and no stable timing verdict. Fallible generated success
+observed about 19–23% timing overhead versus hand-written, with the same 24 B/op;
+early failure is about 11% slower without reported allocation in both paths.
+Late failure differences are small. These comparisons do not establish improvement over the
+previous December 29 host.
+
+**Mediator.** #400 explicitly registers the closed MediatR pass-through behavior.
+Untimed witness checks prove all six bare dispatches execute neither behavior and both
+behaved dispatches execute exactly their own behavior once. Both measured behavior paths
+use symmetric inactive witness checks. The original AMD behavior pair was not equivalent
+and is historical only; its other rows remain preserved, but use the corrected same-host
+comparison below rather than mixing passes or hosts.
+
+| Corrected dispatch | Mean pass 1 | Mean pass 2 | Allocated/op |
+| --- | ---: | ---: | ---: |
+| ResulTus success | 15.367 ns | 15.613 ns | 0 B reported |
+| MediatR success | 59.224 ns | 59.715 ns | 224 B |
+| ResulTus with behavior | 15.355 ns | 15.328 ns | 0 B reported |
+| MediatR with behavior | 113.404 ns | 126.287 ns | 464 B |
+| ResulTus failure | 5.296 ns | 5.468 ns | 0 B reported |
+| MediatR failure | 56.660 ns | 57.281 ns | 224 B |
+| ResulTus struct request | 14.265 ns | 14.964 ns | 0 B reported |
+| Wolverine inline success | 453.867 ns | 456.084 ns | 432 B |
+
+MediatR bare success pass 2 is multimodal, so §2 precludes a formal speed verdict for that
+pair. Its behavior means also drift between passes, although the gap is large and direction
+repeats; report both, not a single headline factor. Failure and Wolverine inline success have
+repeat-direction differences in this synthetic dispatch only; there is no equivalent Wolverine
+failure, behavior or struct-request row. Allocation remains a separate observation.
+
+The result is a measured, scoped baseline, not universal benchmark victory or production
+performance. Shared runner frequency/scheduling, outliers, unresolved near-noise timings
+and multimodal rows remain limitations. The complete registered suite does not measure
+every API: Workflow Parallel, RepeatWhile, and fail-fast exploratory scenarios have no
+retained timed fixture in this campaign. No new NuGet publication is warranted for the
+fixture corrections or this report.
+
 ## 5. Reproduction
 
 ```bash
@@ -757,7 +903,11 @@ Rules for a valid run:
 - **Run a suspect row at least twice.** On this hardware the run-to-run spread is 0.2–0.4 ns, larger than most of the effects being measured. A single run is an anecdote, not a measurement.
 - **Never call a sub-nanosecond difference a win or a loss without a repeat.** See §4.1, Finding 4.
 
-## 6. Current standing
+## 6. Historical standing
+
+The table below preserves earlier dated measurements, not current repeat results. For the
+30 December campaign (including corrected Core and Mediator evidence), see the
+[post-EVO campaign](#post-evo-campaign--measured-2026-12-30).
 
 Measured 2026-10-29, Intel Core i7-6700, .NET SDK 10.0.403, post-B1 (`Error` 24 B, `Result<int>` 32 B). The failure-path row was measured 2026-11-06 on the same machine and SDK.
 
@@ -801,7 +951,7 @@ Measured 2026-10-29, Intel Core i7-6700, .NET SDK 10.0.403, post-B1 (`Error` 24 
 | **Array traversal vs competitors** | **Fixed 2026-10-29 — it is a loss.** Measured in §4.4: 1.25x–1.47x slower than every 16-byte competitor on the success path. The 32 B inline error is the cause and the trade is deliberate. Kept here as a standing fact, not an open question. |
 | **Array-specific collection Traverse vs its IEnumerable path** | **Performance follow-up deferred by the owner 2026-11-06.** P1/T3 measured 7.447 μs / 4,024 B for the indexed array overload and 3.055 μs / 4,056 B for the IEnumerable control in one run. The indexed overload saves 32 B but is slower; do not claim a speed win. |
 | **Indexed materializer allocation on the failure path** | **Accepted by the owner 2026-11-07 as a documented structural difference.** The array and read-only-list `Sequence`/`Traverse` overloads allocate their output array before the first failure is known: a 1,000-element source that fails at index 0 costs **4,024 B**, against **32 B** for the `IEnumerable<T>` path. The advantage of the enumerable path exists only for early failures — a failure halfway through has already grown that path's `List<T>` and `ToArray()` to the same order of allocation. Accepted because a materializer cannot return its result without allocating it, and both alternatives buy that early-failure saving with cost on the success path, which is the path that always runs. No behavior change; allocation on success is the output array itself. |
-| **Mediator dispatch time vs MediatR/Wolverine** | **Repeat pending (owner deferred 2026-12-20).** The single 2026-12-20 run points 5x–36x faster with 0 B against 224 B / 432 B, but five rows carry `MultimodalDistribution` warnings and a second pass was not taken; by §2 the speed means stay descriptive. The 0 B allocation result stands on its own. |
+| **Mediator dispatch time vs MediatR/Wolverine** | **Repeated 2026-12-30.** The single 2026-12-20 run remains historical; the [post-EVO campaign](#post-evo-campaign--measured-2026-12-30) records two corrected passes, exact allocation and the remaining multimodal warning. Wolverine is now 7.4.3 rather than 7.2.0. |
 | **Indexed `Partition` time on lists** | **Documented structural difference 2026-11-07.** P1/T5 cut `Partition` allocation from 12,480 B to 4,048 B on both sources and made the list overload ~30% slower (4.456 and 4.557 µs against 3.150 and 3.409 µs, reproduced, intervals not overlapping). The allocation floor is the mandatory §2 rule; the time cost is the accepted price, measured in §4.7. |
 | **Mapper vs AutoMapper** | **Not measured by policy 2026-12-23.** Every MIT AutoMapper line is below 15.1.4 and carries unresolved high-severity advisories; 15.1.4+ is RPL-1.5/commercial. Mapster 10.0.16 (MIT) and hand-written code cover the comparison; revisit only if a license-compatible patched line appears. |
 
@@ -829,7 +979,7 @@ BenchmarkDotNet 0.15.8 DefaultJob, Release, .NET SDK 11.0.101 and runtime 10.0.1
 | Success | Hand-written | 44.83 ns | 44.91 ns | 24 B |
 | Success | Generated | 54.90 ns | 53.32 ns | 24 B |
 
-These are descriptive observations on shared infrastructure, not comparisons with previously measured machines. High-priority scheduling was unavailable, and generated-success timing varied between runs; no sub-nanosecond speed claim is made. The success allocation includes the destination object. Other new benchmark scenarios remain unmeasured.
+These are descriptive observations on shared infrastructure, not comparisons with previously measured machines. High-priority scheduling was unavailable, and generated-success timing varied between runs; no sub-nanosecond speed claim is made. The success allocation includes the destination object. Other new benchmark scenarios were unmeasured at that snapshot; see the later [post-EVO campaign](#post-evo-campaign--measured-2026-12-30).
 
 Reproduce with SDK 11 and .NET 10 runtime, twice sequentially on the same host:
 ```bash
