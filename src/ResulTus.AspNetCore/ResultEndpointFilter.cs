@@ -21,8 +21,8 @@ namespace ResulTus.AspNetCore;
 /// <para>
 /// Every other value — an <see cref="IResult"/>, a DTO, a string, <c>null</c> — is returned
 /// untouched, so adding the filter never changes a handler that returns something else. The failure
-/// path uses the default <c>ErrorType</c> to status mapping, the same one the parameterless
-/// <c>ToHttpResult()</c> uses; a handler that needs a custom selector keeps calling
+/// path uses the contextual endpoint, global and default status mapping. Without an opt-in
+/// policy it matches the parameterless <c>ToHttpResult()</c>; a handler needing a per-call selector keeps calling
 /// <c>ToHttpResult(statusSelector)</c> itself.
 /// </para>
 /// <para>
@@ -55,7 +55,14 @@ public sealed class ResultEndpointFilter : IEndpointFilter
 
         var value = await next(context).ConfigureAwait(false);
 
-        return value is Result result ? result.ToHttpResult() : value;
+        if (value is not Result result)
+        {
+            return value;
+        }
+
+        return result.IsSuccess
+            ? result.ToHttpResult()
+            : result.ToHttpResult(context.HttpContext.GetResultStatusSelector());
     }
 }
 
@@ -74,8 +81,8 @@ public sealed class ResultEndpointFilter : IEndpointFilter
 /// Only <see cref="Result{TSuccess}"/> is converted: a result over another success type, an
 /// <see cref="IResult"/>, a DTO, a string or <c>null</c> is returned untouched, so a handler that
 /// returns something else behaves exactly as it did without the filter. The failure path uses the
-/// default <c>ErrorType</c> to status mapping, the same one the parameterless <c>ToHttpResult()</c>
-/// uses.
+/// contextual endpoint, global and default status mapping. Without an opt-in policy it matches
+/// the parameterless <c>ToHttpResult()</c>.
 /// </para>
 /// <para>
 /// <see cref="Result{TSuccess,TError}"/> is converted by its own closed filter,
@@ -104,7 +111,14 @@ public sealed class ResultEndpointFilter<TSuccess> : IEndpointFilter
 
         var value = await next(context).ConfigureAwait(false);
 
-        return value is Result<TSuccess> result ? result.ToHttpResult() : value;
+        if (value is not Result<TSuccess> result)
+        {
+            return value;
+        }
+
+        return result.IsSuccess
+            ? result.ToHttpResult()
+            : result.ToHttpResult(context.HttpContext.GetResultStatusSelector());
     }
 }
 
@@ -127,8 +141,8 @@ public sealed class ResultEndpointFilter<TSuccess> : IEndpointFilter
 /// Only <see cref="Result{TSuccess,TError}"/> is converted: a result over another success or error
 /// type, an <see cref="IResult"/>, a DTO, a string or <c>null</c> is returned untouched, so a
 /// handler that returns something else behaves exactly as it did without the filter. The failure
-/// path uses the default <c>ErrorType</c> to status mapping, the same one the parameterless
-/// <c>ToHttpResult()</c> uses; a handler that needs a custom selector or the validation bridge
+/// path uses the contextual endpoint, global and default status mapping. Without a policy it
+/// matches the parameterless typed conversion; a handler needing a per-call selector or the validation bridge
 /// keeps calling the conversion itself.
 /// </para>
 /// </remarks>
@@ -167,6 +181,13 @@ public sealed class ResultEndpointFilter<TSuccess, TError> : IEndpointFilter
 
         var value = await next(context).ConfigureAwait(false);
 
-        return value is Result<TSuccess, TError> result ? result.ToHttpResult(_errorSelector) : value;
+        if (value is not Result<TSuccess, TError> result)
+        {
+            return value;
+        }
+
+        return result.IsSuccess
+            ? result.ToHttpResult(_errorSelector)
+            : result.ToHttpResult(_errorSelector, context.HttpContext.GetResultStatusSelector());
     }
 }

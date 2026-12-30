@@ -150,6 +150,65 @@ On .NET 10 and later, `ActionResult<T>` implements `IConvertToActionResult` inst
 above does exactly that. When you need an `IActionResult` in hand, the unit-tier
 `Result.ToActionResult` overloads return it directly.
 
+## Application and endpoint status policies
+
+Register a `ResultHttpPolicy` only when an application needs a shared error-status convention.
+Each policy copies its source rules and matches an exact, case-sensitive error code before its
+error type. Duplicate keys, blank codes, undefined error categories (including `None`) and
+statuses outside 400–599 are rejected at construction. An absent rule is not an error: the
+selector continues to the next level.
+
+The contextual precedence is **per-call selector > endpoint policy > application policy >
+existing default**. In each policy level, code wins over type. Register at most one global
+policy per application with `AddResultHttpPolicy`; attach an endpoint policy with
+`WithResultHttpPolicy` (including endpoint group or MVC registration conventions). ASP.NET Core's
+last policy metadata entry is the endpoint policy; multiple metadata entries are not merged.
+
+```csharp
+using Microsoft.AspNetCore.Builder;
+using Microsoft.Extensions.DependencyInjection;
+using ResulTus;
+using ResulTus.AspNetCore;
+
+var builder = WebApplication.CreateBuilder(args);
+builder.Services.AddResultHttpPolicy(new ResultHttpPolicy(
+    codeStatuses: [new("CONFLICT", 409)],
+    typeStatuses: [new(ErrorType.NotFound, 404)]));
+var app = builder.Build();
+
+app.MapGet("/policy-example", () => Result.Failure(Error.Conflict("CONFLICT")))
+    .WithResultHttpPolicy(new ResultHttpPolicy(codeStatuses: [new("CONFLICT", 422)]))
+    .WithProblemDetailsPolicy()
+    .WithResultMapping();
+```
+
+For direct Minimal API or MVC conversions, use the contextual selector in an existing
+`statusSelector` overload; for example, inside a controller:
+
+```csharp
+using Microsoft.AspNetCore.Mvc;
+using ResulTus;
+using ResulTus.AspNetCore;
+
+public sealed class PolicyProductsController : ControllerBase
+{
+    public IActionResult Get() => Result.Failure(Error.NotFound("PRODUCT_MISSING"))
+        .ToActionResult(HttpContext.GetResultStatusSelector())
+        .WithProblemDetailsPolicy(HttpContext);
+}
+```
+
+Existing direct parameterless adapters still use their original default, even with DI configured;
+an existing explicit selector always owns the per-call status. Contextual mapping in
+`WithResultMapping` affects only converted failures, not successes or unmatched result tiers.
+The structured validation-selector bridge is unchanged and retains its 400 errors map.
+
+Status mapping alone does not redact details or add public error state. For production
+responses, compose the existing `WithProblemDetailsPolicy` **after** explicit conversion or
+**before** `WithResultMapping()` on a Minimal API route, as above. It redacts details according to
+the final HTTP status and adds a trace identifier for 5xx responses; use public, non-secret error
+codes. This policy does not infer OpenAPI response metadata; continue declaring it explicitly.
+
 ## Typed results
 
 `Result<TSuccess, TError>` converts through an explicit `Func<TError, Error>` projector, so the
@@ -235,9 +294,10 @@ what the handler returns.
 
 Only the handler's own tier is converted. An `IResult`, a DTO, a string or `null` comes back
 untouched, and so does a result over a different success or error type, so adding the filter never
-changes a handler that returns something else. The failure path uses the default status mapping,
-exactly like the parameterless `ToHttpResult()`; a handler that needs a custom selector or the
-validation bridge keeps calling the conversion itself.
+changes a handler that returns something else. The failure path uses the contextual endpoint,
+global and default status mapping described below; without an opt-in policy it matches the
+parameterless `ToHttpResult()`. For a per-call selector or the validation bridge, call the
+conversion itself.
 
 The typed registration takes the explicit error projector, because the error type is the policy
 that decides the status:
