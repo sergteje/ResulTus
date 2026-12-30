@@ -1,7 +1,6 @@
 // Copyright (c) ResulTus. All rights reserved.
 
 using System.Reflection;
-using Microsoft.CodeAnalysis;
 
 namespace ResulTus.Contracts.Tests;
 
@@ -137,7 +136,7 @@ public class ContractAsyncAndDiRuleTests
 
         public sealed class NamePolicy : INamePolicy
         {
-            public bool IsAllowed(string value) => true;
+            public bool IsAllowed(string value) => value == "Ann";
         }
 
         public sealed class AllowedNameRule : IContractRule<string>
@@ -164,6 +163,13 @@ public class ContractAsyncAndDiRuleTests
         public sealed class Parent
         {
             public InjectedChild? Child { get; set; }
+        }
+
+        public static class Probe
+        {
+            public static string Validate(string value)
+                => __ContractProbe.Describe(new ParentValidator(new InjectedChildValidator(new AllowedNameRule(new NamePolicy())))
+                    .Validate(new Parent { Child = new InjectedChild { Name = value } }));
         }
         """;
 
@@ -215,18 +221,20 @@ public class ContractAsyncAndDiRuleTests
     /// <summary>
     /// GIVEN a parent contract whose nested contract declares an injected rule
     /// WHEN the generator runs
-    /// THEN it MUST report <c>RESULTCONTRACT008</c> instead of emitting a validator that cannot be
-    /// composed.
+    /// THEN it MUST expose the explicit child dependency and validate with the registered rule.
     /// </summary>
     [Fact]
-    public void NestedInjectedRule_ShouldReportResultContract008()
+    public void NestedInjectedRule_ShouldUseExplicitChildDependency()
     {
         var run = ContractGeneratorHarness.Run(NestedInjectedSource);
 
-        var diagnostic = run.Diagnostics.Should().ContainSingle(item => item.Id == "RESULTCONTRACT008").Subject;
-        diagnostic.Severity.Should().Be(DiagnosticSeverity.Error);
-        diagnostic.GetMessage().Should().Contain("InjectedChild");
-        run.Sources.Should().NotContain(source => source.HintName.Contains("ParentValidator", StringComparison.Ordinal));
+        run.Diagnostics.Should().BeEmpty();
+        run.ShouldCompile();
+        run.Text.Should().Contain("public ParentValidator(global::Sample.InjectedChildValidator __childDependency0)");
+        run.Text.Should().NotContain("Instance = new ParentValidator()");
+        var assembly = run.Emit();
+        Call(assembly, "Validate", "Ann").Should().Be("ok");
+        Call(assembly, "Validate", "Bob").Should().Be("Child.Name:The value is invalid.:Contract.Rule");
     }
 
     private static object? Call(Assembly assembly, string methodName, params object?[] arguments)
