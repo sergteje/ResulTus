@@ -175,4 +175,34 @@ public class ResilienceOptionsRegistrationTests
         Assert.Equal("timeout", Assert.Throws<ArgumentOutOfRangeException>(
             () => services.AddResiliencePolicy<SampleRequest>(section)).ParamName);
     }
+
+    /// <summary>GIVEN valid registrations and an incomplete named configuration,
+    /// THEN registration rejects the incomplete options before modifying the service collection.</summary>
+    [Fact]
+    public void NamedConfiguration_ShouldRejectIncompleteOptionsAndKeepExistingRegistrations()
+    {
+        var configuration = new ConfigurationBuilder()
+            .AddInMemoryCollection(new Dictionary<string, string?>
+            {
+                ["resilience:valid:RetryMaxAttempts"] = "1",
+                ["resilience:incomplete:CircuitBreakerFailureThreshold"] = "2",
+            })
+            .Build();
+        var services = new ServiceCollection();
+        services.AddResiliencePolicy(new ResilienceOptions { RetryMaxAttempts = 1 });
+        services.AddResiliencePolicy("valid", configuration.GetSection("resilience:valid"));
+        services.AddResiliencePolicy<SampleRequest>(new ResilienceOptions { RetryMaxAttempts = 1 });
+        var registrations = services.ToArray();
+
+        var exception = Assert.Throws<ArgumentOutOfRangeException>(() =>
+            services.AddResiliencePolicy("incomplete", configuration.GetSection("resilience:incomplete")));
+
+        Assert.Equal("openDuration", exception.ParamName);
+        services.Should().Equal(registrations);
+        using var provider = services.BuildServiceProvider();
+        provider.GetRequiredService<ResiliencePolicy>().Should().NotBeNull();
+        provider.GetRequiredKeyedService<ResiliencePolicy>("valid").Should().NotBeNull();
+        provider.GetRequiredKeyedService<ResiliencePolicy>(typeof(SampleRequest)).Should().NotBeNull();
+        provider.GetKeyedService<ResiliencePolicy>("incomplete").Should().BeNull();
+    }
 }
