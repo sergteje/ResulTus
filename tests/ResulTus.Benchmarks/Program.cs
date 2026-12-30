@@ -6,6 +6,15 @@ using BenchmarkDotNet.Loggers;
 using BenchmarkDotNet.Running;
 using ResulTus.Benchmarks;
 
+// Validate the observable creation/allocation fixtures without timing.
+if (args is ["--verify-core-creation-fixtures"])
+{
+    new ResultCreationBenchmark().Setup();
+    new AllocationBenchmark().Setup();
+    Console.WriteLine("Observable core creation and allocation fixtures passed.");
+    return;
+}
+
 // Validate only the inputs and untimed correctness checks; never start BenchmarkDotNet here.
 if (args is ["--verify-strict-envelope-fixtures"])
 {
