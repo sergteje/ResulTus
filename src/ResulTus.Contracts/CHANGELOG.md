@@ -4,6 +4,8 @@ All notable changes to `ResulTus.Contracts` are documented in this file.
 
 ## [Unreleased]
 
+## [1.4.0] - 2026-12-30
+
 ### Added
 
 - Opt-in severity report projection from already evaluated contract issues, keeping technical selection and dependency errors blocking.
