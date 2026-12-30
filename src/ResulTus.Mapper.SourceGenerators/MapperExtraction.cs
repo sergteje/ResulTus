@@ -1102,7 +1102,7 @@ internal static class MapperExtraction
                 _cancellationToken.ThrowIfCancellationRequested();
                 var candidates = _converters.Where(converter => Same(converter.ParameterType, sourceVariant)).ToArray();
                 var compatible = candidates.Where(converter => targets.Any(variant => Same(variant, Payload(converter)))).ToArray();
-                if (compatible.Length != 1 || candidates.Length != 1)
+                if (compatible.Length != 1)
                 {
                     Report(MapperDiagnosticIds.Converter,
                         $"Union variant '{TypeName(sourceVariant)}' requires exactly one explicit converter to a destination variant.", location);

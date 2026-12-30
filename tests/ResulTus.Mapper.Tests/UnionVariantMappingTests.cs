@@ -66,6 +66,50 @@ public class UnionVariantMappingTests
         MapperGeneratorHarness.InvokeStatic(run.Emit(), "Example", "Check").Should().Be("null:42:2");
     }
 
+    /// <summary>GIVEN converters for two destination unions and another type WHEN mapping either union THEN converter selection is pair-scoped.</summary>
+    [Fact]
+    public void GivenTwoDestinations_WhenMapped_ThenOnlyCompatibleConvertersAreConsidered()
+    {
+        var source = Source.Replace("    public static string Check()", """
+                public partial Alternative MapAlternative(Envelope<string>.Input source);
+                [MapConverter]
+                private Alternative.Label ConvertLabel(Envelope<string>.Input.First value)
+                {
+                    Calls++;
+                    return new(value.Value ?? "none");
+                }
+                [MapConverter]
+                private Alternative.Count ConvertCount(Envelope<string>.Input.Second value)
+                {
+                    Calls++;
+                    return new(value.Value + 2);
+                }
+                [MapConverter]
+                private int Unrelated(Envelope<string>.Input.First value) => -1;
+                public static string CheckAlternative()
+                {
+                    var mapper = new Example();
+                    var input = new Envelope<string>.Input.Second(40);
+                    var original = mapper.Map(input).Match(onNumber: value => value.Value, onText: _ => -1);
+                    var alternative = mapper.MapAlternative(input).Match(onLabel: _ => -1, onCount: value => value.Value);
+                    return $"{original}:{alternative}:{mapper.Calls}";
+                }
+                public static string Check()
+            """) + """
+
+            [Union]
+            public partial record Alternative
+            {
+                public sealed record Label(string Value);
+                public sealed record Count(int Value);
+            }
+            """;
+        var run = MapperGeneratorHarness.Run(source, withUnion: true);
+        run.Diagnostics.Should().BeEmpty();
+        run.ShouldCompile();
+        MapperGeneratorHarness.InvokeStatic(run.Emit(), "Example", "CheckAlternative").Should().Be("41:42:2");
+    }
+
     /// <summary>GIVEN an incomplete declaration WHEN generated THEN the missing branch is diagnosed.</summary>
     [Fact]
     public void GivenMissingConverter_WhenGenerated_ThenReportsDiagnostic()
