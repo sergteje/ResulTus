@@ -39,6 +39,8 @@ if (!(await compositeValidator.ValidateAsync(41, CancellationToken.None)).IsSucc
     Fail("composite validation");
 }
 
+await SelectedContractSmoke.RunAsync();
+
 var successResult = Result<int>.Success(41);
 var failureResult = Result<int>.Failure(Error.Failure("E1", "boom"));
 
