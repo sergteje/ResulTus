@@ -9,7 +9,7 @@ using System.Threading.Tasks;
 
 namespace ResulTus.Collections;
 
-/// <summary>Opt-in traversal that collects every outcome instead of failing fast.</summary>
+/// <summary>Opt-in collecting and bounded parallel fail-fast traversal.</summary>
 public static class ResultTraversalExtensions
 {
     /// <summary>Processes the entire source once, preserving each outcome and its index.</summary>
@@ -132,6 +132,50 @@ public static class ResultTraversalExtensions
         CancellationToken cancellationToken = default)
         => TraverseParallelCoreAsync<TSource, Result<TSuccess>, TSuccess, Error>(
             source, selector, ToTyped, maxDegreeOfParallelism, cancellationToken);
+
+    /// <summary>Traverses typed results in parallel and stops admission on the first observed functional failure.</summary>
+    /// <typeparam name="TSource">The source element type.</typeparam>
+    /// <typeparam name="TSuccess">The success value type.</typeparam>
+    /// <typeparam name="TError">The error value type.</typeparam>
+    /// <param name="source">The asynchronous source, enumerated once.</param>
+    /// <param name="selector">The fallible asynchronous projection.</param>
+    /// <param name="maxDegreeOfParallelism">The positive maximum number of in-flight projections.</param>
+    /// <param name="cancellationToken">The caller cancellation token.</param>
+    /// <returns>Read-only successes in input order, or the lowest-index functional failure among admitted outcomes.</returns>
+    /// <remarks>Stop is cooperative: already admitted work is awaited and a pending source read may finish
+    /// without admitting its element. Caller cancellation takes precedence, then genuine faults including
+    /// unrelated cancellation. Only cancellation carrying the signaled linked token is internal stop.
+    /// No partial success report or rollback is provided.</remarks>
+    public static Task<Result<IReadOnlyList<TSuccess>, TError>> TraverseParallelFailFastAsync<TSource, TSuccess, TError>(
+        this IAsyncEnumerable<TSource> source,
+        Func<TSource, CancellationToken, Task<Result<TSuccess, TError>>> selector,
+        int maxDegreeOfParallelism,
+        CancellationToken cancellationToken = default)
+        => TraverseParallelFailFastCoreAsync<TSource, Result<TSuccess, TError>, TSuccess, TError>(
+            source, selector, static result => result, maxDegreeOfParallelism, cancellationToken);
+
+    /// <summary>Traverses value-tier results in parallel and stops admission on the first observed functional failure.</summary>
+    /// <typeparam name="TSource">The source element type.</typeparam>
+    /// <typeparam name="TSuccess">The success value type.</typeparam>
+    /// <param name="source">The asynchronous source, enumerated once.</param>
+    /// <param name="selector">The fallible asynchronous projection.</param>
+    /// <param name="maxDegreeOfParallelism">The positive maximum number of in-flight projections.</param>
+    /// <param name="cancellationToken">The caller cancellation token.</param>
+    /// <returns>Read-only successes in input order, or the lowest-index functional failure among admitted outcomes.</returns>
+    /// <remarks>Stop is cooperative: already admitted work is awaited and a pending source read may finish
+    /// without admitting its element. Caller cancellation takes precedence, then genuine faults including
+    /// unrelated cancellation. Only cancellation carrying the signaled linked token is internal stop.
+    /// No partial success report or rollback is provided.</remarks>
+    public static async Task<Result<IReadOnlyList<TSuccess>>> TraverseParallelFailFastAsync<TSource, TSuccess>(
+        this IAsyncEnumerable<TSource> source,
+        Func<TSource, CancellationToken, Task<Result<TSuccess>>> selector,
+        int maxDegreeOfParallelism,
+        CancellationToken cancellationToken = default)
+    {
+        var result = await TraverseParallelFailFastCoreAsync<TSource, Result<TSuccess>, TSuccess, Error>(
+            source, selector, ToTyped, maxDegreeOfParallelism, cancellationToken).ConfigureAwait(false);
+        return result.Match(Result<IReadOnlyList<TSuccess>>.Success, Result<IReadOnlyList<TSuccess>>.Failure);
+    }
 
     /// <summary>Reads the source once and yields independent, read-only batches of at most the specified size.</summary>
     /// <typeparam name="TSource">The source element type.</typeparam>
@@ -393,6 +437,186 @@ public static class ResultTraversalExtensions
                 catch (AggregateException)
                 {
                     // A cancellation callback must not replace the original operation failure.
+                }
+            }
+        }
+    }
+
+    private static async Task<Result<IReadOnlyList<TSuccess>, TError>> TraverseParallelFailFastCoreAsync<TSource, TResult, TSuccess, TError>(
+        IAsyncEnumerable<TSource> source,
+        Func<TSource, CancellationToken, Task<TResult>> selector,
+        Func<TResult, Result<TSuccess, TError>> convert,
+        int maxDegreeOfParallelism,
+        CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(source);
+        ArgumentNullException.ThrowIfNull(selector);
+        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(maxDegreeOfParallelism);
+        cancellationToken.ThrowIfCancellationRequested();
+
+        using var stop = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+        var gate = new object();
+        var values = new List<TSuccess>();
+        var pending = new List<Task<(int Index, TSuccess Value)>>(Math.Min(maxDegreeOfParallelism, 16));
+        var stopped = false;
+        var failureIndex = int.MaxValue;
+        TError failure = default!;
+        ExceptionDispatchInfo? fault = null;
+        IAsyncEnumerator<TSource>? enumerator = null;
+
+        try
+        {
+            enumerator = source.GetAsyncEnumerator(stop.Token);
+            while (CanAdmit())
+            {
+                if (pending.Count == maxDegreeOfParallelism)
+                {
+                    await CollectOneAsync().ConfigureAwait(false);
+                }
+
+                // Reserve no separate producer queue; even a pending source read uses this window.
+                if (!CanAdmit() || !await enumerator.MoveNextAsync().ConfigureAwait(false))
+                {
+                    break;
+                }
+
+                var element = enumerator.Current;
+                // This gate is the admission boundary. No user callback executes under the lock.
+                if (!CanAdmit())
+                {
+                    break;
+                }
+
+                var index = values.Count;
+                values.Add(default!);
+                var task = InvokeAsync(element, index);
+                pending.Add(task);
+                if (task.IsCompleted)
+                {
+                    await CollectOneAsync().ConfigureAwait(false);
+                }
+            }
+        }
+        catch (Exception exception)
+        {
+            RecordException(exception);
+        }
+
+        // Every admitted worker observes its own result/fault, including after stop.
+        while (pending.Count != 0)
+        {
+            await CollectOneAsync().ConfigureAwait(false);
+        }
+
+        if (enumerator is not null)
+        {
+            try
+            {
+                await enumerator.DisposeAsync().ConfigureAwait(false);
+            }
+            catch (Exception exception)
+            {
+                RecordException(exception);
+            }
+        }
+
+        cancellationToken.ThrowIfCancellationRequested();
+        fault?.Throw();
+        return failureIndex != int.MaxValue
+            ? Result<IReadOnlyList<TSuccess>, TError>.Failure(failure)
+            : Result<IReadOnlyList<TSuccess>, TError>.Success(values.AsReadOnly());
+
+        bool CanAdmit()
+        {
+            lock (gate)
+            {
+                return !stopped && !stop.IsCancellationRequested;
+            }
+        }
+
+        async Task<(int Index, TSuccess Value)> InvokeAsync(TSource element, int index)
+        {
+            try
+            {
+                stop.Token.ThrowIfCancellationRequested();
+                var result = convert(await selector(element, stop.Token).ConfigureAwait(false));
+                if (result.TryGetValue(out var value))
+                {
+                    return (index, value!);
+                }
+
+                result.TryGetError(out var error);
+                bool signal;
+                lock (gate)
+                {
+                    if (index < failureIndex)
+                    {
+                        failureIndex = index;
+                        failure = error!;
+                    }
+
+                    signal = !stopped;
+                    stopped = true;
+                }
+
+                if (signal)
+                {
+                    SignalStop();
+                }
+            }
+            catch (Exception exception)
+            {
+                RecordException(exception);
+            }
+
+            return (index, default!);
+        }
+
+        async Task CollectOneAsync()
+        {
+            var readyIndex = pending.FindIndex(static task => task.IsCompleted);
+            var completed = readyIndex >= 0
+                ? pending[readyIndex]
+                : await Task.WhenAny(pending).ConfigureAwait(false);
+            var (index, value) = await completed.ConfigureAwait(false);
+            pending.Remove(completed);
+            values[index] = value;
+        }
+
+        void RecordException(Exception exception)
+        {
+            if (exception is OperationCanceledException canceled &&
+                canceled.CancellationToken == stop.Token && stop.IsCancellationRequested)
+            {
+                return;
+            }
+
+            bool signal;
+            lock (gate)
+            {
+                fault ??= ExceptionDispatchInfo.Capture(exception);
+                signal = !stopped;
+                stopped = true;
+            }
+
+            if (signal)
+            {
+                SignalStop();
+            }
+        }
+
+        void SignalStop()
+        {
+            try
+            {
+                stop.Cancel();
+            }
+            catch (AggregateException exception)
+            {
+                // User cancellation callbacks are real faults, not functional failures.
+                lock (gate)
+                {
+                    fault ??= ExceptionDispatchInfo.Capture(exception);
                 }
             }
         }

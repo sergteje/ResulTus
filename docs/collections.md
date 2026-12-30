@@ -189,6 +189,25 @@ var parallelReport = await ImportRows().TraverseParallelAsync(
   Scheduler storage is bounded by the degree of parallelism, but the materialized report still
   occupies space proportional to the number of source rows.
 
+### Bounded parallel fail-fast traversal
+
+Choose `TraverseParallelFailFastAsync(selector, maxDegreeOfParallelism, cancellationToken)`
+when any functional failure must stop admitting independent import rows. Typed and value-tier
+overloads return a read-only success list in source order or a single failure. Unlike collecting
+traversal, there is no partial success report. When several admitted selectors return functional
+failures, the lowest original input index among those actual failures wins, including a null
+typed error. A lower-index selector canceled cooperatively is not a failure.
+
+A bounded sliding window, without a producer queue, reserves no more than the positive degree
+of parallelism. An already outstanding source read may finish after stop but does not admit its
+element. Admission is checked before invoking a selector; previously admitted work is drained
+and the enumerator disposed. Both source and selectors receive a linked token. Caller
+cancellation wins over a genuine exception and functional outcomes; genuine exceptions
+(including unrelated cancellation and disposal faults) win over functional failures.
+Only cancellation carrying the signaled linked token is internal stop.
+Non-cooperative work can delay completion and initiated side effects are not rolled back.
+Scheduler storage is bounded by the degree; successful results are materialized.
+
 ### Incremental bounded batches
 
 Use `BatchAsync(batchSize, cancellationToken)` to read one nonempty, read-only snapshot at a

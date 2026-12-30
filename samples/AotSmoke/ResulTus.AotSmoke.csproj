@@ -8,6 +8,7 @@
 
   <ItemGroup>
     <ProjectReference Include="..\..\src\ResulTus\ResulTus.csproj" />
+    <ProjectReference Include="..\..\src\ResulTus.Collections\ResulTus.Collections.csproj" />
   </ItemGroup>
 
   <ItemGroup>
