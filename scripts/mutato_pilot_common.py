@@ -241,7 +241,7 @@ COLLECTIONS = LaneSpec(
     witness_category=None,
 )
 UNION = LaneSpec(
-    reviewed_inputs="e45f33ec0cfef1f6c9afcc59e17db171fee6ea58",
+    reviewed_inputs="edcf85a30b3da8c32858f5c285ea98cf1f3cfe9b",
     target="src/ResulTus.Union/ResulTus.Union.csproj",
     test="tests/ResulTus.Union.Tests/ResulTus.Union.Tests.csproj",
     source_file="src/ResulTus.Union/Union.cs",
@@ -261,17 +261,17 @@ UNION = LaneSpec(
         ("src/ResulTus.Union/UnionAttribute.cs", "9d1aaa0a1b53cfc47e01510e81ee24a01a8ff9b5"),
         ("src/ResulTus.Union/UnionResultExtensions.cs", "f12ff336aad998461517f7e8892f635276df1a8e"),
     ),
-    test_blob="6f425ab7e52e3e13e740126d301a5910ffde30ed",
+    test_blob="1675486a586aeed5de4046d974a9e01496e38c0f",
     test_csproj_blob="690d8e7acbb833fbff55ca15417a76f593be38fb",
     test_support_blobs=(("tests/ResulTus.Union.Tests/Usings.cs", "88374c8cc31f52dc456f2b28409a815ccd7d5189"), ("tests/Shared/PropertyChecks.cs", "11b114ee1494bdc14a2169190adfade35f048b3c")),
     test_class="ResulTus.Union.Tests.PropertyTests.",
     selected=("EitherAndUnion_PreserveActiveCase", "Union_AccessorsAndMatch_PreserveActiveCase", "Union_MapFirstAndSecond_PreserveOtherAlternative"),
-    excluded=("Option_PreservesActiveCase", "Either_AccessorsAndMatch_PreserveActiveCase", "Either_MapAndBind_PreserveOtherAlternative"),
+    excluded=("Option_PreservesActiveCase", "Either_AccessorsAndMatch_PreserveActiveCase", "Either_MapAndBind_PreserveOtherAlternative", "Option_AccessorsAndFallbacks_PreserveActiveCase", "Option_BindFilterAndAlternatives_PreserveActiveCase"),
     test_regex="public void (\\w+)\\(",
     reviewed_subtrees=(
         ("src/ResulTus", "6bb9aad5d386d9877dd6d48e6f2b8e40c97cb4b9"),
         ("src/ResulTus.Union", "c97ef253f5bbfe6daa76050e7f4331f6c364d8a4"),
-        ("tests/ResulTus.Union.Tests", "ef1250a5f29f3c485b70fd61354d6aafa3dc3d30"),
+        ("tests/ResulTus.Union.Tests", "9df7108ecc331b0ca6f6d6e81bab59f440ecd63b"),
         ("tests/Shared", "790ee4076d65b483778af72c272801ce942aa4f0"),
     ),
     restore_extra=("resultus.union/0.3.0",),
@@ -305,15 +305,28 @@ UNION = LaneSpec(
 # Independently reviewed nominal Either value pilot. Fixed clone and exactly three nominal Facts.
 EITHER = replace(
     UNION,
-    reviewed_inputs="e45f33ec0cfef1f6c9afcc59e17db171fee6ea58",
+    reviewed_inputs="edcf85a30b3da8c32858f5c285ea98cf1f3cfe9b",
     source_file="src/ResulTus.Union/Either.cs",
     selected=("EitherAndUnion_PreserveActiveCase", "Either_AccessorsAndMatch_PreserveActiveCase", "Either_MapAndBind_PreserveOtherAlternative"),
-    excluded=("Option_PreservesActiveCase", "Union_AccessorsAndMatch_PreserveActiveCase", "Union_MapFirstAndSecond_PreserveOtherAlternative"),
+    excluded=("Option_PreservesActiveCase", "Union_AccessorsAndMatch_PreserveActiveCase", "Union_MapFirstAndSecond_PreserveOtherAlternative", "Option_AccessorsAndFallbacks_PreserveActiveCase", "Option_BindFilterAndAlternatives_PreserveActiveCase"),
     scope_mode="fresh-one-file-three-test-pilot",
     prior_artifact_key="priorEitherOneTestArtifactSha256",
     prior_artifact_hash="0e2564e6f55d98c73f332891bf92cc12f910fdc96123a63e5b909ff56de769ff",
     witness_original="_isRight",
     witness_line=122,
+)
+# Independently reviewed Option value pilot, with exactly three nominal Facts.
+OPTION = replace(
+    UNION,
+    reviewed_inputs="edcf85a30b3da8c32858f5c285ea98cf1f3cfe9b",
+    source_file="src/ResulTus.Union/Option.cs",
+    selected=("Option_PreservesActiveCase", "Option_AccessorsAndFallbacks_PreserveActiveCase", "Option_BindFilterAndAlternatives_PreserveActiveCase"),
+    excluded=("EitherAndUnion_PreserveActiveCase", "Union_AccessorsAndMatch_PreserveActiveCase", "Union_MapFirstAndSecond_PreserveOtherAlternative", "Either_AccessorsAndMatch_PreserveActiveCase", "Either_MapAndBind_PreserveOtherAlternative"),
+    scope_mode="fresh-one-file-three-test-pilot",
+    prior_artifact_key="priorOptionOneTestArtifactSha256",
+    prior_artifact_hash="5b07200c0f89b8d35f2255f42b276f05d1e153c30c35d51528c07b89fb64e4ca",
+    witness_original="_isSome",
+    witness_line=47,
 )
 TOOL_VERSION = "0.9.15"
 TOOL_COMMIT = "159c39341e87b199a1151f1827148071c9d9e14d"
@@ -773,3 +786,7 @@ def run_union():
 
 def run_either():
     _run(EITHER)
+
+
+def run_option():
+    _run(OPTION)

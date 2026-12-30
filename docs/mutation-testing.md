@@ -160,7 +160,37 @@ score 25%. Its catalog SHA-256 is
 and retained artifact SHA-256 is
 `0e2564e6f55d98c73f332891bf92cc12f910fdc96123a63e5b909ff56de769ff`.
 The two additional nominal facts target the previously uncovered accessor,
-Match, Map, MapLeft and Bind behaviors. A fresh exact three-fact proof and
-separate Union regression are required before claiming a new result.
+Match, Map, MapLeft and Bind behaviors. The fresh independent [Either run 52859084216](https://github.com/sergteje/ResulTus/actions/runs/52859084216)
+directly killed all 16 of the same catalog with the three observed facts (100%
+restricted score). The separate [Union regression 52859086406](https://github.com/sergteje/ResulTus/actions/runs/52859086406)
+retained all 14 direct kills and the identical prior raw report. These results
+are historical one-file measurements, not package scores.
 No scope expansion, package-wide score, numeric CI gate or automatic
 replacement is implied by these per-file measurements.
+
+### Fourth reviewed lane: Option value semantics
+
+The **Mutato Option pilot (experimental, manual only)** uses the same fixed
+default-main dispatch and reviewed graph/isolation, with no inputs. It measures
+only `src/ResulTus.Union/Option.cs` and three fixed native facts:
+`Option_PreservesActiveCase` (same fixed seed and iterations),
+`Option_AccessorsAndFallbacks_PreserveActiveCase` and
+`Option_BindFilterAndAlternatives_PreserveActiveCase`. The two new facts use
+local integer values and pure arithmetic/constant callbacks. Both existing
+Union/Either lanes retain their three exact selected facts, explicitly exclude
+the two new Option facts and update the reviewed shared test subtree
+atomically. Collections remains unchanged.
+
+The historical one-test isolated proof
+[run 52862405243](https://github.com/sergteje/ResulTus/actions/runs/52862405243)
+generated 19 mutants in Option.cs: **5 killed by the selected fact, 14 no
+coverage, 0 survived, 0 timeout, 0 compile error, 0 ignored**, restricted
+score 26.32%. Its catalog SHA-256 is
+`59f62826fd0f1d57ab1808a91ba8589e62d5ff7a0538bcacf19fdfc13bd14fec`
+and retained artifact SHA-256 is
+`5b07200c0f89b8d35f2255f42b276f05d1e153c30c35d51528c07b89fb64e4ca`.
+The newly added nominal facts target the previously uncovered flags, access,
+fallback, Bind, Filter and lazy alternatives. The actual catalog contained
+no Zip mutation; there is no mutation-coverage claim for Zip. A fresh exact
+three-fact proof and both separate Union/Either regressions are required
+before claiming a new result. No package-wide percentage or automatic gate.
