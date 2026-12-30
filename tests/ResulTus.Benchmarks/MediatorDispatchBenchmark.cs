@@ -40,7 +40,10 @@ public class MediatorDispatchBenchmark
         var services = new ServiceCollection();
         services.AddResulTusMediator();
         services.AddMediatR(configuration =>
-            configuration.RegisterServicesFromAssemblyContaining<MediatorDispatchBenchmark>());
+        {
+            configuration.RegisterServicesFromAssemblyContaining<MediatorDispatchBenchmark>();
+            configuration.AddBehavior<MediatRPassThroughBehavior>();
+        });
         _provider = services.BuildServiceProvider();
 
         _resulTusMediator = _provider.GetRequiredService<ResulTusMediator.IMediator>();
@@ -64,7 +67,61 @@ public class MediatorDispatchBenchmark
             .Build();
         _wolverineHost.StartAsync().GetAwaiter().GetResult();
         _wolverineBus = _wolverineHost.Services.GetRequiredService<IMessageBus>();
-        _ = _wolverineBus.InvokeAsync<Result<int>>(_wolverineRequest).GetAwaiter().GetResult();
+        VerifyDispatch();
+    }
+
+    // Correctness witnesses run only in setup. Both measured behavior paths retain the
+    // same nullable callback check, with no callback or counter active while timing.
+    private void VerifyDispatch()
+    {
+        var resulTusCalls = 0;
+        var mediatRCalls = 0;
+        ResulTusMediatorPassThroughBehavior.Witness = () => resulTusCalls++;
+        MediatRPassThroughBehavior.Witness = () => mediatRCalls++;
+        try
+        {
+            RequireSuccess(Completed(_resulTusMediator.Send(_resulTusRequest)));
+            RequireSuccess(Completed(_resulTusMediator.Send<ResulTusMediatorStructPing, Result<int>>(_resulTusStructRequest)));
+            RequireFailure(Completed(_resulTusMediator.Send(_resulTusFailRequest)));
+            RequireSuccess(_mediatR.Send(_mediatRRequest).GetAwaiter().GetResult());
+            RequireFailure(_mediatR.Send(_mediatRFailRequest).GetAwaiter().GetResult());
+            RequireSuccess(_wolverineBus.InvokeAsync<Result<int>>(_wolverineRequest).GetAwaiter().GetResult());
+            RequireCalls(0, 0);
+
+            RequireSuccess(Completed(_resulTusMediator.Send(_resulTusBehavedRequest)));
+            RequireCalls(1, 0);
+            RequireSuccess(_mediatR.Send(_mediatRBehavedRequest).GetAwaiter().GetResult());
+            RequireCalls(1, 1);
+            Console.WriteLine("Mediator fixture verified: six bare outcomes and two single-behavior outcomes.");
+        }
+        finally
+        {
+            ResulTusMediatorPassThroughBehavior.Witness = null;
+            MediatRPassThroughBehavior.Witness = null;
+        }
+
+        void RequireCalls(int expectedResulTus, int expectedMediatR)
+        {
+            if (resulTusCalls != expectedResulTus || mediatRCalls != expectedMediatR)
+                throw new InvalidOperationException("Mediator fixture executed an unexpected number of behaviors.");
+        }
+    }
+
+    private static Result<int> Completed(ValueTask<Result<int>> response)
+        => response.IsCompletedSuccessfully
+            ? response.Result
+            : throw new InvalidOperationException("Mediator fixture expected a synchronously completed result.");
+
+    private static void RequireSuccess(Result<int> response)
+    {
+        if (!response.TryGetValue(out var value) || value != 42)
+            throw new InvalidOperationException("Mediator fixture expected the success payload 42.");
+    }
+
+    private static void RequireFailure(Result<int> response)
+    {
+        if (!response.TryGetError(out var error) || error != Error.NotFound("BENCH_FAILURE"))
+            throw new InvalidOperationException("Mediator fixture expected the fixed NotFound error.");
     }
 
     [GlobalCleanup]
@@ -146,11 +203,16 @@ public sealed class ResulTusMediatorBehavedPingHandler : ResulTusMediator.IReque
 
 public sealed class ResulTusMediatorPassThroughBehavior : ResulTusMediator.IPipelineBehavior<ResulTusMediatorBehavedPing, Result<int>>
 {
+    internal static Action? Witness { get; set; }
+
     public ValueTask<Result<int>> Handle(
         ResulTusMediatorBehavedPing request,
         ResulTusMediator.RequestHandlerDelegate<ResulTusMediatorBehavedPing, Result<int>> next,
         CancellationToken cancellationToken)
-        => next(request, cancellationToken);
+    {
+        Witness?.Invoke();
+        return next(request, cancellationToken);
+    }
 }
 
 public readonly record struct ResulTusMediatorStructPing(int Value) : ResulTusMediator.IRequest<Result<int>>;
@@ -189,11 +251,16 @@ public sealed class MediatRBehavedPingHandler : IRequestHandler<MediatRBehavedPi
 
 public sealed class MediatRPassThroughBehavior : IPipelineBehavior<MediatRBehavedPing, Result<int>>
 {
+    internal static Action? Witness { get; set; }
+
     public Task<Result<int>> Handle(
         MediatRBehavedPing request,
         RequestHandlerDelegate<Result<int>> next,
         CancellationToken cancellationToken)
-        => next();
+    {
+        Witness?.Invoke();
+        return next();
+    }
 }
 
 public sealed record MediatRFailPing : IRequest<Result<int>>;
