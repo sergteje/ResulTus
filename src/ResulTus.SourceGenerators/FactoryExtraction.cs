@@ -58,6 +58,19 @@ internal static class FactoryExtraction
             return FactoryCandidate.Ignored();
         }
 
+        return Extract(method, context.Attributes[0], cancellationToken, out _);
+    }
+
+    // Reuse the same validation for optional catalog metadata. The shape does not escape a failed
+    // extraction, and legacy factory output and incremental equality remain unchanged.
+    internal static FactoryCandidate Extract(
+        IMethodSymbol method,
+        AttributeData attribute,
+        CancellationToken cancellationToken,
+        out FactoryShape? shape)
+    {
+        shape = null;
+
         // A method always has a containing type, and the attribute is only valid on a class or a
         // struct, so this is the type the generated part has to reopen.
         var containingType = method.ContainingType!;
@@ -144,8 +157,6 @@ internal static class FactoryExtraction
                 FirstLocation(method));
         }
 
-        var attribute = context.Attributes[0];
-
         if (attribute.ConstructorArguments.Length != 3
             || attribute.ConstructorArguments[0].Value is not string code)
         {
@@ -181,7 +192,7 @@ internal static class FactoryExtraction
             return FactoryCandidate.Unusable(templateError, FirstLocation(method), "RESULTGEN002");
         }
 
-        var shape = new FactoryShape(
+        shape = new FactoryShape(
             RenderNamespace(containingType.ContainingNamespace!),
             chain.ToImmutableArray(),
             RenderAccessibility(method.DeclaredAccessibility),
