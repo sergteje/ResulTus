@@ -15,7 +15,7 @@ Test runner: dotnet test ResulTus.slnx -c Release; exact hosted reusable CI and 
 |---|---|---|---|---|
 | T1 | S1 | Audit existing API and complete acceptance tests | Proven (focused) | b617069, b830208 |
 | T2 | S1 | Focused synthetic import memory samples and filtered existing benchmark | Proven | b830208 |
-| T3 | S1 | Complete reusable CI and ordinary linked PR | Pending | — |
+| T3 | S1 | Complete reusable CI and ordinary linked PR | Reusable proof green; ordinary gates required | 7e93947 |
 
 ## Log
 
@@ -40,3 +40,5 @@ Test runner: dotnet test ResulTus.slnx -c Release; exact hosted reusable CI and 
 | 16,384 | Yes | 13,134.4 | 235.15 | 4,820.58 | 1,247,411 | 301.29 |
 
 Total allocations grow with source size because each batch produces tasks and reports; allocation per row remains near 298–301 B in these four measured cases. This is not a measurement of peak memory nor a comparative performance claim or an asserted asymptotic result from one run. Structural bounds are checked by actual source/report/admission instrumentation. Benchmark inventory and product code unchanged; no version or release needed for test/documentation changes.
+
+- L6: Complete reusable V1 proof 52664478305, candidate 7e93947dd9bc3d3470bea7d27cabbdd75b7a3958, proof aa88ab6a3db0587f63f8e789f56e47af31a75788 adds only the temporary workflow. All 12 jobs green, raw build job 162980589596: 9,353 passed/0 failed/0 skipped, 84 assembly/TFM combinations, 203 Collections cases per .NET8–11, 0 warnings/errors, Collections 98.04% lines (1003/1023), SkillGate25/25, SnippetGate42 docs/253 compiled blocks. Coverage artifact18206440069 SHA256 ed7471ca2854fb566a611ff87530fa610941ae11bbde59064cafe026b238e92e; packed feed18205148045 SHA256 ebf622ee5631ec1cfd4d7add50167ecf88a38dfc2e1407e1d33643c6a7ee2c9c. Final feature change is this evidence only. Ordinary gates remain mandatory. No product/package change or release.
