@@ -1,0 +1,80 @@
+name: Injected child DI test restore audit #334
+on:
+  push:
+    branches: [proof/evo-303c-injected-child-audit-v3]
+    paths: ['.github/workflows/child334-audit.yml']
+permissions:
+  contents: read
+jobs:
+  audit:
+    if: github.repository == 'sergteje/ResulTus' && github.event_name == 'push' && github.ref == 'refs/heads/proof/evo-303c-injected-child-audit-v3'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73
+        with:
+          dotnet-version: 11.0.x
+      - name: Restore test project with NuGet audit enabled
+        shell: bash
+        run: dotnet restore tests/ResulTus.Contracts.Tests/ResulTus.Contracts.Tests.csproj -p:NuGetAudit=true -p:NuGetAuditMode=all
+      - name: Verify the exact resolved test-only DI graph
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          import json, pathlib
+          assets = json.loads(pathlib.Path("tests/ResulTus.Contracts.Tests/obj/project.assets.json").read_text())
+          wanted = {"Microsoft.Extensions.DependencyInjection", "Microsoft.Extensions.DependencyInjection.Abstractions"}
+          for tfm, packages in sorted(assets["targets"].items()):
+              selected = {name.split("/")[0]: (name.split("/")[1], value.get("dependencies", {})) for name, value in packages.items() if name.split("/")[0] in wanted}
+              print(tfm, selected)
+              assert all(version == "10.0.16" for version, _ in selected.values())
+              if tfm == "net11.0":
+                  framework = assets["project"]["frameworks"][tfm]
+                  print("net11 framework-reference keys:", list(framework.get("frameworkReferences", {})))
+                  print("net11 target metadata keys:", list(framework))
+                  prune = framework.get("packagesToPrune", framework.get("prunePackageReferences", {}))
+                  print("net11 DI pruning entries:", {key: value for key, value in prune.items() if key in wanted})
+                  assert set(selected) == {"Microsoft.Extensions.DependencyInjection"}
+                  assert not selected["Microsoft.Extensions.DependencyInjection"][1]
+                  assert "Microsoft.Extensions.DependencyInjection.Abstractions" in prune
+              else:
+                  assert selected.keys() == wanted
+                  assert set(selected["Microsoft.Extensions.DependencyInjection"][1]) == {"Microsoft.Extensions.DependencyInjection.Abstractions"}
+                  assert not selected["Microsoft.Extensions.DependencyInjection.Abstractions"][1]
+          assert len(assets["targets"]) == 4
+          PY
+      - name: Check direct and transitive package advisories
+        shell: bash
+        run: |
+          set -euo pipefail
+          project=tests/ResulTus.Contracts.Tests/ResulTus.Contracts.Tests.csproj
+          dotnet list "$project" package --include-transitive --format json --no-restore > "$RUNNER_TEMP/child334-resolved.json"
+          for tfm in net8.0 net9.0 net10.0 net11.0; do
+            dotnet list "$project" package --framework "$tfm" --vulnerable --include-transitive --format json --no-restore > "$RUNNER_TEMP/child334-$tfm-advisories.json"
+          done
+          python3 - <<'PY'
+          import json, os, pathlib
+          base = pathlib.Path(os.environ["RUNNER_TEMP"])
+          expected = {"net8.0", "net9.0", "net10.0", "net11.0"}
+          resolved = json.loads((base / "child334-resolved.json").read_text())
+          assert len(resolved["projects"]) == 1
+          actual = {framework["framework"] for framework in resolved["projects"][0]["frameworks"]}
+          assert actual == expected
+          for tfm in sorted(expected):
+              report = json.loads((base / f"child334-{tfm}-advisories.json").read_text())
+              print(tfm, "audit report keys", list(report), "project keys", list(report["projects"][0]))
+              assert len(report["projects"]) == 1
+              project = report["projects"][0]
+              assert project["path"].replace("\\", "/").endswith("tests/ResulTus.Contracts.Tests/ResulTus.Contracts.Tests.csproj")
+              assert not report.get("problems") and not project.get("problems")
+              frameworks = project.get("frameworks", [])
+              assert all(framework["framework"] == tfm for framework in frameworks)
+              count = sum(len(package.get("vulnerabilities", [])) for framework in frameworks for key in ("topLevelPackages", "transitivePackages") for package in framework.get(key, []))
+              print(tfm, "reported advisory entries:", count)
+              assert count == 0
+              assert not any(framework.get("topLevelPackages") or framework.get("transitivePackages") for framework in frameworks)
+          PY
