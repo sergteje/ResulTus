@@ -1,0 +1,110 @@
+name: EVO-504 named batch proof (isolated)
+
+on:
+  push:
+    branches: [ proof/evo-504-named-batch-v2 ]
+
+permissions:
+  contents: read
+
+jobs:
+  ordinary:
+    uses: ./.github/workflows/ci.yml
+
+  mixed-public-resilience:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6
+        with:
+          dotnet-version: |
+            11.0.x
+            10.0.x
+      - name: Pack only unpublished DI candidate and verify public dependency consumer
+        shell: bash
+        run: |
+          set -euo pipefail
+          temp="$(mktemp -d "$RUNNER_TEMP/evo-504.XXXXXXXX")"
+          project="$GITHUB_WORKSPACE/src/ResulTus.Resilience.DependencyInjection/ResulTus.Resilience.DependencyInjection.csproj"
+          version="1.1.1-evo504.$GITHUB_RUN_ID.$GITHUB_RUN_ATTEMPT"
+          cp "$project" "$temp/original.csproj"
+          trap 'cp "$temp/original.csproj" "$project"; rm -rf "$temp"' EXIT
+          python3 - "$project" "$version" <<'PY'
+          from pathlib import Path
+          import sys
+          p = Path(sys.argv[1])
+          text = p.read_text(encoding="utf-8")
+          old = "<Version>1.1.0</Version>"
+          assert text.count(old) == 1
+          p.write_text(text.replace(old, f"<Version>{sys.argv[2]}</Version>"), encoding="utf-8")
+          PY
+          mkdir -p "$temp/feed" "$temp/consumer" "$temp/packages"
+          dotnet pack "$project" -c Release -o "$temp/feed"
+          candidate="$temp/feed/ResulTus.Resilience.DependencyInjection.$version.nupkg"
+          test -f "$candidate"
+          test "$(find "$temp/feed" -maxdepth 1 -name '*.nupkg' | wc -l)" = 1
+          python3 - "$candidate" <<'PY'
+          import sys, zipfile, xml.etree.ElementTree as ET
+          with zipfile.ZipFile(sys.argv[1]) as archive:
+              root = ET.fromstring(archive.read(next(n for n in archive.namelist() if n.endswith(".nuspec"))))
+              groups = root.findall(".//{*}group")
+              assert len(groups) == 4
+              for group in groups:
+                  dependencies = [(x.attrib.get("id"), x.attrib.get("version")) for x in group.findall("{*}dependency")]
+                  print("Declared group:", group.attrib.get("targetFramework"), dependencies)
+                  assert any(i == "ResulTus.Resilience" and v in ("1.1.5", "[1.1.5, )") for i, v in dependencies)
+                  assert any(i == "ResulTus" and v in ("1.9.0", "[1.9.0, )") for i, v in dependencies)
+          PY
+          cp scripts/PackedConsumers/Isolated/ResulTus.Resilience.DependencyInjection/Program.cs "$temp/consumer/Program.cs"
+          cat >"$temp/consumer/Consumer.csproj" <<EOF
+          <Project Sdk="Microsoft.NET.Sdk">
+            <PropertyGroup>
+              <OutputType>Exe</OutputType>
+              <TargetFramework>net10.0</TargetFramework>
+              <ImplicitUsings>enable</ImplicitUsings>
+              <Nullable>enable</Nullable>
+              <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+            </PropertyGroup>
+            <ItemGroup>
+              <FrameworkReference Include="Microsoft.AspNetCore.App" />
+              <PackageReference Include="ResulTus.Resilience.DependencyInjection" Version="$version" />
+            </ItemGroup>
+          </Project>
+          EOF
+          cat >"$temp/consumer/NuGet.Config" <<EOF
+          <configuration>
+            <packageSources>
+              <clear />
+              <add key="nuget.org" value="https://api.nuget.org/v3/index.json" />
+              <add key="candidate" value="$temp/feed" />
+            </packageSources>
+            <fallbackPackageFolders><clear /></fallbackPackageFolders>
+          </configuration>
+          EOF
+          export NUGET_PACKAGES="$temp/packages"
+          export NUGET_HTTP_CACHE_PATH="$temp/http-cache"
+          export NUGET_PLUGINS_CACHE_PATH="$temp/plugin-cache"
+          cd "$temp/consumer"
+          dotnet restore Consumer.csproj --configfile NuGet.Config --packages "$NUGET_PACKAGES" --no-http-cache --force-evaluate
+          python3 - "$version" "$temp" <<'PY'
+          import json, pathlib, sys
+          version, temp = sys.argv[1], pathlib.Path(sys.argv[2])
+          assets = json.loads(pathlib.Path("obj/project.assets.json").read_text())
+          assert {pathlib.Path(p).resolve() for p in assets["packageFolders"]} == {(temp/"packages").resolve()}
+          libraries = assets["libraries"]
+          assert all(v["type"] == "package" for v in libraries.values())
+          assert set(libraries) == {f"ResulTus.Resilience.DependencyInjection/{version}",
+                                    "ResulTus.Resilience/1.1.5", "ResulTus/1.9.0"}
+          print("Exact mixed package graph:", *sorted(libraries), sep="\n")
+          PY
+          installed="$temp/packages/resultus.resilience.dependencyinjection/$version/resultus.resilience.dependencyinjection.$version.nupkg"
+          cmp "$candidate" "$installed"
+          curl --fail --silent --show-error --location 'https://api.nuget.org/v3-flatcontainer/resultus.resilience/1.1.5/resultus.resilience.1.1.5.nupkg' -o "$temp/official-resilience.nupkg"
+          cmp "$temp/official-resilience.nupkg" "$temp/packages/resultus.resilience/1.1.5/resultus.resilience.1.1.5.nupkg"
+          curl --fail --silent --show-error --location 'https://api.nuget.org/v3-flatcontainer/resultus/1.9.0/resultus.1.9.0.nupkg' -o "$temp/official-core.nupkg"
+          cmp "$temp/official-core.nupkg" "$temp/packages/resultus/1.9.0/resultus.1.9.0.nupkg"
+          sha256sum "$temp/official-resilience.nupkg" "$temp/official-core.nupkg" "$candidate"
+          dotnet build Consumer.csproj -c Release --no-restore
+          dotnet run --project Consumer.csproj -c Release --no-build --no-restore
+          echo 'Mixed consumer passed using the exact official Resilience 1.1.5 and Core 1.9.0 archives and only the candidate DI package.'
