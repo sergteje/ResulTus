@@ -551,7 +551,7 @@ if (!import.TryGetError(out var importError) || importError is not null)
 
 var imported = await SmokeImport().TraverseParallelFailFastAsync(static (value, _) =>
     Task.FromResult(Result<int>.Success(value)), 2);
-if (!imported.TryGetValue(out var importedRows) || !importedRows.SequenceEqual(new[] { 41, 0, 42 }))
+if (!imported.TryGetValue(out var importedRows) || importedRows is null || !importedRows.SequenceEqual(new[] { 41, 0, 42 }))
 {
     Fail("parallel fail-fast successful ordering");
 }
