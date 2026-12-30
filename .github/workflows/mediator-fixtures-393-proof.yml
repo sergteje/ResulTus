@@ -1,0 +1,28 @@
+name: Mediator benchmark untimed fixture proof
+
+on:
+  push:
+    branches:
+      - proof/mediator-fixtures-393-v1
+
+permissions:
+  contents: read
+
+jobs:
+  verify-fixtures:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6
+        with:
+          dotnet-version: |
+            11.0.x
+            10.0.x
+      - name: Verify the exact candidate and fixture results without measuring performance
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD^)" = "d247d3570a52538f20d1fac44964a8e6671a3bcc"
+          git diff-tree --no-commit-id --name-only -r HEAD
+          dotnet run --project tests/ResulTus.Benchmarks -c Release -- --verify-wave4-fixtures
