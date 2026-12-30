@@ -1,0 +1,53 @@
+name: Injected child DI test restore audit #334
+on:
+  push:
+    branches: [proof/evo-303c-injected-child-audit]
+    paths: ['.github/workflows/child334-audit.yml']
+permissions:
+  contents: read
+jobs:
+  audit:
+    if: github.repository == 'sergteje/ResulTus' && github.event_name == 'push' && github.ref == 'refs/heads/proof/evo-303c-injected-child-audit'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73
+        with:
+          dotnet-version: 11.0.x
+      - name: Restore test project with NuGet audit enabled
+        shell: bash
+        run: dotnet restore tests/ResulTus.Contracts.Tests/ResulTus.Contracts.Tests.csproj -p:NuGetAudit=true -p:NuGetAuditMode=all
+      - name: Verify the exact resolved test-only DI graph
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          import json, pathlib
+          assets = json.loads(pathlib.Path("tests/ResulTus.Contracts.Tests/obj/project.assets.json").read_text())
+          wanted = {"Microsoft.Extensions.DependencyInjection", "Microsoft.Extensions.DependencyInjection.Abstractions"}
+          for tfm, packages in sorted(assets["targets"].items()):
+              selected = {name.split("/")[0]: (name.split("/")[1], value.get("dependencies", {})) for name, value in packages.items() if name.split("/")[0] in wanted}
+              print(tfm, selected)
+              assert selected.keys() == wanted
+              assert all(version == "10.0.16" for version, _ in selected.values())
+              assert set(selected["Microsoft.Extensions.DependencyInjection"][1]) == {"Microsoft.Extensions.DependencyInjection.Abstractions"}
+              assert not selected["Microsoft.Extensions.DependencyInjection.Abstractions"][1]
+          assert len(assets["targets"]) == 4
+          PY
+      - name: Check direct and transitive package advisories
+        shell: bash
+        run: |
+          set -euo pipefail
+          dotnet list tests/ResulTus.Contracts.Tests/ResulTus.Contracts.Tests.csproj package --vulnerable --include-transitive --format json --no-restore > "$RUNNER_TEMP/child334-advisories.json"
+          python3 - <<'PY'
+          import json, os, pathlib
+          report = json.loads((pathlib.Path(os.environ["RUNNER_TEMP"]) / "child334-advisories.json").read_text())
+          frameworks = report["projects"][0]["frameworks"]
+          assert len(frameworks) == 4
+          count = sum(len(package.get("vulnerabilities", [])) for framework in frameworks for key in ("topLevelPackages", "transitivePackages") for package in framework.get(key, []))
+          print("NuGet audit frameworks:", len(frameworks), "reported advisory entries:", count)
+          assert count == 0
+          PY
