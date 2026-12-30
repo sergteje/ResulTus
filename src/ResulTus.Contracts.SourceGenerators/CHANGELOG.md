@@ -4,6 +4,8 @@ All notable changes to `ResulTus.Contracts.SourceGenerators` are documented in t
 
 ## [Unreleased]
 
+## [1.4.0] - 2026-12-30
+
 ### Added
 
 - Explicit constructor composition of DI-bearing object and collection child validators, including constructed generic children, with symbol-based reuse, stable generated parameter order and actionable constructor-cycle/accessibility diagnostics.
