@@ -45,3 +45,54 @@ owner approval exist.
 Configuration reference: [Stryker.NET configuration](https://stryker-mutator.io/docs/stryker-net/configuration/).
 
 The diagnostic pilot uses the existing `ErrorTests.cs` under xUnit 2.9.3 in the disposable clone only. It does not exercise all Core tests or the main xUnit v3 runner. This controlled differential investigates the observed VSTest/xUnit v3 activation issue; no valid baseline is claimed until CI produces killed-mutant evidence.
+
+## Experimental Mutato pilot (manual only)
+
+The **Mutato Collections pilot (experimental, manual only)** workflow is a separate,
+opt-in experiment. It does not replace Stryker history, the ordinary test/coverage
+pipeline or release gates, and has no automatic schedule or PR trigger. In GitHub
+Actions, select that workflow and select **Run workflow** on the default `main`
+branch; no inputs are accepted. Dispatching another ref or repository skips the job.
+
+The pilot is intentionally limited to the exact reviewed
+`src/ResulTus.Collections/TraversalReport.cs` and two existing deterministic
+`TraversalReportTests` facts (mixed source and empty/all-failure counts). The
+historical isolated proof [run 52815063847](https://github.com/sergteje/ResulTus/actions/runs/52815063847)
+used Mutato 0.9.15 and directly killed all three generated mutants in that one file,
+with both observed tests passing. **100% is the historical one-file pilot score,
+not a Collections or ecosystem-wide score.** The current workflow measures its own
+trusted main snapshot; it never reuses historical verdicts.
+
+Before execution, a fresh disposable local clone is checked against the reviewed
+source/test trees and ancestor build-input manifest. The exact tool archives,
+SDK/runtime, restore identity allowlist (including the current Collections public
+package-validation baseline), archive bytes, licenses and current NuGet advisories
+are checked. Only an ordinary trusted restore/acquisition has network access; the
+native baseline, read-only setup query and single scoring worker use isolated,
+non-root containers without networking or credentials, with read-only audited
+inputs and hard resource/time limits. The native xUnit project metadata is adapted
+only in the disposable clone; repository source and normal test/runtime
+dependencies are unchanged. The unused FluentAssertions dependency is excluded
+only from this isolated subset. No license exception is added for it.
+
+The successful artifact contains host-validated source and test identity, actual
+native and Mutato baseline results, compiler scope, complete catalog/report parity,
+per-mutant statuses and direct test attribution, the arithmetic activation
+witness, archive/manifest hashes and isolation/audit evidence. Raw tool logs,
+unvalidated output, instrumented binaries and caches are not uploaded. The score
+is withheld if the evidence is incomplete or if a verdict is not attributable; a
+failed pilot is diagnostic and does not alter ordinary CI. The workflow retains
+structured evidence for seven days.
+
+### Maintenance and limits
+
+Source/test subtree hashes, build-input hashes, dependency identities and the
+scope are fixed in the reviewed helper. A relevant change (including a packaged
+README in a pinned subtree, a package-validation baseline update or a new build
+configuration) stops the pilot before scoring. Review and update the manifest only
+in a separate, verified change after confirming the intended source, actual
+dependency graph, licenses and advisories, and demonstrating the same bounded
+activation. Do not refresh hashes automatically, supply a custom selector or
+expand the scope without an explicit new review and evidence. Keep historical
+Stryker and Mutato measurements separate; there is no general mutation score or
+automatic tool replacement.
