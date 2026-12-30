@@ -47,6 +47,10 @@ if (args is ["--verify-wave4-fixtures"])
 
     await new ResilienceDeadlineBenchmark().Validate();
 
+    var mediator = new MediatorDispatchBenchmark();
+    mediator.Setup();
+    mediator.Cleanup();
+
     return;
 }
 
