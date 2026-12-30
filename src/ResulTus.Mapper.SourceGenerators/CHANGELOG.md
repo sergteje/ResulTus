@@ -4,6 +4,10 @@ All notable changes to `ResulTus.Mapper.SourceGenerators` are documented in this
 
 ## [Unreleased]
 
+### Added
+
+- Inline acyclic conventional nested reference DTO construction in structural query projections, preserving null/condition defaults and diagnosing recursive pairs without runtime helpers or query execution.
+
 ## [1.4.0] - 2026-12-28
 
 ### Added

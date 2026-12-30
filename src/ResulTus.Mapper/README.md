@@ -85,9 +85,10 @@ mapping/conversion semantics, not an implicit merge. Updates are not atomic.
 In the same mapper, declare a parameterless
 `public partial Expression<Func<Source, Target>> Projection();` method and pass
 its result directly to `IQueryable<Source>.Select`. The opt-in generator feature uses existing
-rename and ignore attributes, supports scalar flattening and built-in implicit scalar conversions,
-and introduces no runtime attributes or package dependencies.
-Unsupported conversions, custom converters and nested object/collection targets report
+rename and ignore attributes, supports scalar flattening, built-in implicit scalar conversions and
+inline acyclic nested reference DTO construction, and introduces no runtime attributes or package
+dependencies. Nullable child paths and false conditions produce the destination default.
+Unsupported conversions, custom converters, recursive pairs, unions and collection targets report
 `RESULTMAP008`. The expression contains no compiled delegates or query materialization, and each
 query provider decides whether it can evaluate it. See the [projection guide](https://github.com/sergteje/ResulTus/blob/main/docs/mapper.md#query-projections).
 

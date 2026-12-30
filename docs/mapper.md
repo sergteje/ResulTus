@@ -200,12 +200,26 @@ Supported projection subset:
   and false conditions produce the destination member's default value; an ignored writable
   target is not assigned. Getter expressions in null checks may be evaluated more than once.
   Treat source getters as pure. Nullable annotations are not runtime guarantees.
-- Unsupported scalar conversions, applicable custom converters, nested object-valued targets
-  (including cycles), collections, unions, and ref-return members report `RESULTMAP008` instead
-  of emitting an expression that falls back to executable mapping. `[MapSkipNull]` is update-only.
+- Acyclic nested reference DTO construction is inlined: conventional readable class/interface
+  child sources map to constructible concrete class/record child targets, including constructor
+  DTOs and writable initializers. Nested members use convention (as ordinary nested mapping);
+  existing explicit paths/conditions apply at the declared projection boundary. A nullable child
+  or nullable intermediate path produces the destination member's default instead of constructing
+  the nested DTO. False conditions use the same default. Repeated sibling child types are
+  independent; recursive type pairs (including expanding generic definitions) are rejected.
+- Unsupported scalar/user-defined conversions, applicable custom converters, cyclic nested
+  construction, collections, unions, nested object struct targets and ref-return members
+  report `RESULTMAP008` instead of emitting an executable mapping fallback.
+  `[MapSkipNull]` is update-only.
 
-Nested object **construction** and collection projections are deliberately deferred. Scalar
-flattening through nested source objects remains supported.
+The generator emits nested `new`/member initialization and conditional expressions directly;
+it does not materialize queries, invoke mapping helpers or compile delegates. Scalar flattening
+through nested source objects remains supported. Guarded and nested source getters may be read
+more than once; treat them as pure. This is a structural expression contract, not a promise of
+SQL translation by any provider. Trimming/Native AOT is limited to construction of shapes the
+compiler and BCL can emit safely: on the tested SDK, property/member initializers can emit
+`Expression.Bind(MethodInfo, Expression)` and report IL2026; use constructor-only DTO projection
+shapes in the supported AOT construction path. No trimming warning is suppressed.
 
 ## Convention mapping
 
@@ -515,7 +529,7 @@ manual code for those types.
 | `RESULTMAP005` | Target construction failure or unmapped target member. |
 | `RESULTMAP006` | Invalid or ambiguous `[MapConverter]` method. |
 | `RESULTMAP007` | Two or more flattened source paths match the same target member; map it explicitly with `[MapProperty]` or skip it with `[MapIgnoreTarget]`. |
-| `RESULTMAP008` | Unsupported structural projection; use a supported scalar path, ignore the member, or use ordinary creation mapping. |
+| `RESULTMAP008` | Unsupported structural projection; use a supported scalar path or acyclic nested reference DTO, ignore the member, or use ordinary creation mapping. |
 | `RESULTMAP009` | Opt-in strict source coverage found an unused readable root member; map it or exclude it explicitly with `[MapIgnoreSource]`. |
 
 All diagnostics are errors; a mapper with any diagnostic emits no generated source. Generated code

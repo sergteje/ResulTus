@@ -25,10 +25,10 @@ Use this skill when a `[Mapper]` partial method is not generated, when resolving
 
 - Projection methods take no parameters and return `Expression<Func<TSource, TTarget>>`. Pass
   the expression to `IQueryable.Select`; do not compile or invoke it inside a query. Support is
-  limited to structural scalar paths, target construction, flattening, ignores and conditions.
-  Null intermediate paths and false conditions use the target default. Do not promise
-  provider-specific translation or use custom converters, nested object/collection target mapping
-  or cycles in projections.
+  limited to structural scalar paths, target construction, flattening, ignores, conditions and
+  acyclic nested reference DTO construction. Nullable children/intermediates and false conditions
+  use the target default. Treat source getters as pure. Do not promise provider-specific translation
+  or use custom converters, collection/union/struct object targets or cycles in projections.
 
 - For creation that can fail, opt in with `[MapFallible]` and a matching `Result<TTarget>` or `Result<TTarget,TError>` signature; fallible `[MapConverter]` methods must return the same error tier. Conversions complete before construction; nullable intermediates and conditional/update mapping are not supported by this plan.
 
@@ -43,7 +43,7 @@ Use this skill when a `[Mapper]` partial method is not generated, when resolving
 | `RESULTMAP005` | Fix target construction or map/ignore every target member |
 | `RESULTMAP006` | Fix invalid/ambiguous converter method signature |
 | `RESULTMAP007` | Disambiguate flattened source with `[MapProperty]` or skip with `[MapIgnoreTarget]` |
-| `RESULTMAP008` | Restrict projection to scalar structural paths, ignore the member or use conventional creation mapping |
+| `RESULTMAP008` | Restrict projection to scalar structural paths or acyclic nested reference DTOs, ignore the member or use conventional creation mapping |
 | `RESULTMAP009` | Map the unused root source member or explicitly exclude it with `[MapIgnoreSource]` |
 
 ## Execution Steps

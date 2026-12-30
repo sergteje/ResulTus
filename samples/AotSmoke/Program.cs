@@ -453,6 +453,14 @@ if (workflowFailure.IsSuccess
     Fail("workflow failure path");
 }
 
+// Constructor-only structural projection expression construction (not compilation or query execution).
+// Expression.Bind for property/member initialization is not trim-safe on this SDK.
+var structuralProjection = new SmokeProjectionMapper().Projection();
+if (structuralProjection.Body.NodeType != System.Linq.Expressions.ExpressionType.New)
+{
+    Fail("nested structural projection expression construction");
+}
+
 // Mapper: a generated mapper with nested object, collection, Option and conditional mapping runs
 // under trimming and Native AOT.
 var fallibleMapper = new SmokeFallibleMapper();
@@ -1046,4 +1054,46 @@ public partial class SmokeFallibleMapper
     private static Result<int> Parse(string input) => int.TryParse(input, out var value)
         ? Result<int>.Success(value)
         : Result<int>.Failure(Error.Validation("INVALID_NUMBER"));
+}
+
+/// <summary>Source child for a nested structural projection expression.</summary>
+public sealed class SmokeProjectionChild
+{
+    /// <summary>The source value.</summary>
+    public int Value { get; set; }
+}
+
+/// <summary>Source root for a nested structural projection expression.</summary>
+public sealed class SmokeProjectionSource
+{
+    /// <summary>Optional nested child.</summary>
+    public SmokeProjectionChild? Child { get; set; }
+}
+
+/// <summary>Nested target DTO for a structural projection expression.</summary>
+public sealed class SmokeProjectionChildDto
+{
+    /// <summary>Initializes the constructor-only projection child.</summary>
+    public SmokeProjectionChildDto(long Value) => this.Value = Value;
+
+    /// <summary>The converted value.</summary>
+    public long Value { get; }
+}
+
+/// <summary>Target root for a nested structural projection expression.</summary>
+public sealed class SmokeProjectionTarget
+{
+    /// <summary>Initializes the constructor-only projection root.</summary>
+    public SmokeProjectionTarget(SmokeProjectionChildDto? Child) => this.Child = Child;
+
+    /// <summary>Optional nested mapped child.</summary>
+    public SmokeProjectionChildDto? Child { get; }
+}
+
+/// <summary>Generates a nested expression without executing it under Native AOT.</summary>
+[Mapper]
+public partial class SmokeProjectionMapper
+{
+    /// <summary>Constructs the expression tree.</summary>
+    public partial System.Linq.Expressions.Expression<Func<SmokeProjectionSource, SmokeProjectionTarget>> Projection();
 }
