@@ -315,6 +315,19 @@ EITHER = replace(
     witness_original="_isRight",
     witness_line=122,
 )
+# Independently reviewed Option value pilot, with one existing nominal Fact.
+OPTION = replace(
+    UNION,
+    reviewed_inputs="69da9ff0692e5ad2d1f9cf0d87a7bd7a4822ddbc",
+    source_file="src/ResulTus.Union/Option.cs",
+    selected=("Option_PreservesActiveCase",),
+    excluded=("EitherAndUnion_PreserveActiveCase", "Union_AccessorsAndMatch_PreserveActiveCase", "Union_MapFirstAndSecond_PreserveOtherAlternative", "Either_AccessorsAndMatch_PreserveActiveCase", "Either_MapAndBind_PreserveOtherAlternative"),
+    scope_mode="fresh-one-file-one-test-pilot",
+    prior_artifact_key="priorEitherNominalArtifactSha256",
+    prior_artifact_hash="50aa0563ebc97054c4f84c9c3d3266082171c840f8cc55d387e5dad371da0608",
+    witness_original="_isSome",
+    witness_line=47,
+)
 TOOL_VERSION = "0.9.15"
 TOOL_COMMIT = "159c39341e87b199a1151f1827148071c9d9e14d"
 TOOL_ARCHIVES = {"mutato": (29790,"11bd35b765769caa701aa5afff041591030d22e54ceb3d4c39d0277dd8d53781"),
@@ -773,3 +786,7 @@ def run_union():
 
 def run_either():
     _run(EITHER)
+
+
+def run_option():
+    _run(OPTION)
