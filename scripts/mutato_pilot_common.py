@@ -1,5 +1,5 @@
 """Shared fixed-lane Mutato proof implementation. Entrypoints bind immutable reviewed lane manifests."""
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 import base64
 import collections
 import gzip
@@ -241,7 +241,7 @@ COLLECTIONS = LaneSpec(
     witness_category=None,
 )
 UNION = LaneSpec(
-    reviewed_inputs="ab36ba923c1db26c4a751b7efece537b6bcfc46a",
+    reviewed_inputs="e45f33ec0cfef1f6c9afcc59e17db171fee6ea58",
     target="src/ResulTus.Union/ResulTus.Union.csproj",
     test="tests/ResulTus.Union.Tests/ResulTus.Union.Tests.csproj",
     source_file="src/ResulTus.Union/Union.cs",
@@ -261,17 +261,17 @@ UNION = LaneSpec(
         ("src/ResulTus.Union/UnionAttribute.cs", "9d1aaa0a1b53cfc47e01510e81ee24a01a8ff9b5"),
         ("src/ResulTus.Union/UnionResultExtensions.cs", "f12ff336aad998461517f7e8892f635276df1a8e"),
     ),
-    test_blob="fcf139e212c025a73c0e6d768b35d37fc82899e2",
+    test_blob="6f425ab7e52e3e13e740126d301a5910ffde30ed",
     test_csproj_blob="690d8e7acbb833fbff55ca15417a76f593be38fb",
     test_support_blobs=(("tests/ResulTus.Union.Tests/Usings.cs", "88374c8cc31f52dc456f2b28409a815ccd7d5189"), ("tests/Shared/PropertyChecks.cs", "11b114ee1494bdc14a2169190adfade35f048b3c")),
     test_class="ResulTus.Union.Tests.PropertyTests.",
     selected=("EitherAndUnion_PreserveActiveCase", "Union_AccessorsAndMatch_PreserveActiveCase", "Union_MapFirstAndSecond_PreserveOtherAlternative"),
-    excluded=("Option_PreservesActiveCase",),
+    excluded=("Option_PreservesActiveCase", "Either_AccessorsAndMatch_PreserveActiveCase", "Either_MapAndBind_PreserveOtherAlternative"),
     test_regex="public void (\\w+)\\(",
     reviewed_subtrees=(
         ("src/ResulTus", "6bb9aad5d386d9877dd6d48e6f2b8e40c97cb4b9"),
         ("src/ResulTus.Union", "c97ef253f5bbfe6daa76050e7f4331f6c364d8a4"),
-        ("tests/ResulTus.Union.Tests", "35de4c707af00e0d6f7983be14fc9540215b2c07"),
+        ("tests/ResulTus.Union.Tests", "ef1250a5f29f3c485b70fd61354d6aafa3dc3d30"),
         ("tests/Shared", "790ee4076d65b483778af72c272801ce942aa4f0"),
     ),
     restore_extra=("resultus.union/0.3.0",),
@@ -301,6 +301,19 @@ UNION = LaneSpec(
     witness_replacements=("true", "false"),
     witness_line=111,
     witness_category="ForcedConditional",
+)
+# Independently reviewed nominal Either value pilot. Fixed clone and exactly three nominal Facts.
+EITHER = replace(
+    UNION,
+    reviewed_inputs="e45f33ec0cfef1f6c9afcc59e17db171fee6ea58",
+    source_file="src/ResulTus.Union/Either.cs",
+    selected=("EitherAndUnion_PreserveActiveCase", "Either_AccessorsAndMatch_PreserveActiveCase", "Either_MapAndBind_PreserveOtherAlternative"),
+    excluded=("Option_PreservesActiveCase", "Union_AccessorsAndMatch_PreserveActiveCase", "Union_MapFirstAndSecond_PreserveOtherAlternative"),
+    scope_mode="fresh-one-file-three-test-pilot",
+    prior_artifact_key="priorEitherOneTestArtifactSha256",
+    prior_artifact_hash="0e2564e6f55d98c73f332891bf92cc12f910fdc96123a63e5b909ff56de769ff",
+    witness_original="_isRight",
+    witness_line=122,
 )
 TOOL_VERSION = "0.9.15"
 TOOL_COMMIT = "159c39341e87b199a1151f1827148071c9d9e14d"
@@ -756,3 +769,7 @@ def run_collections():
 
 def run_union():
     _run(UNION)
+
+
+def run_either():
+    _run(EITHER)
