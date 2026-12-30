@@ -4,6 +4,13 @@ All notable changes to `ResulTus.Resilience.DependencyInjection` are documented 
 
 ## [Unreleased]
 
+### Added
+
+- Opt-in typed named startup batch registration with first-field diagnostics for each invalid
+  policy, no partial registration, no option values in diagnostics, and unchanged existing keys.
+- Explicit direct declaration of the existing Core runtime dependency at the 1.9.0 minimum,
+  required by the new typed Result signature.
+
 ## [1.1.0] - 2026-12-24
 
 ### Added

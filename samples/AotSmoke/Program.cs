@@ -128,8 +128,36 @@ var services = new ServiceCollection();
 services.AddContractResultValidation<SmokeValidatedRequest, string>(SmokeValidatedRequestValidator.Instance);
 services.AddResiliencePolicy("smoke", builder => builder
     .Retry(maxAttempts: 2, baseDelay: TimeSpan.FromMilliseconds(1), maxDelay: TimeSpan.FromMilliseconds(2)));
+var namedResilienceInvalid = services.TryAddNamedResiliencePolicies(new Dictionary<string, ResilienceOptions>
+{
+    ["batch-invalid-survivor"] = new(),
+    ["batch-invalid"] = new() { CircuitBreakerFailureThreshold = 2 },
+});
+if (!namedResilienceInvalid.TryGetError(out var namedResilienceIssues)
+    || namedResilienceIssues is null || namedResilienceIssues.Count != 1
+    || namedResilienceIssues[0] != new ResiliencePolicyConfigurationIssue("batch-invalid", nameof(ResilienceOptions.CircuitBreakerOpenDuration)))
+{
+    Fail("named resilience batch invalid result");
+}
+
+var namedResilienceValid = services.TryAddNamedResiliencePolicies(new Dictionary<string, ResilienceOptions>
+{
+    ["batch-valid"] = new() { RetryMaxAttempts = 2 },
+});
+if (!namedResilienceValid.TryGetValue(out var namedResilienceServices) || !ReferenceEquals(services, namedResilienceServices))
+{
+    Fail("named resilience batch valid result");
+}
+
 services.AddResulTusMediator();
 using var provider = services.BuildServiceProvider();
+var namedResiliencePolicy = provider.GetRequiredKeyedService<ResiliencePolicy>("batch-valid");
+if (provider.GetKeyedService<ResiliencePolicy>("batch-invalid-survivor") is not null
+    || !ReferenceEquals(namedResiliencePolicy, provider.GetRequiredKeyedService<ResiliencePolicy>("batch-valid")))
+{
+    Fail("named resilience batch service resolution");
+}
+
 using var scope = provider.CreateScope();
 var mediator = scope.ServiceProvider.GetRequiredService<IMediator>();
 var greeting = await mediator.Send(new Greet("dev"));
