@@ -101,9 +101,9 @@ automatic tool replacement.
 
 The **Mutato Union pilot (experimental, manual only)** is a separate manual
 default-main workflow with no inputs. It uses the same fixed isolation, archive
-audit and evidence implementation as Collections; the two entrypoints bind
+audit and evidence implementation as Collections; fixed entrypoints bind
 reviewed lane manifests and never accept a scope selector. The existing
-Collections dispatch and result contract are unchanged. The two workflows share
+Collections dispatch and result contract are unchanged. All Mutato pilot workflows share
 a concurrency group to avoid simultaneous pilot runs.
 
 The Union lane measures only `src/ResulTus.Union/Union.cs` and three fixed
@@ -123,8 +123,10 @@ outside the selected property test's execution paths. This is a one-file,
 one-test measurement, not a package-wide result or an indication that the
 ten uncovered mutations survived. The follow-up adds the two nominal native
 facts to exercise the previously unvisited value access/match/map paths, while
-preserving the older evidence; a new independently verified measurement is
-required before claiming any change in mutation score.
+preserving the older evidence. The independently verified follow-up
+[run 52853904819](https://github.com/sergteje/ResulTus/actions/runs/52853904819)
+retained the same 14-mutant catalog and directly killed all 14 with three
+observed native facts (100% restricted score, not a package score).
 
 The isolated test project compiles only the property test file and
 linked `PropertyChecks.cs`. Its clone-only metadata removes unused
@@ -132,6 +134,33 @@ FluentAssertions, compiler API, Serialization and Union.SourceGenerators
 references; the original repository projects and dependencies are unchanged.
 The fresh graph must match the reviewed 28 restored identities and complete
 55-identity audit universe. Unexpected source/configuration/graph drift stops
-the lane. Both manual pilots retain their own direct activation witness and
+the lane. Each manual pilot retains its own direct activation witness and
 status counts; do not aggregate their percentages or auto-import broad Stryker
 selectors, and keep historical measurements separate.
+
+### Third reviewed lane: Either value semantics
+
+The **Mutato Either pilot (experimental, manual only)** uses the same fixed
+default-main dispatch and reviewed graph/isolation, with no inputs. It measures
+only `src/ResulTus.Union/Either.cs` and the three fixed native facts:
+`EitherAndUnion_PreserveActiveCase` (same fixed seed and iterations),
+`Either_AccessorsAndMatch_PreserveActiveCase` and
+`Either_MapAndBind_PreserveOtherAlternative`. The two new facts use local
+integer alternatives and pure arithmetic callbacks; the shared property
+file and subtree are pinned atomically for both lanes. The existing Union
+selection remains exactly its three facts; the two new Either facts are
+explicitly excluded there. Neither lane measures any other source file.
+
+The historical one-test isolated proof
+[run 52856298596](https://github.com/sergteje/ResulTus/actions/runs/52856298596)
+generated 16 mutants in Either.cs: **4 killed by the selected fact, 12 no
+coverage, 0 survived, 0 timeout, 0 compile error, 0 ignored**, restricted
+score 25%. Its catalog SHA-256 is
+`1d6ac1fd968fe37753a95ff89fe0a918fcccdfd75d1ebd0445b7efdedc114732`
+and retained artifact SHA-256 is
+`0e2564e6f55d98c73f332891bf92cc12f910fdc96123a63e5b909ff56de769ff`.
+The two additional nominal facts target the previously uncovered accessor,
+Match, Map, MapLeft and Bind behaviors. A fresh exact three-fact proof and
+separate Union regression are required before claiming a new result.
+No scope expansion, package-wide score, numeric CI gate or automatic
+replacement is implied by these per-file measurements.
