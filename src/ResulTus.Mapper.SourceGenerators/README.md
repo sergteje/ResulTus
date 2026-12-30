@@ -46,6 +46,8 @@ follow convention; source getters must be pure. Applicable custom converters, cy
 (including expanding generic definitions), collection/union/struct object targets and other
 unsupported conversions diagnose `RESULTMAP008`. Projection is independent
 of creation and update mapping. No query-provider-specific translation is promised.
+For trimming/Native AOT construction, prefer constructor-only DTOs: property initializers may
+emit BCL Expression.Bind (IL2026), which is not supported in the tested trim path.
 See the [Mapper guide](https://github.com/sergteje/ResulTus/blob/main/docs/mapper.md#query-projections).
 
 ## Fallible creation mappings
