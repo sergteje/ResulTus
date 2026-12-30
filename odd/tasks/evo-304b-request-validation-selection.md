@@ -23,5 +23,10 @@ Base: 7e1aa44635e512ec9b9910df35456e361a4c2bd8. Scope: Contracts.Mediator only, 
 
 ## V1 correction
 
-- Exact source V1 build/tests green in proof run 52718849387: 9,847 ordinary tests, 41 Contracts.Mediator per net8–11, 0 failures/skips, 183/183 unique lines; staged future graph and docs green; native AOT source fixture failed RESULTMED001 because its private smoke request had no handler. A separate public smoke request/handler pair now executes the actual generated mediator; no analyzer suppression or product change.
+- Exact source V1 build and tests observed independently in proof run 52718849387; native AOT source fixture failed RESULTMED001 because its private smoke request had no handler. A separate public smoke request/handler pair now executes the actual generated mediator; no analyzer suppression or product change.
 - Added explicit legacy null selector, malformed/unresolved path and unknown nonblank RuleSet tests. RuleSet semantics remain upstream: unknown names select no matching chains. No reported warning success channel.
+
+## V2 fixture ordering correction
+
+- Proof 52720277208: ordinary build/tests green (9,863 tests, 45 Contracts.Mediator per net8–11, 0 failures/skips, 183/183 unique lines); future-floor job and docs green. Trimmed/native and packed smoke compiled but failed the existing global GreetTrace.Calls == 2 assertion because the new generated mediator dispatch ran first and the generic tracing behavior also observes its successful dispatch.
+- Move only the new selected smoke invocation to the end of the existing smoke assertions, before the original success announcement. Existing GreetTrace assertion and new selected success/failure assertions unchanged. No product edits or gate changes.

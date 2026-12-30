@@ -39,8 +39,6 @@ if (!(await compositeValidator.ValidateAsync(41, CancellationToken.None)).IsSucc
     Fail("composite validation");
 }
 
-await SelectedContractSmoke.RunAsync();
-
 var successResult = Result<int>.Success(41);
 var failureResult = Result<int>.Failure(Error.Failure("E1", "boom"));
 
@@ -688,6 +686,9 @@ if (!imported.TryGetValue(out var importedRows) || importedRows is null || !impo
 {
     Fail("parallel fail-fast successful ordering");
 }
+
+// Run the extra generated mediator dispatches after the original global trace assertions.
+await SelectedContractSmoke.RunAsync();
 
 Console.WriteLine("aot-smoke: all assertions passed");
 return 0;
