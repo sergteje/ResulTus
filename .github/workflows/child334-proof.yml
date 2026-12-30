@@ -1,0 +1,11 @@
+name: Injected child validator proof #334 V2
+on:
+  push:
+    branches: [proof/evo-303c-injected-child-v2]
+    paths: ['.github/workflows/child334-proof.yml']
+permissions:
+  contents: read
+jobs:
+  verify:
+    if: github.repository == 'sergteje/ResulTus' && github.event_name == 'push' && github.ref == 'refs/heads/proof/evo-303c-injected-child-v2'
+    uses: ./.github/workflows/ci.yml
