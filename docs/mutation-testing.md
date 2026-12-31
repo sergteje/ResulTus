@@ -219,3 +219,100 @@ other sanitized mutant fields changed. Artifact SHA-256:
 `9dce5817f8f2009e3544363be0c5a8b815fb67ac6ae47b75ebe1ec228be5af47`.
 All three artifacts passed independent ZIP CRC and manifest verification;
 no package-wide percentage or automatic gate.
+
+## Reviewed migration checkpoint (#409)
+
+Mutato 0.9.15 is the preferred successor for **future explicitly reviewed,
+manual, fixed-file mutation lanes**. The four accepted lanes below coexist
+with the historical Stryker tooling and records. This checkpoint does not
+retire Stryker, enable scheduling, modify normal CI or establish a
+package-wide or ecosystem-wide score.
+
+### Stryker configuration mapping and non-equivalence
+
+The exact [Mutato migration guide](https://github.com/StuDevLabs/mutato/blob/159c39341e87b199a1151f1827148071c9d9e14d/web/src/content/docs/docs/migrating-from-stryker.md)
+and [importer source](https://github.com/StuDevLabs/mutato/blob/159c39341e87b199a1151f1827148071c9d9e14d/src/Mutato.Cli/Setup/StrykerImport.cs)
+are reviewed at the official 0.9.15 tool revision. The following is a
+configuration comparison, **not an authorization to run the importer**.
+
+| Stryker setting | Mutato correspondence / migration disposition |
+| --- | --- |
+| Release configuration and explicit net10.0 target | Pin the same configuration/TFM in the independently reviewed clone; no project-wide discovery at run time. |
+| concurrency | Maps to workers; the accepted lanes explicitly use one worker. |
+| thresholds.high / thresholds.break | Importer has corresponding threshold settings; none are used as a new acceptance gate. The low threshold has no direct mapping. |
+| project | Project discovery/checking differs; each target and test project is fixed independently. |
+| mutate file globs | Mechanical mapping is possible but not evidence of identical scope. No automatic import, broad glob or caller-supplied selector is used. |
+| additional-timeout, mutation-level, reporters, coverage-analysis, test-runner, baseline failure option | Do not assume one-to-one mapping. Mutato's own baseline, per-test coverage, operators, host selection, reporters and timeout behavior require independent verification. |
+| historical report/status and score | Keep the exact tool, commit, file and test scope. Operator sets and denominators differ; no percentage parity or cross-tool score aggregation. |
+
+Stock Stryker 5.2.0 applies its mutation file/range filter after
+instrumentation/compilation (reviewed upstream revision
+`66294b6cc0c2e924fa03e974d62c09b9ed82c6da`); this was observed in the
+Extensions proof's 54 out-of-scope compile errors. The accepted Mutato
+0.9.15 lanes instead verify the reviewed exact file selection before
+generation and require actual compiler rewrite scope plus complete
+catalog/report parity. Those controls are evidence for each fixed lane,
+not approval to select a package or inherit a previous verdict.
+
+### Accepted per-file evidence
+
+Latest verified ordinary source checkpoint
+`e25255797308926931fa3a93a704cd50b68a72f7`:
+[CI 52865234315](https://github.com/sergteje/ResulTus/actions/runs/52865234315)
+completed 12/12 checks with 9,919 tests passed, zero failed/skipped;
+[Pages 52865234225](https://github.com/sergteje/ResulTus/actions/runs/52865234225)
+also passed. These are ordinary CI results, not mutation tests or mutation
+coverage. Each row below refers to its own previously frozen proof source,
+test allowlist and catalog; the runs are separate, not a simultaneous
+package campaign.
+
+| Fixed source file | Selected native Facts | Catalog rows | Direct killed | Survived | No coverage | Timeout | Compile error | Ignored | Accepted proof |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | --- |
+| ResulTus.Collections/TraversalReport.cs | 2 | 3 | 3 | 0 | 0 | 0 | 0 | 0 | [52850506019](https://github.com/sergteje/ResulTus/actions/runs/52850506019) |
+| ResulTus.Union/Union.cs | 3 | 14 | 14 | 0 | 0 | 0 | 0 | 0 | [52863269395](https://github.com/sergteje/ResulTus/actions/runs/52863269395) |
+| ResulTus.Union/Either.cs | 3 | 16 | 16 | 0 | 0 | 0 | 0 | 0 | [52863519515](https://github.com/sergteje/ResulTus/actions/runs/52863519515) |
+| ResulTus.Union/Option.cs | 3 | 19 | 18 | 1 | 0 | 0 | 0 | 0 | [52863048361](https://github.com/sergteje/ResulTus/actions/runs/52863048361) |
+
+The descriptive inventory is 52 catalog rows across these four distinct
+files, 51 direct killed and one survivor, with zero uncovered/timeout/
+compile-error/ignored rows **in these scopes only**. Do not divide or
+aggregate these counts into a cross-file score; overlapping test
+selections and different file coverage do not constitute a package
+measurement. The Option survivor remains a tool-reported survivor with
+a likely public-state equivalence rationale; no score adjustment,
+fabricated state or claim of Zip mutation coverage.
+
+### Historical Stryker and remaining decisions
+
+Preserve [#329](https://github.com/sergteje/ResulTus/issues/329), its
+configurations, workflows and evidence as separate historical scoped
+experiments. The checked-in Stryker include targets Error.cs; its
+accepted xUnit v2 pilot progressed from 8/10 to 10/10 direct killed
+within that file only. The separate Result.cs clone-only pilot eventually
+recorded 26 killed and 75 survived out of 101 tested mutants; 72 of those
+survivors were async paths outside its selected xUnit v2 fixture.
+Neither is a Core package baseline. The [V8 proof 52787959569](https://github.com/sergteje/ResulTus/actions/runs/52787959569)
+demonstrated a genuine Core activation witness (one killed, 205 ignored)
+but the workflow was red due to a discovery-log verifier mismatch. Its
+Extensions result had the out-of-scope compile errors described above:
+not an accepted scoped baseline or a basis for score inflation.
+
+The historical runtime inventory reviewed in #329 was 19 packages / 181
+C# files and a further six compiler packages / 44 files; these counts
+are inventory, not current admitted scope or a mutation denominator.
+The present checkpoint accepts three primary nominal value files of
+13 compiled Union files and one of six compiled Collections files.
+Other files are outside current mutation scope, unsupported or deferred,
+not evaluated zero-mutant files. The serializer/Result conversion paths
+and effectful, external, privacy or security behavior are excluded from
+this campaign. The empty UnionAttribute provides no meaningful runtime
+value behavior; the small Option/Either conversion helpers are deferred
+unless a concrete consumer or assertion gap justifies a separate review.
+
+For #409, the original Collections pilot and exact current-lane controls
+are complete; configuration differences and current-file evidence are
+now recorded. Wider candidate/disposition inventory is partial.
+Consolidation/retirement of Stryker execution remains a separate owner
+decision; no automatic broad runs, numeric gate or schedule is added.
+Both #409 and #329 remain open rather than equating a successor tool's
+independent evidence with completion of the historical package campaign.
